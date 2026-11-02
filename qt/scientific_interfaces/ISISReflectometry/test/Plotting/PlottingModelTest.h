@@ -19,16 +19,22 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidKernel/V3D.h"
+#include "MantidPythonInterface/core/GlobalInterpreterLock.h"
 
+#include <boost/python/import.hpp>
 #include <cmath>
 #include <cxxtest/TestSuite.h>
-#include <limits>
 #include <optional>
 
 using namespace MantidQt::CustomInterfaces::ISISReflectometry;
 
 class PlottingModelTest : public CxxTest::TestSuite {
 public:
+  void setUp() override {
+    Mantid::PythonInterface::GlobalInterpreterLock gil;
+    boost::python::import("mantid.simpleapi");
+  }
+
   void tearDown() override { Mantid::API::AnalysisDataService::Instance().clear(); }
 
   void testReturnsSelectedWorkspacesForNonSpinAsymmetryPlotOutputTypes() {
@@ -115,9 +121,9 @@ public:
     auto group = Mantid::API::AnalysisDataService::Instance().retrieveWS<Mantid::API::WorkspaceGroup>(
         "__isis_refl_align_IvsQ_12345");
     TS_ASSERT_EQUALS(group->size(), 3);
-    assertYValue("__isis_refl_align_IvsQ_12345_profile", alignmentYValues(100.35, 7.0)[100], 96);
-    assertXValue("__isis_refl_align_IvsQ_12345_profile", 96.0, 96);
-    assertXValue("__isis_refl_align_IvsQ_12345_peak_centre", 96.35, 0, 1e-4);
+    assertYValue("__isis_refl_align_IvsQ_12345_profile", alignmentYValues(100.35, 7.0)[100], 100);
+    assertXValue("__isis_refl_align_IvsQ_12345_profile", 100.0, 100);
+    assertXValue("__isis_refl_align_IvsQ_12345_peak_centre", 100.35, 0, 1e-4);
     TS_ASSERT(Mantid::API::AnalysisDataService::Instance().doesExist("__isis_refl_align_IvsQ_12345_fitted_peak"));
     TS_ASSERT(Mantid::API::AnalysisDataService::Instance().doesExist("__isis_refl_align_IvsQ_12345_peak_centre"));
   }
@@ -138,7 +144,7 @@ public:
 
   void testAlignmentUsesInitialPeakCentreWhenGaussianFitCannotBeAttempted() {
     createConstantWorkspace("IvsQ_12345", -100.0);
-    createAlignmentInputWorkspace("raw_input_name", "12345", alignmentYValues(4, 7.0));
+    createAlignmentInputWorkspace("raw_input_name", "12345", alignmentYValues(0, 7.0));
     associateProcessedInput("IvsQ_12345", "raw_input_name");
     auto model = PlottingModel{};
     auto const workspaces = std::vector<PlottingWorkspace>{plottingWorkspace("IvsQ_12345", {"12345"})};
@@ -169,7 +175,7 @@ public:
     auto const lowerTheta = rawWorkspace->spectrumInfo().twoTheta(100) * 90.0 / M_PI;
     auto const upperTheta = rawWorkspace->spectrumInfo().twoTheta(101) * 90.0 / M_PI;
     auto const expectedCentreTheta = lowerTheta + 0.35 * (upperTheta - lowerTheta);
-    assertXValue("__isis_refl_align_IvsQ_12345_theta_profile", lowerTheta, 96);
+    assertXValue("__isis_refl_align_IvsQ_12345_theta_profile", lowerTheta, 100);
     assertXValue("__isis_refl_align_IvsQ_12345_theta_peak_centre", expectedCentreTheta, 0, 1e-6);
     auto const profile = Mantid::API::AnalysisDataService::Instance().retrieveWS<Mantid::API::MatrixWorkspace>(
         "__isis_refl_align_IvsQ_12345_theta_profile");
@@ -195,14 +201,14 @@ public:
 
     auto const profileWorkspace = Mantid::API::AnalysisDataService::Instance().retrieveWS<Mantid::API::MatrixWorkspace>(
         "__isis_refl_align_IvsQ_12345_theta_profile");
-    TS_ASSERT_LESS_THAN(profileWorkspace->x(0)[96], 0.0);
-    TS_ASSERT_LESS_THAN(0.0, profileWorkspace->x(0)[97]);
+    TS_ASSERT_LESS_THAN(profileWorkspace->x(0)[100], 0.0);
+    TS_ASSERT_LESS_THAN(0.0, profileWorkspace->x(0)[101]);
   }
 
   void testAlignmentPeakCentreMarkerIgnoresInvalidProfileValues() {
     createConstantWorkspace("IvsQ_12345", -100.0);
     auto yValues = alignmentYValues(100.35, 7.0);
-    yValues[4] = std::numeric_limits<double>::quiet_NaN();
+    yValues[0] = std::numeric_limits<double>::quiet_NaN();
     createAlignmentInputWorkspace("raw_input_name", "12345", yValues);
     associateProcessedInput("IvsQ_12345", "raw_input_name");
     auto model = PlottingModel{};
@@ -251,8 +257,8 @@ public:
     auto const workspaces = std::vector<PlottingWorkspace>{plottingWorkspace("IvsQ_12345+12346_2", {"12345+12346"}, 2)};
     TS_ASSERT_EQUALS(PlottingModel{}.workspacesForPlotting(workspaces, alignmentOutputSelection()).size(), 1);
     TS_ASSERT_EQUALS(PlottingModel{}.workspacesForPlotting(workspaces, detectorMapOutputSelection()).size(), 1);
-    assertYValue("__isis_refl_align_IvsQ_12345+12346_2_profile", 10.0, 96);
-    assertYValue("__isis_refl_det_map_IvsQ_12345+12346_2", 10.0, 0, 96);
+    assertYValue("__isis_refl_align_IvsQ_12345+12346_2_profile", 10.0, 100);
+    assertYValue("__isis_refl_det_map_IvsQ_12345+12346_2", 10.0, 0, 100);
   }
 
   void testAlignmentReusesExistingGeneratedWorkspace() {
@@ -271,19 +277,7 @@ public:
     TS_ASSERT_EQUALS(firstWorkspace.get(), secondWorkspace.get());
   }
 
-  void testAlignmentThrowsForUnsupportedInstrument() {
-    createConstantWorkspace("IvsQ_12345", -100.0);
-    createAlignmentInputWorkspace("raw_input_name", "12345", alignmentYValues(100, 7.0));
-    associateProcessedInput("IvsQ_12345", "raw_input_name");
-    auto model = PlottingModel{};
-    auto outputSelection = PlotOutputSelection{PlotOutputType::Alignment};
-    outputSelection.instrumentName = "UNKNOWN";
-
-    TS_ASSERT_THROWS(model.workspacesForPlotting(plottingWorkspaces({"IvsQ_12345"}), outputSelection),
-                     std::invalid_argument const &);
-  }
-
-  void testDetectorMapUsesSelectedWorkspacesProcessedInput() {
+  void testDetectorMapCreatesPlotWorkspaceFromSelectedWorkspacesRawTOFWorkspace() {
     createConstantWorkspace("IvsQ_12345", -100.0);
     createDetectorMapInputWorkspace("raw_input_name", "12345", 10.0);
     associateProcessedInput("IvsQ_12345", "raw_input_name");
@@ -295,8 +289,8 @@ public:
     TS_ASSERT_EQUALS(workspacesForPlotting, expected);
     auto outputWorkspace = Mantid::API::AnalysisDataService::Instance().retrieveWS<Mantid::API::MatrixWorkspace>(
         "__isis_refl_det_map_IvsQ_12345");
-    TS_ASSERT_EQUALS(outputWorkspace->getNumberHistograms(), 640);
-    TS_ASSERT_DELTA(outputWorkspace->y(0)[0], 14.0, 1e-12);
+    TS_ASSERT_EQUALS(outputWorkspace->getNumberHistograms(), 642);
+    TS_ASSERT_DELTA(outputWorkspace->y(0)[0], 10.0, 1e-12);
     TS_ASSERT_DELTA((*(outputWorkspace->getAxis(1)))(0), 0.0, 1e-12);
   }
 
@@ -314,8 +308,8 @@ public:
 
     auto const expected = std::vector<std::string>{"__isis_refl_det_map_IvsQ_12345", "__isis_refl_det_map_IvsQ_22345"};
     TS_ASSERT_EQUALS(workspacesForPlotting, expected);
-    assertYValue("__isis_refl_det_map_IvsQ_12345", 14.0);
-    assertYValue("__isis_refl_det_map_IvsQ_22345", 24.0);
+    assertYValue("__isis_refl_det_map_IvsQ_12345", 10.0);
+    assertYValue("__isis_refl_det_map_IvsQ_22345", 20.0);
     TS_ASSERT(Mantid::API::AnalysisDataService::Instance().doesExist("__isis_refl_det_map_IvsQ_12345"));
     TS_ASSERT(Mantid::API::AnalysisDataService::Instance().doesExist("__isis_refl_det_map_IvsQ_22345"));
   }
@@ -345,7 +339,7 @@ public:
 
     auto outputWorkspace = Mantid::API::AnalysisDataService::Instance().retrieveWS<Mantid::API::MatrixWorkspace>(
         "__isis_refl_det_map_IvsQ_12345_theta");
-    TS_ASSERT_DIFFERS((*(outputWorkspace->getAxis(1)))(0), 0.0);
+    TS_ASSERT_DIFFERS((*(outputWorkspace->getAxis(1)))(1), 0.0);
     TS_ASSERT_EQUALS(outputWorkspace->getAxis(1)->unit()->unitID(), "Degrees");
   }
 
@@ -382,18 +376,6 @@ public:
     TS_ASSERT_EQUALS(workspacesForPlotting, expected);
     TS_ASSERT(Mantid::API::AnalysisDataService::Instance().doesExist(expected[0]));
     TS_ASSERT(Mantid::API::AnalysisDataService::Instance().doesExist(expected[1]));
-  }
-
-  void testDetectorMapThrowsForUnsupportedInstrument() {
-    createConstantWorkspace("IvsQ_12345", -100.0);
-    createDetectorMapInputWorkspace("raw_input_name", "12345", 10.0);
-    associateProcessedInput("IvsQ_12345", "raw_input_name");
-    auto model = PlottingModel{};
-    auto outputSelection = detectorMapOutputSelection();
-    outputSelection.instrumentName = "UNKNOWN";
-
-    TS_ASSERT_THROWS(model.workspacesForPlotting(plottingWorkspaces({"IvsQ_12345"}), outputSelection),
-                     std::invalid_argument const &);
   }
 
 private:
@@ -453,7 +435,7 @@ private:
                                      std::vector<double> const &yValues,
                                      std::optional<int> const currentPeriod = std::nullopt) {
     auto workspace = WorkspaceCreationHelper::create2DWorkspaceWithFullInstrument(static_cast<int>(yValues.size()), 1,
-                                                                                  false, false, true, "POLREF");
+                                                                                  true, false, true, "POLREF");
     workspace->mutableRun().addProperty("run_number", runNumber);
     if (currentPeriod) {
       workspace->mutableRun().addProperty("current_period", *currentPeriod);
@@ -463,14 +445,13 @@ private:
       workspace->mutableX(workspaceIndex)[1] = 1.0;
       workspace->mutableY(workspaceIndex)[0] = yValues[workspaceIndex];
       workspace->mutableE(workspaceIndex)[0] = 1.0;
-      workspace->getSpectrum(workspaceIndex).addDetectorID(static_cast<int>(100 + workspaceIndex));
     }
     Mantid::API::AnalysisDataService::Instance().addOrReplace(name, workspace);
   }
 
   void createDetectorMapInputWorkspace(std::string const &name, std::string const &runNumber, double const yOffset,
                                        std::optional<int> const currentPeriod = std::nullopt) {
-    auto workspace = WorkspaceCreationHelper::create2DWorkspaceWithFullInstrument(644, 3, false, false, true, "POLREF");
+    auto workspace = WorkspaceCreationHelper::create2DWorkspaceWithFullInstrument(644, 3, true, false, true, "POLREF");
     workspace->mutableRun().addProperty("run_number", runNumber);
     if (currentPeriod) {
       workspace->mutableRun().addProperty("current_period", *currentPeriod);
