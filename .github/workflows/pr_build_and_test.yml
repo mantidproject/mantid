@@ -177,6 +177,7 @@ jobs:
       fail-fast: false
       matrix:
         # Skip Windows when the PR targets ornl-next (ORNL-specific branch, Linux only)
+        # Windows builds with Ninja rather than Visual Studio so that ccache can be used
         include: ${{ fromJson(github.base_ref == 'ornl-next' && '[{"os":"Linux","cmake_preset":"linux-64-ci"}]' || '[{"os":"Linux","cmake_preset":"linux-64-ci"},{"os":"Windows","cmake_preset":"win-64-ci"}]') }}
 
     runs-on:
@@ -203,6 +204,13 @@ jobs:
       ENABLE_DOCS: false
       ENABLE_DOC_TESTS: false
       ENABLE_DEV_DOCS: false
+      # Records this job's cache hits and misses, which the shared cache statistics cannot
+      # separate from those of other runners on the same host
+      CCACHE_STATSLOG: ${{ github.workspace }}/build/test_logs/ccache_stats.log
+      # Temporary, while the move to Ninja without precompiled headers exposes headers that do
+      # not include what they use under MSVC: report every compile error in one run, not only
+      # the first. Remove once the Windows build is clean.
+      BUILD_KEEP_GOING: ${{ matrix.os == 'Windows' }}
 
     steps:
       - name: Print shell environment vars (debug)
@@ -251,6 +259,22 @@ jobs:
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
         # fails a stuck install promptly instead of at the job timeout
         timeout-minutes: 30
+      # The cache lives in the runner user's profile and is shared by every runner on the host.
+      # BASEDIR makes paths relative to the workspace so that runners with different workspace
+      # directories hit each other's entries. The default size of 5G holds less than one build.
+      - name: Configure ccache
+        if: ${{ matrix.os == 'Windows' }}
+        run: |
+          {
+            echo "CCACHE_BASEDIR=${GITHUB_WORKSPACE}"
+            echo "CCACHE_MAXSIZE=30G"
+            echo "CCACHE_COMPILERCHECK=content"
+          } >> "$GITHUB_ENV"
+
+      - name: Install pixi environment
+        if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        # fails a stuck install promptly instead of at the job timeout
+        timeout-minutes: 30
         run: |
           pixi install --frozen -v
 
@@ -266,6 +290,17 @@ jobs:
           mkdir -p ${GITHUB_WORKSPACE}/build/test_logs/
           pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET $ENABLE_DOCS $ENABLE_DEV_DOCS $ENABLE_BUILD_CODE $ENABLE_UNIT_TESTS $ENABLE_SYSTEM_TESTS $ENABLE_DOC_TESTS $EXTRA_CMAKE_FLAGS 2>&1 \
               | tee ${GITHUB_WORKSPACE}/build/test_logs/build_${{ matrix.os }}.log
+
+      - name: Show ccache statistics
+        if: ${{ !cancelled() && needs.check-filters.outputs.code_changes == 'true' && hashFiles('build/test_logs/ccache_stats.log') != '' }}
+        run: |
+          {
+            echo "### ccache statistics for this build (${{ matrix.os }})"
+            echo
+            echo '```'
+            pixi run --frozen ccache --show-log-stats -v
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove GCC Problem Matchers
         if: ${{ matrix.os == 'Linux' }}
@@ -298,6 +333,24 @@ jobs:
           # bool flags for this are
           # SYSTEM_TESTS UNIT_TESTS DOCS DOC_TESTS
           pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/run-tests ${GITHUB_WORKSPACE} false true $ENABLE_DOCS $ENABLE_DOC_TESTS ${BUILD_THREADS}
+
+      # Lists where the unit test time goes, to guide work on the test stage. clean-builder removes
+      # build/Testing before each run, so the cost data covers this run only.
+      - name: Summarise slowest unit tests
+        if: ${{ !cancelled() && steps.testunit.conclusion != 'skipped' && hashFiles('build/Testing/Temporary/CTestCostData.txt') != '' }}
+        run: |
+          {
+            echo "### Slowest unit tests (${{ matrix.os }})"
+            echo
+            echo "| Seconds | Test |"
+            echo "|--:|:--|"
+            # each line is "<name> <runs> <average seconds>"; the failed test list follows "---".
+            # The final awk reads all of its input rather than stopping at 30 lines, as head would,
+            # because closing the pipe early fails sort with SIGPIPE under pipefail.
+            awk '/^---/ { exit } NF >= 3 { printf "%.1f %s\n", $3, $1 }' \
+                ${GITHUB_WORKSPACE}/build/Testing/Temporary/CTestCostData.txt \
+              | sort -rn | awk 'NR <= 30 { printf "| %s | %s |\n", $1, $2 }'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Archive unit test output (Linux)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -412,6 +465,8 @@ jobs:
         timeout-minutes: 30
         run: |
           pixi install --frozen -v
+        # three ten minute attempts plus the pauses between them
+        timeout-minutes: 35
 
       - name: Build code and user docs
         if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
