@@ -1499,7 +1499,7 @@ std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> Instrum
   return {std::move(compInfo), std::move(detInfo)};
 }
 
-/// Sets up links between m_detectorInfo and m_componentInfo.
+/// Sets up links between m_detectorInfo, m_componentInfo, and m_instrument.
 std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
 Instrument::makeWrappers(ParameterMap &pmap, const ComponentInfo &componentInfo,
                          const DetectorInfo &detectorInfo) const {
