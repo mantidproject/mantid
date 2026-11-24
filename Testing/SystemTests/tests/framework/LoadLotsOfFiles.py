@@ -157,6 +157,7 @@ BANNED_REGEXP = [
     r".*\.tar",
     r".*\.csv",
     r".*\.stl",
+    r".*\.zip",
 ]
 
 BANNED_DIRS = ["DocTest", "UnitTest", "reference"]
