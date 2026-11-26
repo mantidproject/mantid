@@ -315,7 +315,7 @@ class _FunctionalTestBase(unittest.TestCase):
             if isinstance(c, Poly3DCollection) and np.allclose(c.get_facecolor()[0][:3], to_rgba("grey")[:3])
         ]
         self.assertEqual(len(polys), 1)
-        return np.asarray(polys[0]._vec)[:3].T
+        return polys[0]._faces.reshape(-1, 3)
 
     def _lab_q_tip_positions(self):
         # scatter tips of the diffraction-vector (Q) quiver bundle; the only Path3DCollection with

@@ -7,6 +7,7 @@
 #  This file is part of the mantid workbench.
 import unittest
 import matplotlib.pyplot as plt
+import numpy as np
 
 from unittest.mock import MagicMock, patch
 from mantid.simpleapi import CreateWorkspace, DeleteWorkspace
@@ -137,6 +138,22 @@ class FigureManagerWorkbenchTest(unittest.TestCase):
         self.assertEqual(ax.get_lines()[0], spec1[0])
         self.assertEqual(ax.get_lines()[1], spec3[0])
         self.assertEqual(ax.get_lines()[2], spec2[0])
+
+    def test_zoom_to_display_all_restores_clipped_3d_surface(self):
+        fig, ax = plt.subplots(subplot_kw={"projection": "mantid3d"})
+        x, y = np.meshgrid(np.arange(5.0), np.arange(5.0))
+        surface = ax.plot_surface(x, y, x + y)
+        ax.set_xlim3d(1, 3)
+        self.assertTrue(np.isnan(surface._faces).any())
+
+        fig_mgr = MagicMock()
+        fig_mgr.canvas.figure = fig
+        # autoscale re-clips against the axis limits, so stub it out to check that the original data is put back
+        with patch.object(ax, "autoscale"):
+            FigureManagerWorkbench.set_figure_zoom_to_display_all(fig_mgr)
+
+        np.testing.assert_array_equal(ax.original_data_surface, ax.collections[0]._faces)
+        plt.close(fig)
 
 
 if __name__ == "__main__":
