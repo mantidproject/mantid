@@ -467,7 +467,7 @@ class AddOperationTest(unittest.TestCase):
         for time in times_in:
             # Add the shift in nanaoseconds to the DateAndTime object ( the plus operator is defined
             # for nanoseconds)
-            converted_time = time + int(shift * 1e9)
+            converted_time = time + np.timedelta64(int(shift * 1e9), "ns")
             self.assertTrue(converted_time in times_out)
 
     def _compare_overlapping_times(self, prop_in1, prop_out, times1, times2, times_out, shift):
