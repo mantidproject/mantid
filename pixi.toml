@@ -96,7 +96,7 @@ librdkafka = ">=1.6.0,<2.14"
 matplotlib-base = "3.10.*"
 muparser = ">=2.3.2,<2.3.5"
 ninja = ">=1.10.2"
-numpy = "2.3.*"
+numpy = "2.5.*"
 occt = { version = "7.*", build = "novtk*" }
 orsopy = "==1.2.3"
 pip = ">=21.0.1"

@@ -73,7 +73,7 @@ mystparser:
 
 # Aim to build using the latest minor version, and rely on numpy's generous backward compatibility.
 numpy:
-  - '2.3.*'
+  - '2.5.*'
 
 matplotlib:
   - '3.10.*'
