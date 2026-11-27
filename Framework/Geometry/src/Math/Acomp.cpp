@@ -97,15 +97,8 @@ are equal. Sort of the class is required.
   if (A.Intersect != Intersect && Units.size() + Comp.size() != 1) // Intersect type is not relevent
     return false;                                                  // if singular.
 
-  // If Units not empty compare each and determine
-  // if equal.
-  if (!Units.empty()) {
-    std::vector<int>::const_iterator vc, xc;
-    xc = A.Units.begin();
-    for (vc = Units.begin(); vc != Units.end(); ++xc, ++vc)
-      if (*vc != *xc)
-        return false;
-  }
+  if (A.Units != Units)
+    return false;
 
   // Both Empty :: thus equal
   if (Comp.empty())
