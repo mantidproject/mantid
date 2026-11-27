@@ -18,6 +18,7 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 
 #include <random>
+#include <ranges>
 
 // Define helper functions to create test workspaces with appropriate
 // instruments set up
@@ -50,10 +51,8 @@ static Mantid::API::MatrixWorkspace_sptr createTestWorkspace(const size_t nhist,
     // won't exactly match
     const double peakCentre(164.0), sigmaSq(16 * 16), peakHeight(0.2);
     for (size_t i = 0; i < nhist; ++i) {
-      auto &dataXi = ws2d->mutableX(i);
-      auto &dataYi = ws2d->mutableY(i);
-      for (auto xit = std::begin(dataXi), yit = std::begin(dataYi); xit != std::end(dataXi); ++xit, ++yit) {
-        *yit = peakHeight * exp(-0.5 * pow(*xit - peakCentre, 2.) / sigmaSq);
+      for (auto &&[x, y] : std::views::zip(ws2d->x(i), ws2d->mutableY(i))) {
+        y = peakHeight * exp(-0.5 * pow(x - peakCentre, 2.) / sigmaSq);
       }
     }
     if (noise == NoiseType::Full) {
