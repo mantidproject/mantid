@@ -15,6 +15,7 @@
 #include <functional>
 #include <iterator>
 #include <ostream>
+#include <ranges>
 
 namespace Mantid {
 
@@ -1245,11 +1246,9 @@ Carries out algebraic division
   std::cerr<<'\n';
   */
   for (cc = Glist.begin(); cc != Glist.end(); ++cc) {
-    std::vector<Acomp>::const_iterator ux, vx;
-    vx = V.begin();
-    for (ux = U.begin(); ux != U.end() && vx != V.end(); ++vx, ++ux) {
-      if (!vx->isNull() && ux->contains(*cc)) {
-        Hpart.addComp(*vx);
+    for (const auto &[u, v] : std::views::zip(U, V)) {
+      if (!v.isNull() && u.contains(*cc)) {
+        Hpart.addComp(v);
       }
     }
     // H exists then combine (note: must do this if a composite divisor)
