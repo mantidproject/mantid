@@ -313,7 +313,7 @@ When writing an algorithm, or code that runs algorithms, follow the same approac
 * Avoid holding large data in data members after ``exec()`` returns.
   Reset or clear them at the end of ``exec()`` so the memory is freed even while the algorithm object is still held by the manager.
 * If C++ code needs to release finished managed algorithms at a specific point, call ``AlgorithmManager::Instance().removeFinishedAlgorithms()``.
-  Do not call ``AlgorithmManager::Instance().clear()`` for this.
+  **Do not** call ``AlgorithmManager::Instance().clear()`` for this.
   ``clear()`` removes every algorithm that is not running, including recently finished ones that the GUI or a caller may still be using.
 
 WorkspaceGroup history from processGroups

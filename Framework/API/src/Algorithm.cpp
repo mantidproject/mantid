@@ -549,7 +549,7 @@ bool Algorithm::executeInternal() {
     this->clearWorkspaceCaches();
     // Prune other finished managed algorithms. This algorithm is not removed here as its
     // garbage-collection time is set into the future when it finishes.
-    if (!isChild()) {
+    if (!this->isChild()) {
       AlgorithmManager::Instance().removeFinishedAlgorithms();
     }
   });
