@@ -55,6 +55,8 @@ LogFilter::LogFilter(const TimeSeriesProperty<double> *timeSeries)
   m_prop.reset(convertToTimeSeriesOfDouble(timeSeries));
 }
 
+LogFilter::~LogFilter() = default;
+
 /**
  * Filter using a TimeSeriesProperty<bool>. True values mark the allowed time
  * intervals.

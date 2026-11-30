@@ -33,6 +33,8 @@ InstrumentBuilder::InstrumentBuilder(const std::string &instrumentName)
                                                                        Types::Core::DateAndTime(), "", "", "3D", "z"));
 }
 
+InstrumentBuilder::~InstrumentBuilder() = default;
+
 /// Adds component to instrument
 void InstrumentBuilder::addComponent(const std::string &compName, const Eigen::Vector3d &position) {
   m_builder.addAssembly(m_root, compName, toV3D(position));

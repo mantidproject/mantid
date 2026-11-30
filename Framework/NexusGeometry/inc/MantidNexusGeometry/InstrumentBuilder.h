@@ -34,6 +34,7 @@ public:
   explicit InstrumentBuilder(const std::string &instrumentName);
   InstrumentBuilder(const InstrumentBuilder &) = delete;
   InstrumentBuilder &operator=(const InstrumentBuilder &) = delete;
+  ~InstrumentBuilder();
   /// Adds component to instrument
   void addComponent(const std::string &compName, const Eigen::Vector3d &position);
   /// Adds tubes (ObjComponentAssemblies) to the last registered bank
