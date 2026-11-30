@@ -17,6 +17,7 @@
 #include "MantidKernel/VectorHelper.h"
 
 #include <algorithm>
+#include <ranges>
 #include <sstream>
 
 using Mantid::API::MantidImage;
@@ -243,10 +244,10 @@ void Workspace2D::setImageYAndE(const API::MantidImage &imageY, const API::Manti
       const auto &rowY = imageY[i];
       const auto &rowE = imageE[i];
       size_t spec = start + static_cast<size_t>(i) * width;
-      auto pE = rowE.begin();
-      for (auto pY = rowY.begin(); pY != rowY.end() && pE != rowE.end(); ++pY, ++pE, ++spec) {
-        data[spec]->mutableY()[0] = *pY;
-        data[spec]->mutableE()[0] = *pE;
+      for (const auto &[y, e] : std::views::zip(rowY, rowE)) {
+        data[spec]->mutableY()[0] = y;
+        data[spec]->mutableE()[0] = e;
+        ++spec;
       }
     }
   } else {

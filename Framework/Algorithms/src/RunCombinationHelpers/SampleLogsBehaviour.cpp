@@ -4,6 +4,7 @@
 //   NScD Oak Ridge National Laboratory, European Spallation Source,
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
+#include <ranges>
 #include <utility>
 
 #include "MantidAPI/MatrixWorkspace.h"
@@ -151,13 +152,7 @@ void SampleLogsBehaviour::setSampleMap(SampleLogsMap &map, const MergeLogType &m
 
   std::vector<double> tolerancesVector = createTolerancesVector(tokenizer.asVector().size(), tolerancesStringVector);
 
-  auto i = tokenizer.begin();
-  auto j = tolerancesVector.begin();
-
-  for (; i != tokenizer.end() && j != tolerancesVector.end(); ++i, ++j) {
-    auto item = *i;
-    auto tolerance = *j;
-
+  for (const auto &[item, tolerance] : std::views::zip(tokenizer, tolerancesVector)) {
     // Check 1: Does the key exist in the primary map? If so ignore it and
     // continue.
     if (skipIfInPrimaryMap && (m_logMap.count(SampleLogsKey(item, mergeType)) != 0)) {
