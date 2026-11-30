@@ -197,9 +197,7 @@ bool ALFInstrumentModel::addSelectedTube(DetectorTube const &tube) {
 
 bool ALFInstrumentModel::hasSelectedTubes() const { return !m_tubes.empty(); }
 
-bool ALFInstrumentModel::tubeExists(DetectorTube const &tube) const {
-  return std::find(m_tubes.cbegin(), m_tubes.cend(), tube) != m_tubes.cend();
-}
+bool ALFInstrumentModel::tubeExists(DetectorTube const &tube) const { return std::ranges::contains(m_tubes, tube); }
 
 std::unique_ptr<Mantid::API::AlgorithmRuntimeProps>
 ALFInstrumentModel::loadProperties(std::string const &filename) const {

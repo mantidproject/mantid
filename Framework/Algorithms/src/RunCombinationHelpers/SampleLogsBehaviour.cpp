@@ -160,13 +160,13 @@ void SampleLogsBehaviour::setSampleMap(SampleLogsMap &map, const MergeLogType &m
 
     // Check 1: Does the key exist in the primary map? If so ignore it and
     // continue.
-    if (skipIfInPrimaryMap && (m_logMap.count(SampleLogsKey(item, mergeType)) != 0)) {
+    if (skipIfInPrimaryMap && (m_logMap.contains(SampleLogsKey(item, mergeType)))) {
       continue;
     }
 
     // Check 2: If the key (sample log name) already exists in this map throw an
     // error.
-    if (map.count(SampleLogsKey(item, mergeType)) != 0) {
+    if (map.contains(SampleLogsKey(item, mergeType))) {
       throw std::invalid_argument("Error when making list of merge items, sample log \"" + item +
                                   "\" defined more than once!");
     }
@@ -174,15 +174,15 @@ void SampleLogsBehaviour::setSampleMap(SampleLogsMap &map, const MergeLogType &m
     // Check 3: If the sample log is one that should not be combined with
     // others, check other incompatible sample logs do not exist too.
     std::set<MergeLogType> uncombinableLogs = {MergeLogType::Sum, MergeLogType::TimeSeries, MergeLogType::List};
-    if (uncombinableLogs.count(mergeType) != 0) {
+    if (uncombinableLogs.contains(mergeType)) {
       bool skipLog = false;
 
       uncombinableLogs.erase(mergeType);
       for (auto &logType : uncombinableLogs) {
-        if (map.count(SampleLogsKey(item, logType)) > 0)
+        if (map.contains(SampleLogsKey(item, logType)))
           throw std::invalid_argument("Error when making list of merge items, sample log " + item +
                                       " being used for two incompatible merge types!");
-        if (skipIfInPrimaryMap && m_logMap.count(SampleLogsKey(item, logType)) > 0)
+        if (skipIfInPrimaryMap && m_logMap.contains(SampleLogsKey(item, logType)))
           skipLog = true;
       }
 

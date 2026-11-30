@@ -92,7 +92,7 @@ void FunctionParameterEstimation::estimateFunctionParameters(
     }
   } else {
     auto const parameterEstimatorName = nameForParameterEstimator(function, parentComposite, functionIndex);
-    if (m_funcMap.find(parameterEstimatorName) != m_funcMap.end()) {
+    if (m_funcMap.contains(parameterEstimatorName)) {
       m_funcMap[parameterEstimatorName](function, estimationData);
     }
   }

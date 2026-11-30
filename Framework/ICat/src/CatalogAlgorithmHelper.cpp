@@ -28,7 +28,7 @@ const std::string CatalogAlgorithmHelper::getIDSError(const HTTPResponse::HTTPSt
                                                           HTTPResponse::HTTP_ACCEPTED};
 
   // HTTP Status is not one of the positive statuses
-  if (successHTTPStatus.find(HTTPStatus) == successHTTPStatus.end()) {
+  if (!successHTTPStatus.contains(HTTPStatus)) {
     // Attempt to parse response as json stream
     Json::Value json;
     ::Json::CharReaderBuilder readerBuilder;

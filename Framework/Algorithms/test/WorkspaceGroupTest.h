@@ -654,6 +654,6 @@ private:
   template <typename VT, typename VA, typename T>
   bool doesExistInVector(const std::vector<VT, VA> &vec, const T &val) const {
     // Where VA is for custom VectorAllocators
-    return (std::find(vec.cbegin(), vec.cend(), val)) != vec.cend();
+    return std::ranges::contains(vec, val);
   }
 };

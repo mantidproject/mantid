@@ -678,7 +678,7 @@ void LoadILLDiffraction::resolveScanType() {
  * @throws runtime_error, if the instrument is not supported
  */
 void LoadILLDiffraction::resolveInstrument() {
-  if (m_instNames.find(m_instName) == m_instNames.end()) {
+  if (!m_instNames.contains(m_instName)) {
     throw std::runtime_error("Instrument " + m_instName + " not supported.");
   } else {
     m_numberDetectorsActual = m_numberDetectorsRead;

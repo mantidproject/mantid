@@ -453,7 +453,7 @@ std::unordered_map<std::string, std::vector<int64_t>> KafkaTopicSubscriber::getO
   std::unordered_map<std::string, std::vector<int64_t>> partitionOffsetMap;
   std::for_each(metadataTopics->cbegin(), metadataTopics->cend(),
                 [&partitionOffsetMap, this](const TopicMetadata *tpc) {
-                  if (std::find(m_topicNames.cbegin(), m_topicNames.cend(), tpc->topic()) != m_topicNames.cend()) {
+                  if (std::ranges::contains(m_topicNames, tpc->topic())) {
                     partitionOffsetMap.insert({tpc->topic(), std::vector<int64_t>(tpc->partitions()->size())});
                   }
                 });

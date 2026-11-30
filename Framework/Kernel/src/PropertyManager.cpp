@@ -141,8 +141,7 @@ void PropertyManager::filterByProperty(Mantid::Kernel::LogFilter *logFilter,
   for (auto &orderedProperty : m_orderedProperties) {
     // cppcheck-suppress invalidLifetime
     std::string const propName = orderedProperty->name();
-    if (std::find(excludedFromFiltering.cbegin(), excludedFromFiltering.cend(), propName) !=
-        excludedFromFiltering.cend()) {
+    if (std::ranges::contains(excludedFromFiltering, propName)) {
       // this log should be excluded from filtering
       continue;
     }
@@ -348,7 +347,7 @@ void PropertyManager::setProperties(const ::Json::Value &jsonValue, IPropertyMan
   const auto memberNames = jsonValue.getMemberNames();
   for (::Json::ArrayIndex i = 0; i < jsonValue.size(); i++) {
     const auto &propName = memberNames[i];
-    if ((propFilename == propName) || (ignoreProperties.find(propName) != ignoreProperties.end())) {
+    if ((propFilename == propName) || (ignoreProperties.contains(propName))) {
       continue;
     }
     const ::Json::Value &propValue = jsonValue[propName];

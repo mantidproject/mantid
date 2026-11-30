@@ -719,7 +719,7 @@ void LoadPSIMuonBin::processHeaderLine(const std::string &line) {
   if (line.contains("Title")) {
     // Find sample log titles from the header
     processTitleHeaderLine(line);
-  } else if (std::find(std::begin(PSI_MONTHS), std::end(PSI_MONTHS), line.substr(5, 3)) != std::end(PSI_MONTHS)) {
+  } else if (std::ranges::contains(PSI_MONTHS, line.substr(5, 3))) {
     // If the line contains a Month in the PSI format then assume it conains a
     // date on the line. 5 is the index of the line that is where the month is
     // found and 3 is the length of the month.

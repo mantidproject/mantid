@@ -101,7 +101,7 @@ void ImageInfoModelMatrixWS::setUnitsInfo(ImageInfoModel::ImageInfo *info, int i
   UnitParametersMap pmap{};
   m_spectrumInfo->getDetectorValues(Units::Empty(), Units::Empty(), emode, false, wsIndex, pmap);
   double efixed = 0.;
-  if (pmap.find(UnitParams::efixed) != pmap.end()) {
+  if (pmap.contains(UnitParams::efixed)) {
     efixed = pmap[UnitParams::efixed];
   }
   // if it's not possible to find an efixed we are forced to treat is as elastic

@@ -174,7 +174,7 @@ public:
       notebookLines.emplace_back(line);
 
     // Check that the expected line does appear in the output
-    TS_ASSERT(std::find(notebookLines.cbegin(), notebookLines.cend(), result) != notebookLines.cend())
+    TS_ASSERT(std::ranges::contains(notebookLines, result))
 
     AnalysisDataService::Instance().remove("test_output_workspace");
     AnalysisDataService::Instance().remove("test_input_workspace");
@@ -209,8 +209,8 @@ public:
       notebookLines.emplace_back(line);
 
     // Check that the expected lines do appear in the output
-    TS_ASSERT(std::find(notebookLines.cbegin(), notebookLines.cend(), result_markdown) != notebookLines.cend())
-    TS_ASSERT(std::find(notebookLines.cbegin(), notebookLines.cend(), result_code) != notebookLines.cend())
+    TS_ASSERT(std::ranges::contains(notebookLines, result_markdown))
+    TS_ASSERT(std::ranges::contains(notebookLines, result_code))
 
     AnalysisDataService::Instance().remove("test_output_workspace");
     AnalysisDataService::Instance().remove("test_input_workspace");
@@ -254,8 +254,8 @@ public:
       notebookLines.emplace_back(line);
 
     // Check that the expected lines do appear in the output
-    TS_ASSERT(std::find(notebookLines.cbegin(), notebookLines.cend(), result_markdown) != notebookLines.cend())
-    TS_ASSERT(std::find(notebookLines.cbegin(), notebookLines.cend(), result_code) != notebookLines.cend())
+    TS_ASSERT(std::ranges::contains(notebookLines, result_markdown))
+    TS_ASSERT(std::ranges::contains(notebookLines, result_code))
 
     AnalysisDataService::Instance().remove("test_output_workspace");
     AnalysisDataService::Instance().remove("test_input_workspace");
@@ -289,7 +289,7 @@ public:
       notebookLines.emplace_back(line);
 
     // Check that the expected line does appear in the output
-    TS_ASSERT(std::find(notebookLines.cbegin(), notebookLines.cend(), result) != notebookLines.cend())
+    TS_ASSERT(std::ranges::contains(notebookLines, result))
 
     AnalysisDataService::Instance().remove("test_output_workspace");
     AnalysisDataService::Instance().remove("test_inp\\ut_workspace");

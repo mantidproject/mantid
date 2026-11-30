@@ -1046,8 +1046,7 @@ void InstrumentActor::setDataIntegrationRange(const double &xmin, const double &
       const auto &spectrumDefinition = spectrumInfo.spectrumDefinition(i);
       // Ignore monitors if they are masked on the view
       if (spectrumDefinition.size() == 1 &&
-          (std::find(monitorIndices.begin(), monitorIndices.end(), i) != monitorIndices.end() ||
-           (maskWksp && maskWksp->isMasked(static_cast<int>(i)))))
+          (std::ranges::contains(monitorIndices, i) || (maskWksp && maskWksp->isMasked(static_cast<int>(i)))))
         continue;
 
       auto sum = m_integratedSignal[i];

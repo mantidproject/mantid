@@ -353,7 +353,7 @@ void LoadEventNexus::setTopEntryName() {
   std::set<std::string> goodEntries{"entry", "raw_data_1"};
   auto allEntries = m_file->getEntries();
   for (std::string goodEntry : goodEntries) {
-    if (allEntries.count(goodEntry) != 0 && allEntries[goodEntry] != "SDS") {
+    if (allEntries.contains(goodEntry) && allEntries[goodEntry] != "SDS") {
       firstGoodEntry = std::move(goodEntry);
       break;
     }

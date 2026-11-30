@@ -1057,7 +1057,7 @@ public:
     for( int i = 0; i < nHist; ++i )
     {
       TS_ASSERT(spectrumInfo.hasDetectors(i));
-      if( masking.count(i) == 0 )
+      if( !masking.contains(i) )
       {
         TS_ASSERT_EQUALS(spectrumInfo.isMasked(i), false);
       }

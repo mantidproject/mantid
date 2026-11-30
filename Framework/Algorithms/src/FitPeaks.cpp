@@ -578,8 +578,7 @@ std::map<std::string, std::string> FitPeaks::validateInputs() {
     // it is acceptable to be missing parameters
     const bool failed = std::any_of(suppliedParameterNames.cbegin(), suppliedParameterNames.cend(),
                                     [&functionParameterNames](const auto &parName) {
-                                      return std::find(functionParameterNames.begin(), functionParameterNames.end(),
-                                                       parName) == functionParameterNames.end();
+                                      return !std::ranges::contains(functionParameterNames, parName);
                                     });
     if (failed) {
       std::string msg = "Specified invalid parameter for peak function";
@@ -1761,8 +1760,7 @@ bool estimateBackgroundParameters(const Histogram &histogram, const std::pair<si
  * @return :: flag whether the specified peak profile observable
  */
 bool FitPeaks::isObservablePeakProfile(const std::string &peakprofile) {
-  return (std::find(supported_peak_profiles.begin(), supported_peak_profiles.end(), peakprofile) !=
-          supported_peak_profiles.end());
+  return (std::ranges::contains(supported_peak_profiles, peakprofile));
 }
 
 //----------------------------------------------------------------------------------------------

@@ -70,6 +70,6 @@ private:
   }
 
   bool symOpExistsInCollection(const SymmetryOperation &op, const std::vector<SymmetryOperation> &collection) {
-    return std::find(collection.begin(), collection.end(), op) != collection.end();
+    return std::ranges::contains(collection, op);
   }
 };

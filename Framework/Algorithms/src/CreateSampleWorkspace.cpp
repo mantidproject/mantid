@@ -226,7 +226,7 @@ void CreateSampleWorkspace::exec() {
   }
 
   std::string functionString;
-  if (m_preDefinedFunctionmap.find(preDefinedFunction) != m_preDefinedFunctionmap.end()) {
+  if (m_preDefinedFunctionmap.contains(preDefinedFunction)) {
     // extract pre-defined string
     functionString = m_preDefinedFunctionmap[preDefinedFunction];
   }

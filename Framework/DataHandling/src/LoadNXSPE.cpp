@@ -125,7 +125,7 @@ void LoadNXSPE::exec() {
   std::vector<double> temporary;
   double fixed_energy, psi = 0.;
 
-  if (!entries.count("fixed_energy")) {
+  if (!entries.contains("fixed_energy")) {
     throw std::invalid_argument("fixed_energy field was not found");
   }
   file.openData("fixed_energy");
@@ -133,7 +133,7 @@ void LoadNXSPE::exec() {
   fixed_energy = temporary.at(0);
   file.closeData();
 
-  if (entries.count("psi")) {
+  if (entries.contains("psi")) {
     file.openData("psi");
     file.getData(temporary);
     psi = temporary.at(0);
@@ -145,7 +145,7 @@ void LoadNXSPE::exec() {
   }
 
   int kikfscaling = 0;
-  if (entries.count("ki_over_kf_scaling")) {
+  if (entries.contains("ki_over_kf_scaling")) {
     file.openData("ki_over_kf_scaling");
     std::vector<int> temporaryint;
     file.getData(temporaryint);
@@ -158,7 +158,7 @@ void LoadNXSPE::exec() {
   file.openGroup("data", "NXdata");
   entries = file.getEntries();
 
-  if (!entries.count("data")) {
+  if (!entries.contains("data")) {
     throw std::invalid_argument("data field was not found");
   }
   file.openData("data");
@@ -169,7 +169,7 @@ void LoadNXSPE::exec() {
   file.getData(data);
   file.closeData();
 
-  if (!entries.count("error")) {
+  if (!entries.contains("error")) {
     throw std::invalid_argument("error field was not found");
   }
   file.openData("error");
@@ -177,7 +177,7 @@ void LoadNXSPE::exec() {
   file.getData(error);
   file.closeData();
 
-  if (!entries.count("energy")) {
+  if (!entries.contains("energy")) {
     throw std::invalid_argument("energy field was not found");
   }
   file.openData("energy");
@@ -185,7 +185,7 @@ void LoadNXSPE::exec() {
   file.getData(energies);
   file.closeData();
 
-  if (!entries.count("azimuthal")) {
+  if (!entries.contains("azimuthal")) {
     throw std::invalid_argument("azimuthal field was not found");
   }
   file.openData("azimuthal");
@@ -193,7 +193,7 @@ void LoadNXSPE::exec() {
   file.getData(azimuthal);
   file.closeData();
 
-  if (!entries.count("azimuthal_width")) {
+  if (!entries.contains("azimuthal_width")) {
     throw std::invalid_argument("azimuthal_width field was not found");
   }
   file.openData("azimuthal_width");
@@ -201,7 +201,7 @@ void LoadNXSPE::exec() {
   file.getData(azimuthal_width);
   file.closeData();
 
-  if (!entries.count("polar")) {
+  if (!entries.contains("polar")) {
     throw std::invalid_argument("polar field was not found");
   }
   file.openData("polar");
@@ -209,7 +209,7 @@ void LoadNXSPE::exec() {
   file.getData(polar);
   file.closeData();
 
-  if (!entries.count("polar_width")) {
+  if (!entries.contains("polar_width")) {
     throw std::invalid_argument("polar_width field was not found");
   }
   file.openData("polar_width");
@@ -219,7 +219,7 @@ void LoadNXSPE::exec() {
 
   // distance might not have been saved in all NXSPE files
   std::vector<double> distance;
-  if (entries.count("distance")) {
+  if (entries.contains("distance")) {
     file.openData("distance");
     file.getData(distance);
     file.closeData();
@@ -230,7 +230,7 @@ void LoadNXSPE::exec() {
   file.openGroup("instrument", "NXinstrument");
   entries = file.getEntries();
   std::string instrument_name;
-  if (entries.count("name")) {
+  if (entries.contains("name")) {
     file.openData("name");
     instrument_name = file.getStrData();
     file.closeData();

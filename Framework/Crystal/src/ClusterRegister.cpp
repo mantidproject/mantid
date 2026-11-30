@@ -61,9 +61,9 @@ public:
     GroupType containingNone;
     // ------------- Find equivalent sets
     for (auto &cluster : m_groups) {
-      if (cluster.find(aLabel) != cluster.end()) {
+      if (cluster.contains(aLabel)) {
         containingAny.emplace_back(cluster);
-      } else if (cluster.find(bLabel) != cluster.end()) {
+      } else if (cluster.contains(bLabel)) {
         containingAny.emplace_back(cluster);
       } else {
         containingNone.emplace_back(cluster); // Current iterated set contains
@@ -146,8 +146,8 @@ void ClusterRegister::merge(const DisjointElement &a, const DisjointElement &b) 
     const int &bId = b.getId();
 
     size_t hash = m_Impl->m_labelHasher(ordered_pair(aId, bId));
-    if (m_Impl->m_labelHash.find(hash) == m_Impl->m_labelHash.end()) // Only if this pair combination has not
-                                                                     // already been processed
+    if (!m_Impl->m_labelHash.contains(hash)) // Only if this pair combination has not
+                                             // already been processed
     {
       m_Impl->insert(a, b);
       m_Impl->m_unique.erase(aId);

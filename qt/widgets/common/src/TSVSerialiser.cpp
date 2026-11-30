@@ -115,9 +115,9 @@ void TSVSerialiser::parseLines(const std::string &lines) {
   }
 }
 
-bool TSVSerialiser::hasLine(const std::string &name) const { return (m_lines.find(name) != m_lines.end()); }
+bool TSVSerialiser::hasLine(const std::string &name) const { return (m_lines.contains(name)); }
 
-bool TSVSerialiser::hasSection(const std::string &name) const { return (m_sections.find(name) != m_sections.end()); }
+bool TSVSerialiser::hasSection(const std::string &name) const { return (m_sections.contains(name)); }
 
 std::vector<std::string> TSVSerialiser::values(const std::string &name, size_t i) const {
   // Select correct line with lineAsString, parse it, then return values

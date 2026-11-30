@@ -149,7 +149,7 @@ bool BoxControllerNeXusIO::openFile(const std::string &fileName, const std::stri
   // we are in MD workspace Class  group now
   std::map<std::string, std::string> groupEntries;
   m_File->getEntries(groupEntries);
-  if (groupEntries.find(g_EventGroupName) != groupEntries.end()) // yes, open it
+  if (groupEntries.contains(g_EventGroupName)) // yes, open it
     OpenAndCheckEventGroup();
   else // create and open it
     CreateEventGroup();
@@ -227,7 +227,7 @@ void BoxControllerNeXusIO::prepareNxSToWrite_CurVersion() {
   std::string EventData("event_data");
   std::map<std::string, std::string> groupEntries;
   m_File->getEntries(groupEntries);
-  if (groupEntries.find(EventData) != groupEntries.end()) // yes, open it
+  if (groupEntries.contains(EventData)) // yes, open it
   {
     prepareNxSdata_CurVersion();
   } else // no, create it
@@ -303,7 +303,7 @@ void BoxControllerNeXusIO::getDiskBufferFileData() {
 
   std::map<std::string, std::string> groupEntries;
   m_File->getEntries(groupEntries);
-  if (groupEntries.find(g_DBDataName) != groupEntries.end()) // data exist, open it
+  if (groupEntries.contains(g_DBDataName)) // data exist, open it
   {
     // Read the free space blocks in from the existing file
     m_File->readData(g_DBDataName, freeSpaceBlocks);
@@ -415,7 +415,7 @@ void BoxControllerNeXusIO::adjustEventDataBlock(std::vector<FloatOrDouble> &Bloc
                                                 const std::string &accessMode) const {
   // check the validity of accessMode
   const std::vector<std::string> validAccessModes{"READ", "WRITE"};
-  if (std::find(validAccessModes.begin(), validAccessModes.end(), accessMode) == validAccessModes.end())
+  if (!std::ranges::contains(validAccessModes, accessMode))
     throw std::runtime_error("Unknown access mode");
 
   switch (m_EventDataVersion) {

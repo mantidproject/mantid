@@ -1539,7 +1539,7 @@ void ConfigServiceImpl::appendDataSearchSubDir(const std::string &subdir) {
     try {
       newDirPath = std::filesystem::path(path) / subDirPath;
       // only add new path if it isn't already there
-      if (std::find(newDataDirs.begin(), newDataDirs.end(), newDirPath.string()) == newDataDirs.end())
+      if (!std::ranges::contains(newDataDirs, newDirPath.string()))
         newDataDirs.emplace_back(newDirPath.string());
     } catch (const std::exception &) {
       continue;

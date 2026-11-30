@@ -93,7 +93,7 @@ void LoadMuonLog::addLogValueFromIndex(MuonNexusReader &nxload, const int &index
   std::string logNameLower = nxload.getLogName(index);
   toLower(logNameLower);
   // check if log name already exists
-  if (logNames.find(logNameLower) != logNames.end()) {
+  if (logNames.contains(logNameLower)) {
     g_log.warning("The log " + newLogName +
                   " is already in the nexus file. The sample log names are "
                   "case insensitive.");

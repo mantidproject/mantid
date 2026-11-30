@@ -452,8 +452,7 @@ void Algorithm::lockWorkspaces() {
     if (ws) {
       // The workspace property says to do locking,
       // AND it has NOT already been write-locked
-      if (outputWorkspaceProp->isLocking() && std::find(m_writeLockedWorkspaces.begin(), m_writeLockedWorkspaces.end(),
-                                                        ws) == m_writeLockedWorkspaces.end()) {
+      if (outputWorkspaceProp->isLocking() && !std::ranges::contains(m_writeLockedWorkspaces, ws)) {
         // Write-lock it if not already
         debugLog << "Write-locking " << ws->getName() << '\n';
         ws->getLock()->writeLock();
@@ -468,8 +467,7 @@ void Algorithm::lockWorkspaces() {
     if (ws) {
       // The workspace property says to do locking,
       // AND it has NOT already been write-locked
-      if (inputWorkspaceProp->isLocking() && std::find(m_writeLockedWorkspaces.begin(), m_writeLockedWorkspaces.end(),
-                                                       ws) == m_writeLockedWorkspaces.end()) {
+      if (inputWorkspaceProp->isLocking() && !std::ranges::contains(m_writeLockedWorkspaces, ws)) {
         // Read-lock it if not already write-locked
         debugLog << "Read-locking " << ws->getName() << '\n';
         ws->getLock()->readLock();
@@ -1787,7 +1785,7 @@ void Algorithm::setAlgStartupLogging(const bool enabled) { m_isAlgStartupLogging
 bool Algorithm::getAlgStartupLogging() const { return m_isAlgStartupLoggingEnabled; }
 
 bool Algorithm::isCompoundProperty(const std::string &name) const {
-  return std::find(m_reservedList.cbegin(), m_reservedList.cend(), name) != m_reservedList.cend();
+  return std::ranges::contains(m_reservedList, name);
 }
 
 void Algorithm::enableCheckForStringArrayWorkspaceOutputs(const bool enabled) {

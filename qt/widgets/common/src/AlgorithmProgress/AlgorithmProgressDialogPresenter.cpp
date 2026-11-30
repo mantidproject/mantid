@@ -23,7 +23,7 @@ AlgorithmProgressDialogPresenter::AlgorithmProgressDialogPresenter(QWidget *pare
 
   for (const auto &alg : runningAlgorithms) {
     if ((alg) && (alg->isRunning())) {
-      if (m_progressBars.count(alg->getAlgorithmID()) == 0) {
+      if (!m_progressBars.contains(alg->getAlgorithmID())) {
         algorithmStartedSlot(alg->getAlgorithmID());
       }
     }
@@ -41,7 +41,7 @@ void AlgorithmProgressDialogPresenter::algorithmStartedSlot(Mantid::API::Algorit
   // original algorithm has already finished, before we got a shared pointer.
   // This ensures that the tracking only looks after an algorithm that has not
   // finished
-  if (m_progressBars.find(alg) == m_progressBars.end()) {
+  if (!m_progressBars.contains(alg)) {
     if (algInstance) {
       auto treeItem = m_view->addAlgorithm(algInstance);
       m_progressBars.insert(std::make_pair(alg, treeItem));
@@ -63,12 +63,12 @@ void AlgorithmProgressDialogPresenter::updateProgressBarSlot(Mantid::API::Algori
                                                              const int progressPrecision) {
   // if the algorithm isn't contained in the progress bar tree, then pretend it
   // just started
-  if (m_progressBars.count(alg) == 0) {
+  if (!m_progressBars.contains(alg)) {
     algorithmStartedSlot(alg);
 
     // the algorithm did not have an active instance, and was not created,
     // it has already finished, so don't do any work updating
-    if (m_progressBars.count(alg) == 0) {
+    if (!m_progressBars.contains(alg)) {
       return;
     }
   }
@@ -83,7 +83,7 @@ void AlgorithmProgressDialogPresenter::algorithmEndedSlot(Mantid::API::Algorithm
   // if the algorithm has an active widget, then delete it
   // if the count is actually 0, then the algorithm ended
   // before a widget was ever made or displayed, so we avoid doing any work
-  if (m_progressBars.count(alg) != 0) {
+  if (m_progressBars.contains(alg)) {
     // keep the pointer to the QTreeItemWidget
     const auto item = m_progressBars.at(alg).first;
     m_progressBars.erase(alg);

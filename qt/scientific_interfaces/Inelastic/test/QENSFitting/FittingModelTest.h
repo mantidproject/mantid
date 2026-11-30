@@ -431,8 +431,8 @@ public:
     m_model->setDefaultParameterValue("Amplitude", 1.5, 0);
 
     auto paramMap = m_model->getDefaultParameters(0);
-    TS_ASSERT(paramMap.find("f0.f0.f1.f0.Amplitude") != paramMap.end());
-    TS_ASSERT(paramMap.find("f0.f0.f1.f1.Amplitude") != paramMap.end());
+    TS_ASSERT(paramMap.contains("f0.f0.f1.f0.Amplitude"));
+    TS_ASSERT(paramMap.contains("f0.f0.f1.f1.Amplitude"));
     TS_ASSERT(paramMap.at("f0.f0.f1.f0.Amplitude").value == 1.5);
     TS_ASSERT(paramMap.at("f0.f0.f1.f1.Amplitude").value == 1.5);
   }

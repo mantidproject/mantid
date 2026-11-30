@@ -61,15 +61,15 @@ constructActions(std::optional<std::map<std::string, std::string>> const &availa
   std::map<std::string, std::string> actions;
   if (availableActions)
     actions = availableActions.value();
-  if (actions.find("Plot Spectra") == actions.end())
+  if (!actions.contains("Plot Spectra"))
     actions["Plot Spectra"] = "Plot Spectra";
-  if (actions.find("Plot Bins") == actions.end())
+  if (!actions.contains("Plot Bins"))
     actions["Plot Bins"] = "Plot Bins";
-  if (actions.find("Open Slice Viewer") == actions.end())
+  if (!actions.contains("Open Slice Viewer"))
     actions["Open Slice Viewer"] = "Open Slice Viewer";
-  if (actions.find("Plot Tiled") == actions.end())
+  if (!actions.contains("Plot Tiled"))
     actions["Plot Tiled"] = "Plot Tiled";
-  if (actions.find("Plot 3D Surface") == actions.end())
+  if (!actions.contains("Plot 3D Surface"))
     actions["Plot 3D Surface"] = "Plot 3D Surface";
   return actions;
 }

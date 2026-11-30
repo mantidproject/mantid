@@ -174,7 +174,7 @@ public:
   /// Returns true if the given class is currently registered.
   /// @param className :: the name of the class you wish to check
   /// @returns true is the class is subscribed
-  bool exists(const std::string &className) const { return _map.find(className) != _map.end(); }
+  bool exists(const std::string &className) const { return _map.contains(className); }
 
   /// Returns the keys in the map
   /// @return A string vector of keys

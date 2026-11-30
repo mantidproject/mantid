@@ -109,7 +109,7 @@ void AlgorithmFactoryImpl::unsubscribe(const std::string &algorithmName, const i
 bool AlgorithmFactoryImpl::exists(const std::string &algorithmName, const int version) {
   if (version == -1) // Find anything
   {
-    return (m_vmap.find(algorithmName) != m_vmap.end());
+    return (m_vmap.contains(algorithmName));
   } else {
     std::string key = this->createName(algorithmName, version);
     return Kernel::DynamicFactory<Algorithm>::exists(key);
@@ -194,7 +194,7 @@ const std::vector<std::string> AlgorithmFactoryImpl::getKeys(bool includeHidden)
       for (std::vector<std::string>::const_iterator itCategories = categories.begin(); itCategories != itCategoriesEnd;
            ++itCategories) {
         // if the entry is not in the set of hidden categories
-        if (hiddenCategories.find(*itCategories) == hiddenCategories.end()) {
+        if (!hiddenCategories.contains(*itCategories)) {
           toBeRemoved = false;
         }
       }
@@ -276,7 +276,7 @@ const std::map<std::string, bool> AlgorithmFactoryImpl::getCategoriesWithState()
          ++itCategories) {
       bool isHidden = true;
       // check if the category is hidden
-      if (hiddenCategories.find(*itCategories) == hiddenCategories.end()) {
+      if (!hiddenCategories.contains(*itCategories)) {
         isHidden = false;
       }
       resultCategories[*itCategories] = isHidden;
@@ -370,7 +370,7 @@ std::vector<AlgorithmDescriptor> AlgorithmFactoryImpl::getDescriptors(bool inclu
       for (auto &categoryLayer : categoryLayers) {
         currentLayer.append(categoryLayer);
 
-        if (hiddenCategories.find(currentLayer) != hiddenCategories.end()) {
+        if (hiddenCategories.contains(currentLayer)) {
           // Category is hidden, no need to check any others.
           categoryIsHidden = true;
           break;

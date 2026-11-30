@@ -327,7 +327,7 @@ void SpectrumInfo::getDetectorValues(const Kernel::Unit &inputUnit, const Kernel
     } catch (const std::runtime_error &e) {
       g_log.warning(e.what());
     }
-    if (emode != Kernel::DeltaEMode::Elastic && pmap.find(UnitParams::efixed) == pmap.end()) {
+    if (emode != Kernel::DeltaEMode::Elastic && !pmap.contains(UnitParams::efixed)) {
       try {
         pmap[UnitParams::efixed] = m_experimentInfo.getEFixedForDetectorIndex(firstDetectorIndex(wsIndex), emode);
         g_log.debug() << "Detector: " << firstDetectorID(wsIndex) << " EFixed: " << pmap[UnitParams::efixed] << "\n";
@@ -339,7 +339,7 @@ void SpectrumInfo::getDetectorValues(const Kernel::Unit &inputUnit, const Kernel
     try {
       std::set<std::string> diffConstUnits = {"dSpacing", "MomentumTransfer", "Empty"};
       if ((emode == Kernel::DeltaEMode::Elastic) &&
-          (diffConstUnits.count(inputUnit.unitID()) || diffConstUnits.count(outputUnit.unitID()))) {
+          (diffConstUnits.contains(inputUnit.unitID()) || diffConstUnits.contains(outputUnit.unitID()))) {
         std::vector<detid_t> warnDetIds;
         auto diffConstsMap = diffractometerConstants(wsIndex, warnDetIds);
         pmap.insert(diffConstsMap.begin(), diffConstsMap.end());

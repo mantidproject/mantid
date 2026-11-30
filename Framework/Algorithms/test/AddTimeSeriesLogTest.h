@@ -47,8 +47,8 @@ public:
     const auto allowedValues = prop->allowedValues();
 
     TS_ASSERT_EQUALS(2, allowedValues.size());
-    TS_ASSERT(std::find(allowedValues.begin(), allowedValues.end(), "int") != allowedValues.end());
-    TS_ASSERT(std::find(allowedValues.begin(), allowedValues.end(), "double") != allowedValues.end());
+    TS_ASSERT(std::ranges::contains(allowedValues, "int"));
+    TS_ASSERT(std::ranges::contains(allowedValues, "double"));
   }
 
   void test_delete_existing_removes_complete_log_first() {

@@ -328,7 +328,7 @@ public:
   // template<typename ContainerType, typename ElementType>
   template <class ContainerType>
   bool doesContainIndex(const ContainerType &container, const typename ContainerType::value_type element) {
-    return std::find(container.begin(), container.end(), element) != container.end();
+    return std::ranges::contains(container, element);
   }
 
   void test_isWithinBounds() {

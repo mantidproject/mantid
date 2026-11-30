@@ -367,7 +367,7 @@ void adjustTimeOfFlightISISLegacy(Nexus::File &file, T localWorkspace, const std
       const std::string &mon = bankNames[i];
       file.openGroup(mon, classType);
       entries = file.getEntries();
-      if (entries.find("event_time_bins") == entries.end()) {
+      if (!entries.contains("event_time_bins")) {
         // bins = entries.find("time_of_flight"); // I think time_of_flight
         // doesn't work here
         // if (bins == entries.end())

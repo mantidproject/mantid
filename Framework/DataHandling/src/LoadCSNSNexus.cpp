@@ -91,7 +91,7 @@ Types::Core::DateAndTime LoadCSNSNexus::getExperimentTime(const std::string &typ
   std::string expTime;
   m_file->openGroup(m_entry, "NXentry");
   std::map<std::string, std::string> entries = m_file->getEntries();
-  if (entries.find(typeName) != entries.end())
+  if (entries.contains(typeName))
 
     m_file->readData(typeName, expTime);
   else

@@ -120,8 +120,7 @@ void fillStaticWorkspace(const API::MatrixWorkspace_sptr &ws, const LegacyNexus:
     for (specnum_t pixel_no = 0; pixel_no < nPixels; ++pixel_no) {
       specnum_t currentSpectrum =
           static_cast<specnum_t>(initialSpectrum) + tube_no * static_cast<specnum_t>(nPixels) + pixel_no;
-      if (excludeDetectorIDs != 0 && std::find(acceptedDetectorIDs.cbegin(), acceptedDetectorIDs.cend(),
-                                               currentSpectrum) == acceptedDetectorIDs.end()) {
+      if (excludeDetectorIDs != 0 && !std::ranges::contains(acceptedDetectorIDs, currentSpectrum)) {
         nSkipped++;
         continue;
       }
@@ -427,8 +426,7 @@ void LoadILLTOF2::loadInstrumentDetails(const LegacyNexus::NXEntry &firstEntry) 
 
   m_instrumentName = firstEntry.getString(m_instrumentAddress + "/name");
 
-  if (std::find(SUPPORTED_INSTRUMENTS.begin(), SUPPORTED_INSTRUMENTS.end(), m_instrumentName) ==
-      SUPPORTED_INSTRUMENTS.end()) {
+  if (!std::ranges::contains(SUPPORTED_INSTRUMENTS, m_instrumentName)) {
     std::string message = "The instrument " + m_instrumentName + " is not valid for this loader!";
     throw std::runtime_error(message);
   }

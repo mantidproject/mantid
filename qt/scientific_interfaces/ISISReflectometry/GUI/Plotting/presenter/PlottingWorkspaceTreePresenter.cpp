@@ -147,8 +147,7 @@ bool PlottingWorkspaceTreePresenter::matchesFilter(PlottingWorkspaceTreeItemStat
 }
 
 bool PlottingWorkspaceTreePresenter::outputTypeEnabled(PlottingWorkspaceTreeItemState const &node) const {
-  return std::find(m_filterOutputTypes.cbegin(), m_filterOutputTypes.cend(), node.reducedOutputType) !=
-         m_filterOutputTypes.cend();
+  return std::ranges::contains(m_filterOutputTypes, node.reducedOutputType);
 }
 
 void PlottingWorkspaceTreePresenter::clearSelection() {
@@ -167,7 +166,7 @@ std::vector<std::string> PlottingWorkspaceTreePresenter::selectedPlottingWorkspa
                node->selectionMode != PlottingWorkspaceTreeSelectionMode::None &&
                !isAtomicWorkspaceGroup(parentPath(path))) {
       auto name = node->workspaceName;
-      if (std::find(workspaces.cbegin(), workspaces.cend(), name) == workspaces.cend()) {
+      if (!std::ranges::contains(workspaces, name)) {
         workspaces.emplace_back(std::move(name));
       }
     }
@@ -223,7 +222,7 @@ void PlottingWorkspaceTreePresenter::appendWorkspaceNames(PlottingWorkspaceTreeP
     if (node.itemType == PlottingWorkspaceTreeItemType::Workspace &&
         node.selectionMode != PlottingWorkspaceTreeSelectionMode::None) {
       auto name = node.workspaceName;
-      if (std::find(workspaceNames.cbegin(), workspaceNames.cend(), name) == workspaceNames.cend()) {
+      if (!std::ranges::contains(workspaceNames, name)) {
         workspaceNames.emplace_back(std::move(name));
       }
     } else {

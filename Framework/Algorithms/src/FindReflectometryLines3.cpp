@@ -147,7 +147,7 @@ bool FindReflectometryLines3::fitStatusIsAccepted(const std::string &fitStatus, 
   if (acceptChangesInParameters) {
     acceptedStatuses.emplace_back(API::MinimizerStatus::CHANGES_IN_PARAMETER_TOO_SMALL);
   }
-  return std::find(acceptedStatuses.cbegin(), acceptedStatuses.cend(), fitStatus) != acceptedStatuses.cend();
+  return std::ranges::contains(acceptedStatuses, fitStatus);
 }
 
 void FindReflectometryLines3::init() {

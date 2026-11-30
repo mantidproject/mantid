@@ -305,7 +305,7 @@ public:
 
     auto helpMsgs = alg.validateInputs();
 
-    TS_ASSERT(helpMsgs.find("MaxOrder") != helpMsgs.cend())
+    TS_ASSERT(helpMsgs.contains("MaxOrder"))
   }
 
 private:

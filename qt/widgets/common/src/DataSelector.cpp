@@ -340,7 +340,7 @@ QString DataSelector::getWsNameFromFiles() const {
   QString baseName = qfio.completeBaseName();
 
   // make up a name for the group workspace, if multiple files are specified
-  if (m_uiForm.rfFileInput->allowMultipleFiles() && filepath.count(",") > 0) {
+  if (m_uiForm.rfFileInput->allowMultipleFiles() && filepath.contains(",")) {
     baseName += "_group";
   }
 

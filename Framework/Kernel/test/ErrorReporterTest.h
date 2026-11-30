@@ -52,8 +52,7 @@ public:
         "ParaView",   "application", "host", "mantidSha1", "mantidVersion", "osArch",  "osName",
         "osReadable", "osVersion",   "uid",  "facility",   "upTime",        "exitCode"};
     for (auto expectedMember : expectedMembers) {
-      TSM_ASSERT(expectedMember + " not found",
-                 std::find(members.begin(), members.end(), expectedMember) != members.end());
+      TSM_ASSERT(expectedMember + " not found", std::ranges::contains(members, expectedMember));
     }
 
     TS_ASSERT_EQUALS(root["application"].asString(), name);
@@ -86,8 +85,7 @@ public:
         "ParaView",  "application", "host",     "mantidSha1", "mantidVersion", "osArch",  "osName", "osReadable",
         "osVersion", "uid",         "facility", "upTime",     "exitCode",      "textBox", "name",   "email"};
     for (auto expectedMember : expectedMembers) {
-      TSM_ASSERT(expectedMember + " not found",
-                 std::find(members.begin(), members.end(), expectedMember) != members.end());
+      TSM_ASSERT(expectedMember + " not found", std::ranges::contains(members, expectedMember));
     }
 
     TS_ASSERT_EQUALS(root["application"].asString(), name);
@@ -112,8 +110,7 @@ public:
         "osName",   "osReadable",  "osVersion", "uid",        "facility",      "upTime",
         "exitCode", "textBox",     "name",      "email",      "stacktrace",    "cppCompressedTraces"};
     for (auto expectedMember : expectedMembers) {
-      TSM_ASSERT(expectedMember + " not found",
-                 std::find(members.begin(), members.end(), expectedMember) != members.end());
+      TSM_ASSERT(expectedMember + " not found", std::ranges::contains(members, expectedMember));
     }
 
     TS_ASSERT_EQUALS(root["application"].asString(), name);
@@ -141,8 +138,7 @@ public:
         "exitCode", "textBox",     "name",      "email",      "stacktrace",    "upTime",
         "exitCode", "textBox",     "name",      "email",      "stacktrace",    "cppCompressedTraces"};
     for (auto expectedMember : expectedMembers) {
-      TSM_ASSERT(expectedMember + " not found",
-                 std::find(members.begin(), members.end(), expectedMember) != members.end());
+      TSM_ASSERT(expectedMember + " not found", std::ranges::contains(members, expectedMember));
     }
 
     TS_ASSERT_EQUALS(root["application"].asString(), name);

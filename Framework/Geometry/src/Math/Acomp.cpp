@@ -1234,7 +1234,7 @@ Carries out algebraic division
     Acomp &Vitem = V.back();
     int cell;
     while ((cell = cc->itemN(itemCnt))) {
-      if (Gmap.find(cell) != Gmap.end())
+      if (Gmap.contains(cell))
         Uitem.addUnitItem(cell);
       else
         Vitem.addUnitItem(cell);
