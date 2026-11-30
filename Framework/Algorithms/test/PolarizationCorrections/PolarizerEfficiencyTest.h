@@ -58,7 +58,7 @@ public:
     polariserEfficiency->execute();
 
     const auto &workspaces = AnalysisDataService::Instance().getObjectNames();
-    TS_ASSERT(std::find(workspaces.cbegin(), workspaces.cend(), "psm") != workspaces.cend());
+    TS_ASSERT(std::ranges::contains(workspaces, "psm"));
   }
 
   void test_spin_configurations() {

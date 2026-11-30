@@ -280,7 +280,7 @@ TableWorkspace *TableWorkspace::doCloneColumns(const std::vector<std::string> &c
   ws->setRowCount(rowCount());
   auto it = m_columns.cbegin();
   while (it != m_columns.cend()) {
-    if (colNames.end() != std::find(colNames.begin(), colNames.end(), (**it).name())) {
+    if (std::ranges::contains(colNames, (**it).name())) {
       ws->addColumn(std::shared_ptr<API::Column>((*it)->clone()));
     }
     ++it;

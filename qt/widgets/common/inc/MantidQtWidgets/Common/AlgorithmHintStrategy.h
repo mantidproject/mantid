@@ -25,9 +25,7 @@ public:
       : m_algorithm(Mantid::API::AlgorithmManager::Instance().create(algorithmName)),
         m_blacklist(std::move(blacklist)) {}
 
-  bool isBlacklisted(std::string const &propertyName) {
-    return std::find(m_blacklist.cbegin(), m_blacklist.cend(), propertyName) != m_blacklist.cend();
-  }
+  bool isBlacklisted(std::string const &propertyName) { return std::ranges::contains(m_blacklist, propertyName); }
 
   std::vector<Hint> createHints() override {
     std::vector<Hint> hints;

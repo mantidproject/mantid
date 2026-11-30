@@ -107,7 +107,7 @@ void LoadMcStas::exec() {
     H5Util::readStringAttribute(dataset, attributeName, nameAttrValue);
     if (nameAttrValue.contains("Neutron_ID")) {
       eventEntries.emplace_back(groupAddress);
-    } else if (histogramEntries.find(groupAddress) == histogramEntries.cend()) {
+    } else if (!histogramEntries.contains(groupAddress)) {
       histogramEntries[groupAddress] = {datasetName};
     } else {
       histogramEntries[groupAddress].emplace_back(datasetName);

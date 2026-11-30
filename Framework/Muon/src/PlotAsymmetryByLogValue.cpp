@@ -170,7 +170,7 @@ void PlotAsymmetryByLogValue::exec() {
 
     // Check if run i was already loaded
     std::ostringstream logMessage;
-    if (m_logValue.count(m_rmap[fileName])) {
+    if (m_logValue.contains(m_rmap[fileName])) {
       logMessage << "Found run " << m_rmap[fileName];
     } else {
       // Load run, apply dead time corrections and detector grouping

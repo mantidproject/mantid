@@ -69,7 +69,7 @@ bool groupNameExists(std::string const &groupName, ReductionJobs const &jobs,
 
   // If it exists but in one of the roots to ignore, return false
   auto existingGroupLocation = MantidWidgets::Batch::RowLocation({maybeExistingGroupIndex.value()});
-  if (std::find(rootsToIgnore.cbegin(), rootsToIgnore.cend(), existingGroupLocation) != rootsToIgnore.cend())
+  if (std::ranges::contains(rootsToIgnore, existingGroupLocation))
     return false;
 
   return true;

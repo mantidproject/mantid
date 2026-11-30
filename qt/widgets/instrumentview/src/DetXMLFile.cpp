@@ -28,7 +28,7 @@ DetXMLFile::DetXMLFile(const std::vector<int> &detector_list, const std::vector<
   out << R"(<group name="sum"> <detids val=")";
   auto idet = detector_list.cbegin();
   for (; idet != detector_list.cend(); ++idet) {
-    if (std::find(exclude.cbegin(), exclude.cend(), *idet) == exclude.cend()) {
+    if (!std::ranges::contains(exclude, *idet)) {
       out << *idet << ',';
     }
   }

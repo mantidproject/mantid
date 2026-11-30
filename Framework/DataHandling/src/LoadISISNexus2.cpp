@@ -42,7 +42,7 @@ Mantid::DataHandling::DataBlockComposite getMonitorsFromComposite(Mantid::DataHa
   auto dataBlocks = composite.getDataBlocks();
   auto monitorBlocks = monitors.getDataBlocks();
   auto matchesMonitorBlock = [&monitorBlocks](Mantid::DataHandling::DataBlock &dataBlock) {
-    return std::find(std::begin(monitorBlocks), std::end(monitorBlocks), dataBlock) != std::end(monitorBlocks);
+    return std::ranges::contains(monitorBlocks, dataBlock);
   };
 
   Mantid::DataHandling::DataBlockComposite newComposite;
@@ -629,7 +629,7 @@ size_t LoadISISNexus2::prepareSpectraBlocks(std::map<specnum_t, std::string> &mo
   std::vector<specnum_t> includedMonitors;
   // Setup the SpectraBlocks based on the DataBlocks
   auto dataBlocks = LoadBlock.getDataBlocks();
-  auto isMonitor = [&monitors](specnum_t spectrumNumber) { return monitors.find(spectrumNumber) != monitors.end(); };
+  auto isMonitor = [&monitors](specnum_t spectrumNumber) { return monitors.contains(spectrumNumber); };
   for (const auto &dataBlock : dataBlocks) {
     auto min = dataBlock.getMinSpectrumID();
     if (isMonitor(min)) {
@@ -654,7 +654,7 @@ size_t LoadISISNexus2::prepareSpectraBlocks(std::map<specnum_t, std::string> &mo
   auto allMonitorsIncluded = monitors.size() == includedMonitors.size();
   if (!includedMonitors.empty() && !allMonitorsIncluded) {
     for (auto it = monitors.begin(); it != monitors.end();) {
-      if (std::find(includedMonitors.begin(), includedMonitors.end(), it->first) != includedMonitors.end()) {
+      if (std::ranges::contains(includedMonitors, it->first)) {
         auto it1 = it;
         ++it;
         monitors.erase(it1);

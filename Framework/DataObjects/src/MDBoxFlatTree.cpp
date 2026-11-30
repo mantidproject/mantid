@@ -219,7 +219,7 @@ void MDBoxFlatTree::saveBoxStructure(Mantid::Nexus::File *hFile) {
   hFile->getEntries(groupEntries);
 
   bool create(false);
-  if (groupEntries.find("box_structure") == groupEntries.end()) // dimensions dataset exist
+  if (!groupEntries.contains("box_structure")) // dimensions dataset exist
     create = true;
 
   // Start the box data group
@@ -379,7 +379,7 @@ void MDBoxFlatTree::saveExperimentInfos(Mantid::Nexus::File *const file, const A
   for (uint16_t i = 0; i < ws->getNumExperimentInfo(); i++) {
     API::ExperimentInfo_const_sptr ei = ws->getExperimentInfo(i);
     std::string groupName = "experiment" + Kernel::Strings::toString(i);
-    if (entries.find(groupName) == entries.end()) {
+    if (!entries.contains(groupName)) {
       // Can't overwrite entries. Just add the new ones
       file->makeGroup(groupName, "NXgroup", true);
       file->putAttr("version", 1);
@@ -689,7 +689,7 @@ Mantid::Nexus::File *MDBoxFlatTree::createOrOpenMDWSgroup(const std::string &fil
   std::map<std::string, std::string> groupEntries;
 
   hFile->getEntries(groupEntries);
-  if (groupEntries.find("MDEventWorkspace") != groupEntries.end()) // WS group exist
+  if (groupEntries.contains("MDEventWorkspace")) // WS group exist
   {
     // Open and check ws group
     // -------------------------------------------------------------------------------->>>
@@ -716,7 +716,7 @@ Mantid::Nexus::File *MDBoxFlatTree::createOrOpenMDWSgroup(const std::string &fil
     // check dimensions dataset
     bool dimDatasetExist(false);
     hFile->getEntries(groupEntries);
-    if (groupEntries.find("dimensions") != groupEntries.end()) // dimensions dataset exist
+    if (groupEntries.contains("dimensions")) // dimensions dataset exist
       dimDatasetExist = true;
 
     if (dimDatasetExist) {

@@ -201,7 +201,7 @@ Poco::AutoPtr<Poco::XML::Document> InstrumentDefinitionParser::getDocument() {
  */
 void InstrumentDefinitionParser::throwIfTypeNameNotUnique(const std::string &filename,
                                                           const std::string &typeName) const {
-  if (getTypeElement.find(typeName) != getTypeElement.end()) {
+  if (getTypeElement.contains(typeName)) {
     g_log.error(std::string("XML file: ")
                     .append(filename)
                     .append("contains more than one type element named ")
@@ -2081,7 +2081,7 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
   // parameter, see
   // defintion of m_hasParameterElement for more info
   if (m_hasParameterElement_beenSet)
-    if (m_hasParameterElement.end() == std::find(m_hasParameterElement.begin(), m_hasParameterElement.end(), pElem))
+    if (!std::ranges::contains(m_hasParameterElement, pElem))
       return;
 
   Poco::AutoPtr<NodeList> pNL_comp = pElem->childNodes(); // here get all child nodes
@@ -2738,7 +2738,7 @@ void InstrumentDefinitionParser::adjust(Poco::XML::Element *pElem,
     // note these names are required to be unique for the purpose of
     // constructing the <algebra>
     std::string locationElementName = pLoc->getAttribute("name");
-    if (std::find(allLocationName.begin(), allLocationName.end(), locationElementName) == allLocationName.end())
+    if (!std::ranges::contains(allLocationName, locationElementName))
       allLocationName.emplace_back(locationElementName);
     else
       throw Exception::InstrumentDefinitionError(
@@ -2964,7 +2964,7 @@ InstrumentDefinitionParser::convertLocationsElement(const Poco::XML::Element *pE
   for (const auto &rangeAttr : rangeAttrs) {
     std::string endAttr = rangeAttr + "-end";
     if (pElem->hasAttribute(endAttr)) {
-      if (attrValues.find(rangeAttr) == attrValues.end()) {
+      if (!attrValues.contains(rangeAttr)) {
         throw Exception::InstrumentDefinitionError("*-end attribute without corresponding * attribute.");
       }
 
@@ -2992,7 +2992,7 @@ InstrumentDefinitionParser::convertLocationsElement(const Poco::XML::Element *pE
       pLoc->setAttribute(attrValue.first, boost::lexical_cast<std::string>(attrValue.second));
 
       // If attribute has a step, increase the value by the step
-      if (rangeAttrSteps.find(attrValue.first) != rangeAttrSteps.end()) {
+      if (rangeAttrSteps.contains(attrValue.first)) {
         attrValue.second += rangeAttrSteps[attrValue.first];
       }
     }

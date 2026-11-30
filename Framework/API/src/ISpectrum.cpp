@@ -106,7 +106,7 @@ void ISpectrum::setDetectorIDs(std::set<detid_t> &&detIDs) {
 }
 
 /** Return true if the given detector ID is in the list for this ISpectrum */
-bool ISpectrum::hasDetectorID(const detid_t detID) const { return (detectorIDs.find(detID) != detectorIDs.end()); }
+bool ISpectrum::hasDetectorID(const detid_t detID) const { return (detectorIDs.contains(detID)); }
 
 /** Get a const reference to the detector IDs set.
  */

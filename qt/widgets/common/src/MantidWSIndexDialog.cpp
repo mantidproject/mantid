@@ -1203,7 +1203,7 @@ IntervalList IntervalList::intersect(const IntervalList &a, const IntervalList &
   const std::set<int> bInts = b.getIntSet();
 
   for (const auto &aInt : aInts) {
-    const bool inIntervalListB = bInts.find(aInt) != bInts.end();
+    const bool inIntervalListB = bInts.contains(aInt);
     if (inIntervalListB)
       output.addInterval(aInt);
   }

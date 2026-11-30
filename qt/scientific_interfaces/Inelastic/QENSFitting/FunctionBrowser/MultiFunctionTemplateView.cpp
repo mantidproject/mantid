@@ -78,7 +78,7 @@ void MultiFunctionTemplateView::createFunctionParameterProperties() {
       for (auto i = 0u; i < names.size(); ++i) {
         auto const id = paramIDs[i];
         allParamIDs.emplace_back(id);
-        if (m_parameterReverseMap.find(id) != m_parameterReverseMap.end()) {
+        if (m_parameterReverseMap.contains(id)) {
           // Skip if the parameter has already been defined as part of another sub type
           continue;
         }

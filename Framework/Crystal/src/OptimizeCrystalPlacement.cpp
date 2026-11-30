@@ -407,7 +407,7 @@ void OptimizeCrystalPlacement::exec() {
     int RunNum = peak.getRunNumber();
     std::string RunNumStr = std::to_string(RunNum);
     Matrix<double> GonMatrix;
-    if (RunNum == prevRunNum || MapRunNum2GonMat.find(RunNum) != MapRunNum2GonMat.end())
+    if (RunNum == prevRunNum || MapRunNum2GonMat.contains(RunNum))
       GonMatrix = MapRunNum2GonMat[RunNum];
     else if (OptRun2.find("/" + RunNumStr + "/") < OptRun2.size() - 2) {
 

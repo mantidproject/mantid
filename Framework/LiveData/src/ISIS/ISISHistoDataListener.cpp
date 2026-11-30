@@ -571,7 +571,7 @@ int ISISHistoDataListener::getTimeRegimeToLoad() const {
       return 0;
     int regime = -1;
     for (auto specIt : m_specList) {
-      bool isMonitor = std::find(m_monitorSpectra.begin(), m_monitorSpectra.end(), specIt) != m_monitorSpectra.end();
+      bool isMonitor = std::ranges::contains(m_monitorSpectra, specIt);
       if (!isMonitor && specIt > m_totalNumberOfSpectra)
         throw std::invalid_argument("Invalid spectra index is found: " + std::to_string(specIt));
       int specRegime = isMonitor ? 1 : 0;
@@ -597,7 +597,7 @@ double ISISHistoDataListener::dblSqrt(double in) { return sqrt(in); }
 bool ISISHistoDataListener::isPeriodIgnored(int period) const {
   if (m_periodList.empty())
     return false;
-  return std::find(m_periodList.begin(), m_periodList.end(), period + 1) == m_periodList.end();
+  return !std::ranges::contains(m_periodList, period + 1);
 }
 
 } // namespace Mantid::LiveData

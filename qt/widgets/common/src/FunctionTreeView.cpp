@@ -1893,8 +1893,7 @@ void FunctionTreeView::attributeChanged(QtProperty *prop) {
   // case we'd need to emit a function replaced signal. If its not one of these
   // attributes emit an attributeValueChanged signal.
   try {
-    if (std::find(REQUIRESRECONSTRUCTIONATTRIBUTES.begin(), REQUIRESRECONSTRUCTIONATTRIBUTES.end(),
-                  removePrefix(attributeName)) != REQUIRESRECONSTRUCTIONATTRIBUTES.end()) {
+    if (std::ranges::contains(REQUIRESRECONSTRUCTIONATTRIBUTES, removePrefix(attributeName))) {
       auto funProp = m_properties[prop].parent;
       if (!funProp)
         return;

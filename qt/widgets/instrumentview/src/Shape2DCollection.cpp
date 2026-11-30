@@ -781,7 +781,7 @@ void Shape2DCollection::loadFromTableWorkspace(const Mantid::API::ITableWorkspac
   auto columnNames = ws->getColumnNames();
 
   // Check if the column exists
-  if (std::find(columnNames.cbegin(), columnNames.cend(), "Parameters") == columnNames.cend())
+  if (!std::ranges::contains(columnNames, "Parameters"))
     return;
 
   ConstColumnVector<std::string> col = ws->getVector("Parameters");

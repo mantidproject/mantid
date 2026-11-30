@@ -42,8 +42,8 @@ public:
     auto allowed = prop.allowedValues();
 
     TS_ASSERT_EQUALS(allowed.size(), 2);
-    TS_ASSERT(std::find(allowed.cbegin(), allowed.cend(), "SpectrumNumber") != allowed.cend());
-    TS_ASSERT(std::find(allowed.cbegin(), allowed.cend(), "WorkspaceIndex") != allowed.cend());
+    TS_ASSERT(std::ranges::contains(allowed, "SpectrumNumber"));
+    TS_ASSERT(std::ranges::contains(allowed, "WorkspaceIndex"));
   }
 
   void testAllowedTypesCorrectlySet() {

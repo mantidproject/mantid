@@ -609,7 +609,7 @@ int CSGObject::procPair(std::string &lineStr, std::map<int, std::unique_ptr<Rule
 
   // plus 1 to skip 'R'
   if (Rstart == lineStr.size() || !Mantid::Kernel::Strings::convert(lineStr.c_str() + Rstart + 1, Ra) ||
-      ruleMap.find(Ra) == ruleMap.end())
+      !ruleMap.contains(Ra))
     return 0;
 
   for (Rend = Rstart + 1; Rend < lineStr.size() && lineStr[Rend] != 'R'; Rend++) {
@@ -617,7 +617,7 @@ int CSGObject::procPair(std::string &lineStr, std::map<int, std::unique_ptr<Rule
       type = 1; // make union
   }
   if (Rend == lineStr.size() || !Mantid::Kernel::Strings::convert(lineStr.c_str() + Rend + 1, Rb) ||
-      ruleMap.find(Rb) == ruleMap.end()) {
+      !ruleMap.contains(Rb)) {
     // No second rule but we did find the first one
     compUnit = Ra;
     return 0;

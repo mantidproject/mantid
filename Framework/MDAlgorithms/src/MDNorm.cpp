@@ -402,9 +402,9 @@ std::map<std::string, std::string> MDNorm::validateInputs() {
     }
   }
   // since Q dimensions can be non - orthogonal, all must be present
-  if ((std::find(selectedDimensions.begin(), selectedDimensions.end(), "QDimension0") == selectedDimensions.end()) ||
-      (std::find(selectedDimensions.begin(), selectedDimensions.end(), "QDimension1") == selectedDimensions.end()) ||
-      (std::find(selectedDimensions.begin(), selectedDimensions.end(), "QDimension2") == selectedDimensions.end())) {
+  if ((!std::ranges::contains(selectedDimensions, "QDimension0")) ||
+      (!std::ranges::contains(selectedDimensions, "QDimension1")) ||
+      (!std::ranges::contains(selectedDimensions, "QDimension2"))) {
     for (std::size_t i = 0; i < 6; i++) {
       std::string propName = "Dimension" + Strings::toString(i) + "Name";
       errorMessage.emplace(propName, "All of QDimension0, QDimension1, QDimension2 must be present");

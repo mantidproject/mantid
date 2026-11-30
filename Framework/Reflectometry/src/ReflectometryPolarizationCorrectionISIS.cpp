@@ -99,12 +99,10 @@ ReflectometryPolarizationCorrectionISIS::findCorrectionMethod(const MatrixWorksp
   try {
     auto const &axis = dynamic_cast<TextAxis &>(*efficiencies->getAxis(1));
     for (size_t i = 0; i < axis.length(); ++i) {
-      if (std::find(CorrectionMethod::WILDES_AXES.begin(), CorrectionMethod::WILDES_AXES.end(), axis.label(i)) !=
-          CorrectionMethod::WILDES_AXES.end()) {
+      if (std::ranges::contains(CorrectionMethod::WILDES_AXES, axis.label(i))) {
         return CorrectionMethod::WILDES;
       }
-      if (std::find(CorrectionMethod::FREDRIKZE_AXES.begin(), CorrectionMethod::FREDRIKZE_AXES.end(), axis.label(i)) !=
-          CorrectionMethod::FREDRIKZE_AXES.end()) {
+      if (std::ranges::contains(CorrectionMethod::FREDRIKZE_AXES, axis.label(i))) {
         return CorrectionMethod::FREDRIKZE;
       }
     }

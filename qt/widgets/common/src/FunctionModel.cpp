@@ -477,8 +477,7 @@ void FunctionModel::setGlobal(std::string const &parameterName, bool on) {
     if (newEnd != m_globalParameterNames.end()) {
       m_globalParameterNames.erase(newEnd, m_globalParameterNames.end());
     }
-  } else if (std::find(m_globalParameterNames.cbegin(), m_globalParameterNames.cend(), parameterName) ==
-             m_globalParameterNames.cend()) {
+  } else if (!std::ranges::contains(m_globalParameterNames, parameterName)) {
     m_globalParameterNames.emplace_back(parameterName);
   }
 }

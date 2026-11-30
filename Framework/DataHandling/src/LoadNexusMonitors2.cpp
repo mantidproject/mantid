@@ -86,7 +86,7 @@ const std::string LOGS_BLOCK("BlockList");
 
 // collection of static methods to inspect monitors to determine type
 bool keyExists(std::string const &key, std::map<std::string, std::string> const &entries) {
-  return entries.find(key) != entries.cend();
+  return entries.contains(key);
 }
 
 // returns true if all of the entries necessary for a histogram exist monitor in
@@ -546,7 +546,7 @@ size_t LoadNexusMonitors2::getMonitorInfo(Nexus::File &file, size_t &numPeriods)
 
       // get the detector number
       string_map_t inner_entries = file.getEntries(); // get list of entries
-      if (inner_entries.find("monitor_number") != inner_entries.end()) {
+      if (inner_entries.contains("monitor_number")) {
         // get monitor number from field in file
         const auto detNum = Nexus::IOHelper::readNexusValue<int64_t>(file, "monitor_number");
         if (detNum > std::numeric_limits<detid_t>::max()) {
@@ -570,7 +570,7 @@ size_t LoadNexusMonitors2::getMonitorInfo(Nexus::File &file, size_t &numPeriods)
       }
 
       // get the spectrum number
-      if (inner_entries.find("spectrum_index") != inner_entries.end()) {
+      if (inner_entries.contains("spectrum_index")) {
         file.openData("spectrum_index");
         file.getData(&info.specNum);
         file.closeData();
@@ -579,7 +579,7 @@ size_t LoadNexusMonitors2::getMonitorInfo(Nexus::File &file, size_t &numPeriods)
         info.specNum = std::abs(info.detNum);
       }
 
-      if (info.hasHisto && (numPeriods == 0) && (inner_entries.find("period_index") != inner_entries.end())) {
+      if (info.hasHisto && (numPeriods == 0) && (inner_entries.contains("period_index"))) {
         MantidVec period_data;
         file.openData("period_index");
         file.getDataCoerce(period_data);

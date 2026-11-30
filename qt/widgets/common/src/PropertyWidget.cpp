@@ -89,7 +89,7 @@ bool isEmptyNumMacro(const std::string &value, const double value_d) {
                                                        static_cast<double>(-INT_MAX),
                                                        static_cast<double>(-LONG_MAX)};
 
-  return std::find(EMPTY_NUM_MACROS.begin(), EMPTY_NUM_MACROS.end(), value_d) != EMPTY_NUM_MACROS.end();
+  return std::ranges::contains(EMPTY_NUM_MACROS, value_d);
 }
 
 /**

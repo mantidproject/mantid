@@ -209,7 +209,7 @@ PoldiFitPeaks2D::getIntegratedPeakCollection(const PoldiPeakCollection_sptr &raw
 
   std::vector<std::string> allowedProfiles = FunctionFactory::Instance().getFunctionNames<IPeakFunction>();
 
-  if (std::find(allowedProfiles.begin(), allowedProfiles.end(), profileFunctionName) == allowedProfiles.end()) {
+  if (!std::ranges::contains(allowedProfiles, profileFunctionName)) {
     throw std::runtime_error("Cannot integrate peak profiles with invalid profile function.");
   }
 

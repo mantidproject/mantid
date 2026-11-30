@@ -49,7 +49,7 @@ std::string SpinStateValidator::checkValidity(const std::string &input) const {
   auto spinStates = SpinStateHelpers::splitSpinStateString(input);
 
   int numberSpinStates = static_cast<int>(spinStates.size());
-  if (m_allowedNumbersOfSpins.find(numberSpinStates) == m_allowedNumbersOfSpins.cend())
+  if (!m_allowedNumbersOfSpins.contains(numberSpinStates))
     return "The number of spin states specified is not an allowed value";
 
   // First check that the spin states are valid entries

@@ -110,7 +110,7 @@ void LoadInstrumentFromRaw::exec() {
 
     // Check monitor list to see if this is a monitor that should be marked as
     // such
-    bool const isMonitor = std::find(monIndex, monIndex + numMonitors, i + 1) != monIndex + numMonitors;
+    bool const isMonitor = std::ranges::contains(monIndex, monIndex + numMonitors, i + 1);
     if (isMonitor) {
       g_log.information() << "Detector with ID " << detID[i] << " marked as a monitor.\n";
     }

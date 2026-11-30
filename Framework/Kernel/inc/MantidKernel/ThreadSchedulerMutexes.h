@@ -63,7 +63,7 @@ public:
       for (auto &mutexedMap : m_supermap) {
         // The key is the mutex associated with the inner map
         std::shared_ptr<std::mutex> mapMutex = mutexedMap.first;
-        if ((!mapMutex) || (m_mutexes.empty()) || (m_mutexes.find(mapMutex) == m_mutexes.end())) {
+        if ((!mapMutex) || (m_mutexes.empty()) || (!m_mutexes.contains(mapMutex))) {
           // The mutex of this map is free!
           InnerMap &map = mutexedMap.second;
 

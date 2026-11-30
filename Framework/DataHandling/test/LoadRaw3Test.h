@@ -107,11 +107,11 @@ public:
 
     // One .log and four .txt files are listed in the alternate data stream.
     TS_ASSERT_EQUALS(5, logFiles.size());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile.log") != logFiles.end());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile_ICPdebug.txt") != logFiles.end());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile_ICPevent.txt") != logFiles.end());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile_ICPstatus.txt") != logFiles.end());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile_Status.txt") != logFiles.end());
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile.log"));
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile_ICPdebug.txt"));
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile_ICPevent.txt"));
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile_ICPstatus.txt"));
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile_Status.txt"));
 
     std::filesystem::remove(rawFile);
     std::filesystem::remove(logFile);

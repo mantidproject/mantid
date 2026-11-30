@@ -24,9 +24,7 @@ inline constexpr int actualSpecularPixelColumn = 12;
 // Output provenance does not imply read-only: generated Q values can be overridden.
 inline constexpr std::array readOnlyColumns{adjustedAngleColumn};
 
-constexpr bool isUserEditableColumn(int column) {
-  return std::find(readOnlyColumns.begin(), readOnlyColumns.end(), column) == readOnlyColumns.end();
-}
+constexpr bool isUserEditableColumn(int column) { return !std::ranges::contains(readOnlyColumns, column); }
 
 MANTIDQT_ISISREFLECTOMETRY_DLL MantidWidgets::Batch::Cell adjustedAngleCell(Row const &row,
                                                                             std::optional<int> precision);

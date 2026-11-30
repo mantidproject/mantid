@@ -111,10 +111,10 @@ public:
     ADSValidator adsValidator(true);
 
     auto allowedList = adsValidator.allowedValues();
-    TS_ASSERT(std::find(allowedList.cbegin(), allowedList.cend(), ws1Name) != allowedList.cend());
-    TS_ASSERT(std::find(allowedList.cbegin(), allowedList.cend(), ws2Name) != allowedList.cend());
-    TS_ASSERT(std::find(allowedList.cbegin(), allowedList.cend(), ws3Name) != allowedList.cend());
-    TS_ASSERT(std::find(allowedList.cbegin(), allowedList.cend(), wsInvalidName) == allowedList.cend());
+    TS_ASSERT(std::ranges::contains(allowedList, ws1Name));
+    TS_ASSERT(std::ranges::contains(allowedList, ws2Name));
+    TS_ASSERT(std::ranges::contains(allowedList, ws3Name));
+    TS_ASSERT(!std::ranges::contains(allowedList, wsInvalidName));
 
     ads.remove(ws1Name);
     ads.remove(ws2Name);

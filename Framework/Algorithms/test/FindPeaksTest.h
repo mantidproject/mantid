@@ -263,7 +263,7 @@ public:
       // other peak shape parameters show of instability
       double tol_height = 4.;
       double tol_width = 0.0001;
-      if (std::find(BAD.begin(), BAD.end(), i) != BAD.end()) {
+      if (std::ranges::contains(BAD, i)) {
         // "light" checks have larger tolerances
         tol_height = 10.;
         tol_width = 0.001;

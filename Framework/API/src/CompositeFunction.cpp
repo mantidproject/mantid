@@ -270,7 +270,7 @@ bool CompositeFunction::hasParameter(const std::string &name) const {
  */
 bool CompositeFunction::hasAttribute(const std::string &name) const {
   try {
-    if (std::find(m_globalAttributeNames.begin(), m_globalAttributeNames.end(), name) != m_globalAttributeNames.end()) {
+    if (std::ranges::contains(m_globalAttributeNames, name)) {
       return true;
     }
     const auto [attrName, index] = parseName(name);
@@ -318,7 +318,7 @@ double CompositeFunction::getParameter(const std::string &name) const {
  */
 API::IFunction::Attribute CompositeFunction::getAttribute(const std::string &name) const {
   try {
-    if (std::find(m_globalAttributeNames.begin(), m_globalAttributeNames.end(), name) != m_globalAttributeNames.end()) {
+    if (std::ranges::contains(m_globalAttributeNames, name)) {
       return IFunction::getAttribute(name);
     }
     const auto [attrName, index] = parseName(name);
@@ -334,7 +334,7 @@ API::IFunction::Attribute CompositeFunction::getAttribute(const std::string &nam
  *  @param value :: The value of the attribute
  */
 void CompositeFunction::setAttribute(const std::string &name, const API::IFunction::Attribute &value) {
-  if (std::find(m_globalAttributeNames.begin(), m_globalAttributeNames.end(), name) != m_globalAttributeNames.end()) {
+  if (std::ranges::contains(m_globalAttributeNames, name)) {
     return IFunction::setAttribute(name, value);
   }
   const auto [attrName, index] = parseName(name);

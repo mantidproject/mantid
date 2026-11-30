@@ -38,7 +38,7 @@ public:
     auto props = RowProcessing::createAlgorithmRuntimeProps(model, row);
     assertProperty(*props, "NominalSpecularPixelSpectrumNo", 280.0);
     auto names = props->getDeclaredPropertyNames();
-    TS_ASSERT(std::find(names.begin(), names.end(), "ActualSpecularPixelSpectrumNo") == names.end());
+    TS_ASSERT(!std::ranges::contains(names, "ActualSpecularPixelSpectrumNo"));
 
     auto lookupCells = LookupRow::ValueArray{};
     lookupCells[LookupRow::NOMINAL_SPECULAR_PIXEL] = "281.5";

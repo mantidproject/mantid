@@ -219,11 +219,11 @@ SpaceGroup_const_sptr SpaceGroupFactoryImpl::createSpaceGroup(const std::string 
 
 /// Returns true if space group with given symbol is subscribed.
 bool SpaceGroupFactoryImpl::isSubscribed(const std::string &hmSymbol) const {
-  return m_generatorMap.find(hmSymbol) != m_generatorMap.end();
+  return m_generatorMap.contains(hmSymbol);
 }
 
 /// Returns true if space group with given number is subscribed.
-bool SpaceGroupFactoryImpl::isSubscribed(size_t number) const { return m_numberMap.find(number) != m_numberMap.end(); }
+bool SpaceGroupFactoryImpl::isSubscribed(size_t number) const { return m_numberMap.contains(number); }
 
 /// Returns a vector with all subscribed space group symbols.
 std::vector<std::string> SpaceGroupFactoryImpl::subscribedSpaceGroupSymbols() const {

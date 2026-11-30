@@ -46,7 +46,7 @@ IValidator_sptr createValidator(unsigned int action, const std::vector<std::stri
  * @param extensions The existing collection
  */
 void addExtension(const std::string &extension, std::vector<std::string> &extensions) {
-  if (std::find(extensions.begin(), extensions.end(), extension) != extensions.end())
+  if (std::ranges::contains(extensions, extension))
     return;
   else
     extensions.emplace_back(extension);
@@ -317,9 +317,8 @@ bool FileProperty::extsMatchRunFiles() {
     Kernel::FacilityInfo facilityInfo = Kernel::ConfigService::Instance().getFacility();
     const std::vector<std::string> facilityExts = facilityInfo.extensions();
     const std::vector<std::string> allowedExts = this->allowedValues();
-    match = std::any_of(allowedExts.cbegin(), allowedExts.cend(), [&facilityExts](const auto &ext) {
-      return std::find(facilityExts.cbegin(), facilityExts.cend(), ext) != facilityExts.cend();
-    });
+    match = std::any_of(allowedExts.cbegin(), allowedExts.cend(),
+                        [&facilityExts](const auto &ext) { return std::ranges::contains(facilityExts, ext); });
 
   } catch (Mantid::Kernel::Exception::NotFoundError &) {
   } // facility could not be found, do nothing this will return the default

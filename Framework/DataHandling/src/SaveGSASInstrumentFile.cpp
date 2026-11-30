@@ -128,9 +128,7 @@ const vector<unsigned int> &ChopperConfiguration::getBankIDs() const { return m_
 
 //----------------------------------------------------------------------------------------------
 
-bool ChopperConfiguration::hasBank(unsigned int bankid) const {
-  return std::find(m_bankIDs.begin(), m_bankIDs.end(), bankid) != m_bankIDs.end();
-}
+bool ChopperConfiguration::hasBank(unsigned int bankid) const { return std::ranges::contains(m_bankIDs, bankid); }
 
 //----------------------------------------------------------------------------------------------
 /** Get chopper configuration parameters value

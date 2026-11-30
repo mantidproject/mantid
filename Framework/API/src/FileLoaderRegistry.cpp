@@ -188,9 +188,9 @@ bool FileLoaderRegistryImpl::canLoad(const std::string &algorithmName, const std
   using Nexus::NexusDescriptorLazy;
 
   // Check if it is in one of our lists
-  const bool legacynexus = (m_names[LegacyNexus].find(algorithmName) != m_names[LegacyNexus].end());
-  const bool nexus = (m_names[Nexus].find(algorithmName) != m_names[Nexus].end());
-  const bool nonHDF = (m_names[Generic].find(algorithmName) != m_names[Generic].end());
+  const bool legacynexus = (m_names[LegacyNexus].contains(algorithmName));
+  const bool nexus = (m_names[Nexus].contains(algorithmName));
+  const bool nonHDF = (m_names[Generic].contains(algorithmName));
 
   if (!(legacynexus || nexus || nonHDF))
     throw std::invalid_argument("FileLoaderRegistryImpl::canLoad - Algorithm '" + algorithmName +

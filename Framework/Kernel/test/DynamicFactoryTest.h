@@ -155,7 +155,7 @@ public:
     std::vector<std::string> keys = factory.getKeys();
 
     TSM_ASSERT("Could not find the test key in the returned vector.",
-               std::find(keys.begin(), keys.end(), testKey) != keys.end()) // check the case is correct
+               std::ranges::contains(keys, testKey)) // check the case is correct
 
     TS_ASSERT(!keys.empty());
 

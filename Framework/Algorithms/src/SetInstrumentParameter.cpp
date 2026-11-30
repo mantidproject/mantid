@@ -73,7 +73,7 @@ std::map<std::string, std::string> SetInstrumentParameter::validateInputs() {
 
   if (type == "Bool") {
     boost::algorithm::to_lower(val);
-    if (allowedBoolValues.find(val) == allowedBoolValues.end()) {
+    if (!allowedBoolValues.contains(val)) {
       errors["Value"] = "Invalid value for Bool type.";
     }
   } else if (type == "Number") {
