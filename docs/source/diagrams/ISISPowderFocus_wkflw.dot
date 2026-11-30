@@ -105,8 +105,8 @@ digraph isisPowderfocus{
         if_subtract_empty_inst          ->      if_presummed_empty_exists       [label="True"]
         if_subtract_empty_inst          ->      if_paalman_pings                [label="False"]
         param_summedEmptyFile           ->      if_presummed_empty_exists
-        if_presummed_empty_exists       ->      alg_LoadNexusEmpty              [label="True"]
-        if_presummed_empty_exists       ->      proc_LoadCurrentNormWS_empty    [label="False"]
+        if_presummed_empty_exists       ->      alg_LoadNexusEmpty              [xlabel="True"]
+        if_presummed_empty_exists       ->      proc_LoadCurrentNormWS_empty    [xlabel="False"]
         param_calMapping                ->      param_emptyRunNumber
         param_emptyRunNumber            ->      proc_LoadCurrentNormWS_empty
         alg_LoadNexusEmpty              ->      if_paalman_pings
@@ -126,8 +126,8 @@ digraph isisPowderfocus{
         param_rawTOFCropValues          ->      alg_CropRawTOF_pp
         alg_CropRawTOF                  ->      if_apply_absorb
         param_apply_absorb              ->      if_apply_absorb
-        if_apply_absorb                 ->      proc_InstApplyAbsorbCorr        [label="True"]
-        if_apply_absorb                 ->      alg_SetSample                   [label="False"]
+        if_apply_absorb                 ->      proc_InstApplyAbsorbCorr        [xlabel="True"]
+        if_apply_absorb                 ->      alg_SetSample                   [xlabel="False"]
         param_sampleDetails             ->      alg_SetSample
 
         // Per detector vanadium corrections
