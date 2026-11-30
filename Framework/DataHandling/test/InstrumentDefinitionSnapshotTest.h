@@ -32,7 +32,6 @@
 #include <format>
 #include <fstream>
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -501,33 +500,12 @@ public:
     auto const directory = Mantid::Kernel::ConfigService::Instance().getInstrumentDirectory();
     auto const outputDirectory = environment("MANTID_IDF_SNAPSHOT_DIR");
     for (auto const &snapshotCase : snapshotCases()) {
-      std::optional<ScopedFileHelper::ScopedFile> file;
-      std::string filename = directory + snapshotCase.file;
       if (snapshotCase.file.empty()) {
-        filename = file.emplace(snapshotCase.definition, "SNAPSHOTBANKS_Definition.xml").getFileName();
-      }
-      std::ofstream full;
-      if (!outputDirectory.empty()) {
-        std::filesystem::create_directories(std::filesystem::path(outputDirectory) / "curated");
-        full.open(std::filesystem::path(outputDirectory) / "curated" / (snapshotCase.name + ".txt"));
-      }
-      std::vector<std::string> digests;
-      TS_ASSERT_THROWS_NOTHING(digests =
-                                   snapshotWorkspace(*loadEmptyInstrument(filename), full.is_open() ? &full : nullptr));
-      if (snapshotCase.expected.empty()) {
-        std::string recorded;
-        for (auto const &digest : digests) {
-          recorded += "\"" + digest + "\", ";
-        }
-        TS_FAIL("No snapshot recorded for '" + snapshotCase.name + "'; it is {" + recorded + "}");
-        continue;
-      }
-      TS_ASSERT_EQUALS(digests.size(), snapshotCase.expected.size());
-      for (size_t i = 0; i < std::min(digests.size(), snapshotCase.expected.size()); ++i) {
-        TSM_ASSERT_EQUALS("'" + snapshotCase.name +
-                              "' changed; set MANTID_IDF_SNAPSHOT_DIR to write full dumps, and diff them with a build "
-                              "from before the change",
-                          digests[i], snapshotCase.expected[i]);
+        // ScopedFile can only live on the stack: MSVC cannot link it inside std::optional
+        ScopedFileHelper::ScopedFile const file(snapshotCase.definition, "SNAPSHOTBANKS_Definition.xml");
+        checkSnapshot(snapshotCase, file.getFileName(), outputDirectory);
+      } else {
+        checkSnapshot(snapshotCase, directory + snapshotCase.file, outputDirectory);
       }
     }
   }
@@ -572,6 +550,34 @@ public:
       // LoadEmptyInstrument keeps every instrument it parses; without this, all of them pile up in memory.
       Mantid::API::InstrumentDataService::Instance().clear();
       Mantid::API::AnalysisDataService::Instance().clear();
+    }
+  }
+
+private:
+  void checkSnapshot(SnapshotCase const &snapshotCase, std::string const &filename,
+                     std::string const &outputDirectory) {
+    std::ofstream full;
+    if (!outputDirectory.empty()) {
+      std::filesystem::create_directories(std::filesystem::path(outputDirectory) / "curated");
+      full.open(std::filesystem::path(outputDirectory) / "curated" / (snapshotCase.name + ".txt"));
+    }
+    std::vector<std::string> digests;
+    TS_ASSERT_THROWS_NOTHING(digests =
+                                 snapshotWorkspace(*loadEmptyInstrument(filename), full.is_open() ? &full : nullptr));
+    if (snapshotCase.expected.empty()) {
+      std::string recorded;
+      for (auto const &digest : digests) {
+        recorded += "\"" + digest + "\", ";
+      }
+      TS_FAIL("No snapshot recorded for '" + snapshotCase.name + "'; it is {" + recorded + "}");
+      return;
+    }
+    TS_ASSERT_EQUALS(digests.size(), snapshotCase.expected.size());
+    for (size_t i = 0; i < std::min(digests.size(), snapshotCase.expected.size()); ++i) {
+      TSM_ASSERT_EQUALS("'" + snapshotCase.name +
+                            "' changed; set MANTID_IDF_SNAPSHOT_DIR to write full dumps, and diff them with a build "
+                            "from before the change",
+                        digests[i], snapshotCase.expected[i]);
     }
   }
 };
