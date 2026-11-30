@@ -56,7 +56,7 @@ std::string PolSANSWorkspaceValidator::validateGroupItem(API::MatrixWorkspace_sp
 std::string PolSANSWorkspaceValidator::checkValidity(const WorkspaceGroup_sptr &workspace) const {
 
   const int numberOfEntries = workspace->getNumberOfEntries();
-  if (m_allowedNumberOfPeriods.find(numberOfEntries) == m_allowedNumberOfPeriods.cend()) {
+  if (!m_allowedNumberOfPeriods.contains(numberOfEntries)) {
     return "The number of periods within the input workspace is not an allowed value.";
   }
 

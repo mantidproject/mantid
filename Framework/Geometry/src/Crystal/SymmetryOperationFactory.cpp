@@ -57,7 +57,7 @@ void SymmetryOperationFactoryImpl::unsubscribeSymOp(const std::string &identifie
 
 /// Returns true if identifier already has a prototype in the factory.
 bool SymmetryOperationFactoryImpl::isSubscribed(const std::string &identifier) const {
-  return m_prototypes.find(identifier) != m_prototypes.end();
+  return m_prototypes.contains(identifier);
 }
 
 /// Returns all symbols in the factory.

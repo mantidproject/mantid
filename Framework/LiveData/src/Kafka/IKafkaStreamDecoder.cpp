@@ -485,7 +485,7 @@ void IKafkaStreamDecoder::checkRunEnd(const std::string &topicName, bool &checkO
                                       const int32_t partition,
                                       std::unordered_map<std::string, std::vector<int64_t>> &stopOffsets,
                                       std::unordered_map<std::string, std::vector<bool>> &reachedEnd) {
-  if (reachedEnd.count(topicName) && offset >= stopOffsets[topicName][static_cast<size_t>(partition)]) {
+  if (reachedEnd.contains(topicName) && offset >= stopOffsets[topicName][static_cast<size_t>(partition)]) {
 
     reachedEnd[topicName][static_cast<size_t>(partition)] = true;
 

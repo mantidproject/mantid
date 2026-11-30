@@ -41,7 +41,7 @@ std::string plotTypeToString(const Mantid::Muon::PlotType &plotType) {
 
 void throwIfGroupNotInPair(const std::string &pairName, const std::string &pairGroup,
                            const std::vector<std::string> &groupNames) {
-  bool group1inPair = (std::find(groupNames.begin(), groupNames.end(), pairGroup) != groupNames.end());
+  bool group1inPair = (std::ranges::contains(groupNames, pairGroup));
   if (!group1inPair) {
     throw std::invalid_argument("Pairing " + pairName + " : required group " + pairGroup + " is missing");
   }

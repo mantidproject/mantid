@@ -91,7 +91,7 @@ std::map<std::string, std::string> PDDetermineCharacterizations::validateInputs(
     result[CHAR_PROP_NAME] = msg.str();
   } else {
     for (auto &expectedName : expectedNames) {
-      if (std::find(names.begin(), names.end(), expectedName) == names.end()) {
+      if (!std::ranges::contains(names, expectedName)) {
         std::stringstream msg;
         msg << "Failed to find column named " << expectedName;
         result[CHAR_PROP_NAME] = msg.str();
@@ -192,7 +192,7 @@ void PDDetermineCharacterizations::getInformationFromTable(const double frequenc
       // something special if the container was specified
       if (!canName.empty()) {
         const auto columnNames = m_characterizations->getColumnNames();
-        if (std::find(columnNames.begin(), columnNames.end(), canName) == columnNames.end()) {
+        if (!std::ranges::contains(columnNames, canName)) {
           g_log.warning() << "Failed to find container name \"" << canName << "\" in characterizations table \""
                           << m_characterizations->getName() << " - using default container value\n";
         } else {
@@ -233,7 +233,7 @@ double PDDetermineCharacterizations::getLogValue(const API::Run &run, const std:
     if (run.hasProperty(propertyName)) {
       const std::string units = run.getProperty(propertyName)->units();
 
-      if (validUnits.find(units) != validUnits.end()) {
+      if (validUnits.contains(units)) {
         const double value = run.getLogAsSingleValue(propertyName, Kernel::Math::TimeAveragedMean);
         if (value == 0.) {
           std::stringstream msg;

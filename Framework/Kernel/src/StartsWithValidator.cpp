@@ -15,7 +15,7 @@
 namespace Mantid::Kernel {
 
 template <> std::string ListValidator<std::string>::checkValidity(const std::string &value) const {
-  if (m_allowedValues.end() != std::find(m_allowedValues.begin(), m_allowedValues.end(), value)) {
+  if (std::ranges::contains(m_allowedValues, value)) {
     return "";
   }
   if (value.empty())

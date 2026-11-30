@@ -128,7 +128,7 @@ public:
    */
   void setProperty(const std::string &columnName, const int rowIndex, object value) {
     auto &peak = m_peaksWorkspace.getPeak(rowIndex);
-    if (m_setterMap.find(columnName) == m_setterMap.end()) {
+    if (!m_setterMap.contains(columnName)) {
       throw std::runtime_error(columnName + " is a read only column of a peaks workspace");
     }
     m_setterMap[columnName](peak, std::move(value));

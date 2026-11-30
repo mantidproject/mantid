@@ -79,7 +79,7 @@ public:
       for (size_t row = 0; row < items.size(); ++row) {
         auto child = path;
         child.emplace_back(static_cast<int>(row));
-        if (std::find(names.begin(), names.end(), items[row].label) != names.end()) {
+        if (std::ranges::contains(names, items[row].label)) {
           tree.setSelected(child, true);
         }
         self(self, items[row].children, child);

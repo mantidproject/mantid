@@ -74,9 +74,7 @@ struct TieNode {
   std::vector<size_t> right;
   // This tie must be applied before the other if the RHS of the other
   // contains this (left) parameter.
-  bool operator<(TieNode const &other) const {
-    return std::find(other.right.begin(), other.right.end(), left) != other.right.end();
-  }
+  bool operator<(TieNode const &other) const { return std::ranges::contains(other.right, left); }
 };
 const std::vector<std::string> EXCLUDEUSAGE = {"CompositeFunction"};
 } // namespace
@@ -98,7 +96,7 @@ void IFunction::registerFunctionUsage(bool internal) {
   if (!Kernel::UsageService::Instance().isEnabled()) {
     return;
   }
-  if (std::find(EXCLUDEUSAGE.cbegin(), EXCLUDEUSAGE.cend(), name()) == EXCLUDEUSAGE.cend() && !m_isRegistered) {
+  if (!std::ranges::contains(EXCLUDEUSAGE, name()) && !m_isRegistered) {
     m_isRegistered = true;
     Kernel::UsageService::Instance().registerFeatureUsage(Kernel::FeatureType::Function, name(), internal);
   }
@@ -1415,7 +1413,7 @@ void IFunction::convertValue(std::vector<double> &values, Kernel::Unit_sptr &out
 size_t IFunction::nAttributes() const { return m_attrs.size(); }
 
 /// Check if attribute named exists
-bool IFunction::hasAttribute(const std::string &name) const { return m_attrs.find(name) != m_attrs.end(); }
+bool IFunction::hasAttribute(const std::string &name) const { return m_attrs.contains(name); }
 
 /**
  * Overload for const char* values.
@@ -1522,7 +1520,7 @@ void IFunction::declareAttribute(const std::string &name, const API::IFunction::
  * @param name :: The name of the attribute
  */
 void IFunction::checkAttributeName(const std::string &name) {
-  if (m_attrs.find(name) != m_attrs.end()) {
+  if (m_attrs.contains(name)) {
     std::ostringstream msg;
     msg << "Attribute (" << name << ") already exists.";
     throw std::invalid_argument(msg.str());

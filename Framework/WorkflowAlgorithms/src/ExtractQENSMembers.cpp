@@ -290,7 +290,7 @@ ExtractQENSMembers::addMembersToADS(const std::vector<std::string> &members,
   for (auto i = 0u; i < members.size(); ++i) {
     std::string count = "";
 
-    if (nameCounts.find(members[i]) == nameCounts.end())
+    if (!nameCounts.contains(members[i]))
       nameCounts[members[i]] = 1;
     else
       count = std::to_string(++nameCounts[members[i]]);

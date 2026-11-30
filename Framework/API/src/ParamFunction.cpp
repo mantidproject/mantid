@@ -136,7 +136,7 @@ double ParamFunction::getParameter(const std::string &name) const {
  * @return True if the parameter exists.
  */
 bool ParamFunction::hasParameter(const std::string &name) const {
-  return std::find(m_parameterNames.cbegin(), m_parameterNames.cend(), name) != m_parameterNames.cend();
+  return std::ranges::contains(m_parameterNames, name);
 }
 
 /**

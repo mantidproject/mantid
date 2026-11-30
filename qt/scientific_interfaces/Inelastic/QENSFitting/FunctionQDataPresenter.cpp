@@ -186,7 +186,7 @@ void FunctionQDataPresenter::setActiveSpectra(std::vector<std::size_t> const &ac
   // In multiple mode the spectra needs to be appending on the existing spectra list.
   auto spectra = std::vector<std::size_t>({activeParameterSpectra[parameterIndex]});
   for (const auto &i : m_model->getSpectra(workspaceID)) {
-    if ((std::find(spectra.begin(), spectra.end(), i.value) == spectra.end())) {
+    if ((!std::ranges::contains(spectra, i.value))) {
       spectra.emplace_back(i.value);
     }
   }

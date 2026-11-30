@@ -234,7 +234,7 @@ void Load::declareLoaderProperties(const API::IAlgorithm_sptr &loader) {
   for (auto existingProp : existingProps) {
     const std::string &propName = existingProp->name();
     // Wipe all properties except the Load native ones
-    if (m_baseProps.find(propName) == m_baseProps.end()) {
+    if (!m_baseProps.contains(propName)) {
       this->removeProperty(propName);
     }
   }

@@ -417,7 +417,7 @@ std::vector<std::string> SaveAscii2::stringListToVector(std::string &inputString
   boost::to_lower(inputString);
   auto stringVector = Kernel::VectorHelper::splitStringIntoVector<std::string>(inputString);
   const auto it = std::find_if(stringVector.cbegin(), stringVector.cend(), [&validMetaData](const auto &input) {
-    return std::find(validMetaData.begin(), validMetaData.end(), input) == validMetaData.end();
+    return !std::ranges::contains(validMetaData, input);
   });
   if (it != stringVector.cend()) {
     throw std::runtime_error(*it + " is not recognised as a possible input "
@@ -503,7 +503,7 @@ void SaveAscii2::populateAllMetaData() {
 }
 
 bool SaveAscii2::findElementInUnorderedStringVector(const std::vector<std::string> &vector, const std::string &toFind) {
-  return std::find(vector.cbegin(), vector.cend(), toFind) != vector.cend();
+  return std::ranges::contains(vector, toFind);
 }
 
 void SaveAscii2::writeTableWorkspace(const ITableWorkspace_const_sptr &tws, const std::string &filename,

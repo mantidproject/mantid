@@ -110,7 +110,7 @@ void GitHubApiHelper::addAuthenticationToken() {
   }
 }
 
-bool GitHubApiHelper::isAuthenticated() { return (m_headers.find("Authorization") != m_headers.end()); }
+bool GitHubApiHelper::isAuthenticated() { return (m_headers.contains("Authorization")); }
 
 void GitHubApiHelper::processResponseHeaders(const HTTPResponse &res) {
   // get github api rate limit information if available;

@@ -183,7 +183,7 @@ void LoadSpice2D::exec() {
   // ugly hack for Biosans wing detector:
   // it tests if there is metadata tagged with the wing detector
   // if so, puts the detector in the right angle
-  if (metadata.find("Motor_Positions/det_west_wing_rot") != metadata.end()) {
+  if (metadata.contains("Motor_Positions/det_west_wing_rot")) {
     auto angle = boost::lexical_cast<double>(metadata["Motor_Positions/det_west_wing_rot"]);
     rotateDetector(-angle);
   }
@@ -505,7 +505,7 @@ void LoadSpice2D::detectorDistance(std::map<std::string, std::string> &metadata)
   double sample_detector_distance = 0, sample_detector_distance_offset = 0, sample_si_window_distance = 0;
 
   // check if it's the new format
-  if (metadata.find("Motor_Positions/sample_det_dist") != metadata.end()) {
+  if (metadata.contains("Motor_Positions/sample_det_dist")) {
     // Old Format
     from_string<double>(sample_detector_distance, metadata["Motor_Positions/sample_det_dist"], std::dec);
     sample_detector_distance *= 1000.0;
@@ -526,7 +526,7 @@ void LoadSpice2D::detectorDistance(std::map<std::string, std::string> &metadata)
   }
 
   double total_sample_detector_distance;
-  if (metadata.find("Motor_Positions/sdd") != metadata.end()) {
+  if (metadata.contains("Motor_Positions/sdd")) {
 
     // When sdd exists overrides all the distances
     from_string<double>(total_sample_detector_distance, metadata["Motor_Positions/sdd"], std::dec);
@@ -629,7 +629,7 @@ void LoadSpice2D::rotateDetector(const double &angle) {
  */
 void LoadSpice2D::setSansSpiceXmlFormatVersion(std::map<std::string, std::string> &metadata) {
 
-  if (metadata.find("Header/sans_spice_xml_format_version") != metadata.end()) {
+  if (metadata.contains("Header/sans_spice_xml_format_version")) {
     m_sansSpiceXmlFormatVersion = boost::lexical_cast<double>(metadata["Header/sans_spice_xml_format_version"]);
   }
   g_log.debug() << "Sans_spice_xml_format_version == " << m_sansSpiceXmlFormatVersion << "\n";

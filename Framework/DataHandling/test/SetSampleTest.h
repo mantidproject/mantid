@@ -1016,7 +1016,7 @@ public:
     auto alg = createAlgorithm(std::make_shared<TableWorkspace>(0));
 
     auto helpMessages = alg->validateInputs();
-    TS_ASSERT(helpMessages.find("InputWorkspace") != helpMessages.cend());
+    TS_ASSERT(helpMessages.contains("InputWorkspace"));
   }
 
   void test_Environment_Args_Without_Name_Invalid() {
@@ -1198,7 +1198,7 @@ private:
 
   bool validateErrorProduced(Mantid::API::IAlgorithm &alg, const std::string &name) {
     const auto errors = alg.validateInputs();
-    if (errors.find(name) != errors.end())
+    if (errors.contains(name))
       return true;
     else
       return false;

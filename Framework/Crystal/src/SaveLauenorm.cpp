@@ -181,7 +181,7 @@ void SaveLauenorm::exec() {
     }
     // Do not use peaks from these banks
     std::vector<std::string> notBanks = getProperty("EliminateBankNumbers");
-    if (std::find(notBanks.begin(), notBanks.end(), bankName) != notBanks.end())
+    if (std::ranges::contains(notBanks, bankName))
       continue;
     if (scaleDet) {
       if (inst->hasParameter("detScale" + bankName)) {
@@ -251,7 +251,7 @@ void SaveLauenorm::exec() {
     }
     // Do not use peaks from these banks
     std::vector<std::string> notBanks = getProperty("EliminateBankNumbers");
-    if (std::find(notBanks.begin(), notBanks.end(), bankName) != notBanks.end())
+    if (std::ranges::contains(notBanks, bankName))
       continue;
     if (scaleDet) {
       if (inst->hasParameter("detScale" + bankName)) {

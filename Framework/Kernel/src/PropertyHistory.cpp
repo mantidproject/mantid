@@ -81,8 +81,8 @@ bool PropertyHistory::isEmptyDefault() const {
 
   // If default, input, number type and matches empty value then return true
   if (m_isDefault && m_direction != Direction::Output) {
-    if (std::find(numberTypes.begin(), numberTypes.end(), m_type) != numberTypes.end()) {
-      if (std::find(emptyValues.begin(), emptyValues.end(), m_value) != emptyValues.end()) {
+    if (std::ranges::contains(numberTypes, m_type)) {
+      if (std::ranges::contains(emptyValues, m_value)) {
         emptyDefault = true;
       }
     }

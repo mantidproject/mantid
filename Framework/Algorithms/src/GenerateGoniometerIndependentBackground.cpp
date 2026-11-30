@@ -141,7 +141,7 @@ std::map<std::string, std::string> GenerateGoniometerIndependentBackground::vali
     protonChargeMax = std::max(ws->run().getProtonCharge(), protonChargeMax);
   }
 
-  if (issues.count("InputWorkspaces") == 0 && protonChargeMin > 0 &&
+  if (!issues.contains("InputWorkspaces") && protonChargeMin > 0 &&
       (protonChargeMax - protonChargeMin) / protonChargeMin > 0.01)
     issues["InputWorkspaces"] = "Proton charge must not vary more than 1%";
 

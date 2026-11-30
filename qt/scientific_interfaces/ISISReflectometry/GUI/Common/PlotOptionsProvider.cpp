@@ -15,8 +15,7 @@ namespace MantidQt::CustomInterfaces::ISISReflectometry {
 namespace {
 bool supportsInstrumentSpecificPlotTypes(std::string const &instrumentName) {
   auto const supportedInstruments = std::array<std::string, 3>{"POLREF", "OFFSPEC", "CRISP"};
-  return std::find(supportedInstruments.cbegin(), supportedInstruments.cend(), instrumentName) !=
-         supportedInstruments.cend();
+  return std::ranges::contains(supportedInstruments, instrumentName);
 }
 } // namespace
 

@@ -134,7 +134,7 @@ std::vector<std::string> ISISRunLogs::getLogNamesExcludedFromFiltering(const API
     // add all properties starting with period
     if (prop->name().starts_with("period")) {
       // add if not already in the list
-      if (std::find(retVal.cbegin(), retVal.cend(), prop->name()) == retVal.cend()) {
+      if (!std::ranges::contains(retVal, prop->name())) {
         retVal.emplace_back(prop->name());
       }
     }

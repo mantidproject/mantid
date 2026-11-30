@@ -43,7 +43,7 @@ public:
     std::set<int64_t> toMask{0, 3};
     auto &detInfo = m_workspace.mutableDetectorInfo();
     for (size_t i = 0; i < m_workspace.getNumberHistograms(); ++i) {
-      if (toMask.find(i) != toMask.end()) {
+      if (toMask.contains(i)) {
         detInfo.setMasked(i, true);
       }
     }

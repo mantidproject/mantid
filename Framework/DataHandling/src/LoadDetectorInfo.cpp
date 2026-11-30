@@ -230,11 +230,11 @@ void LoadDetectorInfo::loadFromIsisNXS(const std::string &filename) {
 
   std::map<std::string, std::string> entries;
   nxsFile.getEntries(entries);
-  if (entries.find("full_reference_detector") != entries.end()) {
+  if (entries.contains("full_reference_detector")) {
     nxsFile.openGroup("full_reference_detector", "NXIXTdetector");
     readLibisisNxs(nxsFile, detInfo);
     nxsFile.closeGroup();
-  } else if (entries.find("detectors.dat") != entries.end()) {
+  } else if (entries.contains("detectors.dat")) {
     nxsFile.openGroup("detectors.dat", "NXEntry");
     readNXSDotDat(nxsFile, detInfo);
     nxsFile.closeGroup();

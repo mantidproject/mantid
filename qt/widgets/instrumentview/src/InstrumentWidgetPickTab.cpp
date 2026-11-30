@@ -1639,8 +1639,7 @@ void DetectorPlotController::prepareDataForIntegralsPlot(size_t detindex, std::v
 
   // Does the instrument definition specify that psi should be offset.
   std::vector<std::string> parameters = actor.getStringParameter("offset-phi");
-  const bool bOffsetPsi =
-      (!parameters.empty()) && std::find(parameters.begin(), parameters.end(), "Always") != parameters.end();
+  const bool bOffsetPsi = (!parameters.empty()) && std::ranges::contains(parameters, "Always");
   auto parent = componentInfo.parent(detindex);
   auto ass = componentInfo.detectorsInSubtree(parent);
   auto wi = actor.getWorkspaceIndex(detindex);

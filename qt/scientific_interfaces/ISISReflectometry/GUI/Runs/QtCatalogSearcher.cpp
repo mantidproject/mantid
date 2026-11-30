@@ -97,12 +97,10 @@ SearchResults QtCatalogSearcher::convertResultsTableToSearchResults(const ITable
   }
   // If so, only show the runs available in the instrument data cache.
   auto const &runNumbers = dataCache.getRunNumbersInCache(searchCriteria().instrument);
-  searchResults.erase(std::remove_if(searchResults.begin(), searchResults.end(),
-                                     [&](auto const &result) {
-                                       return std::find(runNumbers.cbegin(), runNumbers.cend(), result.runNumber()) ==
-                                              std::end(runNumbers);
-                                     }),
-                      searchResults.end());
+  searchResults.erase(
+      std::remove_if(searchResults.begin(), searchResults.end(),
+                     [&](auto const &result) { return !std::ranges::contains(runNumbers, result.runNumber()); }),
+      searchResults.end());
   return searchResults;
 }
 

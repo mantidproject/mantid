@@ -462,8 +462,7 @@ std::vector<specnum_t> LoadRawHelper::getmonitorSpectrumList(const SpectrumDetec
       // Both m_monitordetectorList & detIDs should be (very) short so the
       // nested loop shouldn't be too evil
       for (auto detID : detIDs) {
-        if (std::find(m_monitordetectorList.begin(), m_monitordetectorList.end(), detID) !=
-            m_monitordetectorList.end()) {
+        if (std::ranges::contains(m_monitordetectorList, detID)) {
           spectrumIndices.emplace_back(SpectrumDetectorPair.first);
         }
       }

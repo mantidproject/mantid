@@ -638,7 +638,7 @@ void PoldiIndexKnownCompounds::assignCandidates(const std::vector<IndexCandidate
 
 /// Returns true if the supplied set contains the peak.
 bool PoldiIndexKnownCompounds::inPeakSet(const std::set<PoldiPeak_sptr> &peakSet, const PoldiPeak_sptr &peak) const {
-  return peakSet.find(peak) != peakSet.end();
+  return peakSet.contains(peak);
 }
 
 /// Places the measured peak of the IndexCandidatePair in the correct peak

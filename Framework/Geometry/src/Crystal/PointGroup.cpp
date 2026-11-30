@@ -81,7 +81,7 @@ const std::string &PointGroup::getSymbol() const { return m_symbolHM; }
 bool PointGroup::isEquivalent(const Kernel::V3D &hkl, const Kernel::V3D &hkl2) const {
   auto hklEquivalents = getAllEquivalents(hkl);
 
-  return (std::find(hklEquivalents.cbegin(), hklEquivalents.cend(), hkl2) != hklEquivalents.end());
+  return (std::ranges::contains(hklEquivalents, hkl2));
 }
 
 std::string PointGroup::getLauePointGroupSymbol() const {

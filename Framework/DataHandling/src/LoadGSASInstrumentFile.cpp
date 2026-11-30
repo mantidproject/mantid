@@ -155,7 +155,7 @@ void LoadGSASInstrumentFile::exec() {
       // If user provided a list of banks, check that they exist in the .prm
       // file
       const auto it = std::find_if(bankIds.cbegin(), bankIds.cend(),
-                                   [&bankparammap](const auto &bankId) { return !bankparammap.count(bankId); });
+                                   [&bankparammap](const auto &bankId) { return !bankparammap.contains(bankId); });
       if (it != bankIds.cend()) {
         std::stringstream errorString;
         errorString << "Bank " << (*it) << " not found in .prm file";

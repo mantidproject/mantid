@@ -94,7 +94,7 @@ void PaddingAndApodization::exec() {
     for (int64_t i = 0; i < int64_t(numSpectra); ++i) {
       PARALLEL_START_INTERRUPT_REGION
 
-      if (std::find(spectra.begin(), spectra.end(), i) != spectra.end()) {
+      if (std::ranges::contains(spectra, i)) {
         const auto index = static_cast<size_t>(i);
         outputWS->setSharedY(index, inputWS->sharedY(index));
         outputWS->setSharedE(index, inputWS->sharedE(index));

@@ -29,7 +29,7 @@ public:
     return m_parameterValues[m_parameterIndexes.find(parName)->second];
   }
   double getParameter(std::size_t index) const override { return m_parameterValues[index]; }
-  bool hasParameter(const std::string &parName) const override { return m_parameterIndexes.count(parName) > 0; }
+  bool hasParameter(const std::string &parName) const override { return m_parameterIndexes.contains(parName); }
   size_t nParams() const override { return m_parameterValues.size(); }
   size_t parameterIndex(const std::string &parName) const override { return m_parameterIndexes.find(parName)->second; }
   std::string parameterName(std::size_t index) const override { return m_parameterNames.find(index)->second; }

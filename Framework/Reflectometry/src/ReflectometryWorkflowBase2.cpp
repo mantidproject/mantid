@@ -53,7 +53,7 @@ std::string convertProcessingInstructionsToWorkspaceIndices(const std::string &i
   std::string currentNumber = "";
   std::string ignoreThese = "-,:+";
   for (const char instruction : instructions) {
-    if (std::find(ignoreThese.begin(), ignoreThese.end(), instruction) != ignoreThese.end()) {
+    if (std::ranges::contains(ignoreThese, instruction)) {
       // Found a spacer so add currentNumber to converted followed by separator
       converted.append(convertToWorkspaceIndex(currentNumber, ws));
       converted.push_back(instruction);
@@ -891,7 +891,7 @@ std::string ReflectometryWorkflowBase2::convertProcessingInstructionsToSpectrumN
   std::string currentNumber = "";
   std::string ignoreThese = "-,:+";
   for (const char instruction : instructions) {
-    if (std::find(ignoreThese.begin(), ignoreThese.end(), instruction) != ignoreThese.end()) {
+    if (std::ranges::contains(ignoreThese, instruction)) {
       // Found a spacer so add currentNumber to converted after seperator
       converted.append(convertToSpectrumNumber(currentNumber, ws));
       converted.push_back(instruction);

@@ -34,14 +34,11 @@ IndexType IndexTypeProperty::selectedType() const {
 
 int IndexTypeProperty::allowedTypes() const {
   int types(0);
-  const auto beg = m_allowedValues.cbegin();
-  const auto end = m_allowedValues.cend();
-
-  if (std::find(beg, end, "SpectrumNumber") != end) {
+  if (std::ranges::contains(m_allowedValues, "SpectrumNumber")) {
     types |= static_cast<int>(IndexType::SpectrumNum);
   }
 
-  if (std::find(beg, end, "WorkspaceIndex") != end) {
+  if (std::ranges::contains(m_allowedValues, "WorkspaceIndex")) {
     types |= static_cast<int>(IndexType::WorkspaceIndex);
   }
 

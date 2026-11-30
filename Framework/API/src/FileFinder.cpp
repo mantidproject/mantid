@@ -451,7 +451,7 @@ void FileFinderImpl::getUniqueExtensions(const std::vector<std::string> &extensi
   const bool isCaseSensitive = getCaseSensitive();
   for (const auto &ext : extensionsToAdd) {
     const auto normalized = isCaseSensitive ? ext : toLower(ext);
-    if (std::find(uniqueExts.begin(), uniqueExts.end(), normalized) == uniqueExts.end())
+    if (!std::ranges::contains(uniqueExts, normalized))
       uniqueExts.emplace_back(normalized);
   }
 }
