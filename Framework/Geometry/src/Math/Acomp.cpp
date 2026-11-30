@@ -136,27 +136,17 @@ Order (low first)
   }
 
   // PROCESS Units. (order : then size)
-  std::vector<int>::const_iterator uc, ac;
-  ac = A.Units.begin();
-  uc = Units.begin();
-  for (; ac != A.Units.end() && uc != Units.end(); ++uc, ++ac)
-    if (*uc != *ac)
-      return (*uc < *ac);
-
+  const auto [uc, ac] = std::ranges::mismatch(Units, A.Units);
+  if (uc != Units.end() && ac != A.Units.end())
+    return (*uc < *ac);
   if (ac != A.Units.end())
     return false;
   if (uc != Units.end())
     return true;
 
   // PROCESS CompUnits.
-  std::vector<Acomp>::const_iterator ux, ax;
-  ux = Comp.begin();
-  ax = A.Comp.begin();
-  for (; ux != Comp.end() && ax != A.Comp.end(); ++ux, ++ax) {
-    if (*ax != *ux)
-      return (*ux < *ax);
-  }
-  return false;
+  const auto [ux, ax] = std::ranges::mismatch(Comp, A.Comp);
+  return ux != Comp.end() && ax != A.Comp.end() && *ux < *ax;
 }
 
 Acomp &Acomp::operator+=(const Acomp &A)
