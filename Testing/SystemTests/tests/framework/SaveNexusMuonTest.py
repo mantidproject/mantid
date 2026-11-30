@@ -27,7 +27,7 @@ class SaveNexusMuonRoundTripMixin:
     original_loader = None
 
     def _set_up(self):
-        self.saved_file = os.path.join(tempfile.gettempdir(), "SaveNexusMuonTest.nxs")
+        self.saved_file = os.path.join(tempfile.gettempdir(), f"{type(self).__name__}.nxs")
 
     def cleanup(self):
         if os.path.exists(self.saved_file):
