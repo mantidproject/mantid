@@ -423,10 +423,7 @@ void FitScriptGeneratorModel::checkGlobalTies() {
     return !validParameter(globalTie.m_parameter) || !validGlobalTie(globalTie.m_parameter, globalTie.m_tie);
   };
 
-  auto const iter = std::remove_if(m_globalTies.begin(), m_globalTies.end(), isTieInvalid);
-
-  if (iter != m_globalTies.cend())
-    m_globalTies.erase(iter, m_globalTies.cend());
+  std::erase_if(m_globalTies, isTieInvalid);
 
   m_presenter->setGlobalTies(m_globalTies);
 }

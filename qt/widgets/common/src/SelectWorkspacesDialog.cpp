@@ -63,7 +63,7 @@ SelectWorkspacesDialog::SelectWorkspacesDialog(QWidget *parent, const std::strin
   using VecWorkspaces = std::vector<Mantid::API::Workspace_sptr>;
   VecWorkspaces workspaces = ADS.getObjects();
   WorkspaceIsNotOfType comparitor(typeFilter);
-  workspaces.erase(std::remove_if(workspaces.begin(), workspaces.end(), comparitor), workspaces.end());
+  std::erase_if(workspaces, comparitor);
   QStringList tmp;
   for (VecWorkspaces::const_iterator it = workspaces.begin(); it != workspaces.end(); ++it) {
     // if(useFilter && ADS::

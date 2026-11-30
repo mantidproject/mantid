@@ -366,14 +366,7 @@ std::map<std::string, Workspace_sptr> AnalysisDataServiceImpl::topLevelItems() c
   }
 
   // Prune members
-  for (auto it = topLevel.begin(); it != topLevel.end();) {
-    const Workspace_sptr &item = it->second;
-    if (groupMembers.count(item) == 1) {
-      topLevel.erase(it++);
-    } else {
-      ++it;
-    }
-  }
+  std::erase_if(topLevel, [&groupMembers](const auto &entry) { return groupMembers.count(entry.second) == 1; });
 
   return topLevel;
 }

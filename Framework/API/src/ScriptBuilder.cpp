@@ -193,13 +193,9 @@ const std::string ScriptBuilder::buildAlgorithmString(const AlgorithmHistory &al
 
     // remove output properties that are not present on a fresh algorithm
     // i.e. remove dynamically added properties
-    for (auto prop_iter = props.begin(); prop_iter != props.end();) {
-      if (!freshPropNames.contains((*prop_iter)->name()) && (*prop_iter)->direction() == Kernel::Direction::Output) {
-        prop_iter = props.erase(prop_iter);
-      } else {
-        ++prop_iter;
-      }
-    }
+    std::erase_if(props, [&freshPropNames](const auto &prop) {
+      return !freshPropNames.contains(prop->name()) && prop->direction() == Kernel::Direction::Output;
+    });
 
   } catch (std::exception &) {
     g_log.error() << "Could not create a fresh version of " << name << " version " << algHistory.version() << "\n";
