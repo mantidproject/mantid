@@ -255,10 +255,6 @@ jobs:
         if: ${{ matrix.os == 'Windows' }}
         run: echo "::add-matcher::.github/matchers/msvc.json"
 
-      - name: Install pixi environment
-        if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
-        # fails a stuck install promptly instead of at the job timeout
-        timeout-minutes: 30
       # The cache lives in the runner user's profile and is shared by every runner on the host.
       # BASEDIR makes paths relative to the workspace so that runners with different workspace
       # directories hit each other's entries. The default size of 5G holds less than one build.
@@ -465,8 +461,6 @@ jobs:
         timeout-minutes: 30
         run: |
           pixi install --frozen -v
-        # three ten minute attempts plus the pauses between them
-        timeout-minutes: 35
 
       - name: Build code and user docs
         if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
