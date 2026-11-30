@@ -45,6 +45,7 @@ jobs:
   doxygen:
     needs: [check-filters]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -57,6 +58,7 @@ jobs:
 
   conda-packaging-linux:
     needs: [cppcheck, doxygen, check-filters]
+    timeout-minutes: 150
     runs-on:
       - ${{ (inputs.RUNNER_LABEL == '' && 'self-hosted') || inputs.RUNNER_LABEL }}
       - self-hosted
@@ -120,6 +122,7 @@ jobs:
 
   cppcheck:
     needs: [check-filters]
+    timeout-minutes: 60
     runs-on:
       - ${{ (inputs.RUNNER_LABEL == '' && 'self-hosted') || inputs.RUNNER_LABEL }}
       - self-hosted
@@ -164,6 +167,8 @@ jobs:
 
   build-and-test:
     needs: [cppcheck, doxygen, check-filters]
+    # Without a limit a hung step holds the runner for GitHub's six hour default
+    timeout-minutes: 180
     permissions:
       contents: read
 
@@ -244,11 +249,14 @@ jobs:
 
       - name: Install pixi environment
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        # fails a stuck install promptly instead of at the job timeout
+        timeout-minutes: 30
         run: |
           pixi install --frozen -v
 
       - name: Build code
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        timeout-minutes: 100
         run: |
           set -o pipefail
           echo "For Jenkins scripts JOB_NAME=${JOB_NAME}"
@@ -282,6 +290,7 @@ jobs:
       - name: Run unit tests
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
         id: testunit
+        timeout-minutes: 90
         run: |
           cd ${GITHUB_WORKSPACE}
           # Not physical but logical cores, includes hyper threaded - different for darwin
@@ -309,6 +318,7 @@ jobs:
       - name: Run system tests
         if: ${{ matrix.os == 'Linux' && needs.check-filters.outputs.code_changes == 'true' }}
         id: testsystem
+        timeout-minutes: 90
         run: |
           cd ${GITHUB_WORKSPACE}
           # Not physical but logical cores, includes hyper threaded - different for darwin
@@ -351,6 +361,7 @@ jobs:
 
   user-docs-build-and-test:
     needs: [cppcheck, doxygen, check-filters]
+    timeout-minutes: 120
     permissions:
       contents: read
 
@@ -397,11 +408,14 @@ jobs:
 
       - name: Install pixi environment
         if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
+        # fails a stuck install promptly instead of at the job timeout
+        timeout-minutes: 30
         run: |
           pixi install --frozen -v
 
       - name: Build code and user docs
         if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
+        timeout-minutes: 100
         run: |
           cd ${GITHUB_WORKSPACE}
           echo "::add-matcher::.github/matchers/gcc.json"
@@ -411,6 +425,7 @@ jobs:
       - name: Run doctests
         if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
         id: testdocs
+        timeout-minutes: 60
         run: |
           cd ${GITHUB_WORKSPACE}
           # Not physical but logical cores, includes hyper threaded - different for darwin

@@ -35,6 +35,8 @@ jobs:
   automated-ui-tests:
     # scheduled runs on a fork would only queue against runners that do not exist there
     if: ${{ github.repository_owner == 'mantidproject' }}
+    # Without a limit a hung step holds the runner for GitHub's six hour default
+    timeout-minutes: 240
     permissions:
       contents: read
 
@@ -85,6 +87,7 @@ jobs:
       # JOB_NAME is deliberately left unset: it is what tells the Jenkins scripts to configure with
       # -DPR_JOB=True and to exclude the slower tests, and neither applies to a weekly run.
       - name: Build code
+        timeout-minutes: 100
         run: |
           cd ${GITHUB_WORKSPACE}
           echo "::add-matcher::.github/matchers/gcc.json"
