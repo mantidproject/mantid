@@ -94,7 +94,7 @@ LoadMuonNexusV2NexusHelper::loadDetectorGroupingFromNexus(const std::vector<deti
 std::string LoadMuonNexusV2NexusHelper::loadMainFieldDirectionFromNexus() {
   std::string mainFieldDirection = "Longitudinal"; // default
   try {
-    NXChar orientation = m_entry.openNXChar(NeXusEntry::ORIENTATON);
+    NXChar orientation = m_entry.openNXChar(NeXusEntry::ORIENTATION);
     // some files have no data there
     orientation.load();
     if (std::tolower(orientation[0]) == 't') {

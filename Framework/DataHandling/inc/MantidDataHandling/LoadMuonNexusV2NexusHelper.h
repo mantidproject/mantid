@@ -27,7 +27,7 @@ inline const std::string BEAMLINE{RAWDATA + "/beamline"};
 inline const std::string GOODFRAMES{"good_frames"};
 inline const std::string DETECTOR{"instrument/detector_1"};
 inline const std::string PERIOD{"periods"};
-inline const std::string ORIENTATON{"instrument/detector_1/orientation"};
+inline const std::string ORIENTATION{"instrument/detector_1/orientation"};
 inline const std::string RESOLUTION{"resolution"};
 inline const std::string GROUPING{"grouping"};
 inline const std::string DEADTIME{"dead_time"};
