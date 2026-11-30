@@ -21,11 +21,14 @@
 #include "MantidHistogramData/Histogram.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/EmptyValues.h"
+#include "MantidKernel/TimeSeriesProperty.h"
 
 #include <cxxtest/TestSuite.h>
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <numeric>
 
@@ -97,6 +100,7 @@ public:
   void tearDown() override {
     AnalysisDataService::Instance().clear();
     std::filesystem::remove(m_filename);
+    std::filesystem::remove(temporaryFilename());
   }
 
   void test_init() {
@@ -195,6 +199,31 @@ public:
     const auto saved = loadRun(m_filename, "saved");
 
     TS_ASSERT(!saved.workspace->run().hasProperty("proton_charge_by_period"));
+  }
+
+  void test_no_temporary_file_is_left_after_saving() {
+    const auto original = loadRun(INPUT_FILE, "original");
+    save(original);
+
+    TS_ASSERT(std::filesystem::exists(m_filename));
+    TS_ASSERT(!std::filesystem::exists(temporaryFilename()));
+  }
+
+  void test_failed_save_leaves_existing_file_unchanged() {
+    const std::string existingContents{"an existing file"};
+    std::ofstream(m_filename) << existingContents;
+    // A log named ".." refers to an existing group in the file, so writing it fails after the file has been started
+    const auto original = loadRun(INPUT_FILE, "original");
+    auto log = std::make_unique<TimeSeriesProperty<double>>("..");
+    log->addValue(original.workspace->run().startTime(), 1.0);
+    original.workspace->mutableRun().addProperty(std::move(log));
+    auto alg = createSaver(original);
+
+    TS_ASSERT_THROWS_ANYTHING(alg->execute());
+    std::ifstream file(m_filename);
+    const std::string contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    TS_ASSERT_EQUALS(contents, existingContents);
+    TS_ASSERT(!std::filesystem::exists(temporaryFilename()));
   }
 
   void test_explicit_properties_override_logs() {
@@ -588,6 +617,8 @@ private:
       }
     }
   }
+
+  std::string temporaryFilename() const { return m_filename + ".tmp"; }
 
   std::string m_filename;
 };

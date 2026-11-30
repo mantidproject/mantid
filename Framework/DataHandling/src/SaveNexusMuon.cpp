@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <functional>
 #include <limits>
 #include <numeric>
@@ -579,27 +580,39 @@ std::string SaveNexusMuon::mainFieldDirection(const MatrixWorkspace &ws) const {
 void SaveNexusMuon::exec() {
   const auto ws =
       std::dynamic_pointer_cast<MatrixWorkspace>(static_cast<Workspace_sptr>(getProperty(Prop::INPUT_WORKSPACE)));
-  const std::string filename = getPropertyValue(Prop::FILENAME);
+  // Write to a temporary file in the same directory and rename it when complete, so a failure part way through
+  // leaves neither a broken file nor a truncated copy of an existing one
+  const std::filesystem::path target(getPropertyValue(Prop::FILENAME));
+  auto temporary = target;
+  temporary += ".tmp";
+  try {
+    {
+      Nexus::File file(temporary.string(), NXaccess::CREATE5);
+      file.makeGroup(NeXusEntry::RAWDATA_NAME, "NXentry", true);
 
-  Nexus::File file(filename, NXaccess::CREATE5);
-  file.makeGroup(NeXusEntry::RAWDATA_NAME, "NXentry", true);
+      const auto instrumentName = ws->getInstrument()->getName();
+      writeScalar<int32_t>(file, "IDF_version", 2);
+      writeWithAttributes(file, "definition", std::string("pulsedTD"), {{"version", "2.0"}});
+      file.writeData("beamline", instrumentName);
+      file.writeData("name", instrumentName);
+      file.writeData("program_name", "mantid");
 
-  const auto instrumentName = ws->getInstrument()->getName();
-  writeScalar<int32_t>(file, "IDF_version", 2);
-  writeWithAttributes(file, "definition", std::string("pulsedTD"), {{"version", "2.0"}});
-  file.writeData("beamline", instrumentName);
-  file.writeData("name", instrumentName);
-  file.writeData("program_name", "mantid");
+      writeRunDetails(file, *ws);
+      writeInstrument(file, *ws);
+      writeSample(file, *ws);
+      writePeriods(file, *ws);
+      writeMeasurement(file, *ws);
+      writeLogs(file, *ws);
 
-  writeRunDetails(file, *ws);
-  writeInstrument(file, *ws);
-  writeSample(file, *ws);
-  writePeriods(file, *ws);
-  writeMeasurement(file, *ws);
-  writeLogs(file, *ws);
-
-  file.closeGroup();
-  file.close();
+      file.closeGroup();
+      file.close();
+    } // The file is closed here, before it is renamed or, after an error, removed
+    std::filesystem::rename(temporary, target);
+  } catch (...) {
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    throw;
+  }
 }
 
 void SaveNexusMuon::writeRunDetails(Nexus::File &file, const MatrixWorkspace &ws) const {
