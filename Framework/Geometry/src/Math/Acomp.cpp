@@ -15,6 +15,7 @@
 #include <functional>
 #include <iterator>
 #include <ostream>
+#include <ranges>
 
 namespace Mantid {
 
@@ -97,15 +98,8 @@ are equal. Sort of the class is required.
   if (A.Intersect != Intersect && Units.size() + Comp.size() != 1) // Intersect type is not relevent
     return false;                                                  // if singular.
 
-  // If Units not empty compare each and determine
-  // if equal.
-  if (!Units.empty()) {
-    std::vector<int>::const_iterator vc, xc;
-    xc = A.Units.begin();
-    for (vc = Units.begin(); vc != Units.end(); ++xc, ++vc)
-      if (*vc != *xc)
-        return false;
-  }
+  if (A.Units != Units)
+    return false;
 
   // Both Empty :: thus equal
   if (Comp.empty())
@@ -142,27 +136,17 @@ Order (low first)
   }
 
   // PROCESS Units. (order : then size)
-  std::vector<int>::const_iterator uc, ac;
-  ac = A.Units.begin();
-  uc = Units.begin();
-  for (; ac != A.Units.end() && uc != Units.end(); ++uc, ++ac)
-    if (*uc != *ac)
-      return (*uc < *ac);
-
+  const auto [uc, ac] = std::ranges::mismatch(Units, A.Units);
+  if (uc != Units.end() && ac != A.Units.end())
+    return (*uc < *ac);
   if (ac != A.Units.end())
     return false;
   if (uc != Units.end())
     return true;
 
   // PROCESS CompUnits.
-  std::vector<Acomp>::const_iterator ux, ax;
-  ux = Comp.begin();
-  ax = A.Comp.begin();
-  for (; ux != Comp.end() && ax != A.Comp.end(); ++ux, ++ax) {
-    if (*ax != *ux)
-      return (*ux < *ax);
-  }
-  return false;
+  const auto [ux, ax] = std::ranges::mismatch(Comp, A.Comp);
+  return ux != Comp.end() && ax != A.Comp.end() && *ux < *ax;
 }
 
 Acomp &Acomp::operator+=(const Acomp &A)
@@ -1252,11 +1236,9 @@ Carries out algebraic division
   std::cerr<<'\n';
   */
   for (cc = Glist.begin(); cc != Glist.end(); ++cc) {
-    std::vector<Acomp>::const_iterator ux, vx;
-    vx = V.begin();
-    for (ux = U.begin(); ux != U.end() && vx != V.end(); ++vx, ++ux) {
-      if (!vx->isNull() && ux->contains(*cc)) {
-        Hpart.addComp(*vx);
+    for (const auto &[u, v] : std::views::zip(U, V)) {
+      if (!v.isNull() && u.contains(*cc)) {
+        Hpart.addComp(v);
       }
     }
     // H exists then combine (note: must do this if a composite divisor)

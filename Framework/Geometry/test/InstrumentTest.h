@@ -18,6 +18,7 @@
 #include <cxxtest/BenchmarkUtil.h>
 #include <cxxtest/TestSuite.h>
 #include <memory>
+#include <ranges>
 
 using namespace Mantid;
 using namespace Mantid::Kernel;
@@ -102,13 +103,11 @@ public:
     instrument.getDetectors(origMap);
     i.getDetectors(copyMap);
     TS_ASSERT_EQUALS(copyMap.size(), origMap.size());
-    detid2det_map::const_iterator origIt = origMap.begin();
-    detid2det_map::const_iterator copyIt = copyMap.begin();
-    for (; origIt != origMap.end(); ++origIt, ++copyIt) {
-      TS_ASSERT_EQUALS(copyIt->first, origIt->first);
-      TS_ASSERT_DIFFERS(copyIt->second.get(), origIt->second.get());
-      TS_ASSERT_EQUALS(copyIt->second->getName(), origIt->second->getName());
-      TS_ASSERT_EQUALS(copyIt->second->getPos(), origIt->second->getPos());
+    for (const auto &[orig, copy] : std::views::zip(origMap, copyMap)) {
+      TS_ASSERT_EQUALS(copy.first, orig.first);
+      TS_ASSERT_DIFFERS(copy.second.get(), orig.second.get());
+      TS_ASSERT_EQUALS(copy.second->getName(), orig.second->getName());
+      TS_ASSERT_EQUALS(copy.second->getPos(), orig.second->getPos());
     }
   }
 

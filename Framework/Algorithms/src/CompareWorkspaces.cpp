@@ -799,12 +799,9 @@ bool CompareWorkspaces::checkSpectraMap(const MatrixWorkspace_const_sptr &ws1, c
       recordMismatch(out.str());
       return false;
     }
-    auto it2 = spec2.getDetectorIDs().cbegin();
-    for (auto it1 = spec1.getDetectorIDs().cbegin(); it1 != spec1.getDetectorIDs().cend(); ++it1, ++it2) {
-      if (*it1 != *it2) {
-        recordMismatch("Detector IDs mismatch");
-        return false;
-      }
+    if (spec1.getDetectorIDs() != spec2.getDetectorIDs()) {
+      recordMismatch("Detector IDs mismatch");
+      return false;
     }
   }
 

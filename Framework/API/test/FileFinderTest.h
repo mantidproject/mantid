@@ -338,14 +338,8 @@ public:
     TS_ASSERT_EQUALS(uniqueExts.size(), expectedExts1.size());
 
     fileFinder.getUniqueExtensions(extensions2, uniqueExts);
-    TS_ASSERT_EQUALS(uniqueExts.size(),
-                     expectedExts2.size()); // Contain same number of elements
-    auto itVec = expectedExts2.begin();
-    auto itSet = uniqueExts.begin();
-    for (; itVec != expectedExts2.end(); ++itVec, ++itSet) {
-      // Elements are in the same order
-      TS_ASSERT_EQUALS(*itVec, *itSet);
-    }
+    // Same elements in the same order
+    TS_ASSERT_EQUALS(uniqueExts, expectedExts2);
   }
 
   void testThatGetUniqueExtensionsPreservesOrderWithCaseSensitivity() {
@@ -363,14 +357,8 @@ public:
     TS_ASSERT_EQUALS(uniqueExts.size(), expectedExts1.size());
 
     fileFinder.getUniqueExtensions(extensions2, uniqueExts);
-    TS_ASSERT_EQUALS(uniqueExts.size(),
-                     expectedExts2.size()); // Contain same number of elements
-    auto itVec = expectedExts2.begin();
-    auto itSet = uniqueExts.begin();
-    for (; itVec != expectedExts2.end(); ++itVec, ++itSet) {
-      // Elements are in the same order
-      TS_ASSERT_EQUALS(*itVec, *itSet);
-    }
+    // Same elements in the same order
+    TS_ASSERT_EQUALS(uniqueExts, expectedExts2);
   }
 
   void testFindRunWithOverwriteExtensionsAndCorrectExtensionInFilename() {
