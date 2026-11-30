@@ -12,6 +12,7 @@
 #include "MantidAPI/AlgorithmManager.h"
 #include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/WorkspaceGroup.h"
+#include "MantidAPI/WorkspaceProperty.h"
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/MultiThreaded.h"
@@ -19,9 +20,11 @@
 #include <Poco/ActiveThreadPool.h>
 #include <Poco/Runnable.h>
 #include <Poco/Thread.h>
+#include <chrono>
 #include <latch>
 #include <memory>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 using namespace Mantid::API;
@@ -107,6 +110,18 @@ public:
   const std::string summary() const override { return "Test summary"; }
 };
 
+class AlgWithInputWorkspace : public Algorithm {
+public:
+  void init() override {
+    declareProperty(std::make_unique<WorkspaceProperty<>>("InputWorkspace", "", Mantid::Kernel::Direction::Input));
+  }
+  void exec() override {}
+  const std::string name() const override { return "AlgWithInputWorkspace"; }
+  int version() const override { return (1); }
+  const std::string category() const override { return ("Cat1"); }
+  const std::string summary() const override { return "Test summary"; }
+};
+
 class BlockingRunnable final : public Poco::Runnable {
 public:
   BlockingRunnable(std::latch &started, std::latch &release) : m_started(started), m_release(release) {}
@@ -125,6 +140,7 @@ DECLARE_ALGORITHM(AlgTest)
 DECLARE_ALGORITHM(AlgRunsForever)
 DECLARE_ALGORITHM(AlgTestSecond)
 DECLARE_ALGORITHM(AlgThrowsInExec)
+DECLARE_ALGORITHM(AlgWithInputWorkspace)
 
 class AlgorithmManagerTest : public CxxTest::TestSuite {
 public:
@@ -370,6 +386,35 @@ public:
     TS_ASSERT_EQUALS(mgr.size(), 1);
     TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
     mgr.clear();
+  }
+
+  void test_group_execution_refreshes_garbage_collection_time() {
+    auto &mgr = AlgorithmManager::Instance();
+    auto &ads = AnalysisDataService::Instance();
+    ads.addOrReplace("AlgorithmManagerTest_scalar", std::make_shared<WorkspaceTester>());
+    auto group = std::make_shared<WorkspaceGroup>();
+    ads.addOrReplace("AlgorithmManagerTest_group", group);
+    for (const std::string member : {"AlgorithmManagerTest_group_1", "AlgorithmManagerTest_group_2"}) {
+      ads.addOrReplace(member, std::make_shared<WorkspaceTester>());
+      group->add(member);
+    }
+    mgr.clear();
+
+    auto alg = mgr.create("AlgWithInputWorkspace");
+    alg->setPropertyValue("InputWorkspace", "AlgorithmManagerTest_scalar");
+    TS_ASSERT(alg->execute());
+
+    // Wait until the garbage-collection time set by the scalar execution has expired
+    std::this_thread::sleep_for(std::chrono::seconds(6));
+
+    alg->setPropertyValue("InputWorkspace", "AlgorithmManagerTest_group");
+    TS_ASSERT(alg->execute());
+
+    // The group execution must set a fresh garbage-collection time, so the algorithm stays registered
+    TS_ASSERT_EQUALS(mgr.size(), 1);
+    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
+    mgr.clear();
+    ads.clear();
   }
 
   void test_running_algorithms_not_removed_when_ADS_cleared() {

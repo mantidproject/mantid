@@ -1,0 +1,1 @@
+- Memory used by workspaces is now freed sooner after they are deleted or the workspace list is cleared, for example with ``mtd.clear()``. Previously, finished algorithms kept hold of the workspaces they had used until another algorithm was started, so the memory could stay in use for the rest of the session. This also applies to algorithms run on workspace groups.

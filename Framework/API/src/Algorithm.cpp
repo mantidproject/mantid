@@ -1290,6 +1290,12 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
   // Start a timer
   Timer timer;
   bool completed = false;
+  // Keep the algorithm registered with the AlgorithmManager until the garbage-collection delay expires,
+  // matching the behaviour of the non-group execution path
+  const auto refreshGarbageCollectionTime = [this]() {
+    m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
+        (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
+  };
   try {
     // Call the concrete algorithm's processGroups method
     completed = processGroups();
@@ -1298,10 +1304,12 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
     // but we also need to update flags in the parent algorithm and
     // send an ErrorNotification (because the child isn't registered with the
     // AlgorithmMonitor).
+    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, ex.what()));
     throw;
   } catch (...) {
+    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, "UNKNOWN Exception caught from processGroups"));
     throw;
@@ -1336,8 +1344,10 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
 
     // Log that execution has completed.
     reportCompleted(duration, true /* this is for group processing*/);
+    refreshGarbageCollectionTime();
     setResultState(ResultState::Success);
   } else {
+    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
   }
 
