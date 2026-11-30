@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -82,8 +83,16 @@ private:
   std::vector<std::pair<std::string, std::unique_ptr<Poco::SHA1Engine>>> m_sections;
 };
 
-/// 12 significant digits, so that rounding in the last bits does not count as a change; -0 prints as 0.
-std::string num(double const value) { return std::format("{:.12g}", value + 0.0); }
+/** Rounded to an absolute 1e-9 (a nanometre, for positions), so that last-bit differences between compilers and
+ * platforms (e.g. fused multiply-add on arm64) do not count as a change: a value that should be 0 but is 5.6e-17
+ * prints as 0, and -0 prints as 0. Values too large to scale, such as the unset side-by-side position, print as is.
+ */
+std::string num(double const value) {
+  if (!std::isfinite(value) || std::abs(value) > 1e9) {
+    return std::format("{:.12g}", value);
+  }
+  return std::format("{:.9f}", std::round(value * 1e9) / 1e9 + 0.0);
+}
 std::string num(V3D const &v) { return num(v.X()) + ',' + num(v.Y()) + ',' + num(v.Z()); }
 std::string num(V2D const &v) { return num(v.X()) + ',' + num(v.Y()); }
 std::string num(Quat const &q) {
@@ -326,12 +335,12 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata 47577570e1f7cd14ab3f6e65a646d03ff27dd354",
            "tree 044ebe189009a9923df704fe3a25fe0a3d90b70b",
-           "geometry 2447a435d216cecca20b7a99ed9d57f940935a66",
-           "shapes e3fa628fb34bfc641ee85621641d28728a0ccac2",
-           "banks 972bf6a15817f27ac9c7b0a4ad53397c813dfa58",
+           "geometry 59de535a3a959ecffb1760e444a36163a832b635",
+           "shapes 9be888e620bda75c9f9e53b6463f33e66fc6a52a",
+           "banks 220b79094d45bb6b73054aa9785fefa368b04f28",
            "detectors ca7bd255311e0d9297c57c9cadd79c17f3a8500c",
            "parameters dc2a2db073ebeef6ba93406cf07bc5c143820a6b",
-           "logfile parameters ff7d4f239cfb9ffa9ab1fa96bd3926351cfa0ca9",
+           "logfile parameters e0c9fea1969f15ad0cffcb1f78aa10d2000c6fe9",
            "spectra c306bd461088778551d3bc6310562d16632410ee",
        }},
       {"locations",
@@ -340,8 +349,8 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata aa834a373d58af437b2b55b00c9bb8fef40e4ad2",
            "tree 2aea6fa376b6ae4005d331c30f7e71947a2a985a",
-           "geometry 73eb3df767ba5a073ce0f7ccdaf45adad0b40233",
-           "shapes 260ad512180190b72d8484175f7c826a671fd3a1",
+           "geometry 87ebf3cfd33746d00ec64e04c6cb4ec68438ab59",
+           "shapes b93b5dc55efeaa88e139f9b06507f442852fad56",
            "banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "detectors 9b160fa9f267f94979825914d6ca36fd851d937d",
            "parameters da39a3ee5e6b4b0d3255bfef95601890afd80709",
@@ -354,12 +363,12 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata dfbb2318e55fcfe46711ba8188010ee7f8e1074c",
            "tree e8d6e4d2ed7a0cc69c9f74f004cd1deed37f1432",
-           "geometry 0273ad0a0cb58ea39a147964e9a92284d7d5d064",
-           "shapes 61501c38bb373d65d224f19787a1496f911d5a6a",
+           "geometry 14eda40124f21c432dda7c87ea34f7fe696b988f",
+           "shapes 83cbea17b04b3630c68b3f1cb090ff57e67c301e",
            "banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "detectors 1d3dca5e61358658502b26b889a73c23ad9c3673",
            "parameters 925f6a374da08dc9593b2254a47fb61295275a81",
-           "logfile parameters c8e3662a258373d1dbffb5a9680a05ef840ca9af",
+           "logfile parameters 2ac8002c42c7f48e38c5cf29856c63a9a3a93142",
            "spectra 9a109997432b8044975c76c89af6b97f939e679e",
        }},
       {"combined shapes",
@@ -368,8 +377,8 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata 9e5ac558a87903ddbf541fe0d2674f0f858318b3",
            "tree 92a7f859ff9cae79d5320bcddd57d341bd25b68d",
-           "geometry 17bef4e579317f4a3c47ff8a905717b4745d3b85",
-           "shapes e41da71a9b8f0692f185ed4c9b6042c3777e7ada",
+           "geometry 478de58fc423d05f4bdd51b0c3f1185458f82e6c",
+           "shapes c4cf44cfd1a57f13b008f2e0645fc8ef0f5531c5",
            "banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "detectors 316c56b95ae8468e2a3d3e40a6eafa778c42fffa",
            "parameters da39a3ee5e6b4b0d3255bfef95601890afd80709",
@@ -382,8 +391,8 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata 2793fd01afcae5faa53be0bdb73800f7608bb18e",
            "tree 7e4ac427baa6aa374c8f504a87121938ffd91da6",
-           "geometry 73eb3df767ba5a073ce0f7ccdaf45adad0b40233",
-           "shapes 260ad512180190b72d8484175f7c826a671fd3a1",
+           "geometry 87ebf3cfd33746d00ec64e04c6cb4ec68438ab59",
+           "shapes b93b5dc55efeaa88e139f9b06507f442852fad56",
            "banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "detectors 9b160fa9f267f94979825914d6ca36fd851d937d",
            "parameters da39a3ee5e6b4b0d3255bfef95601890afd80709",
@@ -396,9 +405,9 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata 01dd278a2b065a979ba0ae99b5f73bf30c12efdd",
            "tree b5f2f7b9b2aca50ea53262a91305e3e9db466f69",
-           "geometry 599dde1c39826d46de20752cd6e0d43601de0dda",
-           "shapes 7b74c78b73274885d46c2cfc116589b8baed9a54",
-           "banks 8ed367912d98e74de054d02cd0bb60fe155d963c",
+           "geometry d8a2205eab30a39bce2a6890ae0949172629ac89",
+           "shapes 05653177f50073016eb4f193dfd1fb05ebead13a",
+           "banks ebdf45296cbe6fb3754831f9c25367c655dd2a83",
            "detectors 1ace9b583f25c8c2224ce02bb9b6a0f22196b612",
            "parameters da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "logfile parameters da39a3ee5e6b4b0d3255bfef95601890afd80709",
@@ -410,15 +419,15 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata 1af35fdfc96bbafc37f284850887612ba2a4bad7",
            "tree 1286e5b9c2ae2339e0ccf3235bc0cec400025d6e",
-           "geometry e90e0acf0763584c61b94812e79f4e484c8e3b37",
-           "shapes fc975063ed2d418d616a14ea37a8a032131ec056",
+           "geometry 59799d0250c487e6021daff726e3b95d161d2e95",
+           "shapes a4e2b838720780a17a0aec0434e8b32231c5d57f",
            "banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "detectors 116e5d3d275811c053b0c08c61102e3ec8dd20a7",
            "parameters da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "logfile parameters da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "physical tree 9e72ae754438f41ef1cf278cdfefc1e3869b9d6f",
-           "physical geometry 05b98b547b862a8cefdabd5e01b729c6f920b005",
-           "physical shapes fcdd18bfab64897e14d1605706fd93d3e37edd08",
+           "physical geometry 48d9756811e76175f56b1a07d4d9507816b5ea85",
+           "physical shapes 64972e0369aecccfae11e7f7bfa99c395264fda5",
            "physical banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "physical detectors 1799e4ed49e9a7633b4a4e8968c2cd66eb4a755c",
            "spectra 8002abd24fc2850da15c6b7d94808abb19031122",
@@ -429,12 +438,12 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata 3277385ae8373810a939f505577376200f787a63",
            "tree 290ce8677243310f160a9676cf1b5fc7facc1823",
-           "geometry 34d97f16b5aee1abd01bae187a17a25a30ce685b",
-           "shapes f02f6079d8ec01c0e72e5c16eaa08b3db86c0173",
+           "geometry 7ad376dbd6b3ac069e70b4cea8b374c8a1ee0916",
+           "shapes 8eb106e47c54466f496089e1a8e009f0d0e1690e",
            "banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "detectors b5f1e237472acd50d8364558082af0fc61bc239f",
            "parameters 151eb3075c7850024d9ec630fca935077767688b",
-           "logfile parameters 4e90c90968db3e9ba018b34d7eb0cdf82cb2035e",
+           "logfile parameters c6f2a902370f56bb6601606bbdac5bd8336a07e3",
            "spectra 0e75c001477a5d296adf1fd4fee60e2101619bc9",
        }},
       {"spherical offsets",
@@ -443,12 +452,12 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata 848557c4cb5781f0a457d8a985614eff5d150d35",
            "tree c7b70fe9f3b1d6aa38bfc8462732fce60b5d4ea3",
-           "geometry 1980795b4fefd82ad359ecf57241bbad80e92784",
-           "shapes af76c731da3910181205b2cb8fb5c6789b457c61",
+           "geometry fc6aace9467ecf03f3e921c72bad8ce87d76bacf",
+           "shapes a3c43bed34949a2f142491368fa5929a088e976f",
            "banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "detectors 7544a3450ed28253f4d3ad8347c03b16c86a4282",
            "parameters 81e033606790b1a9c3a0e5a253f0824c4ba28cae",
-           "logfile parameters eadd4a5e798518331362aaaf020b828f3d5bf6ba",
+           "logfile parameters b4b76716c427277b0cc0ccaf3561e85299cffe3c",
            "spectra f12313e23dbc8b45506d6ff9894eed4c238b1d82",
        }},
       {"monitors and id lists",
@@ -457,12 +466,12 @@ std::vector<SnapshotCase> snapshotCases() {
        {
            "metadata 3066cb0b5f59e580c2bf5790707785918ff02217",
            "tree 453af600a24ea76d4a0210b520c021383b168624",
-           "geometry 1ca74f6d4ea4c62aaf5049d15be8d65e4a8ce74c",
-           "shapes 69323ab1c85e5fb0bca7e12d130a6a9050de32d1",
+           "geometry d6a192004eddf36314535a410861d2f38e5954b4",
+           "shapes 284e76a149dcb5d98aee8ebfb0517631dd16a292",
            "banks da39a3ee5e6b4b0d3255bfef95601890afd80709",
            "detectors 97082e2fc5ead293b30487e5ee263b4e6050e43b",
            "parameters 283b5a2b6e188366e12b8dd7149f4f7725cb612e",
-           "logfile parameters 5f0840f8b4822b3ca948cfb91425082359315246",
+           "logfile parameters 4462c52c161c98661d6d8752d7ed6358e965a7ae",
            "spectra 50ef32cc9f34e1d30068934a4fe140e9cab95762",
        }},
   };
