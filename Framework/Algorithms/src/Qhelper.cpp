@@ -43,13 +43,9 @@ void Qhelper::examineInput(const API::MatrixWorkspace_const_sptr &dataWS, const 
 
     // We require the same binning for the input workspace and the q resolution
     // workspace
-    auto reqX = dataWS->x(0).cbegin();
-    auto qResX = qResolution->x(0).cbegin();
-    for (; reqX != dataWS->x(0).end(); ++reqX, ++qResX) {
-      if (*reqX != *qResX) {
-        throw std::invalid_argument("The QResolution needs to have the same binning as"
-                                    "as the input workspace.");
-      }
+    if (dataWS->x(0) != qResolution->x(0)) {
+      throw std::invalid_argument("The QResolution needs to have the same binning as"
+                                  "as the input workspace.");
     }
   }
 }
@@ -78,14 +74,10 @@ void Qhelper::examineInput(const API::MatrixWorkspace_const_sptr &dataWS, const 
       throw std::invalid_argument("The WavelengthAdj workspace's bins must "
                                   "match those of the detector bank workspace");
     }
-    auto reqX = dataWS->x(0).cbegin();
-    auto testX = binAdj->x(0).cbegin();
-    for (; reqX != dataWS->x(0).cend(); ++reqX, ++testX) {
-      if (*reqX != *testX) {
-        throw std::invalid_argument("The WavelengthAdj workspace must have "
-                                    "matching bins with the detector bank "
-                                    "workspace");
-      }
+    if (dataWS->x(0) != binAdj->x(0)) {
+      throw std::invalid_argument("The WavelengthAdj workspace must have "
+                                  "matching bins with the detector bank "
+                                  "workspace");
     }
     if (binAdj->isDistribution() != dataWS->isDistribution()) {
       throw std::invalid_argument("The distrbution/raw counts status of the "
