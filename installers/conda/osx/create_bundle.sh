@@ -224,6 +224,10 @@ if [ -z "$mantid_version" ]; then
   exit 1
 fi
 
+# Use a fresh, private package cache rather than the shared pixi cache, which
+# can cause "Operation not permitted" errors when linking packages on macOS.
+export CONDA_PKGS_DIRS="$(mktemp -d)/pkgs"
+echo "Using conda package cache '$CONDA_PKGS_DIRS'"
 echo "Creating conda environment in '$bundle_conda_prefix'"
 CONDA_SUBDIR="$platform" "$CONDA_EXE" create --prefix "$bundle_conda_prefix" --copy \
   --channel "$conda_channel" --channel conda-forge --channel $mantid_channel --yes \
