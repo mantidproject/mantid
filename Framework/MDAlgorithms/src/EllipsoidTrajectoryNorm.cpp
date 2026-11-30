@@ -9,7 +9,6 @@
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidAPI/Run.h"
 #include "MantidAPI/SpectrumInfo.h"
-#include "MantidGeometry/IDetector.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidMDAlgorithms/MDNormBase.h"
 
@@ -494,14 +493,13 @@ EllipsoidTrajectoryNorm EllipsoidTrajectoryNorm::fromWorkspaces(const API::Matri
       continue;
 
     // direction as computed by PreprocessDetectorsToMD for the events
-    const auto &detector = spectrumInfo.detector(i);
     const double polar = spectrumInfo.twoTheta(i);
-    const double azim = detector.getPhi();
+    const double azim = spectrumInfo.phi(i);
     const double sPhi = std::sin(polar);
     const V3D u = V3D(-sPhi * std::cos(azim), -sPhi * std::sin(azim), 1.0 - std::cos(polar)) * sign;
 
     // if the detector is a group, this is the ID of the first detector, as in MDNorm
-    const auto detID = detector.getID();
+    const auto detID = spectrumInfo.firstDetectorID(i);
     const auto fluxIt = fluxDetToIdx.find(detID);
     const auto solidIt = solidAngDetToIdx.find(detID);
     if (spectrumInfo.isMasked(i) || fluxIt == fluxDetToIdx.end() || solidIt == solidAngDetToIdx.end()) {

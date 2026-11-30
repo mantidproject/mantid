@@ -18,7 +18,6 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidFrameworkTestHelpers/SingleCrystalDiffractionTestHelper.h"
-#include "MantidGeometry/IDetector.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
 #include "MantidHistogramData/Points.h"
 #include "MantidKernel/PhysicalConstants.h"
@@ -89,7 +88,7 @@ double sphereNorm(const MatrixWorkspace &ws, const V3D &center, double radius, d
     if (!spectrumInfo.hasDetectors(i) || spectrumInfo.isMonitor(i) || spectrumInfo.isMasked(i))
       continue;
     const double polar = spectrumInfo.twoTheta(i);
-    const double azim = spectrumInfo.detector(i).getPhi();
+    const double azim = spectrumInfo.phi(i);
     const V3D u(-std::sin(polar) * std::cos(azim), -std::sin(polar) * std::sin(azim), 1.0 - std::cos(polar));
     const double kClosest = center.scalar_prod(u) / u.norm2();
     const double dist2 = (center - u * kClosest).norm2();
@@ -162,7 +161,7 @@ void generateEvents(EventWorkspace &ws, const std::vector<V3D> &centers, const s
     if (!spectrumInfo.hasDetectors(i))
       continue;
     const double polar = spectrumInfo.twoTheta(i);
-    const double azim = spectrumInfo.detector(i).getPhi();
+    const double azim = spectrumInfo.phi(i);
     const V3D u(-std::sin(polar) * std::cos(azim), -std::sin(polar) * std::sin(azim), 1.0 - std::cos(polar));
     const double flightPath = l1 + spectrumInfo.l2(i);
     auto &events = ws.getSpectrum(i);
@@ -1012,7 +1011,7 @@ public:
     size_t numMasked = 0;
     for (size_t i = 0; i < spectrumInfo.size(); ++i) {
       const double polar = spectrumInfo.twoTheta(i);
-      const double azim = spectrumInfo.detector(i).getPhi();
+      const double azim = spectrumInfo.phi(i);
       const V3D u(-std::sin(polar) * std::cos(azim), -std::sin(polar) * std::sin(azim), 1.0 - std::cos(polar));
       if (centers[0].cross_prod(u).norm() / u.norm() < sigma) {
         spectrumInfo.setMasked(i, true);
@@ -1140,7 +1139,7 @@ public:
     auto &spectrumInfo = eventWS->mutableSpectrumInfo();
     for (size_t i = 0; i < spectrumInfo.size(); ++i) {
       const double polar = spectrumInfo.twoTheta(i);
-      const double azim = spectrumInfo.detector(i).getPhi();
+      const double azim = spectrumInfo.phi(i);
       const V3D u(-std::sin(polar) * std::cos(azim), -std::sin(polar) * std::sin(azim), 1.0 - std::cos(polar));
       if (centers[0].cross_prod(u).norm() / u.norm() < 0.08)
         spectrumInfo.setMasked(i, true);
