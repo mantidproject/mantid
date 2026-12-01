@@ -58,8 +58,8 @@ public:
 
     auto combined = cRegister.clusters();
     TS_ASSERT_EQUALS(2, combined.size());
-    TS_ASSERT(combined.find(1) != combined.end());
-    TS_ASSERT(combined.find(2) != combined.end());
+    TS_ASSERT(combined.contains(1));
+    TS_ASSERT(combined.contains(2));
     TS_ASSERT(std::dynamic_pointer_cast<ICluster>(combined[1]));
     TS_ASSERT(std::dynamic_pointer_cast<CompositeCluster>(combined[2]));
   }
@@ -82,8 +82,8 @@ public:
 
     auto combined = cRegister.clusters();
     TS_ASSERT_EQUALS(2, combined.size());
-    TS_ASSERT(combined.find(1) != combined.end());
-    TS_ASSERT(combined.find(2) != combined.end());
+    TS_ASSERT(combined.contains(1));
+    TS_ASSERT(combined.contains(2));
     TS_ASSERT(std::dynamic_pointer_cast<ICluster>(combined[1]));
     TS_ASSERT(std::dynamic_pointer_cast<CompositeCluster>(combined[2]));
   }

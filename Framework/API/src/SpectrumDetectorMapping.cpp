@@ -79,7 +79,7 @@ void SpectrumDetectorMapping::fillMapFromVector(const std::vector<specnum_t> &sp
   const size_t nspec(spectrumNumbers.size());
   for (size_t i = 0; i < nspec; ++i) {
     auto id = detectorIDs[i];
-    if (ignoreIDs.count(id) == 0)
+    if (!ignoreIDs.contains(id))
       m_mapping[spectrumNumbers[i]].insert(id);
   }
 }

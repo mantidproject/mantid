@@ -740,7 +740,7 @@ std::vector<size_t> MatrixWorkspace::getIndicesFromDetectorIDs(const std::vector
     const auto &detIDs = getSpectrum(i).getDetectorIDs();
     for (const auto &detID : detIDs) {
       // only add things to the map that are being asked for
-      if (detIdSet.count(detID) > 0) {
+      if (detIdSet.contains(detID)) {
         detectorIDtoWSIndices[detID].insert(i);
       }
     }
@@ -1280,7 +1280,7 @@ bool MatrixWorkspace::hasMaskedBins(const size_t &workspaceIndex) const {
   // against throwing here).
   if (workspaceIndex >= this->getNumberHistograms())
     return false;
-  return m_masks.find(workspaceIndex) != m_masks.end();
+  return m_masks.contains(workspaceIndex);
 }
 
 /** Does this workspace contain any masked bins

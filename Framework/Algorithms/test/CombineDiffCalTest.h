@@ -651,7 +651,7 @@ public:
     TS_ASSERT_THROWS(alg->execute(), const std::runtime_error &);
     TS_ASSERT(!alg->isExecuted());
     auto result = alg->validateInputs();
-    TS_ASSERT(!result.count("GroupedCalibration"));
+    TS_ASSERT(!result.contains("GroupedCalibration"));
     TS_ASSERT(result.count("PixelCalibration"));
     TS_ASSERT(result.count("CalibrationWorkspace"));
   }
@@ -696,7 +696,7 @@ public:
     TS_ASSERT(!alg->isExecuted());
     auto result = alg->validateInputs();
     TS_ASSERT(result.count("GroupedCalibration"));
-    TS_ASSERT(!result.count("PixelCalibration"));
+    TS_ASSERT(!result.contains("PixelCalibration"));
     TS_ASSERT(result.count("CalibrationWorkspace"));
   }
 };

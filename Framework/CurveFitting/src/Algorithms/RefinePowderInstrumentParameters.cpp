@@ -539,7 +539,7 @@ void RefinePowderInstrumentParameters::doParameterSpaceRandomWalk(const vector<s
   for (size_t i = 0; i < numparameters; ++i) {
     string parname = parnames[i];
     // Fit or fix
-    if (paramstofitset.count(parname) > 0)
+    if (paramstofitset.contains(parname))
       func4fit->unfix(i);
     else
       func4fit->fix(i);
@@ -561,7 +561,7 @@ void RefinePowderInstrumentParameters::doParameterSpaceRandomWalk(const vector<s
   for (size_t istep = 0; istep < maxsteps; ++istep) {
     // a. Determine whether to refine this parameter
     if (!refineallparams) {
-      if (paramstofitset.count(parnames[paramindex]) == 0) {
+      if (!paramstofitset.contains(parnames[paramindex])) {
         ++paramindex;
         if (paramindex >= parnames.size())
           paramindex = 0;

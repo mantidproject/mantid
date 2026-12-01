@@ -115,7 +115,7 @@ template <typename FunctionType> std::vector<std::string> FunctionFactoryImpl::g
   std::lock_guard<std::mutex> _lock(m_mutex);
 
   const std::string soughtType(typeid(FunctionType).name());
-  if (m_cachedFunctionNames.find(soughtType) != m_cachedFunctionNames.end()) {
+  if (m_cachedFunctionNames.contains(soughtType)) {
     return m_cachedFunctionNames[soughtType];
   }
 

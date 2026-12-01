@@ -38,8 +38,7 @@ std::map<std::string, std::string> XmlHandler::get_metadata(const std::vector<st
 
   while (pNode) {
     Poco::AutoPtr<Poco::XML::NodeList> children = pNode->childNodes();
-    if (children->length() == 1 && std::find(std::begin(tags_to_ignore), std::end(tags_to_ignore), pNode->nodeName()) ==
-                                       std::end(tags_to_ignore)) {
+    if (children->length() == 1 && !std::ranges::contains(tags_to_ignore, pNode->nodeName())) {
       std::string key = pNode->parentNode()->nodeName() + "/" + pNode->nodeName();
       std::string value = pNode->innerText();
       boost::algorithm::trim(value);

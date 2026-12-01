@@ -138,7 +138,7 @@ bool CreateFloodWorkspace::shouldRemoveBackground() { return isDefault(Prop::CEN
 void CreateFloodWorkspace::collectExcludedSpectra() { m_excludedSpectra = getProperty(Prop::EXCLUDE); }
 
 bool CreateFloodWorkspace::isExcludedSpectrum(double spec) const {
-  return std::find(m_excludedSpectra.begin(), m_excludedSpectra.end(), spec) != m_excludedSpectra.end();
+  return std::ranges::contains(m_excludedSpectra, spec);
 }
 
 API::MatrixWorkspace_sptr CreateFloodWorkspace::removeBackground(API::MatrixWorkspace_sptr ws) {

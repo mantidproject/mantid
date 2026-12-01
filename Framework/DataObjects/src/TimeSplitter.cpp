@@ -135,7 +135,7 @@ TimeSplitter::TimeSplitter(const TableWorkspace_sptr &tws, const DateAndTime &of
       } catch (std::invalid_argument &) { // a non-integer string
         has_target_name_nonnumeric = true;
 
-        if (m_name_index_map.count(target_name) == 0) {
+        if (!m_name_index_map.contains(target_name)) {
           target_index = max_target_index;
           m_name_index_map[target_name] = target_index;
           m_index_name_map[target_index] = target_name;
@@ -193,7 +193,7 @@ const std::map<DateAndTime, int> &TimeSplitter::getSplittersMap() const { return
 
 // Get the target name from the target index.
 std::string TimeSplitter::getWorkspaceIndexName(const int workspaceIndex, const int numericalShift) const {
-  if (m_index_name_map.count(workspaceIndex) == 0) {
+  if (!m_index_name_map.contains(workspaceIndex)) {
     std::stringstream msg;
     msg << "Invalid target index " << workspaceIndex << " when calling TimeSplitter::getWorkspaceIndexName";
     throw std::runtime_error(msg.str());
@@ -354,7 +354,7 @@ void TimeSplitter::rebuildCachedPartialTimeROIs() const {
     DateAndTime intervalStop = std::next(it)->first;
     int target = it->second;
 
-    if (m_cachedPartialTimeROIs.count(target) > 0) {
+    if (m_cachedPartialTimeROIs.contains(target)) {
       m_cachedPartialTimeROIs[target].appendROIFast(intervalStart, intervalStop);
     } else {
       m_cachedPartialTimeROIs[target] = TimeROI();
@@ -471,7 +471,7 @@ const TimeROI &TimeSplitter::getTimeROI(const int workspaceIndex) const {
   // convert indexes less than NO_TARGET to NO_TARGET
   const int effectiveIndex = std::max<int>(workspaceIndex, NO_TARGET);
 
-  if (m_cachedPartialTimeROIs.count(effectiveIndex) == 0)
+  if (!m_cachedPartialTimeROIs.contains(effectiveIndex))
     return TimeROI::USE_ALL;
 
   return m_cachedPartialTimeROIs[effectiveIndex];

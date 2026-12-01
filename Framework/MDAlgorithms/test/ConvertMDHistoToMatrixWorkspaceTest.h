@@ -70,7 +70,7 @@ public:
     std::vector<coord_t> end(ndims);
     for (size_t i = 0; i < ndims; ++i) {
       names[i] = "x_" + boost::lexical_cast<std::string>(i);
-      if (nonIntegr.end() != std::find(nonIntegr.begin(), nonIntegr.end(), i)) {
+      if (std::ranges::contains(nonIntegr, i)) {
         size_t nbins = 3 + i;
         numberOfBins[i] = nbins;
         // if it's a non-integrated dimension - don't slice
@@ -484,7 +484,7 @@ public:
     std::vector<coord_t> end(ndims);
     for (size_t i = 0; i < ndims; ++i) {
       names[i] = "x_" + boost::lexical_cast<std::string>(i);
-      if (nonInteger.end() != std::find(nonInteger.begin(), nonInteger.end(), i)) {
+      if (std::ranges::contains(nonInteger, i)) {
         size_t nbins = 3 + i;
         numberOfBins[i] = nbins;
         // if it's a non-integrated dimension - don't slice

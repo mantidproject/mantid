@@ -31,9 +31,7 @@ public:
   Kernel::IValidator_sptr clone() const override;
 
   static bool anyOfIsInSet(const std::vector<std::string> &anyOf, const std::unordered_set<std::string> &set);
-  static bool setContains(const std::unordered_set<std::string> &set, const std::string &s) {
-    return set.find(s) != set.cend();
-  }
+  static bool setContains(const std::unordered_set<std::string> &set, const std::string &s) { return set.contains(s); }
 
 private:
   std::string checkValidity(const std::string &input) const override;

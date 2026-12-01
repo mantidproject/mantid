@@ -95,7 +95,7 @@ template <typename T> T reportEvery(const T &maxReports, const T &maxIterations)
 // Helper function for determining if a set contains a specific value.
 template <typename Container>
 bool does_contain_key(const Container &container, const typename Container::key_type &value) {
-  return container.find(value) != container.end();
+  return container.contains(value);
 }
 
 using EdgeIndexPair = boost::tuple<size_t, size_t>;

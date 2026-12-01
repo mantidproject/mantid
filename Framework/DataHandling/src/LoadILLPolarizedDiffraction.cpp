@@ -468,7 +468,7 @@ API::WorkspaceGroup_sptr LoadILLPolarizedDiffraction::sortPolarisations() {
       auto flipperState = ws->mutableRun().getLogData("POL.actual_stateB1B2")->value();
       std::string polarisation = ws->mutableRun().getLogData("POL.actual_state")->value();
       int sortedId = 0;
-      if (polarisationsOrder.count(polarisation) > 0) {
+      if (polarisationsOrder.contains(polarisation)) {
         sortedId = polarisationsOrder[polarisation];
         if (flipperState == "ON")
           sortedId--;

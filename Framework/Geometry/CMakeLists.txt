@@ -44,6 +44,7 @@ set(SRC_FILES
     src/Crystal/V3R.cpp
     src/IObjComponent.cpp
     src/Instrument.cpp
+    src/Instrument/BeamlineBuilder.cpp
     src/Instrument/CompAssembly.cpp
     src/Instrument/Component.cpp
     src/Instrument/ComponentHelper.cpp
@@ -113,6 +114,7 @@ set(SRC_FILES
     src/Objects/RuleItems.cpp
     src/Objects/Rules.cpp
     src/Objects/ShapeFactory.cpp
+    src/Objects/ShapeRotation.cpp
     src/Objects/Track.cpp
     src/RandomPoint.cpp
     src/Rasterize.cpp
@@ -190,6 +192,8 @@ set(INC_FILES
     inc/MantidGeometry/IDetector_fwd.h
     inc/MantidGeometry/IObjComponent.h
     inc/MantidGeometry/Instrument.h
+    inc/MantidGeometry/Instrument/BeamlineBuilder.h
+    inc/MantidGeometry/Instrument/BeamlineRef.h
     inc/MantidGeometry/Instrument/CompAssembly.h
     inc/MantidGeometry/Instrument/Component.h
     inc/MantidGeometry/Instrument/ComponentHelper.h
@@ -272,6 +276,7 @@ set(INC_FILES
     inc/MantidGeometry/Objects/MeshObjectCommon.h
     inc/MantidGeometry/Objects/Rules.h
     inc/MantidGeometry/Objects/ShapeFactory.h
+    inc/MantidGeometry/Objects/ShapeRotation.h
     inc/MantidGeometry/Objects/Track.h
     inc/MantidGeometry/RandomPoint.h
     inc/MantidGeometry/Rasterize.h
@@ -300,6 +305,7 @@ set(TEST_FILES
     AcompTest.h
     AlgebraTest.h
     BasicHKLFiltersTest.h
+    BeamlineBuilderTest.h
     BnIdTest.h
     BoundingBoxTest.h
     BraggScattererFactoryTest.h
@@ -411,6 +417,7 @@ set(TEST_FILES
     ScalarUtilsTest.h
     ShapeFactoryTest.h
     ShapeInfoTest.h
+    ShapeRotationTest.h
     SpaceGroupFactoryTest.h
     SpaceGroupTest.h
     SphereTest.h

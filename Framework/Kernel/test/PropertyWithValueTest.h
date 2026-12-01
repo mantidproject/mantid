@@ -530,8 +530,8 @@ public:
     std::vector<std::string> s;
     TS_ASSERT_THROWS_NOTHING(s = p.allowedValues());
     TS_ASSERT_EQUALS(s.size(), 2);
-    TS_ASSERT(std::find(s.begin(), s.end(), "one") != s.end())
-    TS_ASSERT(std::find(s.begin(), s.end(), "two") != s.end())
+    TS_ASSERT(std::ranges::contains(s, "one"))
+    TS_ASSERT(std::ranges::contains(s, "two"))
   }
 
   void testIsDefault() {
@@ -663,7 +663,7 @@ public:
     auto possibilities = OptionalBool::strToEnumMap();
     TSM_ASSERT_EQUALS("3 states allowed", possibilities.size(), values.size());
     for (auto &value : values) {
-      TSM_ASSERT("value not a known state", possibilities.find(value) != possibilities.end());
+      TSM_ASSERT("value not a known state", possibilities.contains(value));
     }
   }
 

@@ -194,7 +194,7 @@ void LoadTOFRawNexus::countPixels(const std::string &nexusfilename, const std::s
         file.openGroup(entryName, it->second);
         const auto bankEntries = file.getEntries();
 
-        if (bankEntries.find("pixel_id") != bankEntries.end()) {
+        if (bankEntries.contains("pixel_id")) {
           bankNames.emplace_back(entryName);
 
           // Count how many pixels in the bank
@@ -224,7 +224,7 @@ void LoadTOFRawNexus::countPixels(const std::string &nexusfilename, const std::s
           }
         }
 
-        if (bankEntries.find(m_axisField) != bankEntries.end()) {
+        if (bankEntries.contains(m_axisField)) {
           // Get the size of the X vector
           file.openData(m_axisField);
           Nexus::DimVector const dims = file.getInfo().dims;
@@ -440,10 +440,10 @@ std::string LoadTOFRawNexus::getEntryName(const std::string &filename) {
 
   // name "entry" is normal, but "entry-state0" is the name of the real state
   // for live nexus files.
-  if (entries.find(entry_name) == entries.end())
+  if (!entries.contains(entry_name))
     entry_name = "entry-state0";
   // If that doesn't exist, just take the first entry.
-  if (entries.find(entry_name) == entries.end())
+  if (!entries.contains(entry_name))
     entry_name = entries.begin()->first;
   //  // Tell the user
   //  if (entries.size() > 1)

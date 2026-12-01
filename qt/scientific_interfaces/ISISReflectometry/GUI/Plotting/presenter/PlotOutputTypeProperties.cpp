@@ -15,7 +15,7 @@ namespace MantidQt::CustomInterfaces::ISISReflectometry {
 
 namespace {
 template <typename T> bool contains(std::vector<T> const &values, T value) {
-  return std::find(values.cbegin(), values.cend(), value) != values.cend();
+  return std::ranges::contains(values, value);
 }
 
 std::vector<ReducedWorkspaceOutputType> allReducedWorkspaceOutputTypes() {

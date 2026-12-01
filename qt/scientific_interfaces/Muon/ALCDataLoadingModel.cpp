@@ -319,7 +319,7 @@ bool ALCDataLoadingModel::loadFilesFromWatchingDirectory(const std::string &firs
     return false;
   }
 
-  if (std::find(files.begin(), files.end(), latestFile) != files.end()) {
+  if (std::ranges::contains(files, latestFile)) {
     m_directoryChanged = false;
     return false;
   }

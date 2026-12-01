@@ -8,6 +8,8 @@
 #include "MantidAPI/ITableWorkspace.h"
 #include "MantidKernel/ArrayProperty.h"
 
+#include <ranges>
+
 namespace Mantid::DataHandling {
 
 using Mantid::API::WorkspaceProperty;
@@ -67,12 +69,10 @@ void SortTableWorkspace::exec() {
     throw std::invalid_argument("Number of sorting options is different form number of columns.");
   }
 
-  std::vector<std::pair<std::string, bool>> criteria(columns.size());
-  auto col = columns.begin();
-  auto asc = ascending.begin();
-  for (auto crt = criteria.begin(); crt != criteria.end(); ++crt, ++col, ++asc) {
-    crt->first = *col;
-    crt->second = (*asc) != 0;
+  std::vector<std::pair<std::string, bool>> criteria;
+  criteria.reserve(columns.size());
+  for (const auto &[col, asc] : std::views::zip(columns, ascending)) {
+    criteria.emplace_back(col, asc != 0);
   }
 
   API::ITableWorkspace_sptr outputWS(ws->clone());

@@ -167,7 +167,7 @@ public:
 
       TSM_ASSERT("Detector was not found", spectrumInfo.hasDetectors(i));
       if (spectrumInfo.hasDetectors(i)) {
-        if (masking.count(i) == 0) {
+        if (!masking.contains(i)) {
           TS_ASSERT_EQUALS(spectrumInfo.isMasked(i), false);
         } else {
           TS_ASSERT_EQUALS(spectrumInfo.isMasked(i), true);

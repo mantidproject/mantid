@@ -906,7 +906,7 @@ size_t GroupDetectors2::formGroups(const API::MatrixWorkspace_const_sptr &inputW
       if (inputWS->hasMaskedBins(originalWI)) {
         const auto &maskedBins = inputWS->maskedBins(originalWI);
         for (size_t binIndex = 0; binIndex < inYs.size(); ++binIndex) {
-          if (maskedBins.count(binIndex) == 0) {
+          if (!maskedBins.contains(binIndex)) {
             sum[binIndex] += inYs[binIndex];
             errorSum[binIndex] += inEs[binIndex] * inEs[binIndex];
             count[binIndex] += 1;

@@ -103,7 +103,7 @@ template <typename ElementType> struct std_set_exporter {
 
   static void insert_set(w_t &self, w_t const &other) { self.insert(other.begin(), other.end()); }
 
-  static bool contains(w_t const &self, e_t const &x) { return self.find(x) != self.end(); }
+  static bool contains(w_t const &self, e_t const &x) { return self.contains(x); }
 
   static e_t getitem(w_t const &self, std::size_t i) {
     if (i >= self.size()) {

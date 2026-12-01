@@ -505,7 +505,7 @@ SpectraMappings makeMappings(const Geometry::ComponentInfo &compInfo, const deti
     auto detector_id = detIds[det_index];
 
     // A detector might not belong to any spectrum at all.
-    if (detToIndexMap.find(detector_id) != detToIndexMap.end()) {
+    if (detToIndexMap.contains(detector_id)) {
       auto spectrum_index = detToIndexMap.at(detector_id);
       detector_count_map[spectrum_index]++; // Attribute detector to a give
                                             // spectrum_index

@@ -78,7 +78,7 @@ void CentroidPeaks::integrate() {
     int pixelID = peak.getDetectorID();
 
     // Find the workspace index for this detector ID
-    if (m_wi_to_detid_map.find(pixelID) != m_wi_to_detid_map.end()) {
+    if (m_wi_to_detid_map.contains(pixelID)) {
       size_t wi = m_wi_to_detid_map[pixelID];
       if (MinPeaks == -1 && peak.getRunNumber() == m_inWS->getRunNumber() && wi < Numberwi)
         MinPeaks = i;
@@ -204,7 +204,7 @@ void CentroidPeaks::integrateEvent() {
     int pixelID = peak.getDetectorID();
 
     // Find the workspace index for this detector ID
-    if (m_wi_to_detid_map.find(pixelID) != m_wi_to_detid_map.end()) {
+    if (m_wi_to_detid_map.contains(pixelID)) {
       size_t wi = m_wi_to_detid_map[pixelID];
       if (MinPeaks == -1 && peak.getRunNumber() == m_inWS->getRunNumber() && wi < Numberwi)
         MinPeaks = i;

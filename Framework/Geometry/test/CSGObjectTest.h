@@ -78,6 +78,27 @@ public:
     TS_ASSERT_EQUALS(copy.getSurfaceIndex(), original.getSurfaceIndex());
   }
 
+  void testCopiesKeepTheRotationAlreadyApplied() {
+    // the copy's surfaces are already rotated, so it must report the same rotation as its source
+    auto original_ptr = ComponentCreationHelper::createSphere(1.0);
+    auto &original = dynamic_cast<CSGObject &>(*original_ptr);
+    const Kernel::Matrix<double> goniometer(std::vector<double>{0, -1, 0, 1, 0, 0, 0, 0, 1});
+    original.setAppliedGoniometerRotation(goniometer);
+
+    CSGObject copy(original);
+    TS_ASSERT_EQUALS(copy.getAppliedRotation(), goniometer);
+
+    CSGObject assigned;
+    assigned = original;
+    TS_ASSERT_EQUALS(assigned.getAppliedRotation(), goniometer);
+
+    std::unique_ptr<IObject> cloned(original.clone());
+    TS_ASSERT_EQUALS(cloned->getAppliedRotation(), goniometer);
+
+    std::unique_ptr<IObject> clonedWithMaterial(original.cloneWithMaterial(Kernel::Material()));
+    TS_ASSERT_EQUALS(clonedWithMaterial->getAppliedRotation(), goniometer);
+  }
+
   void testAssignmentOperatorGivesObjectWithSameAttributes() {
     auto original_ptr = ComponentCreationHelper::createSphere(1.0);
     auto &original = dynamic_cast<CSGObject &>(*original_ptr);
@@ -1478,6 +1499,18 @@ public:
                     2 * M_PI, satol);
   }
 
+  void testSolidAngleCone() {
+    // checked against ray tracing the surfaces: facing the base, and side on to the slope, both for a cone
+    // at the origin and for one moved and tilted, which coneSolidAngle has to turn into place
+    const auto cone = createCone();
+    const auto tilted = createCone(R"(x="1" y="2" z="3")", R"(x="1" y="1" z="0")", "30", "2.0");
+    for (const auto &[shape, observer] : std::vector<std::pair<std::shared_ptr<CSGObject>, V3D>>{
+             {cone, V3D(0, 0, -3)}, {cone, V3D(3, 0, -0.5)}, {tilted, V3D(-3, -2, 3)}, {tilted, V3D(0, 1, 6)}}) {
+      const double rayTraced = shape->rayTraceSolidAngle(observer);
+      TS_ASSERT_DELTA(shape->triangulatedSolidAngle(SolidAngleParams(observer, 10)), rayTraced, 0.1 * rayTraced);
+    }
+  }
+
   void testSolidAngleCubeTriangles()
   /**
   Test solid angle calculation for a cube using triangles
@@ -1563,6 +1596,13 @@ public:
     TS_ASSERT_DELTA(cuboid->volume(), cylinderVolume, 1e-6)
   }
 
+  void testExactVolumeCone() {
+    TS_ASSERT_DELTA(createCone()->volume(), M_PI / 3.0, 1e-9);
+    // radius 2 tan 30 = 2 / sqrt(3), unequal to the height so that swapping them would show
+    TS_ASSERT_DELTA(createCone(R"(x="0" y="0" z="0")", R"(x="0" y="0" z="1")", "30", "2.0")->volume(), 8.0 * M_PI / 9.0,
+                    1e-9);
+  }
+
   void testExactVolumeHollowCylinder() {
     using namespace Poco::XML;
     constexpr double innerRadius = 0.98;
@@ -1629,6 +1669,38 @@ public:
     TS_ASSERT_DELTA(xmin, -3.2, 0.0001);
     TS_ASSERT_DELTA(ymin, -3.0, 0.0001);
     TS_ASSERT_DELTA(zmin, -3.0, 0.0001);
+  }
+
+  void testGetBoundingBoxForTiltedHollowCylinder() {
+    // A tilted axis defeats the rule-based box, so this one comes from the shape's geometry, which used to
+    // leave hollow cylinders out and fall back to a 200 m box.
+    const std::string xml = "<hollow-cylinder id=\"can\">"
+                            "<centre-of-bottom-base x=\"0\" y=\"-0.02\" z=\"0\"/>"
+                            "<axis x=\"0\" y=\"1\" z=\"0\"/>"
+                            "<height val=\"0.04\"/>"
+                            "<inner-radius val=\"0.005\"/>"
+                            "<outer-radius val=\"0.006\"/>"
+                            "</hollow-cylinder>"
+                            "<rotate-all x=\"0\" y=\"0\" z=\"30\"/>";
+    const auto width = ShapeFactory().createShape(xml)->getBoundingBox().width();
+
+    // The axis turns to (-sin 30, cos 30, 0). Each extent is the axis's projection plus the outer rim's.
+    const double sin30 = 0.5, cos30 = std::sqrt(3.0) / 2;
+    TS_ASSERT_DELTA(width.X(), 0.04 * sin30 + 2 * 0.006 * cos30, 1e-6);
+    TS_ASSERT_DELTA(width.Y(), 0.04 * cos30 + 2 * 0.006 * sin30, 1e-6);
+    TS_ASSERT_DELTA(width.Z(), 2 * 0.006, 1e-6);
+  }
+
+  void testGetBoundingBoxForCone() {
+    // the XML axis points from the base to the tip, so the cone lies below its tip
+    const auto cone = createCone();
+    const auto &box = cone->getBoundingBox();
+    TS_ASSERT_DELTA(box.minPoint().X(), -1.0, 1e-9);
+    TS_ASSERT_DELTA(box.minPoint().Y(), -1.0, 1e-9);
+    TS_ASSERT_DELTA(box.minPoint().Z(), -1.0, 1e-9);
+    TS_ASSERT_DELTA(box.maxPoint().X(), 1.0, 1e-9);
+    TS_ASSERT_DELTA(box.maxPoint().Y(), 1.0, 1e-9);
+    TS_ASSERT_DELTA(box.maxPoint().Z(), 0.0, 1e-9);
   }
 
   void testGetBoundingBoxForCuboid() {
@@ -1803,6 +1875,14 @@ private:
     TS_ASSERT(retVal.get());
 
     return retVal;
+  }
+
+  /// A cone with its tip at the origin and its axis along +z, filling z from -1 to 0 with a base radius of 1
+  std::shared_ptr<CSGObject> createCone(const std::string &tip = R"(x="0" y="0" z="0")",
+                                        const std::string &axis = R"(x="0" y="0" z="1")",
+                                        const std::string &angle = "45", const std::string &height = "1.0") {
+    return ShapeFactory().createShape("<cone id=\"k\"><tip-point " + tip + "/><axis " + axis + "/><angle val=\"" +
+                                      angle + "\"/><height val=\"" + height + "\"/></cone><algebra val=\"k\"/>");
   }
 
   // This creates a cylinder to test the solid angle that is more realistic in

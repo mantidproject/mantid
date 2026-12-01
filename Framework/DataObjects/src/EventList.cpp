@@ -29,6 +29,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <ranges>
 #include <stdexcept>
 
 using std::ostream;
@@ -3012,10 +3013,8 @@ template <class T> void EventList::addPulsetimeHelper(std::vector<T> &events, co
  * @param seconds :: The set of values to shift the pulsetime by, in seconds
  */
 template <class T> void EventList::addPulsetimesHelper(std::vector<T> &events, const std::vector<double> &seconds) {
-  auto eventIterEnd{events.end()};
-  auto secondsIter{seconds.cbegin()};
-  for (auto eventIter = events.begin(); eventIter < eventIterEnd; ++eventIter, ++secondsIter) {
-    eventIter->m_pulsetime += *secondsIter;
+  for (auto &&[event, offset] : std::views::zip(events, seconds)) {
+    event.m_pulsetime += offset;
   }
 }
 

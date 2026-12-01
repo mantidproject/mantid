@@ -100,7 +100,7 @@ public:
 
     // Check that the expected lines do appear in the output
     for (auto const &expected_line : result) {
-      TS_ASSERT(std::find(notebookLines.cbegin(), notebookLines.cend(), expected_line) != notebookLines.cend())
+      TS_ASSERT(std::ranges::contains(notebookLines, expected_line))
     }
 
     // Verify that if we set the content of NotebookText that it is set

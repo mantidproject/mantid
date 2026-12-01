@@ -41,7 +41,7 @@ public:
 class LiveDataAlgorithmTest : public CxxTest::TestSuite {
 private:
   static bool contains(const std::vector<std::string> &values, const std::string &item) {
-    return std::find(values.cbegin(), values.cend(), item) != values.cend();
+    return std::ranges::contains(values, item);
   }
 
 public:

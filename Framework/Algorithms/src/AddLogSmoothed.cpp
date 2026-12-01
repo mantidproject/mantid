@@ -131,7 +131,7 @@ std::map<std::string, std::string> AddLogSmoothed::validateInputs() {
         "Parameter validation for smoothing method " + std::string(type) + " has not been implemented";
   }
   }
-  if (issues.count(PropertyNames::PARAMS))
+  if (issues.contains(PropertyNames::PARAMS))
     issues[PropertyNames::SMOOTHING_METHOD] = issues[PropertyNames::PARAMS];
 
   // validate input workspace: must have a log with LogName

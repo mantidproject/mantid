@@ -779,7 +779,7 @@ public:
 
     // Assert
     auto spectrumIsContained = [&allSpectra](specnum_t spectrumNumber) {
-      return std::find(std::begin(allSpectra), std::end(allSpectra), spectrumNumber) != std::end(allSpectra);
+      return std::ranges::contains(allSpectra, spectrumNumber);
     };
 
     for (specnum_t item = 2; item <= 4; ++item) {

@@ -445,8 +445,7 @@ void IntegrateEllipsoidsV2::exec() {
 
         std::pair<double, double> backi;
         integrator.setRadius(m_satellitePeakRadius);
-        if (!shareBackground || (satellitePeaks.size() > 0 &&
-                                 std::find(satellitePeaks.begin(), satellitePeaks.end(), i) != satellitePeaks.end())) {
+        if (!shareBackground || (satellitePeaks.size() > 0 && std::ranges::contains(satellitePeaks, i))) {
           // check if this satellite peak did NOT have a bragg peak, then we want to integrate it normally
           shape =
               integrator.ellipseIntegrateEvents(E1Vec, peak_q, specify_size, adaptiveRadius, adaptiveBack_inner_radius,

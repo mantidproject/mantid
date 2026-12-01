@@ -113,7 +113,7 @@ KernelVector gaussianKernel(const double fwhm) {
  */
 KernelVector renormaliseKernel(KernelVector kernel, const std::vector<bool> &validity) {
 
-  if (validity.size() == kernel.size() && std::find(validity.cbegin(), validity.cend(), false) != validity.cend()) {
+  if (validity.size() == kernel.size() && std::ranges::contains(validity, false)) {
     // Use validity as a mask
     for (size_t i = 0; i < kernel.size(); ++i) {
       kernel[i] *= validity[i];

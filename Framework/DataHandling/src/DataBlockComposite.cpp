@@ -355,14 +355,7 @@ bool DataBlockComposite::operator==(const DataBlockComposite &other) const {
   auto thisDataBlocks = m_dataBlocks;
   sortDataBlocks(otherDataBlocks);
   sortDataBlocks(thisDataBlocks);
-
-  auto isEqual = true;
-  auto itOther = otherDataBlocks.cbegin();
-  auto itThis = thisDataBlocks.cbegin();
-  for (; itOther != otherDataBlocks.cend(); ++itOther, ++itThis) {
-    isEqual = isEqual && *itOther == *itThis;
-  }
-  return isEqual;
+  return otherDataBlocks == thisDataBlocks;
 }
 
 /**
