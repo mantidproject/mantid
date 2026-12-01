@@ -102,6 +102,9 @@ jobs:
           - mantidqt
           - mantidworkbench
           - mantiddocs
+        label:
+          - nightly
+          - rc
     steps:
       - name: check out setup-pixi action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,6 +121,6 @@ jobs:
           anaconda-token: ${{ env.ANACONDA_TOKEN_MANTIDORNL }}
           organization: mantid-ornl
           package-name: ${{ matrix.package-name }}
-          label: nightly
+          label: ${{ matrix.label }}
           keep: '3'
           dry-run: ${{ github.event.inputs.dry-run || github.event_name != 'schedule' }}
