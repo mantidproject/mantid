@@ -74,6 +74,8 @@ PreviewPresenter::PreviewPresenter(Dependencies dependencies)
   m_plotPresenter->setPlotErrorBars(true);
 }
 
+PreviewPresenter::~PreviewPresenter() = default;
+
 void PreviewPresenter::acceptMainPresenter(IBatchPresenter *mainPresenter) { m_mainPresenter = mainPresenter; }
 
 IBatchPresenter &PreviewPresenter::mainPresenter() const {

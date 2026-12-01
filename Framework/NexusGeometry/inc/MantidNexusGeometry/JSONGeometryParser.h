@@ -64,7 +64,7 @@ class MANTID_NEXUSGEOMETRY_DLL JSONGeometryParser {
 public:
   JSONGeometryParser() = delete;
   JSONGeometryParser(const std::string &json);
-  ~JSONGeometryParser() = default;
+  ~JSONGeometryParser();
   const std::string &name() const noexcept { return m_name; }
   const std::string &sampleName() const noexcept { return m_sampleName; }
   const std::string &sourceName() const noexcept { return m_sourceName; }

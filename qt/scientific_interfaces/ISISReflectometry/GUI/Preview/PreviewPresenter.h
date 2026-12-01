@@ -55,7 +55,7 @@ public:
   };
 
   PreviewPresenter(Dependencies dependencies);
-  virtual ~PreviewPresenter() = default;
+  virtual ~PreviewPresenter();
 
   // IPreviewPresenter overrides
   void acceptMainPresenter(IBatchPresenter *mainPresenter) override;
