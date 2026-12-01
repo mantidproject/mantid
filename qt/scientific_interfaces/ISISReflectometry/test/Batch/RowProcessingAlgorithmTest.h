@@ -385,14 +385,30 @@ public:
   void test_preview_row_is_updated_with_split_workspace_group_on_reduction_algorithm_complete_when_slicing() {
     auto mockAlg = std::make_shared<StubbedReduction>(true, false);
     auto group = std::make_shared<Mantid::API::WorkspaceGroup>();
+    auto const exampleInputWs = WorkspaceCreationHelper::create2DWorkspace(1, 1);
     group->addWorkspace(WorkspaceCreationHelper::create2DWorkspace(1, 1));
     Mantid::API::Workspace_sptr output = group;
     mockAlg->addOutputWorkspace(output);
     auto row = PreviewRow({});
+    row.setLoadedWs(exampleInputWs);
 
     Reduction::updateRowOnAlgorithmComplete(mockAlg, row);
 
     TS_ASSERT_EQUALS(row.getReducedWss()[0], group->getItem(0));
+  }
+
+  void test_preview_row_is_updated_with_non_split_workspace_group_on_reduction_alg_complete_when_making_single_slice() {
+    auto mockAlg = std::make_shared<StubbedReduction>(true, false);
+    auto group = std::make_shared<Mantid::API::WorkspaceGroup>();
+    group->addWorkspace(WorkspaceCreationHelper::create2DWorkspace(1, 1));
+    Mantid::API::Workspace_sptr output = group;
+    mockAlg->addOutputWorkspace(output);
+    auto row = PreviewRow({});
+    row.setLoadedWs(group);
+
+    Reduction::updateRowOnAlgorithmComplete(mockAlg, row);
+
+    TS_ASSERT_EQUALS(row.getReducedWss()[0], group);
   }
 
 private:

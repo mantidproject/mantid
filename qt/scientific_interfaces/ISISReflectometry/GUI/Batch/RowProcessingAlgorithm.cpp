@@ -388,7 +388,7 @@ void updateRowOnAlgorithmComplete(const IAlgorithm_sptr &algorithm, Item &item) 
     row.setReducedWss(wss);
   } else {
     if (Workspace_sptr outputWs = algorithm->getProperty("OutputWorkspaceBinned")) {
-      if (!algorithm->getProperty("SliceWorkspace")) {
+      if (!algorithm->getProperty("SliceWorkspace") || row.getLoadedWs()->isGroup()) {
         row.setReducedWss({outputWs});
       } else {
         if (auto wsGroup = std::dynamic_pointer_cast<Mantid::API::WorkspaceGroup>(outputWs)) {
