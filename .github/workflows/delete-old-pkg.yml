@@ -1,4 +1,4 @@
-name: 'Delete old nightly artifacts'
+name: 'Delete old artifacts'
 on:
   pull_request:
     paths:
