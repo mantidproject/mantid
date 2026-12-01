@@ -96,6 +96,9 @@ std::vector<Workspace_sptr> PreviewModel::getReducedWss() const { return m_runDe
 void PreviewModel::clearReducedWorkspaces() { m_runDetails->setReducedWss({}); }
 
 MatrixWorkspace_sptr PreviewModel::getSelectedReducedWs() const {
+  if (m_selectedSlice >= m_runDetails->getReducedWss().size()) {
+    return nullptr;
+  }
   return getWorkspaceGroupMember(m_runDetails->getReducedWss()[m_selectedSlice]);
 }
 
