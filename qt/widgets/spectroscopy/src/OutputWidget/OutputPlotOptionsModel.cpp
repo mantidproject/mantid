@@ -29,9 +29,7 @@ void removeFromIterable(BeginIter const &beginIter, Iterable &iterable) {
 std::vector<std::string> splitStringBy(std::string const &str, std::string const &delimiter) {
   std::vector<std::string> subStrings;
   boost::split(subStrings, str, boost::is_any_of(delimiter));
-  removeFromIterable(std::remove_if(subStrings.begin(), subStrings.end(),
-                                    [](std::string const &subString) { return subString.empty(); }),
-                     subStrings);
+  std::erase_if(subStrings, [](std::string const &subString) { return subString.empty(); });
   return subStrings;
 }
 
@@ -61,7 +59,7 @@ std::string rearrangeIndicesRangeStrings(std::string const &str) {
 
 std::string formatIndicesString(std::string str) {
   // Remove spaces
-  removeFromIterable(std::remove_if(str.begin(), str.end(), isspace), str);
+  std::erase_if(str, isspace);
   // Rearrange range strings
   auto indices = parseRange(rearrangeIndicesRangeStrings(str));
   std::sort(indices.begin(), indices.end());

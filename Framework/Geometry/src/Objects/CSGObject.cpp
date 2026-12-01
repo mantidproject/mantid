@@ -787,7 +787,7 @@ int CSGObject::createSurfaceList(const int outFlag) {
   // Remove duplicates without reordering
   std::unordered_set<const Surface *> uniqueSurfacePtrs;
 
-  auto newEnd = std::remove_if(m_surList.begin(), m_surList.end(), [&uniqueSurfacePtrs](const Surface *sPtr) {
+  std::erase_if(m_surList, [&uniqueSurfacePtrs](const Surface *sPtr) {
     if (uniqueSurfacePtrs.find(sPtr) != std::end(uniqueSurfacePtrs)) {
       return true;
     } else {
@@ -795,7 +795,6 @@ int CSGObject::createSurfaceList(const int outFlag) {
       return false;
     };
   });
-  m_surList.erase(newEnd, m_surList.end());
 
   if (outFlag) {
 

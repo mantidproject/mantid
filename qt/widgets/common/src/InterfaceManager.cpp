@@ -194,9 +194,7 @@ void InterfaceManager::notifyExistingInterfaces(UserSubWindow *newWindow) {
 
 QList<QPointer<UserSubWindow>> &InterfaceManager::existingInterfaces() {
   static QList<QPointer<UserSubWindow>> existingSubWindows;
-  existingSubWindows.erase(std::remove_if(existingSubWindows.begin(), existingSubWindows.end(),
-                                          [](QPointer<UserSubWindow> &window) { return window.isNull(); }),
-                           existingSubWindows.end());
+  existingSubWindows.removeIf([](QPointer<UserSubWindow> const &window) { return window.isNull(); });
   return existingSubWindows;
 }
 

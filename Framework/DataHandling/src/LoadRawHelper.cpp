@@ -961,11 +961,7 @@ specnum_t LoadRawHelper::calculateWorkspaceSize() {
 
     if (m_list) {
       if (m_interval) {
-        for (auto it = m_spec_list.begin(); it != m_spec_list.end();)
-          if (*it >= m_spec_min && *it < m_spec_max) {
-            it = m_spec_list.erase(it);
-          } else
-            ++it;
+        std::erase_if(m_spec_list, [this](const auto spec) { return spec >= m_spec_min && spec < m_spec_max; });
       }
       if (m_spec_list.empty())
         m_list = false;
@@ -1005,14 +1001,8 @@ void LoadRawHelper::calculateWorkspacesizes(const std::vector<specnum_t> &monito
     }
     if (m_bmspeclist) {
       if (m_interval) {
-        for (auto itr = m_spec_list.begin(); itr != m_spec_list.end();) { // if  the m_spec_list elements are in
-                                                                          // the range between m_spec_min &
-                                                                          // m_spec_max
-          if (*itr >= m_spec_min && *itr < m_spec_max)
-            itr = m_spec_list.erase(itr);
-          else
-            ++itr;
-        }
+        // remove the m_spec_list elements that are in the range between m_spec_min & m_spec_max
+        std::erase_if(m_spec_list, [this](const auto spec) { return spec >= m_spec_min && spec < m_spec_max; });
         if (m_spec_list.empty()) {
           g_log.debug() << "normalwsSpecs is " << normalwsSpecs << "  monitorwsSpecs is " << monitorwsSpecs << '\n';
         } else { // at this point there are monitors in the list which are not

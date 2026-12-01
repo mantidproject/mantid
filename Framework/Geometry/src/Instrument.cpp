@@ -1053,10 +1053,8 @@ void Instrument::removeDetectorFinalize() {
   resetBeamlineCache();
 
   // Remove from the cache all the ones to be removed
-  auto newEnd = std::remove_if(m_detectorCache.begin(), m_detectorCache.end(), [this](const auto &entry) {
-    return m_detectorCache.m_toRemove.contains(entry.detector().get());
-  });
-  m_detectorCache.erase(newEnd, m_detectorCache.end());
+  std::erase_if(m_detectorCache,
+                [this](const auto &entry) { return m_detectorCache.m_toRemove.contains(entry.detector().get()); });
 
   // clear the removal set and finalize the cache
   m_detectorCache.m_toRemove.clear();

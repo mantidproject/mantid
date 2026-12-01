@@ -700,7 +700,7 @@ void FileFinderImpl::performFileSearch(std::vector<FileInfo> &fileInfos) const {
     extensions.assign(fileInfo.extensionsToSearch.begin(), fileInfo.extensionsToSearch.end());
 
     // Remove wild cards.
-    extensions.erase(std::remove_if(extensions.begin(), extensions.end(), containsWildCard), extensions.end());
+    std::erase_if(extensions, containsWildCard);
 
     // Use the std::error_code overloads of exists() so a single unreadable
     // search path (permission denied, dangling symlink, dead network mount)

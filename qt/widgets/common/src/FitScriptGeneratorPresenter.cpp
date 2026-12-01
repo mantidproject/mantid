@@ -129,7 +129,7 @@ void FitScriptGeneratorPresenter::handleADSDeleteEvent(std::string const &worksp
   auto const differentWsName = [&](FitDomainIndex index) { return m_view->workspaceName(index) != workspaceName; };
 
   auto workspaceRows = m_view->allRows();
-  workspaceRows.erase(std::remove_if(workspaceRows.begin(), workspaceRows.end(), differentWsName), workspaceRows.end());
+  std::erase_if(workspaceRows, differentWsName);
 
   removeDomains(workspaceRows);
 }
@@ -492,8 +492,7 @@ FitScriptGeneratorPresenter::getDomainsWithLocalParameter(std::string const &par
   };
 
   auto domainIndices = m_view->allRows();
-  domainIndices.erase(std::remove_if(domainIndices.begin(), domainIndices.end(), doesNotHaveParameter),
-                      domainIndices.end());
+  std::erase_if(domainIndices, doesNotHaveParameter);
   std::reverse(domainIndices.begin(), domainIndices.end());
   return domainIndices;
 }

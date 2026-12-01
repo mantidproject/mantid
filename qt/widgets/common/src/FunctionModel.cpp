@@ -473,10 +473,7 @@ void FunctionModel::setGlobal(std::string const &parameterName, bool on) {
   if (parameterName.empty())
     return;
   if (!on) {
-    auto newEnd = std::remove(m_globalParameterNames.begin(), m_globalParameterNames.end(), parameterName);
-    if (newEnd != m_globalParameterNames.end()) {
-      m_globalParameterNames.erase(newEnd, m_globalParameterNames.end());
-    }
+    std::erase(m_globalParameterNames, parameterName);
   } else if (!std::ranges::contains(m_globalParameterNames, parameterName)) {
     m_globalParameterNames.emplace_back(parameterName);
   }
@@ -577,13 +574,7 @@ void FunctionModel::updateParameters(const IFunction &fun) {
 
 void FunctionModel::updateGlobals() {
   auto const fun = getCurrentFunction();
-  for (auto it = m_globalParameterNames.begin(); it != m_globalParameterNames.end();) {
-    if (!fun->hasParameter(*it)) {
-      it = m_globalParameterNames.erase(it);
-    } else {
-      ++it;
-    }
-  }
+  std::erase_if(m_globalParameterNames, [&fun](const auto &name) { return !fun->hasParameter(name); });
 }
 
 void FunctionModel::setResolutionFromWorkspace(const IFunction_sptr &fun) {

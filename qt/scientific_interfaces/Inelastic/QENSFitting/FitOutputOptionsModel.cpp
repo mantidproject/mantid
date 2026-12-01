@@ -130,7 +130,7 @@ IAlgorithm_sptr replaceAlgorithm(const MatrixWorkspace_sptr &inputWorkspace,
 }
 
 template <typename Predicate> void removeVectorElements(std::vector<std::string> &strings, Predicate const &filter) {
-  strings.erase(std::remove_if(strings.begin(), strings.end(), filter), strings.end());
+  std::erase_if(strings, filter);
 }
 
 bool doesStringEndWith(std::string const &str, std::vector<std::string> const &delimiters) {

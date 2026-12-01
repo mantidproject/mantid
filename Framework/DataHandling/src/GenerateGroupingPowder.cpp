@@ -110,8 +110,7 @@ public:
     std::transform(spectrumInfo.cbegin(), spectrumInfo.cend(), tt.begin(), [](auto x) {
       return (x.isMonitor() || x.isMasked() || !x.hasDetectors() ? -1.0 : M_PI - x.twoTheta());
     });
-    auto stopit = std::remove(tt.begin(), tt.end(), -1.0);
-    tt.erase(stopit, tt.end());
+    std::erase(tt, -1.0);
     std::sort(tt.begin(), tt.end());
 
     auto it = tt.begin();
@@ -156,8 +155,7 @@ public:
     std::transform(spectrumInfo.cbegin(), spectrumInfo.cend(), xx.begin(), [](auto x) {
       return (x.isMonitor() || x.isMasked() || !x.hasDetectors() ? -1.0 : M_PI - x.signedTwoTheta());
     });
-    auto stopit = std::remove(xx.begin(), xx.end(), -1.0);
-    xx.erase(stopit, xx.end());
+    std::erase(xx, -1.0);
     std::transform(xx.cbegin(), xx.cend(), xx.begin(), [](double x) { return (x <= M_PI ? x : 3. * M_PI - x); });
     std::sort(xx.begin(), xx.end());
 

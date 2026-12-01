@@ -245,8 +245,7 @@ int ALCDataLoadingModel::extractRunNumber(const std::string &file) {
   returnVal = returnVal.substr(found + 1);
 
   // Remove all non-digits
-  returnVal.erase(std::remove_if(returnVal.begin(), returnVal.end(), [](unsigned char c) { return !std::isdigit(c); }),
-                  returnVal.end());
+  std::erase_if(returnVal, [](unsigned char c) { return !std::isdigit(c); });
 
   // Return run number as int (removes leading 0's)
   return std::stoi(returnVal);

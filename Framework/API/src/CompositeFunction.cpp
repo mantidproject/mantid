@@ -577,9 +577,8 @@ void CompositeFunction::removeFunction(size_t i) {
     }
   };
 
-  m_IFunction.erase(std::remove_if(m_IFunction.begin(), m_IFunction.end(), shiftDown), m_IFunction.end());
-  m_attributeIndex.erase(std::remove_if(m_attributeIndex.begin(), m_attributeIndex.end(), shiftDown),
-                         m_attributeIndex.end());
+  std::erase_if(m_IFunction, shiftDown);
+  std::erase_if(m_attributeIndex, shiftDown);
 
   // Reduction in parameters and attributes
   m_nParams -= fun->nParams();

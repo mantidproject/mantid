@@ -311,13 +311,9 @@ void PeakFindingStrategy::filterPeaksForMinBins(std::vector<std::unique_ptr<Peak
     return;
   }
 
-  for (auto inputIt = inputPeakList.begin(); inputIt != inputPeakList.end();) {
-    if (static_cast<int>((*inputIt)->getNumberOfPointsInPeak()) < m_minNBinsPerPeak) {
-      inputIt = inputPeakList.erase(inputIt);
-    } else {
-      ++inputIt;
-    }
-  }
+  std::erase_if(inputPeakList, [this](const auto &peak) {
+    return static_cast<int>(peak->getNumberOfPointsInPeak()) < m_minNBinsPerPeak;
+  });
 }
 
 BoundsIterator PeakFindingStrategy::getBounds(const HistogramData::HistogramX &x) const {
@@ -654,16 +650,11 @@ void SimpleReduceStrategy::reducePeaksFromNumberOfSpectras(std::vector<SXPeak> &
     return;
   }
 
-  for (auto peakIt = inputPeaks.begin(); peakIt != inputPeaks.end();) {
-    if (((m_minNSpectraPerPeak != EMPTY_INT()) &&
-         (static_cast<int>((*peakIt).getPeakSpectras().size()) < m_minNSpectraPerPeak)) ||
-        ((m_maxNSpectraPerPeak != EMPTY_INT()) &&
-         (static_cast<int>((*peakIt).getPeakSpectras().size()) > m_maxNSpectraPerPeak))) {
-      peakIt = inputPeaks.erase(peakIt);
-    } else {
-      ++peakIt;
-    }
-  }
+  std::erase_if(inputPeaks, [this](const auto &peak) {
+    const auto numSpectra = static_cast<int>(peak.getPeakSpectras().size());
+    return ((m_minNSpectraPerPeak != EMPTY_INT()) && (numSpectra < m_minNSpectraPerPeak)) ||
+           ((m_maxNSpectraPerPeak != EMPTY_INT()) && (numSpectra > m_maxNSpectraPerPeak));
+  });
 }
 
 FindMaxReduceStrategy::FindMaxReduceStrategy(const CompareStrategy *compareStrategy)

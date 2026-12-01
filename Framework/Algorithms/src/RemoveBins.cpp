@@ -49,10 +49,10 @@ void RemoveBins::init() {
   std::vector<std::string> units = UnitFactory::Instance().getKeys();
 
   // remove some known units that will not work
-  units.erase(std::remove(units.begin(), units.end(), "Empty"), units.end());
-  units.erase(std::remove(units.begin(), units.end(), "Label"), units.end());
-  units.erase(std::remove(units.begin(), units.end(), "Time"), units.end());
-  units.erase(std::remove(units.begin(), units.end(), "Degrees"), units.end());
+  std::erase(units, "Empty");
+  std::erase(units, "Label");
+  std::erase(units, "Time");
+  std::erase(units, "Degrees");
 
   // add a default do nothing value
   units.insert(units.begin(), "AsInput");

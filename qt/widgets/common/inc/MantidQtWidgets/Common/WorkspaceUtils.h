@@ -67,9 +67,7 @@ std::vector<std::string> transformElements(Iterator const fromIter, Iterator con
 }
 
 template <typename T, typename Predicate> void removeElementsIf(std::vector<T> &vector, Predicate const &filter) {
-  auto const iter = std::remove_if(vector.begin(), vector.end(), filter);
-  if (iter != vector.end())
-    vector.erase(iter, vector.end());
+  std::erase_if(vector, filter);
 }
 
 EXPORT_OPT_MANTIDQT_COMMON std::vector<std::string> attachPrefix(std::vector<std::string> const &strings,

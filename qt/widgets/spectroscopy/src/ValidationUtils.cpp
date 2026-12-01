@@ -30,9 +30,7 @@ bool groupingStrInRange(std::string const &customString, std::size_t const &spec
   // Split the custom string by its delimiters
   boost::split(groupingStrings, customString, boost::is_any_of(" ,-+:"));
   // Remove empty strings
-  groupingStrings.erase(std::remove_if(groupingStrings.begin(), groupingStrings.end(),
-                                       [](std::string const &str) { return str.empty(); }),
-                        groupingStrings.end());
+  std::erase_if(groupingStrings, [](std::string const &str) { return str.empty(); });
   // Transform strings to size_t's
   std::transform(groupingStrings.cbegin(), groupingStrings.cend(), std::back_inserter(groupingNumbers),
                  [](std::string const &str) { return std::stoull(str); });
