@@ -266,11 +266,11 @@ void Q1D2::exec() {
     // The number of Q (x)_ values is N, while the number of DeltaQ values is
     // N-1,
     // Richard Heenan suggested to duplicate the last entry of DeltaQ
-    for (auto &&[counts, qResolution] : std::views::zip(std::as_const(YOut), qResolutionOut)) {
+    for (auto &&[counts, resolution] : std::views::zip(std::as_const(YOut), qResolutionOut)) {
       // Divide by the counts of the Qbin, if the counts are 0, the the
       // qresolution will also be 0
       if (counts > 0.0) {
-        qResolution /= counts;
+        resolution /= counts;
       }
     }
     outputWS->setPointStandardDeviations(0, std::move(qResolutionOut));
