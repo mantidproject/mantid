@@ -128,6 +128,5 @@ private:
   bool isRegionChanged(ROIType type);
   void updatePlotAxes();
   void updateSelectedGroupMemberDisplay();
-  void updateSelectedSliceDisplay();
 };
 } // namespace MantidQt::CustomInterfaces::ISISReflectometry
