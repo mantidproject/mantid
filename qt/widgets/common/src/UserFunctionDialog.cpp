@@ -20,6 +20,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <ranges>
 
 using namespace MantidQt::MantidWidgets;
 using MantidQt::API::HelpWindow;
@@ -231,10 +232,9 @@ void UserFunctionDialog::checkParameters(QString &expr) {
     RenameParDialog dlg(all, common);
     if (dlg.exec() == QDialog::Accepted) {
       auto vars_new = dlg.setOutput();
-      std::vector<std::string>::const_iterator v_old = common.begin();
-      std::vector<std::string>::const_iterator v_new = vars_new.begin();
-      for (; v_old != common.end(); ++v_old, ++v_new) {
-        e2.renameAll(*v_old, *v_new);
+      // RenameParDialog has one row per name in common
+      for (const auto &[v_old, v_new] : std::views::zip(common, vars_new)) {
+        e2.renameAll(v_old, v_new);
         expr = QString::fromStdString(e2.str());
       }
     } else {

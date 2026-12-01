@@ -41,14 +41,12 @@ Variances subtractMean(std::vector<double> &signal, std::vector<double> &error) 
   errorMeanSquared /= static_cast<double>(n * n);
 
   double variance = 0.0, errorVariance = 0.0;
-  auto itY = signal.begin();
-  auto itE = error.begin();
-  for (; itY != signal.end(); ++itY, ++itE) {
-    (*itY) -= mean;                              // Now the vector is (y[i]-refMean)
-    (*itE) = (*itE) * (*itE) + errorMeanSquared; // New error squared
-    const double t = (*itY) * (*itY);            //(y[i]-refMean)^2
-    variance += t;                               // Sum previous term
-    errorVariance += 4.0 * t * (*itE);           // Error squared
+  for (auto &&[y, e] : std::views::zip(signal, error)) {
+    y -= mean;                    // Now the vector is (y[i]-refMean)
+    e = e * e + errorMeanSquared; // New error squared
+    const double t = y * y;       //(y[i]-refMean)^2
+    variance += t;                // Sum previous term
+    errorVariance += 4.0 * t * e; // Error squared
   }
   return {variance, errorVariance};
 }

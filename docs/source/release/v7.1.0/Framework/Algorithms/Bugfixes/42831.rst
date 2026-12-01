@@ -1,0 +1,1 @@
+- :ref:`CatalogDownloadDataFiles <algm-CatalogDownloadDataFiles>` now raises an error when ``FileIds`` and ``FileNames`` have different lengths. Previously, passing fewer names than IDs could crash or give corrupted file names.
