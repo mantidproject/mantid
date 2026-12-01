@@ -3122,7 +3122,7 @@
 	  <location r="3.600" t="0.0" p="0.0" rot="152.0" axis-x="0" axis-y="0" axis-z="1" name="B4mod2S" />
     </component>
     <component type="bank4module">
-	  <location r="3.600" t="0.0" p="0.0" rot="180.0" axis-x="0" axis-y="0" axis-z="1" name="B4mod3NS" />
+	  <location r="3.600" t="0.0" p="0.0" rot="180.0" axis-x="0" axis-y="0" axis-z="1" name="B4mod3S" />
     </component>
     <component type="bank4module">
 	  <location r="3.600" t="0.0" p="0.0" rot="208.0" axis-x="0" axis-y="0" axis-z="1" name="B4mod4S" />
