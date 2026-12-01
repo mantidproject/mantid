@@ -33,6 +33,7 @@
 #include <fstream>
 #include <iomanip>
 #include <memory>
+#include <ranges>
 
 namespace Mantid::ICat {
 using namespace Kernel;
@@ -51,6 +52,20 @@ void CatalogDownloadDataFiles::init() {
   declareProperty(std::make_unique<ArrayProperty<std::string>>("FileLocations", std::vector<std::string>(),
                                                                std::make_shared<NullValidator>(), Direction::Output),
                   "A list of file locations to the catalog datafiles.");
+}
+
+/// Validate the inputs
+std::map<std::string, std::string> CatalogDownloadDataFiles::validateInputs() {
+  std::map<std::string, std::string> result;
+  const std::vector<int64_t> fileIDs = getProperty("FileIds");
+  const std::vector<std::string> fileNames = getProperty("FileNames");
+  if (fileIDs.size() != fileNames.size()) {
+    const std::string msg = "FileIds and FileNames must have the same length (" + std::to_string(fileIDs.size()) +
+                            " != " + std::to_string(fileNames.size()) + ")";
+    result["FileIds"] = msg;
+    result["FileNames"] = msg;
+  }
+  return result;
 }
 
 /// Execute the algorithm
@@ -76,18 +91,15 @@ void CatalogDownloadDataFiles::exec() {
 
   m_prog = 0.0;
 
-  std::vector<int64_t>::const_iterator fileID = fileIDs.begin();
-  std::vector<std::string>::const_iterator fileName = fileNames.begin();
-
-  // For every file with the given ID.
-  for (; fileID != fileIDs.end(); ++fileID, ++fileName) {
+  // For every file with the given ID. validateInputs ensures the lengths match.
+  for (const auto &[fileID, fileName] : std::views::zip(fileIDs, fileNames)) {
     m_prog += 0.1;
     double prog = m_prog / (double(fileIDs.size()) / 10);
 
     progress(prog, "getting location string...");
 
     // The location of the file (on the server) stored in the archives.
-    std::string fileLocation = catalogInfoService->getFileLocation(*fileID);
+    std::string fileLocation = catalogInfoService->getFileLocation(fileID);
 
     g_log.debug() << "CatalogDownloadDataFiles -> File location before transform is: " << fileLocation
                   << " mac path is : " << catalogInfo.macPrefix() << '\n';
@@ -98,16 +110,16 @@ void CatalogDownloadDataFiles::exec() {
     // Can we open the file (Hence, have access to the archives?)
     std::ifstream hasAccessToArchives(fileLocation.c_str());
     if (hasAccessToArchives) {
-      g_log.information() << "File (" << *fileName << ") located in archives (" << fileLocation << ").\n";
+      g_log.information() << "File (" << fileName << ") located in archives (" << fileLocation << ").\n";
       fileLocations.emplace_back(fileLocation);
     } else {
-      g_log.information() << "Unable to open file (" << *fileName
+      g_log.information() << "Unable to open file (" << fileName
                           << ") from archive. Beginning to download over Internet.\n";
       progress(prog / 2, "getting the url ....");
       // Obtain URL for related file to download from net.
-      const std::string url = catalogInfoService->getDownloadURL(*fileID);
+      const std::string url = catalogInfoService->getDownloadURL(fileID);
       progress(prog, "downloading over internet...");
-      const std::string fullPathDownloadedFile = doDownloadandSavetoLocalDrive(url, *fileName);
+      const std::string fullPathDownloadedFile = doDownloadandSavetoLocalDrive(url, fileName);
       fileLocations.emplace_back(fullPathDownloadedFile);
     }
   }

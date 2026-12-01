@@ -22,6 +22,7 @@
 #include <functional>
 #include <limits>
 #include <numeric>
+#include <ranges>
 #include <sstream>
 #include <utility>
 
@@ -202,13 +203,10 @@ double ChebfunBase::eval(double x, const std::vector<double> &p) const {
   }
   double weight = 0.0;
   double res = 0.0;
-  auto xend = m_x.end();
-  auto ip = p.begin();
-  auto iw = m_bw.begin();
-  for (ix = m_x.begin(); ix != xend; ++ix, ++ip, ++iw) {
-    double w = *iw / (x - *ix);
+  for (const auto &[xi, pi, bwi] : std::views::zip(m_x, p, m_bw)) {
+    double w = bwi / (x - xi);
     weight += w;
-    res += w * (*ip);
+    res += w * pi;
   }
   return res / weight;
 }
@@ -224,6 +222,9 @@ void ChebfunBase::evalVector(const std::vector<double> &x, const std::vector<dou
   if (x.empty()) {
     throw std::invalid_argument("Vector of x-values cannot be empty.");
   }
+  if (p.size() != m_x.size()) {
+    throw std::invalid_argument("Wrong array size in ChebfunBase::evalVector.");
+  }
 
   res.resize(x.size(), 0.0);
   auto ix = std::lower_bound(m_x.begin(), m_x.end(), x.front());
@@ -231,10 +232,7 @@ void ChebfunBase::evalVector(const std::vector<double> &x, const std::vector<dou
     return;
   }
 
-  auto mXBegin = m_x.begin();
   auto mXEnd = m_x.end();
-  auto pBegin = p.begin();
-  auto bwBegin = m_bw.begin();
 
   size_t i = 0;
   for (; i < x.size(); ++i) {
@@ -255,12 +253,10 @@ void ChebfunBase::evalVector(const std::vector<double> &x, const std::vector<dou
     } else {
       double weight = 0.0;
       double value = 0.0;
-      auto kp = pBegin;
-      auto kw = bwBegin;
-      for (auto kx = mXBegin; kx != mXEnd; ++kx, ++kp, ++kw) {
-        double w = *kw / (xi - *kx);
+      for (const auto &[xk, pk, bwk] : std::views::zip(m_x, p, m_bw)) {
+        double w = bwk / (xi - xk);
         weight += w;
-        value += w * (*kp);
+        value += w * pk;
       }
       res[i] = value / weight;
     }

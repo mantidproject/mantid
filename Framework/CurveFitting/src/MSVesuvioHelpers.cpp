@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <ranges>
 
 namespace Mantid::CurveFitting::MSVesuvioHelper {
 
@@ -364,13 +365,11 @@ void SimulationWithErrors::normalise() {
   if (sumSingle > 0.0) {
     const double invSum = 1.0 / sumSingle; // multiply is faster
     // Divide everything by the sum
-    const size_t nscatters = sim.counts.size();
-    for (size_t i = 0; i < nscatters; ++i) {
-      auto &counts = sim.counts[i];     // cppcheck-suppress constVariableReference
-      auto &scerrors = this->errors[i]; // cppcheck-suppress constVariableReference
-      for (auto cit = counts.begin(), eit = scerrors.begin(); cit != counts.end(); ++cit, ++eit) {
-        (*cit) *= invSum;
-        (*eit) *= invSum;
+    // counts and errors are both sized order x ntimes in the constructor
+    for (auto &&[counts, scerrors] : std::views::zip(sim.counts, this->errors)) {
+      for (auto &&[count, error] : std::views::zip(counts, scerrors)) {
+        count *= invSum;
+        error *= invSum;
       }
     }
   }

@@ -377,7 +377,6 @@ void Load::loadMultipleFiles() {
   std::vector<std::string> wsNames(allFilenames.size());
   std::transform(allFilenames.begin(), allFilenames.end(), wsNames.begin(), generateWsNameFromFileNames);
 
-  auto wsName = wsNames.cbegin();
   assert(allFilenames.size() == wsNames.size());
 
   std::vector<API::Workspace_sptr> loadedWsList;
@@ -386,12 +385,12 @@ void Load::loadMultipleFiles() {
   Workspace_sptr tempWs;
 
   // Cycle through the filenames and wsNames.
-  for (auto filenames = allFilenames.cbegin(); filenames != allFilenames.cend(); ++filenames, ++wsName) {
-    auto filename = filenames->cbegin();
-    Workspace_sptr sumWS = loadFileToWs(*filename, *wsName);
+  for (const auto &[filenames, wsName] : std::views::zip(allFilenames, wsNames)) {
+    auto filename = filenames.cbegin();
+    Workspace_sptr sumWS = loadFileToWs(*filename, wsName);
 
     ++filename;
-    for (; filename != filenames->cend(); ++filename) {
+    for (; filename != filenames.cend(); ++filename) {
       tempWs = loadFileToWs(*filename, "__@loadsum_temp@");
       sumWS = plusWs(sumWS, tempWs);
     }
