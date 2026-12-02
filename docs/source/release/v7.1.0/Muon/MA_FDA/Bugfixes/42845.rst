@@ -1,0 +1,1 @@
+- Muon plots no longer reset user-set y-axis limits when new data is loaded with ``Autoscale y`` unticked, on the Fitting/Sequential Fitting tabs or when ``Tile plot`` is selected.

@@ -1,0 +1,1 @@
+- :ref:`algm-ReflectometryISISLoadAndProcess` algorithm dialog now opens without an error.
