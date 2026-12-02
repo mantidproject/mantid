@@ -1178,7 +1178,7 @@ On PEARL this is set to the following:
 
 ..  code-block:: python
 
-  vanadium_strip_peak_fwhm: [15] * 12 + [100, 60],
+  vanadium_strip_peak_fwhm: [15] * 12 + [20, 20],
 
 .. _vanadium_strip_peak_tolerance_pearl_isis-powder-diffraction-ref:
 
@@ -1190,7 +1190,7 @@ On PEARL this is set to the following:
 
 ..  code-block:: python
 
-  vanadium_strip_peak_fwhm: [8] * 12 + [10, 10]
+  vanadium_strip_peak_tolerance: [8] * 12 + [10, 10]
 
 .. _vanadium_strip_peak_repeat_pearl_isis-powder-diffraction-ref:
 
@@ -1202,7 +1202,7 @@ On PEARL this is set to the following:
 
 ..  code-block:: python
 
-  vanadium_strip_peak_repeat: [1] * 12 + [2, 2]
+  vanadium_strip_peak_repeat: 1
 
 .. _nxs_filename_pearl_isis-powder-diffraction-ref:
 

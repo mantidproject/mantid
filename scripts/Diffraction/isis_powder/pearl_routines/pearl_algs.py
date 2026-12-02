@@ -171,7 +171,7 @@ def strip_bragg_peaks(ws_list_to_correct, peak_fwhm, peak_tolerance, strip_repea
     peak_tolerance = expand_parameter_list(peak_tolerance, len_workspaces)
     strip_repeat = expand_parameter_list(strip_repeat, len_workspaces)
 
-    for i, ws in enumerate(ws_list_to_correct):
+    for i in range(len(ws_list_to_correct)):
         for _ in range(strip_repeat[i]):
             ws_list_to_correct[i] = mantid.StripPeaks(
                 InputWorkspace=ws_list_to_correct[i],
