@@ -176,6 +176,60 @@ public:
     TS_ASSERT_DELTA(1.558582, error.back(), delta);
   }
 
+  void test_Corrects_Both_Absorption_And_Multiple_Scattering_For_Histogram_Data_no_rns() {
+    const size_t nypts(50);
+    Histogram histo(BinEdges(nypts + 1, LinearGenerator(99.5, 1.0)), Counts(nypts, 2.0));
+    auto params = createTestParameters();
+    params.msCorrMode = Mantid::Algorithms::MSCorrectionMode::NO_RNS;
+    MayersSampleCorrectionStrategy mscat(params, histo);
+
+    const auto outHisto = mscat.getCorrectedHisto();
+    const auto &signal = outHisto.y();
+    const auto &error = outHisto.e();
+
+    const double delta(1e-06);
+    TS_ASSERT_DELTA(2.139058, signal.front(), delta);
+    TS_ASSERT_DELTA(2.151852, signal.back(), delta);
+    TS_ASSERT_DELTA(1.512542, error.front(), delta);
+    TS_ASSERT_DELTA(1.521589, error.back(), delta);
+  }
+
+  void test_Corrects_Both_Absorption_And_Multiple_Scattering_For_Histogram_Data_rns_out() {
+    const size_t nypts(50);
+    Histogram histo(BinEdges(nypts + 1, LinearGenerator(99.5, 1.0)), Counts(nypts, 2.0));
+    auto params = createTestParameters();
+    params.msCorrMode = Mantid::Algorithms::MSCorrectionMode::RNS_OUT;
+    MayersSampleCorrectionStrategy mscat(params, histo);
+
+    const auto outHisto = mscat.getCorrectedHisto();
+    const auto &signal = outHisto.y();
+    const auto &error = outHisto.e();
+
+    const double delta(1e-06);
+    TS_ASSERT_DELTA(0.375091, signal.front(), delta);
+    TS_ASSERT_DELTA(0.377334, signal.back(), delta);
+    TS_ASSERT_DELTA(0.265229, error.front(), delta);
+    TS_ASSERT_DELTA(0.266816, error.back(), delta);
+  }
+
+  void test_Corrects_Both_Absorption_And_Multiple_Scattering_For_Histogram_Data_rns_in() {
+    const size_t nypts(50);
+    Histogram histo(BinEdges(nypts + 1, LinearGenerator(99.5, 1.0)), Counts(nypts, 2.0));
+    auto params = createTestParameters();
+    params.msCorrMode = Mantid::Algorithms::MSCorrectionMode::RNS_IN;
+    MayersSampleCorrectionStrategy mscat(params, histo);
+
+    const auto outHisto = mscat.getCorrectedHisto();
+    const auto &signal = outHisto.y();
+    const auto &error = outHisto.e();
+
+    const double delta(1e-06);
+    TS_ASSERT_DELTA(2.308094, signal.front(), delta);
+    TS_ASSERT_DELTA(2.312338, signal.back(), delta);
+    TS_ASSERT_DELTA(1.632069, error.front(), delta);
+    TS_ASSERT_DELTA(1.635070, error.back(), delta);
+  }
+
   // ---------------------- Failure tests -----------------------------
   void test_Tof_Not_Monotonically_Increasing_Throws_Invalid_Argument() {
     const size_t nypts(10);
