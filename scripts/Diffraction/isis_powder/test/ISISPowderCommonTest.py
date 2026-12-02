@@ -69,11 +69,15 @@ class ISISPowderCommonTest(unittest.TestCase):
         # Check we can crop a single workspace from the list
         cropped_single_ws_list = common.crop_banks_using_crop_list(bank_list=[bank_list[0]], crop_values_list=[cropping_value])
         self.assertEqual(cropped_single_ws_list[0].blocksize(), expected_number_of_bins)
-        mantid.DeleteWorkspace(Workspace=cropped_single_ws_list[0])
 
         # Check we can crop a whole list
         cropped_ws_list = common.crop_banks_using_crop_list(bank_list=bank_list[1:], crop_values_list=cropping_value_list[1:])
         for ws in cropped_ws_list[1:]:
+            self.assertEqual(ws.blocksize(), expected_number_of_bins)
+
+        # Check we can crop a whole list with a single crop pair
+        cropped_ws_list = common.crop_banks_using_crop_list(bank_list=bank_list, crop_values_list=cropping_value)
+        for ws in cropped_ws_list:
             self.assertEqual(ws.blocksize(), expected_number_of_bins)
             mantid.DeleteWorkspace(Workspace=ws)
 
@@ -241,6 +245,14 @@ class ISISPowderCommonTest(unittest.TestCase):
         for raw_param, count in (([1, 2], 1), ([None, None, None], 2), (["ab", "cd"], 3), ([(1, 2), (3, 4), (5, 6)], 4)):
             with self.assertRaisesRegex(RuntimeError, "Expected [0-9]* values in parameter, but received [0-9]*"):
                 expand_parameter_list(raw_param, count)
+
+        for raw_param, count in (([[1, 2], [3, 4]], 1), ([[1, 2], [3, 4]], 3)):
+            with self.assertRaisesRegex(RuntimeError, "Expected [0-9]* values in parameter, but received [0-9]*"):
+                expand_parameter_list(raw_param, count, list_of_lists=True)
+
+    def test_expand_parameter_list_for_list_of_lists(self):
+        self.assertListEqual(expand_parameter_list([[1, 2], [3, 4], [5, 6]], 3, list_of_lists=True), [[1, 2], [3, 4], [5, 6]])
+        self.assertListEqual(expand_parameter_list([1, 2], 3, list_of_lists=True), [(1, 2), (1, 2), (1, 2)])
 
     def test_extract_ws_spectra(self):
         number_of_expected_banks = 5

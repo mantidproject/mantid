@@ -6,6 +6,7 @@
 # SPDX - License - Identifier: GPL - 3.0 +
 import copy
 import warnings
+from collections.abc import Sequence
 
 import mantid.kernel as kernel
 import mantid.simpleapi as mantid
@@ -92,12 +93,12 @@ def crop_banks_using_crop_list(bank_list, crop_values_list):
 
     output_list = []
     try:
-        crop_values_list = expand_parameter_list(crop_values_list, len(bank_list))
+        crop_values_list = expand_parameter_list(crop_values_list, len(bank_list), list_of_lists=True)
     except RuntimeError as e:
-        raise RuntimeError("The number of TOF cropping values does not match the number of banks for this instrument.\n %s", str(e))
+        raise RuntimeError(f"The number of TOF cropping values does not match the number of banks for this instrument.\n{e}") from e
 
     for spectra, cropping_values in zip(bank_list, crop_values_list):
-        if not isinstance(cropping_values, tuple):
+        if not isinstance(cropping_values, Sequence):
             raise ValueError("The cropping values were not in a list or tuple type")
         output_list.append(crop_in_tof(ws_to_crop=spectra, x_min=cropping_values[0], x_max=cropping_values[-1]))
 
