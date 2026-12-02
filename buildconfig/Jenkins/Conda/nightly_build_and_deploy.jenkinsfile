@@ -238,7 +238,7 @@ pipeline {
             // conda packages unless 'none' is specified.
             expression { params.BUILD_PACKAGE != 'none' }
           }
-          agent { label 'linux-64' }
+          agent { label 'ornl-bonzai-01' }
           options {
               timestamps()
               retry(3)
@@ -349,7 +349,7 @@ pipeline {
                 }
               }
             }
-            agent { label "${PLATFORM}" }
+            agent { label 'ornl-bonzai-01' }
             options {
                 timestamps()
                 retry(3)
