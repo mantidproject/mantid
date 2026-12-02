@@ -139,7 +139,7 @@ void PreviewModel::setSelectedGroupMember(size_t index) {
   m_selectedGroupMember = index;
 }
 
-std::vector<std::string> PreviewModel::getSliceDisplayNames() {
+std::vector<std::string> const PreviewModel::getSliceDisplayNames() {
   auto const &reducedWss = m_runDetails->getReducedWss();
   if (reducedWss.empty() || reducedWss.size() == 1) { // No reduction completed or not sliced.
     m_selectedSlice = 0;

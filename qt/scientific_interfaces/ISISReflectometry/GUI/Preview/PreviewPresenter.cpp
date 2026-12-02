@@ -227,6 +227,7 @@ void PreviewPresenter::notifySumBanksAlgorithmError() {
 void PreviewPresenter::notifyReductionAlgorithmError() {
   clearReductionPlot();
   m_model->clearReducedWorkspaces();
+  m_view->setSlices(m_model->getSliceDisplayNames());
   m_view->enableMainWidget();
 }
 

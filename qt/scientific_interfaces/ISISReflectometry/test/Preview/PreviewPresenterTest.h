@@ -1005,6 +1005,8 @@ public:
     // expectations later
     auto rawMockPlotPresenter = mockPlotPresenter.get();
 
+    expectSliceComboUpdated(*mockModel, *mockView);
+
     auto presenter =
         PreviewPresenter(packDeps(mockView.get(), std::move(mockModel), makeJobManager(), makePreviewDockedWidgets(),
                                   makeRegionSelector(), std::move(mockPlotPresenter)));
@@ -1445,6 +1447,12 @@ private:
   void expectReductionPlotCleared(MockPlotPresenter *mockPlotPresenter) {
     EXPECT_CALL(*mockPlotPresenter, clearModel()).Times(1);
     EXPECT_CALL(*mockPlotPresenter, plot()).Times(1);
+  }
+
+  void expectSliceComboUpdated(MockPreviewModel &mockModel, MockPreviewView &mockView) {
+    auto const displayNames = std::vector<std::string>{"_12", "_24"};
+    EXPECT_CALL(mockModel, getSliceDisplayNames()).Times(1).WillOnce(Return(displayNames));
+    EXPECT_CALL(mockView, setSlices(displayNames)).Times(1);
   }
 
   void expectUpdateRegionSelectorWorkspace(MockPreviewModel &mockModel, MockRegionSelector &mockRegionSelector) {

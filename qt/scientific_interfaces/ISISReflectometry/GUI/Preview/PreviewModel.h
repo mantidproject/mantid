@@ -45,7 +45,7 @@ public:
   std::vector<Mantid::API::MatrixWorkspace_sptr> getReducedWorkspaceMembers() const override;
   bool isWorkspaceGroup() const override;
   std::vector<std::string> getGroupMemberDisplayNames() const override;
-  std::vector<std::string> getSliceDisplayNames() override;
+  std::vector<std::string> const getSliceDisplayNames() override;
   size_t getNumberOfGroupMembers() const override;
   size_t getSelectedGroupMember() const override;
   size_t getSelectedSlice() const override;

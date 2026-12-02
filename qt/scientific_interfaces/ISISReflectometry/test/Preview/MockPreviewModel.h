@@ -37,7 +37,7 @@ public:
   MOCK_METHOD(std::vector<MatrixWorkspace_sptr>, getReducedWorkspaceMembers, (), (const, override));
   MOCK_METHOD(bool, isWorkspaceGroup, (), (const, override));
   MOCK_METHOD(std::vector<std::string>, getGroupMemberDisplayNames, (), (const, override));
-  MOCK_METHOD(std::vector<std::string>, getSliceDisplayNames, (), (override));
+  MOCK_METHOD(std::vector<std::string> const, getSliceDisplayNames, (), (override));
   MOCK_METHOD(size_t, getNumberOfGroupMembers, (), (const, override));
   MOCK_METHOD(size_t, getSelectedGroupMember, (), (const, override));
   MOCK_METHOD(size_t, getSelectedSlice, (), (const, override));
