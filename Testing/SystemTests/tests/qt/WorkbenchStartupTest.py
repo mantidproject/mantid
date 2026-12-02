@@ -49,7 +49,7 @@ class WorkbenchStartupTest(systemtesting.MantidSystemTest):
     def runTest(self):
         arg_list = ["python", "-m", "workbench", "--execute", self._test_script, "--quit"]
 
-        with TemporaryDirectory() as qsettings_dir:
+        with TemporaryDirectory(ignore_cleanup_errors=True) as qsettings_dir:
             env = os.environ | {"MANTID_QSETTINGS_DIR": qsettings_dir}
             exitcode, stderr = start_and_wait_for_completion(arg_list, env=env)
         # Check for no warnings or errors on startup
