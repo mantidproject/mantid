@@ -169,7 +169,10 @@ class EngDiffFitPropertyBrowser(FitPropertyBrowser):
         """
         super(EngDiffFitPropertyBrowser, self).fitting_done_slot(name)
         self.save_current_setup(self.workspaceName())
-        self.fit_notifier.notify_subscribers([self.get_fitprop()])
+        fitprop = self.get_fitprop()
+        if fitprop is None:
+            logger.error("Fit completed, but its result properties are unavailable.")
+        self.fit_notifier.notify_subscribers([fitprop] if fitprop is not None else [])
 
     @Slot()
     def fitting_failed_slot(self) -> None:
