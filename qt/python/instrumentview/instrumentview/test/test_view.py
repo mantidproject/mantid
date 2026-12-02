@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.layout_engine import ConstrainedLayoutEngine
+from matplotlib.lines import Line2D
 from qtpy.QtCore import Qt
 from qtpy.QtGui import QCloseEvent
 from mantidqt.utils.qt.testing import start_qapplication
@@ -657,6 +658,47 @@ class TestFullInstrumentViewView(unittest.TestCase):
         axes = self._show_plot_with_sum_selected(2)
         axes.legend.assert_called_once()
         self.assertEqual(["Spectrum 1", "Spectrum 2"], [c.kwargs["label"] for c in axes.plot.call_args_list])
+
+    def _plot_line(self, keep_limits: bool, x: np.ndarray, y: np.ndarray) -> None:
+        workspace = MagicMock()
+        workspace.getNumberHistograms.return_value = 1
+        workspace.getSpectrumNumbers.return_value = [1]
+        axes = self._view._detector_spectrum_axes
+        with (
+            mock.patch.object(self._view, "sum_spectra_selected", return_value=True),
+            mock.patch.object(self._view, "redraw_lineplot"),
+            mock.patch.object(axes, "plot", side_effect=lambda _ws, **kwargs: axes.add_line(Line2D(x, y))),
+        ):
+            self._view.show_plot_for_detectors(workspace, (0, 100), keep_limits=keep_limits)
+
+    def test_show_plot_for_detectors_resets_limits_by_default(self):
+        x = np.linspace(0, 100, 101)
+        self._plot_line(False, x, x)
+        self._view._detector_spectrum_axes.set_xlim(40, 60)
+
+        self._plot_line(False, x, x)
+
+        self.assertEqual((0, 100), self._view._detector_spectrum_axes.get_xlim())
+
+    def test_show_plot_for_detectors_keeps_x_and_y_limits(self):
+        x = np.linspace(0, 100, 101)
+        self._plot_line(False, x, x)
+        self._view._detector_spectrum_axes.set_xlim(40, 60)
+        self._view._detector_spectrum_axes.set_ylim(30, 70)
+
+        self._plot_line(True, x, 2 * x)
+
+        axes = self._view._detector_spectrum_axes
+        self.assertEqual((40, 60), axes.get_xlim())
+        self.assertEqual((30, 70), axes.get_ylim())
+
+    def test_show_plot_for_detectors_uses_full_x_limits_when_nothing_was_plotted_before(self):
+        self._view.show_plot_for_detectors(None, None)
+        x = np.linspace(0, 100, 101)
+
+        self._plot_line(True, x, x)
+
+        self.assertEqual((0, 100), self._view._detector_spectrum_axes.get_xlim())
 
 
 @start_qapplication
