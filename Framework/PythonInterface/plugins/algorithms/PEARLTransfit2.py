@@ -211,7 +211,7 @@ class PEARLTransfit(PythonAlgorithm):
 
         self._prepare_outputs(fit_res["OutputWorkspace"], fit_res["OutputTable"], debug_table)
 
-    def _prepare_fit_func(self, ws: "MatrixWorkspace", fit_table: ITableWorkspace, estimate_background: bool) -> "IFunction1D":
+    def _prepare_fit_func(self, ws: MatrixWorkspace, fit_table: ITableWorkspace, estimate_background: bool) -> IFunction1D:
         # make initial function with constraints
         func = FunctionWrapper("PEARLTransVoigt")
         func.constrain("LorentzianFWHM>1")
@@ -250,7 +250,7 @@ class PEARLTransfit(PythonAlgorithm):
         suffix = f"_{self.res_params.Foil}{run_numbers}"
         self.setPropertyValue("Output", "S_fit" + suffix if self.is_calib else "T_fit" + suffix)
 
-    def _prepare_outputs(self, ws: "MatrixWorkspace", table: ITableWorkspace, debug_table: ITableWorkspace | None):
+    def _prepare_outputs(self, ws: MatrixWorkspace, table: ITableWorkspace, debug_table: ITableWorkspace | None):
         if self.getProperty("Output").isDefault:
             self._create_output_basename()
         out_name = self.getPropertyValue("Output")
@@ -268,7 +268,7 @@ class PEARLTransfit(PythonAlgorithm):
             self.setPropertyValue(prop_names[idx], f"{out_name}{suffixes[idx]}")
             self.setProperty(prop_names[idx], data_items[idx])
 
-    def _fit(self, ws: "MatrixWorkspace", func: "IFunction1D"):
+    def _fit(self, ws: MatrixWorkspace, func: IFunction1D):
         fit_kwargs = {
             "InputWorkspace": ws,
             "MaxIterations": 200,
@@ -346,7 +346,7 @@ class PEARLTransfit(PythonAlgorithm):
         ws.setDistribution(True)
         return ws
 
-    def _create_debug_info(self, fit_res: dict[str, any], ws: "MatrixWorkspace", gauss_fwhm: float):
+    def _create_debug_info(self, fit_res: dict[str, any], ws: MatrixWorkspace, gauss_fwhm: float):
         """
         Calculates effective temperature using fitted widths
         Get instrument contribution to Gausssian width in calibration

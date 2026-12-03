@@ -168,7 +168,7 @@ class KpointsData(collections.abc.Sequence):
         k_vectors: List[List[float]]
         unit_cell: List[List[float]]
 
-    def to_dict(self) -> "KpointsData.JSONableData":
+    def to_dict(self) -> KpointsData.JSONableData:
         """Get a JSON-compatible representation of the data"""
         return self.JSONableData(
             frequencies=self._frequencies.tolist(),
@@ -179,7 +179,7 @@ class KpointsData(collections.abc.Sequence):
         )
 
     @classmethod
-    def from_dict(cls: Type[KPD], data: "KpointsData.JSONableData") -> KPD:
+    def from_dict(cls: Type[KPD], data: KpointsData.JSONableData) -> KPD:
         """Construct from JSON-compatible dictionary"""
         array_data = {key: np.asarray(value, dtype=FLOAT_TYPE) for key, value in data.items()}
         array_data["atomic_displacements"] = array_data["atomic_displacements"].view(COMPLEX_TYPE)

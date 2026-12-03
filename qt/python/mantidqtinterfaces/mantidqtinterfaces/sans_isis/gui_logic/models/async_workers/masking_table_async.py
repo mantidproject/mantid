@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 
 class MaskingTableAsync(IQtAsync):
-    def __init__(self, parent_presenter: "MaskingTablePresenter"):
+    def __init__(self, parent_presenter: MaskingTablePresenter):
         super().__init__()
         self._parent_presenter = parent_presenter
 

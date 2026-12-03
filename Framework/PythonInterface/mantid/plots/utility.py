@@ -287,7 +287,7 @@ def convert_color_to_hex(color):
     """Convert a matplotlib color to its hex form"""
     try:
         return colors.cnames[color]
-    except (KeyError, TypeError):
+    except KeyError, TypeError:
         rgb = colors.colorConverter.to_rgb(color)
         return colors.rgb2hex(rgb)
 

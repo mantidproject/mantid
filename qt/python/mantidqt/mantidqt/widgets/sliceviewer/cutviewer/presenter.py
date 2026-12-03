@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 class CutViewerPresenter:
-    def __init__(self, sliceviewer_presenter: "SliceViewer", model: "CutViewerModel", view: "CutViewerView"):
+    def __init__(self, sliceviewer_presenter: SliceViewer, model: CutViewerModel, view: CutViewerView):
         """
         :param painter: An object responsible for drawing the representation of the cut
         :param sliceinfo_provider: An object responsible for providing access to current slice information

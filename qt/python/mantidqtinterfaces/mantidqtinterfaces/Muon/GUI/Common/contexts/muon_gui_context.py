@@ -29,7 +29,7 @@ class MuonGuiContext(dict):
             try:
                 if self[key].id() == value.id():
                     equal_entries += 1
-            except (AttributeError, KeyError, RuntimeError):
+            except AttributeError, KeyError, RuntimeError:
                 pass
 
         if (not updated_items and kwargs) or equal_entries == len(updated_items):

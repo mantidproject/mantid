@@ -115,7 +115,7 @@ def load_grouping_from_XML(filename):
         description = filename
     try:
         default = root.find("default").get("name")
-    except (AttributeError, KeyError):
+    except AttributeError, KeyError:
         default = ""
 
     group_names, group_ids, periods = _get_groups_from_XML(root)

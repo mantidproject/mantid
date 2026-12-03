@@ -21,7 +21,7 @@ try:
     import mantidplot  # noqa
 
     IS_IN_MANTIDPLOT = True
-except (ImportError, ImportWarning):
+except ImportError, ImportWarning:
     IS_IN_MANTIDPLOT = False
 
 

@@ -172,7 +172,7 @@ class PlottingCanvasView(QtWidgets.QWidget, PlottingCanvasViewInterface):
         workspace_name = workspace_plot_info.workspace_name
         try:
             workspace = AnalysisDataService.Instance().retrieve(workspace_name)
-        except (RuntimeError, KeyError):
+        except RuntimeError, KeyError:
             return -1
         self._plot_information_list.append(workspace_plot_info)
         errors = workspace_plot_info.errors

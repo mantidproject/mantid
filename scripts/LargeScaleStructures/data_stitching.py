@@ -25,7 +25,7 @@ else:
         import mantidplot  # noqa: F401
 
         IS_IN_MANTIDGUI = True
-    except (ImportError, ImportWarning):
+    except ImportError, ImportWarning:
         pass
 if IS_IN_MANTIDGUI:
     from mantid.plots._compatability import plotSpectrum

@@ -11,7 +11,7 @@ import BilbyCustomFunctions_Reduction
 
 try:
     import mantidplot
-except (Exception, Warning):
+except Exception, Warning:
     mantidplot = None
 
 ansto_logger = Logger("AnstoDataReduction")

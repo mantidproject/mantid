@@ -93,7 +93,7 @@ class LinePlots:
         """
         try:
             self._xfig.set_data(x, y)
-        except (AttributeError, IndexError):
+        except AttributeError, IndexError:
             self._axx.clear()
             self._xfig = self._axx.plot(x, y, scalex=False)[0]
             self._xfig.set_linewidth(0.5)
@@ -107,7 +107,7 @@ class LinePlots:
         """
         try:
             self._yfig.set_data(y, x)
-        except (AttributeError, IndexError):
+        except AttributeError, IndexError:
             self._axy.clear()
             self._yfig = self._axy.plot(y, x, scaley=False)[0]
             self._yfig.set_linewidth(0.5)

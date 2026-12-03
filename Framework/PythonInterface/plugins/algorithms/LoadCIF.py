@@ -58,7 +58,7 @@ class SpaceGroupBuilder(object):
         try:
             return self._getSpaceGroupFromString(cifData)
         # pylint: disable=unused-variable
-        except (RuntimeError, ValueError):
+        except RuntimeError, ValueError:
             try:
                 return self._getSpaceGroupFromNumber(cifData)
             # pylint: disable=unused-variable,invalid-name

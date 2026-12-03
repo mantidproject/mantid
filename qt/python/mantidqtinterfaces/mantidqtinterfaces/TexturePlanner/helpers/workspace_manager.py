@@ -202,7 +202,7 @@ class WorkspaceManager:
         """Chemical formula / name of the ground-truth material. Returns "" when no material is set."""
         try:
             return self.material_ws.sample().getMaterial().name()
-        except (AttributeError, RuntimeError):
+        except AttributeError, RuntimeError:
             return ""
 
     def propagate_material(self) -> None:

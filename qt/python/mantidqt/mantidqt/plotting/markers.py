@@ -17,7 +17,7 @@ MARKER_SENSITIVITY = 5
 def _remove_marker_patch(patch):
     try:
         patch.remove()
-    except (ValueError, NotImplementedError):
+    except ValueError, NotImplementedError:
         pass
 
 

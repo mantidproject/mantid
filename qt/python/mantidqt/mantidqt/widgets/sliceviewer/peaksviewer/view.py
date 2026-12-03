@@ -264,7 +264,7 @@ class PeaksViewerView(QWidget):
 class PeaksViewerCollectionView(QWidget):
     """Display a collection of PeaksViewerView objects in a scrolling view."""
 
-    def __init__(self, painter: MplPainter, sliceinfo_provider: "SliceViewer", parent=None):
+    def __init__(self, painter: MplPainter, sliceinfo_provider: SliceViewer, parent=None):
         """
         :param painter: An object responsible for draw the peaks representations
         :param sliceinfo_provider: An object responsible for providing access to current slice information
