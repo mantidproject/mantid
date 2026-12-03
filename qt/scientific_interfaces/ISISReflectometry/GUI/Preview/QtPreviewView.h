@@ -48,6 +48,7 @@ public:
   double getAngle() const override;
   void setAngle(double angle) override;
   void setUpdateAngleButtonEnabled(bool enable) override;
+  void setApplyButtonEnabled(bool enable) override;
   void setTitle(const std::string &title) override;
   void setGroupMembers(std::vector<std::string> const &workspaceNames) override;
 

@@ -49,6 +49,7 @@ public:
   virtual double getAngle() const = 0;
   virtual void setAngle(double angle) = 0;
   virtual void setUpdateAngleButtonEnabled(bool enabled) = 0;
+  virtual void setApplyButtonEnabled(bool enabled) = 0;
   virtual void setTitle(const std::string &title) = 0;
   virtual void setGroupMembers(std::vector<std::string> const &workspaceNames) = 0;
 };

@@ -73,6 +73,8 @@ void QtPreviewView::setAngle(double angle) {
 
 void QtPreviewView::setUpdateAngleButtonEnabled(bool enabled) { m_ui.update_button->setEnabled(enabled); }
 
+void QtPreviewView::setApplyButtonEnabled(bool enabled) { m_ui.apply_button->setEnabled(enabled); }
+
 void QtPreviewView::setTitle(const std::string &title) {
   m_ui.title_display_label->setText(QString::fromStdString(title));
 }
