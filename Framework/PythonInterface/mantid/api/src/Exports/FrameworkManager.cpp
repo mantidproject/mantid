@@ -77,13 +77,12 @@ void updatePythonPaths() {
  *   - registers the C++ algorithms declared in this library
  *   - updates the Python paths with any user-defined directories
  *     declared in the `pythonscripts.directories`
- *   - import mantid.simpleapi (if not already imported) to load python plugins
  *   - register FrameworkManager.shutdown as an atexit function
- * @param importSimpleApi If true the mantid.simpleapi module is imported on
- * first access
+ * @param loadPythonPlugins If true import mantid.simpleapi to load Python plugins.
+ * This may also be requested after an earlier call opted out.
  * @return A reference to the FrameworkManagerImpl instance
  */
-FrameworkManagerImpl &instance() {
+FrameworkManagerImpl &instance(bool loadPythonPlugins) {
   // start the framework (if necessary)
   auto &frameworkMgr = []() -> auto & {
     // We need to release the GIL here to prevent a deadlock when using Python log channels
@@ -94,17 +93,18 @@ FrameworkManagerImpl &instance() {
     INSTANCE_CALLED = true;
     declareCPPAlgorithms();
     updatePythonPaths();
-    import("mantid.simpleapi");
     // Without a python-based exit handler the singletons are only cleaned
     // up after main() and this is too late to acquire the GIL to be able to
     // delete any python objects still stored in other singletons like the
     // ADS or AlgorithmManager.
     PyRun_SimpleString("import atexit\n"
                        "def cleanupFrameworkManager():\n"
-                       "    from mantid.api import FrameworkManager\n"
-                       "    FrameworkManager.shutdown()\n"
+                       "    from mantid.api import FrameworkManagerImpl\n"
+                       "    FrameworkManagerImpl.Instance(load_python_plugins=False).shutdown()\n"
                        "atexit.register(cleanupFrameworkManager)");
   });
+  if (loadPythonPlugins)
+    import("mantid.simpleapi");
   return frameworkMgr;
 }
 
@@ -148,7 +148,8 @@ void export_FrameworkManager() {
       .def("hasInstance", hasInstance, "Returns True if Instance has been called, false otherwise")
       .staticmethod("hasInstance")
 
-      .def("Instance", instance, "Return a reference to the singleton instance",
+      .def("Instance", instance, (arg("load_python_plugins") = true),
+           "Return the singleton instance. Set load_python_plugins=False to skip importing mantid.simpleapi.",
            return_value_policy<reference_existing_object>())
       .staticmethod("Instance");
 }

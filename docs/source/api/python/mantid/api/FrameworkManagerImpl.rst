@@ -35,6 +35,11 @@ tab and look for FrameworkManagerImpl (Mantid::API).
 Reference
 ---------
 
+``FrameworkManager.Instance()`` normally imports ``mantid.simpleapi`` and loads
+the Python algorithm plugins. To initialise the C++ framework without that
+import, use ``FrameworkManager.Instance(load_python_plugins=False)``. A later
+call with the default argument loads the Python plugins into the same framework.
+
 .. module:`mantid.api`
 
 .. autoclass:: mantid.api.FrameworkManagerImpl

@@ -38,6 +38,8 @@ def lazy_instance_access(cls, key_as_str=False):
         """
 
         def __getattribute__(self, item):
+            if item == "Instance":
+                return cls.Instance
             # Called for each attribute access. cls.Instance() constructs
             # the singleton at first access
             return cls.__getattribute__(cls.Instance(), item)
