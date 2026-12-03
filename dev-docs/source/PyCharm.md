@@ -9,7 +9,7 @@ The main difference for our workflow is that professional offers support for rem
 
 If you haven't installed PyCharm yet do that now, PyCharm can be installed from [here](https://jetbrains.com/pycharm/download/).
 
-## Setup Python development environment with conda
+## Setup Python development environment
 
 The assumption has been made that you have setup and built Mantid already.
 If you have not, please do so before hand by following [this guide](GettingStarted/GettingStarted.md).
@@ -31,16 +31,27 @@ On Linux and macOS, use `Debug`.
 
 - Click `Add Interpreter` on the top right, then `Add Local Interpreter...`.
 
+- Select the interpreter from your development environment by following the section below for your environment.
+
+### Pixi interpreter
+
+- Choose `Select existing`, set the type to `Python`, and set the path to the `python` executable in your pixi environment:
+
+  - On Linux or MacOS: `{SOURCE}/.pixi/envs/default/bin/python`
+  - On Windows: `{SOURCE}\.pixi\envs\default\python.exe`
+
+### Conda interpreter
+
 - From the left side of the window select `Conda Environment`.
-
 - Add the path to your conda executable, e.g. `C:\Users\<username>\AppData\Local\miniforge\Scripts\conda.exe` and click `Load Environments`.
-
 - Click the `Use Existing environment` radio button and select the `mantid-developer` environment in the drop down list.
+
+### Project structure
 
 - Click OK to close the window.
 
-- Ensure that next to `Python Interpreter:` it says `mantid-developer`.
-  You will also see a list of the python packages installed in your mantid-developer environment.
+- Ensure that `Python Interpreter:` shows the interpreter you just selected.
+  You will also see a list of the python packages installed in your development environment.
 
 - Then click Apply.
 
@@ -80,7 +91,7 @@ Now that your Python development environment has been setup we can setup the deb
 - Click the down arrow next to `Script path:` and change the selection to `Module name`. Set the `Module name` to `workbench`.
 - In the `Parameters` box add `--single-process` so that the multiprocess startup is disabled and breakpoints can be attached to the primary process. See the [Running Workbench](RunningWorkbench) documentation for more information.
 - In the `Working directory:` box, on Linux/MacOS enter the `{BUILD}/bin` directory, on Windows enter `{BUILD}/bin/DebugWithRelRuntime` directory.
-- Ensure the `Python Interpreter:` box is set to use your `(mantid-developer)` conda environment.
+- Ensure the `Python Interpreter:` box is set to use the interpreter you selected when setting up your Python development environment.
 - Click OK to save and exit the window.
 - You can now click the green play button in the top right of the window to create a Workbench instance from pycharm.
 - Alternatively you can click the green bug next to the green play button to start a debug session.
@@ -96,7 +107,7 @@ C:\Program Files\JetBrains\PyCharm Community Edition 2023.1.2\plugins\python-ce\
 ...
 ````
 
-To resolve the error, remove **only** the debugpy package from your conda environment with
+If you are using conda, you can resolve the error by removing **only** the debugpy package from your conda environment with
 
 ```bash
 conda remove debugpy --force
@@ -258,7 +269,7 @@ Advantages of this approach:
 - You can have multiple instances of PyCharm running with environment configuration for separate repositories.
   This is otherwise not possible, as all PyCharm instances seem to share a parent process and environment.
   (as is the case of 11/01/2019, it might change in the future)
-- This makes possible switching projects for multiple repositories via the File > Open Recent ... menu, as when the new project is opened its environment won't be poluted with environment variables from the last one.
+- This makes possible switching projects for multiple repositories via the File > Open Recent ... menu, as when the new project is opened its environment won't be polluted with environment variables from the last one.
 - This can cause errors when the external dependencies aren't quite the same between all the repositories, as some packages might be missing, or be different versions.
 
 Disadvantages:
@@ -389,6 +400,6 @@ Please add to this list if you find a useful plugin of your own
 
 Note: Requires PyCharm Professional.
 
-PyCharm supports deployment and syncronisation of written code to a remote server via SSH.
+PyCharm supports deployment and synchronisation of written code to a remote server via SSH.
 
 Open a local copy of the project and then follow the guides here for [configuring the remote interpreter](https://www.jetbrains.com/help/pycharm/configuring-remote-interpreters-via-ssh.html) and [creating a deployment configuration](https://www.jetbrains.com/help/pycharm/creating-a-remote-server-configuration.html).

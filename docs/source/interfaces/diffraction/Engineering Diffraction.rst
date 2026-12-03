@@ -266,6 +266,9 @@ Euler Angle Scheme
 Euler Angles Sense
     The sense of the rotation around each euler axis where 1 is counter clockwise and -1 is clockwise
 
+Read Euler settings from a loaded reference workspace
+    If checked, loading a reference workspace saved by the Texture Planner replaces the Euler Angle Scheme and Euler Angles Sense with those saved on it (for the active RB number only)
+
 
 Buttons/Functions
 ^^^^^^^^^^^^^^^^^
@@ -478,7 +481,7 @@ GSAS-II Refinement
 ------------------
 
 This tab calls GSAS-II python interface (path to GSAS-II supplied by the user in the interface settings).
-Currently only Pawley refinements are supported and the lattice parameters in the ``.cif`` phase file can be overidden.
+Currently only Pawley refinements are supported and the lattice parameters in the ``.cif`` phase file can be overridden.
 
 Parameters
 ^^^^^^^^^^

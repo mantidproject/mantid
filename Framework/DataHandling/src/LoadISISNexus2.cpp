@@ -9,6 +9,7 @@
 //----------------------------------------------------------------------
 #include "MantidDataHandling/LoadISISNexus2.h"
 #include "MantidDataHandling/DataBlockGenerator.h"
+#include "MantidDataHandling/InstrumentSpectraMapping.h"
 #include "MantidDataHandling/LoadEventNexus.h"
 #include "MantidDataHandling/LoadISISNexusHelper.h"
 #include "MantidDataHandling/LoadRawHelper.h"
@@ -41,7 +42,7 @@ Mantid::DataHandling::DataBlockComposite getMonitorsFromComposite(Mantid::DataHa
   auto dataBlocks = composite.getDataBlocks();
   auto monitorBlocks = monitors.getDataBlocks();
   auto matchesMonitorBlock = [&monitorBlocks](Mantid::DataHandling::DataBlock &dataBlock) {
-    return std::find(std::begin(monitorBlocks), std::end(monitorBlocks), dataBlock) != std::end(monitorBlocks);
+    return std::ranges::contains(monitorBlocks, dataBlock);
   };
 
   Mantid::DataHandling::DataBlockComposite newComposite;
@@ -381,6 +382,10 @@ void LoadISISNexus2::exec() {
     }
   }
 
+  // Map spectra whose file detector IDs the instrument does not define onto the detector of the same ID; a no-op
+  // unless the instrument definition enables it. Left until here so every period and monitor workspace are populated.
+  correctLoadedWorkspaces(*this, g_log);
+
   // Clear off the member variable containers
   m_tof_data.reset();
   m_spec.clear();
@@ -624,7 +629,7 @@ size_t LoadISISNexus2::prepareSpectraBlocks(std::map<specnum_t, std::string> &mo
   std::vector<specnum_t> includedMonitors;
   // Setup the SpectraBlocks based on the DataBlocks
   auto dataBlocks = LoadBlock.getDataBlocks();
-  auto isMonitor = [&monitors](specnum_t spectrumNumber) { return monitors.find(spectrumNumber) != monitors.end(); };
+  auto isMonitor = [&monitors](specnum_t spectrumNumber) { return monitors.contains(spectrumNumber); };
   for (const auto &dataBlock : dataBlocks) {
     auto min = dataBlock.getMinSpectrumID();
     if (isMonitor(min)) {
@@ -649,7 +654,7 @@ size_t LoadISISNexus2::prepareSpectraBlocks(std::map<specnum_t, std::string> &mo
   auto allMonitorsIncluded = monitors.size() == includedMonitors.size();
   if (!includedMonitors.empty() && !allMonitorsIncluded) {
     for (auto it = monitors.begin(); it != monitors.end();) {
-      if (std::find(includedMonitors.begin(), includedMonitors.end(), it->first) != includedMonitors.end()) {
+      if (std::ranges::contains(includedMonitors, it->first)) {
         auto it1 = it;
         ++it;
         monitors.erase(it1);
@@ -836,7 +841,7 @@ void LoadISISNexus2::runLoadInstrument(DataObjects::Workspace2D_sptr &localWorks
       std::shared_ptr<Geometry::Parameter> updateDets =
           pmap.get(localWorkspace->getInstrument()->getComponentID(), "det-pos-source");
       std::string value = updateDets->value<std::string>();
-      if (value.substr(0, 8) == "datafile") {
+      if (value.starts_with("datafile")) {
         auto updateInst = createChildAlgorithm("UpdateInstrumentFromFile");
         updateInst->setProperty<MatrixWorkspace_sptr>("Workspace", localWorkspace);
         updateInst->setPropertyValue("Filename", m_filename);

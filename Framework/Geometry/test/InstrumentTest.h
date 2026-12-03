@@ -9,7 +9,6 @@
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/DetectorGroup.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
@@ -19,6 +18,7 @@
 #include <cxxtest/BenchmarkUtil.h>
 #include <cxxtest/TestSuite.h>
 #include <memory>
+#include <ranges>
 
 using namespace Mantid;
 using namespace Mantid::Kernel;
@@ -103,13 +103,11 @@ public:
     instrument.getDetectors(origMap);
     i.getDetectors(copyMap);
     TS_ASSERT_EQUALS(copyMap.size(), origMap.size());
-    detid2det_map::const_iterator origIt = origMap.begin();
-    detid2det_map::const_iterator copyIt = copyMap.begin();
-    for (; origIt != origMap.end(); ++origIt, ++copyIt) {
-      TS_ASSERT_EQUALS(copyIt->first, origIt->first);
-      TS_ASSERT_DIFFERS(copyIt->second.get(), origIt->second.get());
-      TS_ASSERT_EQUALS(copyIt->second->getName(), origIt->second->getName());
-      TS_ASSERT_EQUALS(copyIt->second->getPos(), origIt->second->getPos());
+    for (const auto &[orig, copy] : std::views::zip(origMap, copyMap)) {
+      TS_ASSERT_EQUALS(copy.first, orig.first);
+      TS_ASSERT_DIFFERS(copy.second.get(), orig.second.get());
+      TS_ASSERT_EQUALS(copy.second->getName(), orig.second->getName());
+      TS_ASSERT_EQUALS(copy.second->getPos(), orig.second->getPos());
     }
   }
 
@@ -251,23 +249,6 @@ public:
     TS_ASSERT_EQUALS(dets.size(), ndets);
     for (size_t i = 0; i < ndets; ++i) {
       TS_ASSERT_EQUALS(dets[i]->getID(), detIDs[i]);
-    }
-  }
-
-  void test_GetDetector_With_A_List_Returns_A_Group() {
-    const size_t ndets(3);
-    std::set<detid_t> detIDs{1, 10, 11};
-    std::vector<detid_t> detIDsVec(detIDs.begin(), detIDs.end());
-
-    IDetector_const_sptr det;
-    TS_ASSERT_THROWS_NOTHING(det = instrument.getDetectorG(detIDs));
-    std::shared_ptr<const DetectorGroup> detGroup = std::dynamic_pointer_cast<const DetectorGroup>(det);
-    TS_ASSERT(detGroup);
-
-    TS_ASSERT_EQUALS(detGroup->nDets(), ndets);
-    std::vector<detid_t> memberIDs = detGroup->getDetectorIDs();
-    for (size_t i = 0; i < ndets; ++i) {
-      TS_ASSERT_EQUALS(memberIDs[i], detIDsVec[i]);
     }
   }
 
@@ -562,6 +543,45 @@ public:
     TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
   }
 
+  void test_component_index_is_set_when_the_beamline_is_cached() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(2, 2);
+    auto const [componentInfo, detectorInfo] = instrument->makeBaseBeamline();
+
+    auto const bank = instrument->getComponentByName("bank2");
+    TS_ASSERT_EQUALS(componentInfo->name(bank->index()), "bank2");
+    auto const detector = instrument->getDetector(detectorInfo->detectorIDs()[1]);
+    TS_ASSERT_EQUALS(detector->index(), 1);
+
+    // A parametrized component has the index of its base component
+    auto const parametrized = std::make_shared<Instrument>(instrument, std::make_shared<ParameterMap>());
+    TS_ASSERT_EQUALS(parametrized->getComponentByName("bank2")->index(), bank->index());
+    TS_ASSERT_EQUALS(parametrized->getDetector(detectorInfo->detectorIDs()[1])->index(), 1);
+  }
+
+  void test_beamline_of_a_map_attached_elsewhere_has_the_same_base_and_no_parameters() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(2, 2);
+    auto const [baseComponentInfo, baseDetectorInfo] = instrument->makeBaseBeamline();
+    // A map with a parameter, attached to another instrument
+    auto const other = ComponentCreationHelper::createTestInstrumentRectangular2(2, 2);
+    ParameterMap pmap;
+    pmap.setInstrument(other.get());
+    auto &otherComponentInfo = pmap.mutableComponentInfo();
+    otherComponentInfo.addDouble(otherComponentInfo.root(), "a", 1.0);
+
+    auto const [componentInfo, detectorInfo] = instrument->makeBeamline(pmap);
+    TS_ASSERT(componentInfo->hasSameBase(*baseComponentInfo));
+    // None of the other instrument's parameters are for this one
+    TS_ASSERT(pmap.empty());
+  }
+
+  void test_ignored_mark_as_source_keeps_the_cached_beamline() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(2, 2);
+    auto const [componentInfo, detectorInfo] = instrument->makeBaseBeamline();
+    // The source is already marked, so this is ignored
+    instrument->markAsSource(instrument->getSource().get());
+    TS_ASSERT(instrument->makeBaseBeamline().first->hasSameBase(*componentInfo));
+  }
+
   void test_detectorIndex() {
     auto i = ComponentCreationHelper::createTestInstrumentRectangular(1, 2);
     TS_ASSERT_EQUALS(i->detectorIndex(4), 0);
@@ -570,7 +590,7 @@ public:
     TS_ASSERT_EQUALS(i->detectorIndex(7), 3);
   }
 
-  void test_makeLegacyParameterMap() {
+  void test_legacyParameters() {
     const auto &baseInstrument = ComponentCreationHelper::createTestInstrumentCylindrical(3);
     const auto bank1 = baseInstrument->getComponentByName("bank1");
     const auto bank2 = baseInstrument->getComponentByName("bank2");
@@ -580,17 +600,20 @@ public:
     const V3D bankAxis{0, 0, 1};
     const Quat bankRot(90.0, bankAxis);
     const V3D bankScale{1, 2, 3};
-    auto pmap = std::make_shared<ParameterMap>();
-    pmap->addV3D(bank1->getComponentID(), ParameterMap::pos(), bankOffset);
-    pmap->addV3D(bank2->getComponentID(), ParameterMap::pos(), bankEpsilon);
-    pmap->addQuat(bank3->getComponentID(), ParameterMap::rot(), bankRot);
-    pmap->addV3D(bank3->getComponentID(), ParameterMap::scale(), bankScale);
-
     // Set instrument in ParameterMap to create DetectorInfo
+    auto pmap = std::make_shared<ParameterMap>();
     pmap->setInstrument(baseInstrument.get());
     auto instr = std::make_shared<Instrument>(baseInstrument, pmap);
     auto &detInfo = pmap->mutableDetectorInfo();
     auto &compInfo = pmap->mutableComponentInfo();
+    // The instrument is at the origin, unrotated, so absolute and relative bank positions coincide
+    auto const bank1Index = bank1->index();
+    auto const bank2Index = bank2->index();
+    auto const bank3Index = bank3->index();
+    compInfo.setPosition(bank1Index, bankOffset);
+    compInfo.setPosition(bank2Index, bankEpsilon);
+    compInfo.setRotation(bank3Index, bankRot);
+    compInfo.setScaleFactor(bank3Index, bankScale);
 
     // bank 1
     TS_ASSERT(toVector3d(detInfo.position(0)).isApprox(toVector3d(bankOffset + V3D{-0.008, -0.0002, 0.0}), 1e-12));
@@ -599,7 +622,7 @@ public:
     TS_ASSERT(toVector3d(detInfo.position(9)).isApprox(toVector3d(bankEpsilon + V3D{-0.008, -0.0002, 0.0}), 1e-12));
     // bank 3
     TS_ASSERT(toVector3d(detInfo.position(18)).isApprox(Eigen::Vector3d(0.0002, -0.008, 15.0), 1e-12));
-    TS_ASSERT_EQUALS(compInfo.scaleFactor(compInfo.indexOf(bank3->getComponentID())), bankScale);
+    TS_ASSERT_EQUALS(compInfo.scaleFactor(bank3Index), bankScale);
 
     const V3D detOffset{0.2, 0.3, 0.4};
     const V3D detEpsilon{5e-10, 5e-10, 5e-10};
@@ -616,44 +639,49 @@ public:
     detInfo.setRotation(19, detRotEps * detInfo.rotation(19));
     // Set a new scale factor
     const V3D newScaleFactor{2, 2, 2};
-    compInfo.setScaleFactor(compInfo.indexOf(bank3->getComponentID()), newScaleFactor);
+    compInfo.setScaleFactor(bank3Index, newScaleFactor);
 
     // All position information should be purged
     TS_ASSERT_EQUALS(pmap->size(), 0);
 
-    const auto legacyMap = instr->makeLegacyParameterMap();
-    // 3 bank parameters + 2 det parameters + 1 scale parameter
-    TS_ASSERT_EQUALS(legacyMap->size(), 6);
-    TS_ASSERT(!legacyMap->hasDetectorInfo(baseInstrument.get()));
-    Instrument legacyInstrument(baseInstrument, legacyMap);
-
-    TS_ASSERT_EQUALS(legacyInstrument.getDetector(1)->getPos(), bankOffset + V3D(-0.008, -0.0002, 0.0) + detOffset);
-    // Was shifted by something less than epsilon so this is the default
-    // position.
-    TS_ASSERT_EQUALS(legacyInstrument.getDetector(3)->getPos(), bankOffset + V3D(0.008, -0.0002, 0.0));
-    // Epsilon in parent is preserved, but not epsilon relative to parent.
-    TS_ASSERT_EQUALS(legacyInstrument.getDetector(10)->getPos(), bankEpsilon + V3D(-0.008, -0.0002, 0.0));
-    TS_ASSERT_EQUALS(legacyInstrument.getDetector(19)->getPos(), V3D(0.0002, -0.008, 15.0));
-    TS_ASSERT(toQuaterniond(legacyInstrument.getDetector(19)->getRotation())
-                  .isApprox(toQuaterniond(detRot * bankRot), 1e-10));
-    // Check the scale factor
-    TS_ASSERT(toVector3d(legacyInstrument.getComponentByName("bank3")->getScaleFactor())
+    const auto legacy = instr->legacyParameters();
+    // 3 bank parameters + 2 det parameters + 1 scale parameter. The shifts by epsilon, of detectors 1 and 9 and the
+    // rotation of detector 19, are below tolerance and give none.
+    TS_ASSERT_EQUALS(legacy.size(), 6);
+    // Bank positions and rotations, relative to the instrument. Epsilon in a bank is preserved.
+    TS_ASSERT_EQUALS(legacyValue<V3D>(legacy, bank1Index, ParameterMap::pos()), bankOffset);
+    TS_ASSERT_EQUALS(legacyValue<V3D>(legacy, bank2Index, ParameterMap::pos()), bankEpsilon);
+    TS_ASSERT(
+        toQuaterniond(legacyValue<Quat>(legacy, bank3Index, ParameterMap::rot())).isApprox(toQuaterniond(bankRot)));
+    TS_ASSERT(toVector3d(legacyValue<V3D>(legacy, bank3Index, ParameterMap::scale()))
                   .isApprox(toVector3d(newScaleFactor), 1e-10));
+    // Detector positions and rotations, relative to their banks
+    TS_ASSERT(toVector3d(legacyValue<V3D>(legacy, 0, ParameterMap::pos()))
+                  .isApprox(toVector3d(V3D(-0.008, -0.0002, 0.0) + detOffset), 1e-12));
+    auto bankRotInverse = bankRot;
+    bankRotInverse.inverse();
+    TS_ASSERT(toQuaterniond(legacyValue<Quat>(legacy, 18, ParameterMap::rot()))
+                  .isApprox(toQuaterniond(bankRotInverse * detRot * bankRot), 1e-10));
   }
 
-  void test_makeLegacyParameterMap_scaled_RectangularDetector() {
+  void test_legacyParameters_scaled_RectangularDetector() {
     const auto &baseInstrument = ComponentCreationHelper::createTestInstrumentRectangular(1, 2);
     const auto bank1 = baseInstrument->getComponentByName("bank1");
-    auto pmap = std::make_shared<ParameterMap>();
     double scalex = 1.7;
     double scaley = 1.3;
-    pmap->addDouble(bank1->getComponentID(), "scalex", scalex);
-    pmap->addDouble(bank1->getComponentID(), "scaley", scaley);
 
     // Set instrument in ParameterMap to create DetectorInfo
+    auto pmap = std::make_shared<ParameterMap>();
     pmap->setInstrument(baseInstrument.get());
     auto instr = std::make_shared<Instrument>(baseInstrument, pmap);
     auto &detInfo = pmap->mutableDetectorInfo();
+    pmap->addDouble(bank1->getComponentID(), "scalex", scalex);
+    pmap->addDouble(bank1->getComponentID(), "scaley", scaley);
+    // Scale the pixel positions as ExperimentInfo does for these parameters. The bank is centred on the beam axis.
+    for (size_t i = 0; i < detInfo.size(); ++i) {
+      auto const position = detInfo.position(i);
+      detInfo.setPosition(i, V3D(position.X() * scalex, position.Y() * scaley, position.Z()));
+    }
 
     // bank 1
     double pitch = 0.008;
@@ -669,23 +697,19 @@ public:
     // 2 bank parameters, det pos/rot is in DetectorInfo
     TS_ASSERT_EQUALS(pmap->size(), 2);
 
-    const auto legacyMap = instr->makeLegacyParameterMap();
+    const auto legacy = instr->legacyParameters();
 
     // Legacy instrument does not support positions in ParameterMap for
     // GridDetectorPixel (parameters ignored by
     // GridDetectorPixel::getRelativePos), so we cannot support this.
     detInfo.setPosition(3, detInfo.position(3) + detOffset);
-    TS_ASSERT_THROWS(instr->makeLegacyParameterMap(), const std::runtime_error &);
+    TS_ASSERT_THROWS(instr->legacyParameters(), const std::runtime_error &);
 
-    // 2 bank parameters + 0 det parameters
-    TS_ASSERT_EQUALS(legacyMap->size(), 2);
-    TS_ASSERT(!legacyMap->hasDetectorInfo(baseInstrument.get()));
-    Instrument legacyInstrument(baseInstrument, legacyMap);
-
-    TS_ASSERT_EQUALS(legacyInstrument.getDetector(4)->getPos(), V3D(0.0, 0.0, 5.0));
-    TS_ASSERT_EQUALS(legacyInstrument.getDetector(5)->getPos(), V3D(0.0, scaley * pitch, 5.0));
-    TS_ASSERT_EQUALS(legacyInstrument.getDetector(6)->getPos(), V3D(scalex * pitch, 0.0, 5.0));
-    TS_ASSERT_EQUALS(legacyInstrument.getDetector(7)->getPos(), V3D(scalex * pitch, scaley * pitch, 5.0));
+    // 2 bank parameters + 0 det parameters: the scaled pixels are where the scale factors put them
+    TS_ASSERT_EQUALS(legacy.size(), 2);
+    auto const bank1Index = bank1->index();
+    TS_ASSERT_EQUALS(legacyValue<double>(legacy, bank1Index, "scalex"), scalex);
+    TS_ASSERT_EQUALS(legacyValue<double>(legacy, bank1Index, "scaley"), scaley);
   }
 
   void test_empty_Instrument() {
@@ -749,6 +773,18 @@ public:
   }
 
 private:
+  /// The value of the named legacy parameter of a component. Fails the test if there is no such parameter.
+  template <typename T>
+  static T legacyValue(const std::vector<ParameterMap::Entry> &entries, size_t const index, const std::string &name) {
+    for (auto const &[entryIndex, parameter] : entries) {
+      if (entryIndex == index && parameter->name() == name) {
+        return parameter->value<T>();
+      }
+    }
+    TS_FAIL("No legacy parameter " + name + " on component " + std::to_string(index));
+    return T{};
+  }
+
   Instrument_sptr createInstrumentWithSource() {
     using Mantid::Kernel::V3D;
     Instrument_sptr instr(new Instrument);

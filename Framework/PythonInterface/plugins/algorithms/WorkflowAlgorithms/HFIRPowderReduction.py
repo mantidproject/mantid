@@ -15,6 +15,7 @@ from mantid.api import (
     AnalysisDataService,
     WorkspaceGroup,
     FileProperty,
+    FileFinder,
 )
 
 from mantid.kernel import (
@@ -27,6 +28,8 @@ from mantid.kernel import (
     Logger,
     Elastic,
     UnitConversion,
+    UnitParametersMap,
+    UnitParams,
 )
 from mantid.dataobjects import MaskWorkspaceProperty
 from mantid.simpleapi import (
@@ -58,12 +61,35 @@ from mantid.simpleapi import (
     LoadEventAsWorkspace2D,
     LoadInstrument,
     AddSampleLog,
+    MaskDetectors,
 )
+import functools
 import h5py
 import numpy as np
 import os
+import re
 
 logger = Logger(__name__)
+
+# Standard MIDAS mask: the first and last MIDAS_MASKED_END_PIXELS pixels of every tube.
+# These pixels lie outside the active length of the detector tubes and do not count neutrons.
+# The pixel count is an approximate default; a MaskWorkspace can be supplied when it is not suitable.
+# Detector IDs run consecutively along each tube, tube after tube, through all banks.
+MIDAS_NUM_TUBES = 7 * 16  # 7 banks of one 16-tube pack each
+MIDAS_PIXELS_PER_TUBE = 512
+MIDAS_MASKED_END_PIXELS = 40
+# Facility short names of the supported instruments, used in data file names and paths
+INSTRUMENT_SHORT_NAMES = {"MIDAS": "HB2A", "WAND^2": "HB2C"}
+
+
+@functools.lru_cache(maxsize=32)
+def _findRunFiles(shortName, runNumbers):
+    """Return the files of runNumbers (a tuple) on the instrument shortName, located by FileFinder.
+
+    The algorithm dialog validates the inputs whenever any property changes, so the results are
+    cached to avoid repeating the archive search.  A failed search raises and is not cached.
+    """
+    return tuple(FileFinder.findRuns(",".join(f"{shortName}_{run}" for run in runNumbers), [".nxs.h5"], True))
 
 
 class HFIRPowderReduction(DataProcessorAlgorithm):
@@ -81,27 +107,43 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         self.declareProperty(
             MultipleFileProperty(name="SampleFilename", action=FileAction.OptionalLoad, extensions=[".nxs.h5"]), "Sample files to Load"
         )
-        self.declareProperty("SampleIPTS", Property.EMPTY_INT, "Sample IPTS number to load from")
+        self.declareProperty(
+            "SampleIPTS",
+            Property.EMPTY_INT,
+            "Optional sample IPTS number to load from. If left empty, the IPTS is looked up from the run numbers",
+        )
         self.declareProperty(IntArrayProperty("SampleRunNumbers"), "Sample run numbers to load")
 
         self.declareProperty(
             MultipleFileProperty(name="VanadiumFilename", action=FileAction.OptionalLoad, extensions=[".nxs.h5"]), "Vanadium files to Load"
         )
-        self.declareProperty("VanadiumIPTS", Property.EMPTY_INT, "Vanadium IPTS number to load from")
+        self.declareProperty(
+            "VanadiumIPTS",
+            Property.EMPTY_INT,
+            "Optional vanadium IPTS number to load from. If left empty, the IPTS is looked up from the run numbers",
+        )
         self.declareProperty(IntArrayProperty("VanadiumRunNumbers", []), "Vanadium run numbers to load")
 
         self.declareProperty(
             MultipleFileProperty(name="VanadiumBackgroundFilename", action=FileAction.OptionalLoad, extensions=[".nxs.h5"]),
             "Vanadium background files to Load",
         )
-        self.declareProperty("VanadiumBackgroundIPTS", Property.EMPTY_INT, "Vanadium background IPTS number to load from")
+        self.declareProperty(
+            "VanadiumBackgroundIPTS",
+            Property.EMPTY_INT,
+            "Optional vanadium background IPTS number to load from. If left empty, the IPTS is looked up from the run numbers",
+        )
         self.declareProperty(IntArrayProperty("VanadiumBackgroundRunNumbers", []), "Vanadium background run numbers to load")
 
         self.declareProperty(
             MultipleFileProperty(name="SampleBackgroundFilename", action=FileAction.OptionalLoad, extensions=[".nxs.h5"]),
             "Sample background files to Load",
         )
-        self.declareProperty("SampleBackgroundIPTS", Property.EMPTY_INT, "Sample background IPTS number to load from")
+        self.declareProperty(
+            "SampleBackgroundIPTS",
+            Property.EMPTY_INT,
+            "Optional sample background IPTS number to load from. If left empty, the IPTS is looked up from the run numbers",
+        )
         self.declareProperty(IntArrayProperty("SampleBackgroundRunNumbers", []), "Sample background run numbers to load")
 
         self.declareProperty("ApplyMask", True, "If True standard masking will be applied to the workspace")
@@ -113,7 +155,8 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         self.declareProperty(
             FileProperty(name="IDFFilename", defaultValue="", action=FileAction.OptionalLoad, extensions=[".xml"]),
             doc="Optional instrument definition file (IDF). If provided, it overrides the instrument geometry "
-            "that would otherwise be determined by the sample file.",
+            "that would otherwise be determined by the sample file. For MIDAS, the standard mask (ApplyMask) "
+            "assumes the IDF keeps the standard detector ID numbering of 512 consecutive IDs per tube.",
         )
         # TODO: This field fields below will be autopopulated from the sample file in a future PR, handled by EWM item 13209
         self.declareProperty(
@@ -139,11 +182,6 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             "DoAttenuationCorrection",
             False,
             doc="If True, apply sample attenuation (absorption) correction using CylinderAbsorptionCW",
-        )
-        self.declareProperty(
-            "DoMultipleScatteringCorrection",
-            False,
-            doc="If True, calculate and apply multiple scattering correction for the sample",
         )
         self.declareProperty(
             "AbsoluteIntensityUnits",
@@ -192,7 +230,16 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             doc="The unit to which spectrum axis is converted to",
         )
         # TODO: These 2 fields below will be autopopulated from the sample file in a future PR, handled by EWM item 13209
-        self.copyProperties("ResampleX", ["XMin", "XMax"])
+        self.declareProperty(
+            "XMin",
+            Property.EMPTY_DBL,
+            doc="Lower limit of the binning grid, which the bin boundaries are aligned to. Defaults to zero.",
+        )
+        self.declareProperty(
+            "XMax",
+            Property.EMPTY_DBL,
+            doc="Upper limit of the binning grid. Defaults to the end of the data.",
+        )
         self.declareProperty(
             "XBinWidth",
             0.1,
@@ -203,7 +250,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             "Scale",
             1.0,
             validator=FloatBoundedValidator(0.0),
-            doc="The background will be scaled by this number before being subtracted.",
+            doc="Overall scale factor (s) applied to the output. Use SampleBackgroundScaleFactor to scale the background.",
         )
         # TODO: This field below will be autopopulated from the sample file in a future PR, handled by EWM item 13209
         self.declareProperty(
@@ -234,13 +281,14 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
 
         self.declareProperty(
             WorkspaceProperty("OutputWorkspace", "", direction=Direction.Output),
-            doc="Output Workspace",
+            doc="Output Workspace. Defaults to IPTS<ipts>_Run<runs> built from the sample IPTS and run numbers, "
+            "where <runs> collapses consecutive runs into ranges, e.g. IPTS1234_Run5-7_9.",
         )
         self.getProperty("OutputWorkspace").setDisableReplaceWSButton(True)
         self.declareProperty(
-            FileProperty(
-                name="OutputDirectory", defaultValue="~/HFIRPowderReductionOutput", action=FileAction.OptionalSave, extensions=[".dat"]
-            )
+            FileProperty(name="OutputDirectory", defaultValue="~/HFIRPowderReductionOutput", action=FileAction.OptionalDirectory),
+            doc="Directory the reduced data is written to. A full file path ending in .dat may also be entered, "
+            "in which case that name is used for the saved files instead of the output workspace name.",
         )
         self.declareProperty("Overwrite", True, "If True previous file will be overwritten")
 
@@ -437,21 +485,14 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             "VanadiumBackgroundRunNumbers", SetDefaultWhenProperty("SampleFilename", checkFilenameforVanadiumBackgroundRunNumbers)
         )
 
-        # Helper function to get sample runs based on IPTS and run numbers
-        # Note: this should never be refactored to use FileFinder as we want to force the user to set the IPTS number when using run numbers
+        # Helper function to get the sample run files from the run numbers, built from SampleIPTS
+        # when it is set and looked up otherwise.  Returns an empty list when a run cannot be found.
         def getRuns():
-            runs = []
-            sampleIPTS = self.getProperty("SampleIPTS").value
-            sampleRunNumbers = self.getProperty("SampleRunNumbers").value
-            instrument = self.getProperty("Instrument").value
-            if sampleIPTS == Property.EMPTY_INT or len(sampleRunNumbers) == 0 or instrument == "":
-                return runs
-            else:
-                if instrument == "WAND^2":
-                    runs = ["/HFIR/HB2C/IPTS-{}/nexus/HB2C_{}.nxs.h5".format(sampleIPTS, run) for run in sampleRunNumbers]
-                elif instrument == "MIDAS":
-                    runs = ["/HFIR/HB2A/IPTS-{}/nexus/HB2A_{}.nxs.h5".format(sampleIPTS, run) for run in sampleRunNumbers]
-            return runs
+            try:
+                return self._runNumberFiles("Sample")
+            except RuntimeError as e:
+                logger.information(str(e))
+                return []
 
         def checkRunNumbersforWavelength(algo, currentProp, watchedProp):
             runs = getRuns()
@@ -636,6 +677,102 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             "VanadiumBackgroundIPTS", SetDefaultWhenProperty("SampleRunNumbers", checkRunNumbersforVanadiumBackgroundIPTS)
         )
 
+        def checkSampleforOutputWorkspace(algo, currentProp, watchedProp):
+            outputName = self._defaultOutputWorkspaceName()
+            if not outputName:
+                return False
+            logger.information(f"Auto-populating OutputWorkspace: {outputName}")
+            self.setPropertyValue("OutputWorkspace", outputName)
+            return True
+
+        self.setPropertySettings("OutputWorkspace", SetDefaultWhenProperty("SampleIPTS", checkSampleforOutputWorkspace))
+        self.setPropertySettings("OutputWorkspace", SetDefaultWhenProperty("SampleRunNumbers", checkSampleforOutputWorkspace))
+        self.setPropertySettings("OutputWorkspace", SetDefaultWhenProperty("SampleFilename", checkSampleforOutputWorkspace))
+        self.setPropertySettings("OutputWorkspace", SetDefaultWhenProperty("Instrument", checkSampleforOutputWorkspace))
+
+    def _runNumberFiles(self, data_type):
+        """Return the files of the <data_type>RunNumbers runs.
+
+        The paths are built from <data_type>IPTS when it is set.  Otherwise the instrument and
+        run number identify each file, which FileFinder locates.  Returns an empty list when
+        there are no run numbers or no instrument, and raises RuntimeError when a run cannot be found.
+        """
+        run_numbers = self.getProperty(f"{data_type}RunNumbers").value
+        instrument = self.getProperty("Instrument").value
+        if len(run_numbers) == 0 or instrument not in INSTRUMENT_SHORT_NAMES:
+            return []
+        shortName = INSTRUMENT_SHORT_NAMES[instrument]
+        ipts = self.getProperty(f"{data_type}IPTS").value
+        if ipts != Property.EMPTY_INT:
+            return [f"/HFIR/{shortName}/IPTS-{ipts}/nexus/{shortName}_{run}.nxs.h5" for run in run_numbers]
+        return list(_findRunFiles(shortName, tuple(run_numbers)))
+
+    def _runFiles(self, data_type):
+        """Return the files to load for data_type: <data_type>Filename if set, else the run number files."""
+        filenames = self.getProperty(f"{data_type}Filename").value
+        if filenames:
+            return list(filenames)
+        return self._runNumberFiles(data_type)
+
+    def _defaultOutputWorkspaceName(self):
+        """Build the default output workspace name from the sample IPTS and run numbers.
+
+        The name is IPTS<ipts>_Run<runs>, where <runs> is the run numbers collapsed by
+        `_collapseRunNumbers`, so that runs 5, 6, 7 and 9 of IPTS-1234 give IPTS1234_Run5-7_9.
+        The IPTS and run numbers are taken from SampleIPTS and SampleRunNumbers.  When only
+        SampleRunNumbers is set, the IPTS is taken from the paths of the looked-up run files, and
+        when neither is set, both are taken from the paths in SampleFilename.  Returns an empty
+        string when none of these provides them.
+        """
+        ipts = self.getProperty("SampleIPTS").value
+        runNumbers = self.getProperty("SampleRunNumbers").value
+        if len(runNumbers) == 0:
+            ipts, runNumbers = self._iptsAndRunNumbersFromFilenames(self.getProperty("SampleFilename").value)
+        elif ipts == Property.EMPTY_INT:
+            try:
+                files = self._runNumberFiles("Sample")
+            except RuntimeError as e:
+                logger.information(str(e))
+                files = []
+            ipts, runNumbers = self._iptsAndRunNumbersFromFilenames(files)
+        if ipts is None or len(runNumbers) == 0:
+            return ""
+        return f"IPTS{ipts}_Run{self._collapseRunNumbers(runNumbers)}"
+
+    def _iptsAndRunNumbersFromFilenames(self, filenames):
+        """Extract the IPTS number and run numbers from sample file paths.
+
+        Only the standard HFIR layout, /HFIR/HB2?/IPTS-<ipts>/nexus/HB2?_<run>.nxs.h5, is
+        recognised.  Returns (None, []) unless every path matches that layout and they all
+        share the same IPTS number.
+        """
+        iptsNumbers = set()
+        runNumbers = []
+        for filename in filenames or []:
+            match = re.search(r"(?:^|[/\\])IPTS-(\d+)[/\\]nexus[/\\]HB2[AC]_(\d+)\.nxs\.h5$", str(filename))
+            if match is None:
+                return None, []
+            iptsNumbers.add(int(match.group(1)))
+            runNumbers.append(int(match.group(2)))
+        if len(iptsNumbers) != 1:
+            return None, []
+        return iptsNumbers.pop(), runNumbers
+
+    def _collapseRunNumbers(self, runNumbers):
+        """Collapse run numbers into the compact form used in the default output name.
+
+        Runs are sorted and de-duplicated, each group of consecutive runs becomes
+        "<first>-<last>", isolated runs are left as they are, and the groups are joined with
+        "_", so 5, 6, 7, 9, 10 and 12 give "5-7_9-10_12".
+        """
+        groups = []
+        for run in sorted({int(run) for run in runNumbers}):
+            if groups and run == groups[-1][-1] + 1:
+                groups[-1].append(run)
+            else:
+                groups.append([run])
+        return "_".join(str(group[0]) if len(group) == 1 else f"{group[0]}-{group[-1]}" for group in groups)
+
     def _checkMetadataConsistency(self, files, field_name):
         """Check that metadata is consistent across multiple run files."""
         if len(files) <= 1:
@@ -694,9 +831,9 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         IPTSBool = self.getProperty("SampleIPTS").value
         runNumbersBool = len(self.getProperty("SampleRunNumbers").value)
         if IPTSBool == Property.EMPTY_INT and runNumbersBool == 0 and not fileNameBool:
-            issues["SampleFilename"] = "Missing required field: Must specify either SampleFilename or SampleIPTS AND SampleRunNumbers"
-            issues["SampleIPTS"] = "Missing required field: Must specify either SampleFilename or SampleIPTS AND SampleRunNumbers"
-            issues["SampleRunNumbers"] = "Missing required field: Must specify either SampleFilename or SampleIPTS AND SampleRunNumbers"
+            msg = "Missing required field: Must specify either SampleFilename or SampleRunNumbers"
+            issues["SampleFilename"] = msg
+            issues["SampleRunNumbers"] = msg
 
         allFields = ["Sample", "Vanadium", "VanadiumBackground", "SampleBackground"]
         for field in allFields:
@@ -704,47 +841,30 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             IPTSBool = self.getProperty(f"{field}IPTS").value
             runNumbersBool = len(self.getProperty(f"{field}RunNumbers").value)
             if (IPTSBool != Property.EMPTY_INT or runNumbersBool != 0) and fileNameBool:
-                issues[f"{field}Filename"] = (
-                    f"Too many fields filled: Must specify either {field}Filename or {field}IPTS AND {field}RunNumbers"
-                )
+                msg = f"Too many fields filled: Must specify either {field}Filename or {field}RunNumbers (with optional {field}IPTS)"
+                issues[f"{field}Filename"] = msg
                 if IPTSBool != Property.EMPTY_INT:
-                    issues[f"{field}IPTS"] = (
-                        f"Too many fields filled: Must specify either {field}Filename or {field}IPTS AND {field}RunNumbers"
-                    )
+                    issues[f"{field}IPTS"] = msg
                 if runNumbersBool:
-                    issues[f"{field}RunNumbers"] = (
-                        f"Too many fields filled: Must specify either {field}Filename or {field}IPTS AND {field}RunNumbers"
-                    )
-            elif (IPTSBool == Property.EMPTY_INT) ^ (runNumbersBool == 0):
-                if IPTSBool != Property.EMPTY_INT:
-                    issues[f"{field}RunNumbers"] = f"{field}RunNumbers must be provided if {field}IPTS is provided"
-                if runNumbersBool:
-                    issues[f"{field}IPTS"] = f"{field}IPTS must be provided if {field}RunNumbers is provided"
+                    issues[f"{field}RunNumbers"] = msg
+            elif IPTSBool != Property.EMPTY_INT and runNumbersBool == 0:
+                issues[f"{field}RunNumbers"] = f"{field}RunNumbers must be provided if {field}IPTS is provided"
 
         instrument = self.getProperty("Instrument").value
         if instrument == "":
             issues["Instrument"] = "Instrument must be provided"
 
-        xMinBool = len(self.getProperty("XMin").value)
-        if xMinBool == 0:
-            issues["XMin"] = "XMin must be provided"
-        xMaxBool = len(self.getProperty("XMax").value)
-        if xMaxBool == 0:
-            issues["XMax"] = "XMax must be provided"
+        if self.getProperty("XBinWidth").value <= 0.0:
+            issues["XBinWidth"] = "XBinWidth must be greater than zero"
 
-        size = xMinBool
-        xmins = self.getProperty("XMin").value
-        xmaxs = self.getProperty("XMax").value
-        if (xMinBool != xMaxBool) and (xMinBool and xMaxBool):
-            msg = f"XMin and XMax do not define same number of spectra ({xMinBool} != {xMaxBool})"
+        # XMin and XMax are both optional, see _locate_global_xlimit for how the range
+        # is completed from the data when either is left out
+        xmin = self.getProperty("XMin").value
+        xmax = self.getProperty("XMax").value
+        if xmin != Property.EMPTY_DBL and xmax != Property.EMPTY_DBL and xmin >= xmax:
+            msg = f"XMin ({xmin}) cannot be greater than or equal to XMax ({xmax})"
             issues["XMin"] = msg
             issues["XMax"] = msg
-        elif xMinBool and xMaxBool:
-            for i in range(size):
-                if xmins[i] >= xmaxs[i]:
-                    msg = f"XMin ({xmins[i]}) cannot be greater than or equal to XMax ({xmaxs[i]})"
-                    issues["XMin"] = msg
-                    issues["XMax"] = msg
 
         wavelength = self.getProperty("Wavelength").value
         if wavelength == Property.EMPTY_DBL:
@@ -755,12 +875,8 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
 
         # Validate sample absorption correction properties
         doAttenuation = self.getProperty("DoAttenuationCorrection").value
-        doMS = self.getProperty("DoMultipleScatteringCorrection").value
         absoluteUnits = self.getProperty("AbsoluteIntensityUnits").value
         sampleHeight = self.getProperty("SampleHeight").value
-
-        if doMS and sampleHeight <= 0:
-            issues["SampleHeight"] = "SampleHeight must be provided when DoMultipleScatteringCorrection is True"
 
         if absoluteUnits:
             if vanadiumDiameter == Property.EMPTY_DBL or vanadiumDiameter <= 0:
@@ -779,31 +895,66 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             if self.getProperty("SampleDiameter").value == Property.EMPTY_DBL:
                 issues["SampleDiameter"] = "SampleDiameter is required when DoAttenuationCorrection is True"
 
-        # Check metadata consistency for multiple sample runs
-        files = []
-        filenames = self.getProperty("SampleFilename").value
-        if filenames:
-            files = list(filenames)
-        else:
-            # Build file list from IPTS and run numbers
-            ipts = self.getProperty("SampleIPTS").value
-            run_numbers = self.getProperty("SampleRunNumbers").value
-            instrument = self.getProperty("Instrument").value
-            if ipts != Property.EMPTY_INT and len(run_numbers) > 0 and instrument:
-                if instrument == "WAND^2":
-                    files = [f"/HFIR/HB2C/IPTS-{ipts}/nexus/HB2C_{run}.nxs.h5" for run in run_numbers]
-                elif instrument == "MIDAS":
-                    files = [f"/HFIR/HB2A/IPTS-{ipts}/nexus/HB2A_{run}.nxs.h5" for run in run_numbers]
+        # Report run numbers that cannot be found here, so the dialog shows them instead of PyExec failing
+        for field in allFields:
+            if f"{field}RunNumbers" in issues:
+                continue
+            try:
+                self._runNumberFiles(field)
+            except RuntimeError as e:
+                issues[f"{field}RunNumbers"] = f"Could not find the {field} run files: {e}"
 
+        # Check metadata consistency for multiple sample runs
+        files = self._runFiles("Sample") if "SampleRunNumbers" not in issues else []
         if len(files) > 1:
             self._checkMetadataConsistency(files, "Sample")
 
         if not self.getProperty("Overwrite").value and not self.getProperty("OutputDirectory").isDefault:
-            output_dir = self.getProperty("OutputDirectory").value
-            if os.path.exists(output_dir):
-                issues["OutputDirectory"] = f"Output directory {output_dir} already exists and overwrite is set to False"
+            dat_file, nexus_file = self._resolveOutputFiles(self.getPropertyValue("OutputWorkspace"))
+            for output_file in (dat_file, nexus_file):
+                if os.path.exists(output_file):
+                    issues["OutputDirectory"] = (
+                        f"OutputDirectory destination resolves to existing file {output_file} and overwrite is set to False"
+                    )
 
         return issues
+
+    def _saveDatFile(self, workspace, filename):
+        """Save workspace as space separated X Y E columns, with no header lines.
+
+        SaveAscii still starts the file with an empty line for the spectrum metadata, and writes
+        a column header line for distribution workspaces, so the lines before the first data row
+        are removed.
+        """
+        SaveAscii(
+            InputWorkspace=workspace,
+            Filename=filename,
+            Separator="Space",
+            ColumnHeader=False,
+            WriteSpectrumID=False,
+            EnableLogging=False,
+        )
+        with open(filename, "r") as f:
+            lines = f.readlines()
+        first_data_line = 0
+        while first_data_line < len(lines) and (not lines[first_data_line].strip() or lines[first_data_line].startswith("#")):
+            first_data_line += 1
+        with open(filename, "w") as f:
+            f.writelines(lines[first_data_line:])
+
+    def _resolveOutputFiles(self, workspace_name):
+        """
+        Turn the OutputDirectory property into the full paths of the .dat and .nxs files that will be saved.
+        The property normally holds a directory, in which case the output workspace name is used as the
+        file name, but a full file path ending in .dat is also accepted and used as-is for the ASCII output.
+        The Nexus output uses the same base name with a .nxs extension.
+        """
+        output_path = self.getProperty("OutputDirectory").value
+        if output_path.endswith(".dat"):
+            base_path = output_path[:-4]
+            return output_path, base_path + ".nxs"
+        base_path = os.path.join(output_path, workspace_name)
+        return base_path + ".dat", base_path + ".nxs"
 
     def _warn_unset_optional_fields(self):
         """Log warnings for optional fields that are not set (excludes fields already checked by validateInputs)."""
@@ -843,6 +994,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         except RuntimeError:
             logger.warning(f"LoadEventAsWorkspace2D failed for {filename}, falling back to generic Load")
             self._load_MIDAS(filename, wsname)
+            self._apply_MIDAS_mask(wsname)
             return
 
         # Normalization needs these logs (gd_prtn_chrg for Monitor, duration for Time).
@@ -877,10 +1029,37 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         )
 
         # A user-supplied IDF overrides the geometry embedded in the sample file.
-        self._load_IDF_if_supplied(wsname, rewrite_spectra_map=True)
-        # Masking is not used yet, but will be added back later
-        # if self.getProperty("ApplyMask").value:
-        #     MaskBTP(wsname, Pixel="1,2,511,512", EnableLogging=False)
+        self._load_IDF_if_supplied(wsname, rewrite_spectra_map=False)
+        self._apply_MIDAS_mask(wsname)
+
+    def _apply_MIDAS_mask(self, wsname):
+        """Apply the standard MIDAS mask when ApplyMask is set.
+
+        Masks the first and last MIDAS_MASKED_END_PIXELS pixels of every detector tube. The mask
+        is defined by detector ID rather than by instrument name or component tree, so it also
+        applies when a user-supplied IDF has replaced the geometry.
+        """
+        if not self.getProperty("ApplyMask").value:
+            return
+        tube_starts = np.arange(MIDAS_NUM_TUBES) * MIDAS_PIXELS_PER_TUBE
+        tube_offsets = np.concatenate(
+            (
+                np.arange(MIDAS_MASKED_END_PIXELS),
+                np.arange(MIDAS_PIXELS_PER_TUBE - MIDAS_MASKED_END_PIXELS, MIDAS_PIXELS_PER_TUBE),
+            )
+        )
+        mask_ids = (tube_starts[:, np.newaxis] + tube_offsets).ravel()
+
+        workspace = mtd[wsname]
+        names = workspace.getNames() if isinstance(workspace, WorkspaceGroup) else [wsname]
+        for name in names:
+            # only mask IDs present in the instrument, e.g. in case a custom IDF has fewer pixels
+            detector_ids = mtd[name].detectorInfo().detectorIDs()
+            ids_to_mask = np.intersect1d(mask_ids, detector_ids)
+            if ids_to_mask.size == 0:
+                logger.warning(f"None of the standard MIDAS mask detector IDs exist in {name}; no mask applied")
+                continue
+            MaskDetectors(Workspace=name, DetectorList=ids_to_mask, EnableLogging=False)
 
     def PyExec(self):
         """
@@ -901,7 +1080,6 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         outWS = self.getPropertyValue("OutputWorkspace")
         summing = self.getProperty("Sum").value
         self.instrument = self.getProperty("Instrument").value
-        binWidth = self.getProperty("XBinWidth").value
 
         # Step 1: Load sample data
         logger.information("Step 1: Loading sample data")
@@ -924,9 +1102,9 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
 
         # Step 4: Resampling, normalization, calibration & correction
         logger.information("Step 4: Resampling, normalization, calibration & correction")
-        xMin, xMax = self._locate_global_xlimit(sample_workspaces)
+        xMin, xMax, numBins = self._locate_global_xlimit(sample_workspaces)
 
-        self._resample_inputs(sample_workspaces, sample_masks, xMin, xMax, binWidth, summing)
+        self._resample_inputs(sample_workspaces, sample_masks, xMin, xMax, numBins, summing)
 
         # Step 5: Output (Summing or Grouping)
         logger.information("Step 5: Creating output workspace")
@@ -949,16 +1127,9 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         if not self.getProperty("OutputDirectory").isDefault:
             # Step 6: Save
             logger.information("Step 6: Saving output to file")
-            output_dir = self.getProperty("OutputDirectory").value
-            # If directory ends with .dat, user has set the directoy with the browse button and no extra checking is required
-            if not output_dir.endswith(".dat"):
-                if not output_dir.endswith("/"):
-                    output_dir += "/"
-                if not output_dir.endswith(outWS.name()):
-                    output_dir += outWS.name()
-                output_dir += ".dat"
-            SaveAscii(InputWorkspace=outWS, Filename=output_dir, EnableLogging=False)
-            SaveNexus(InputWorkspace=outWS, Filename=output_dir.replace(".dat", ".nxs"))
+            output_dat_file, output_nexus_file = self._resolveOutputFiles(outWS.name())
+            self._saveDatFile(outWS, output_dat_file)
+            SaveNexus(InputWorkspace=outWS, Filename=output_nexus_file)
 
         # Step 7: Cleanup
         logger.information("Step 7: Cleaning up temporary workspaces")
@@ -966,7 +1137,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             if mtd.doesExist(ws):
                 DeleteWorkspace(ws, EnableLogging=False)
 
-    def _resample_inputs(self, sample_workspaces, sample_masks, xMin, xMax, binWidth, summing):
+    def _resample_inputs(self, sample_workspaces, sample_masks, xMin, xMax, numBins, summing):
         # Apply vanadium absorption correction and background subtraction on raw workspace
         self._apply_vanadium_absorption_correction()
 
@@ -981,28 +1152,42 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 OutputWorkspace=ws_name,
                 XMin=xMin,
                 XMax=xMax,
-                NumberBins=int((xMax - xMin) / binWidth),
+                NumberBins=numBins,
                 EnableLogging=False,
             )
 
             if self.vanadium_ws:
-                self.vanadium_ws = self._resample_vanadium(ws_name, mask_name, xMin, xMax)
+                self.vanadium_ws = self._resample_vanadium(ws_name, mask_name, xMin, xMax, numBins)
 
             if raw_vanadium_background_ws is not None:
                 self.vanadium_background_ws = self._resample_background(
-                    raw_vanadium_background_ws, ws_name, mask_name, xMin, xMax, self.vanadium_ws
+                    raw_vanadium_background_ws, ws_name, mask_name, xMin, xMax, numBins, self.vanadium_ws
                 )
+
+            # The sample is put onto the vanadium's monitor/time scale here. Anything later
+            # subtracted from it has to be brought onto that same scale first.
+            normalisation_scale = self._get_scale(self.vanadium_ws)
 
             Scale(
                 InputWorkspace=ws_name,
                 OutputWorkspace=ws_name,
-                Factor=self._get_scale(self.vanadium_ws) / self._get_scale(ws_name),
+                Factor=normalisation_scale / self._get_scale(ws_name),
                 EnableLogging=False,
             )
 
             if raw_sample_background_ws is not None:
                 self.sample_background_ws = self._resample_background(
-                    raw_sample_background_ws, ws_name, mask_name, xMin, xMax, self.vanadium_ws
+                    raw_sample_background_ws, ws_name, mask_name, xMin, xMax, numBins, self.vanadium_ws
+                )
+                # Match the normalisation just applied to the sample, and apply fB, so that
+                # _apply_sample_absorption_correction subtracts SB in the sample's units.
+                Scale(
+                    InputWorkspace=self.sample_background_ws,
+                    OutputWorkspace=self.sample_background_ws,
+                    Factor=self.getProperty("SampleBackgroundScaleFactor").value
+                    * normalisation_scale
+                    / self._get_scale(raw_sample_background_ws),
+                    EnableLogging=False,
                 )
 
             # Calibration & Normalization (vanadium correction)
@@ -1062,7 +1247,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         """
         Load(Filename=filename, OutputWorkspace=wsname, EnableLogging=False)
         # A user-supplied IDF overrides the geometry that came from the loaded sample file.
-        self._load_IDF_if_supplied(wsname, rewrite_spectra_map=True)
+        self._load_IDF_if_supplied(wsname, rewrite_spectra_map=False)
 
     def _load_WAND_Data(self, filename, wsname):
         grouping = self.getProperty("Grouping").value
@@ -1080,17 +1265,12 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
 
     def _general_load_data(self, data_type):
         instrument = self.getProperty("Instrument").value
-
-        file_source_map = {
-            "MIDAS": "/HFIR/HB2A/IPTS-{ipts}/nexus/HB2A_{run}.nxs.h5",
-            "WAND^2": "/HFIR/HB2C/IPTS-{ipts}/nexus/HB2C_{run}.nxs.h5",
-        }
         loader_map = {"MIDAS": self._loadMIDASData, "WAND^2": self._load_WAND_Data}
-        return self._load_data(data_type, file_source_map[instrument], loader_map[instrument])
+        return self._load_data(data_type, loader_map[instrument])
 
-    def _load_data(self, data_type, source_template, loader):
+    def _load_data(self, data_type, loader):
         """
-        Generic function to load data from files or IPTS/run numbers.
+        Generic function to load data from files or run numbers, with or without an IPTS number.
 
         Args:
             data_type: String specifying the type of data to load.
@@ -1100,17 +1280,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             list of workspace names, or empty list if nothing to load
         """
 
-        # Get properties based on data type
-        filenames = self.getProperty(f"{data_type}Filename").value
-        ipts = self.getProperty(f"{data_type}IPTS").value
-        run_numbers = self.getProperty(f"{data_type}RunNumbers").value
-
-        # Build file list
-        files_to_load = []
-        if filenames:
-            files_to_load = list(filenames)
-        elif ipts != Property.EMPTY_INT and len(run_numbers) > 0:
-            files_to_load = [source_template.format(run=run, ipts=ipts) for run in run_numbers]
+        files_to_load = self._runFiles(data_type)
 
         if not files_to_load:
             return None
@@ -1144,11 +1314,10 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         return False
 
     def _has_data_to_load(self, data_type):
-        """Check whether filenames or IPTS+run numbers are provided for the given data type."""
+        """Check whether filenames or run numbers are provided for the given data type."""
         filenames = self.getProperty(f"{data_type}Filename").value
-        ipts = self.getProperty(f"{data_type}IPTS").value
         run_numbers = self.getProperty(f"{data_type}RunNumbers").value
-        return bool(filenames) or (ipts != Property.EMPTY_INT and len(run_numbers) > 0)
+        return bool(filenames) or len(run_numbers) > 0
 
     def _load_sample_data(self):
         """Load sample data as individual workspaces."""
@@ -1272,7 +1441,6 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         needs detector 2theta angles from the instrument geometry.
         """
         fB = self.getProperty("SampleBackgroundScaleFactor").value
-        do_ms = self.getProperty("DoMultipleScatteringCorrection").value
         wavelength = self.getProperty("Wavelength").value
         sample_formula = self.getProperty("SampleChemicalFormula").value
         crystal_density = self.getProperty("SampleCrystalDensity").value
@@ -1317,13 +1485,12 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 Radius=sample_radius,
                 Height=sample_height if sample_height > 0 else 3.0,
                 Wavelength=wavelength,
-                MultipleScattering=do_ms,
                 AbsorptionCorrectionMethod="Sabine",
                 AbsorptionWorkspace="__sample_absorption",
                 MultipleScatteringWorkspace="__sample_ms",
             )
 
-            delta_S = mtd["__sample_ms"].extractY()[0][0] if do_ms else 0.0
+            delta_S = mtd["__sample_ms"].extractY()[0][0]
 
             logger.information(f"Sample absorption correction for {ws_name}: ΔS = {delta_S:.6f}")
 
@@ -1439,7 +1606,9 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         absolute-intensity normalization factor if AbsoluteIntensityUnits=True,
         otherwise fnorm = 1.
 
-        When DoAttenuationCorrection=False, BG subtraction is applied here
+        When DoAttenuationCorrection=False, BG subtraction is applied here. sample_bg_ws
+        has already been scaled by fB * (V_scale / SB_scale) in _resample_inputs, matching
+        the normalisation applied to sample_ws, so it is subtracted as-is.
         """
         s = self.getProperty("Scale").value
         do_attenuation = self.getProperty("DoAttenuationCorrection").value
@@ -1528,10 +1697,15 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         mask_workspaces = []
         for n, (_wksp_in, _wksp_out) in enumerate(zip(input_workspaces, output_workspaces)):
             _wksp_in = str(_wksp_in)
-            if mask_angle == Property.EMPTY_DBL:
+            if mask_angle == Property.EMPTY_DBL and mask is None:
+                # ExtractUnmaskedSpectra falls back to the workspace's own masked detectors
+                # (e.g. the standard MIDAS mask) when no MaskWorkspace is given
                 self._to_spectrum_axis(_wksp_in, _wksp_out, mask)
                 mask_workspaces.append(mask)
             else:
+                # Start from the workspace's own masked detectors so that they are kept when
+                # combined with MaskAngle and/or the user MaskWorkspace; ExtractUnmaskedSpectra
+                # ignores the internal mask flags once a MaskWorkspace is supplied.
                 _mask_n = f"__mask_{n}"  # mask for n-th
                 self.temp_workspace_list.append(_mask_n)  # cleanup later
 
@@ -1544,7 +1718,6 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                         EnableLogging=False,
                     )
                 if mask is not None:
-                    # might be a bug if the mask angle isn't set
                     BinaryOperateMasks(
                         InputWorkspace1=_mask_n,
                         InputWorkspace2=mask,
@@ -1563,7 +1736,11 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
     def _to_spectrum_axis(self, workspace_in, workspace_out, mask, instrument_donor=None):
         target = self.getProperty("XUnits").value
         wavelength = self.getProperty("Wavelength").value
-        e_fixed = UnitConversion.run("Wavelength", "Energy", wavelength, 0, 0, 0, Elastic, 0)
+        params = UnitParametersMap()
+        params[UnitParams.l2] = 0
+        params[UnitParams.twoTheta] = 0
+        params[UnitParams.efixed] = 0
+        e_fixed = UnitConversion.run("Wavelength", "Energy", wavelength, 0, Elastic, params)
         _targetMap = {"d-spacing": "ElasticDSpacing", "2Theta": "Theta", "Q": "ElasticQ"}
         target = _targetMap[target]
 
@@ -1629,30 +1806,71 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 EnableLogging=False,
             )
 
+    # Rounding error of the division in _grid_boundary, in units of the last place. The
+    # tolerance it gives is applied relative to the index as well as absolutely, since the
+    # error of the division grows with the size of the index.
+    GRID_BOUNDARY_ULPS = 32
+
+    @classmethod
+    def _grid_boundary(cls, value, anchor, bin_width, round_up):
+        """Index of the bin boundary at, below (round_up=False) or above (round_up=True) value.
+
+        A value sitting on a boundary is taken to be exactly on it, up to the rounding error
+        of the division, so that data starting or ending on a bin edge does not gain an empty
+        bin. For example 6.1 / 0.1 is 60.99999999999999 and 69.9 / 0.3 is 233.00000000000003,
+        both of which have to be recognised as whole numbers of bins.
+        """
+        position = (value - anchor) / bin_width
+        nearest = round(position)
+        tolerance = cls.GRID_BOUNDARY_ULPS * np.finfo(float).eps
+        if np.isclose(position, nearest, rtol=tolerance, atol=tolerance):
+            return int(nearest)
+        return int(np.ceil(position)) if round_up else int(np.floor(position))
+
     def _locate_global_xlimit(self, workspaces):
-        """Find the global bin from all spectrum"""
-        # Due to range difference among incoming spectra, a common bin para is needed
-        # such that all data can be binned exactly the same way.
+        """Find the common binning grid for all spectra.
 
-        # use the supplied start value
-        if self.getProperty("xMin").isDefault:
-            _xMin = 1e16
-        else:
-            _xMin = self.getProperty("XMin").value
-        if self.getProperty("xMax").isDefault:
-            _xMax = -1e16
-        else:
-            _xMax = self.getProperty("XMax").value
+        Due to range difference among incoming spectra, a common bin para is needed
+        such that all data can be binned exactly the same way.
 
-        # update values based on all workspaces
+        Bins are placed on a grid of width ``XBinWidth`` anchored at ``XMin``, or at zero
+        when ``XMin`` is not supplied, so bin centres always fall on
+        ``anchor + XBinWidth * (n + 1/2)``. The grid is then trimmed to those bins that
+        hold data, never starting below ``XMin`` and never passing ``XMax``.
+
+        Returns the first boundary, the last boundary and the number of bins between them.
+        """
+        bin_width = self.getProperty("XBinWidth").value
+
+        # the range covered by every one of the incoming spectra
+        data_min, data_max = -np.inf, np.inf
         for name in workspaces:
             _ws_tmp = mtd[name]
-            _xMin = max(_xMin, _ws_tmp.x(0).min())
-            _xMax = min(_xMax, _ws_tmp.x(0).max())
+            data_min = max(data_min, _ws_tmp.x(0).min())
+            data_max = min(data_max, _ws_tmp.x(0).max())
 
-        return _xMin, _xMax
+        xmin = self.getProperty("XMin").value
+        xmax = self.getProperty("XMax").value
+        anchor = 0.0 if xmin == Property.EMPTY_DBL else xmin
+        limit = np.inf if xmax == Property.EMPTY_DBL else xmax
 
-    def _to_spectrum_axis_resample(self, workspace_in, workspace_out, mask, instrument_donor, x_min, x_max):
+        # only keep the part of the data the user asked for
+        first_value = max(data_min, anchor)
+        last_value = min(data_max, limit)
+        if first_value >= last_value:
+            raise RuntimeError(f"The requested range ({anchor}, {limit}) does not overlap the data ({data_min}, {data_max})")
+
+        first = self._grid_boundary(first_value, anchor, bin_width, round_up=False)
+        last = self._grid_boundary(last_value, anchor, bin_width, round_up=True)
+        if np.isfinite(limit):
+            # the final bin is not allowed to reach past XMax
+            last = min(last, self._grid_boundary(limit, anchor, bin_width, round_up=False))
+        if last <= first:
+            raise RuntimeError(f"XBinWidth ({bin_width}) is too large to fit a bin inside the requested range ({anchor}, {limit})")
+
+        return anchor + first * bin_width, anchor + last * bin_width, last - first
+
+    def _to_spectrum_axis_resample(self, workspace_in, workspace_out, mask, instrument_donor, x_min, x_max, num_bins):
         # common part of converting axis
         self._to_spectrum_axis(workspace_in, workspace_out, mask, instrument_donor)
 
@@ -1662,7 +1880,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
             OutputWorkspace=workspace_out,
             XMin=x_min,
             XMax=x_max,
-            NumberBins=int((x_max - x_min) / self.getProperty("XBinWidth").value),
+            NumberBins=num_bins,
             EnableLogging=False,
         )
 
@@ -1672,11 +1890,12 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         mask_name,
         x_min,
         x_max,
+        num_bins,
     ):
         """Perform resample on Vanadium"""
         ws_name = "vanadium_0"
 
-        return self._to_spectrum_axis_resample(ws_name, "_ws_cal", mask_name, current_workspace, x_min, x_max)
+        return self._to_spectrum_axis_resample(ws_name, "_ws_cal", mask_name, current_workspace, x_min, x_max, num_bins)
 
     def _resample_background(
         self,
@@ -1685,13 +1904,14 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
         mask_name,
         x_min,
         x_max,
+        num_bins,
         resampled_calibration,
     ):
         """Perform resample on background"""
         outname = str(current_background) + str(current_workspace)
         self.temp_workspace_list.append(outname)
 
-        self._to_spectrum_axis_resample(current_background, outname, mask_name, current_workspace, x_min, x_max)
+        self._to_spectrum_axis_resample(current_background, outname, mask_name, current_workspace, x_min, x_max, num_bins)
 
         return outname
 

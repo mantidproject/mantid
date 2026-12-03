@@ -82,7 +82,7 @@ void SaveIsawPeaks::exec() {
   // We cannot assume the peaks have bank type detector modules, so we have a
   // string to check this
   std::string bankPart = "bank";
-  if (inst->getName() == "WISH")
+  if (m_ws->getInstrumentName() == "WISH")
     bankPart = "WISHpanel";
 
   // Get all children
@@ -185,7 +185,7 @@ void SaveIsawPeaks::exec() {
   } else {
     out.open(filename.c_str());
 
-    const auto instrumentName = inst->getName();
+    const auto instrumentName = m_ws->getInstrumentName();
     std::string facilityName;
     try {
       facilityName = ConfigService::Instance().getInstrument(instrumentName).facility().name();
@@ -238,21 +238,25 @@ void SaveIsawPeaks::exec() {
 
       std::string bankName = mess.str();
       // Retrieve it
-      std::shared_ptr<const IComponent> det = inst->getComponentByName(bankName);
-      if (inst->getName() == "CORELLI") // for Corelli with sixteenpack under bank
-      {
-        const size_t bankIndex = componentInfo.indexOfAny(bankName);
+      size_t bankIndex = ComponentInfo::invalidIndex;
+      try {
+        bankIndex = componentInfo.indexOfAny(bankName);
+      } catch (const std::invalid_argument &) {
+        // No such bank
+      }
+      if (bankIndex != ComponentInfo::invalidIndex && m_ws->getInstrumentName() == "CORELLI") {
+        // for Corelli with sixteenpack under bank
         const auto children = componentInfo.children(bankIndex);
         if (!children.empty()) {
-          det.reset(componentInfo.componentID(children[0]), NoDeleting());
+          bankIndex = children[0];
         }
       }
-      if (det) {
+      if (bankIndex != ComponentInfo::invalidIndex) {
         // Center of the detector
-        V3D center = det->getPos();
+        V3D center = componentInfo.position(bankIndex);
 
         // Distance to center of detector
-        double detd = (center - inst->getSample()->getPos()).norm();
+        double detd = (center - componentInfo.samplePosition()).norm();
         int NCOLS, NROWS;
         double xsize, ysize;
         sizeBanks(bankName, NCOLS, NROWS, xsize, ysize);
@@ -452,8 +456,9 @@ bool SaveIsawPeaks::bankMasked(size_t componentIndex, const Geometry::DetectorIn
 V3D SaveIsawPeaks::findPixelPos(const std::string &bankName, int col, int row) {
   auto parent = inst->getComponentByName(bankName);
   if (parent->type() == "RectangularDetector") {
-    const auto RDet = std::dynamic_pointer_cast<const RectangularDetector>(parent);
-    return RDet->getPosAtXY(col, row);
+    const auto &componentInfo = this->m_ws->componentInfo();
+    const size_t bankIndex = parent->index();
+    return componentInfo.position(componentInfo.detectorIndexAtXYZ(bankIndex, col, row, 0));
   } else {
     const auto &componentInfo = this->m_ws->componentInfo();
     const size_t parentIndex = componentInfo.indexOfAny(bankName);
@@ -464,28 +469,33 @@ V3D SaveIsawPeaks::findPixelPos(const std::string &bankName, int col, int row) {
     }
     int col0 = col - 1;
     // WISH detectors are in bank in this order in instrument
-    if (inst->getName() == "WISH")
+    if (m_ws->getInstrumentName() == "WISH")
       col0 = (col % 2 == 0 ? col / 2 + 75 : (col - 1) / 2);
 
     auto grandchildren = componentInfo.children(children[col0]);
-    const auto *first = componentInfo.componentID(grandchildren[row - 1]);
-    return first->getPos();
+    // NOTE: query ComponentInfo rather than dereferencing componentID(). The latter yields the *base* component,
+    //       whose getPos() ignores the ParameterMap and so reports uncalibrated IDF geometry.
+    return componentInfo.position(grandchildren[row - 1]);
   }
 }
 void SaveIsawPeaks::sizeBanks(const std::string &bankName, int &NCOLS, int &NROWS, double &xsize, double &ysize) {
   if (bankName == "None")
     return;
-  const auto parent = inst->getComponentByName(bankName);
-  if (parent->type() == "RectangularDetector") {
-    const auto RDet = std::dynamic_pointer_cast<const RectangularDetector>(parent);
+  const auto &componentInfo = this->m_ws->componentInfo();
+  size_t parentIndex;
+  try {
+    parentIndex = componentInfo.indexOfAny(bankName);
+  } catch (std::invalid_argument &) {
+    return;
+  }
+  if (componentInfo.isGridDetector(parentIndex)) {
+    const auto grid = componentInfo.pixelGridComponent(parentIndex);
 
-    NCOLS = RDet->xpixels();
-    NROWS = RDet->ypixels();
-    xsize = RDet->xsize();
-    ysize = RDet->ysize();
+    NCOLS = grid.nX;
+    NROWS = grid.nY;
+    xsize = grid.nX * grid.xStep;
+    ysize = grid.nY * grid.yStep;
   } else {
-    const auto &componentInfo = this->m_ws->componentInfo();
-    const size_t parentIndex = componentInfo.indexOfAny(bankName);
     auto children = componentInfo.children(parentIndex);
 
     if (!children.empty() && componentInfo.name(children[0]) == "sixteenpack") {
@@ -495,12 +505,10 @@ void SaveIsawPeaks::sizeBanks(const std::string &bankName, int &NCOLS, int &NROW
     auto grandchildren = componentInfo.children(children[0]);
     NROWS = static_cast<int>(grandchildren.size());
     NCOLS = static_cast<int>(children.size());
-    const auto *first = componentInfo.componentID(children[0]);
-    const auto *last = componentInfo.componentID(children[NCOLS - 1]);
-    xsize = first->getDistance(*last);
-    first = componentInfo.componentID(grandchildren[0]);
-    last = componentInfo.componentID(grandchildren[NROWS - 1]);
-    ysize = first->getDistance(*last);
+    // NOTE: measure via ComponentInfo::position(), not by dereferencing componentID(). The latter yields the *base*
+    //       component, whose getDistance() ignores the ParameterMap and so reports uncalibrated IDF geometry.
+    xsize = componentInfo.position(children[0]).distance(componentInfo.position(children[NCOLS - 1]));
+    ysize = componentInfo.position(grandchildren[0]).distance(componentInfo.position(grandchildren[NROWS - 1]));
   }
 }
 void SaveIsawPeaks::writeOffsets(std::ofstream &out, double qSign, const std::vector<double> &offset) {

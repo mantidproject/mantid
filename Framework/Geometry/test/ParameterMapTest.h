@@ -9,20 +9,27 @@
 #include "MantidBeamline/ComponentInfo.h"
 #include "MantidBeamline/DetectorInfo.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
+#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/Parameter.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/V3D.h"
 #include <cxxtest/TestSuite.h>
 
-#include <boost/function.hpp>
+#include <functional>
 #include <memory>
 
 using Mantid::Geometry::IComponent;
 using Mantid::Geometry::IComponent_sptr;
+using Mantid::Geometry::Instrument;
 using Mantid::Geometry::Instrument_sptr;
+using Mantid::Geometry::InstrumentVisitor;
 using Mantid::Geometry::Parameter_sptr;
 using Mantid::Geometry::ParameterMap;
 using Mantid::Geometry::ParameterMap_sptr;
@@ -61,105 +68,108 @@ public:
     const std::string name("TestName");
     const double value(5.1);
 
-    ParameterMap pmapA;
-    ParameterMap pmapB;
-    ParameterMap pmapG;
+    auto pmapA = attachedMap();
+    auto pmapB = attachedMap();
+    auto pmapG = attachedMap();
     // Empty
-    TS_ASSERT_EQUALS(pmapA, pmapB);
+    TS_ASSERT(*pmapA == *pmapB);
 
-    pmapA.addDouble(m_testInstrument.get(), name, value);
+    pmapA->addDouble(m_testInstrument.get(), name, value);
     // Map equals itself
-    TS_ASSERT_EQUALS(pmapA, pmapA);
+    TS_ASSERT(*pmapA == *pmapA);
     // Differs from other
-    TS_ASSERT_DIFFERS(pmapA, pmapB);
-    TS_ASSERT_DIFFERS(pmapA, pmapG);
+    TS_ASSERT(*pmapA != *pmapB);
+    TS_ASSERT(*pmapA != *pmapG);
 
-    auto par = pmapA.getRecursive(m_testInstrument.get(), name);
-    pmapG.add(m_testInstrument.get(), par);
-    TS_ASSERT_EQUALS(pmapA, pmapG);
+    auto par = pmapA->getRecursive(m_testInstrument.get(), name);
+    pmapG->add(m_testInstrument.get(), par);
+    TS_ASSERT(*pmapA == *pmapG);
 
     // Same name/value/component
-    pmapB.addDouble(m_testInstrument.get(), name, value);
+    pmapB->addDouble(m_testInstrument.get(), name, value);
     // Now equal
-    TS_ASSERT_EQUALS(pmapA, pmapB);
-    TS_ASSERT_EQUALS(pmapA, pmapG);
+    TS_ASSERT(*pmapA == *pmapB);
+    TS_ASSERT(*pmapA == *pmapG);
 
     //---  C
-    ParameterMap pmapC, pmapC1;
+    auto pmapC = attachedMap();
+    auto pmapC1 = attachedMap();
     // Same name/value different component
     IComponent_sptr comp = m_testInstrument->getChild(0);
-    pmapC.addDouble(comp.get(), name, value);
-    auto par1 = pmapC.getRecursive(comp.get(), name);
-    pmapC1.add(comp.get(), par1);
+    pmapC->addDouble(comp.get(), name, value);
+    auto par1 = pmapC->getRecursive(comp.get(), name);
+    pmapC1->add(comp.get(), par1);
     // Differs from other
-    TS_ASSERT_DIFFERS(pmapA, pmapC);
+    TS_ASSERT(*pmapA != *pmapC);
     // Equal
-    TS_ASSERT_EQUALS(pmapC, pmapC1);
+    TS_ASSERT(*pmapC == *pmapC1);
 
     //---  D
     // Same name/component different value
-    ParameterMap pmapD;
-    pmapD.addDouble(m_testInstrument.get(), name, value + 1.0);
+    auto pmapD = attachedMap();
+    pmapD->addDouble(m_testInstrument.get(), name, value + 1.0);
     // Differs from other
-    TS_ASSERT_DIFFERS(pmapA, pmapD);
+    TS_ASSERT(*pmapA != *pmapD);
     // Adding the same replaces the same par
-    pmapD.add(m_testInstrument.get(), par1);
+    pmapD->add(m_testInstrument.get(), par1);
     // Equal
-    TS_ASSERT_EQUALS(pmapA, pmapD);
+    TS_ASSERT(*pmapA == *pmapD);
 
     //---  E
     // Same value/component different name
-    ParameterMap pmapE;
-    pmapE.addDouble(m_testInstrument.get(), name + "_differ", value);
+    auto pmapE = attachedMap();
+    pmapE->addDouble(m_testInstrument.get(), name + "_differ", value);
     // Differs from other
-    TS_ASSERT_DIFFERS(pmapA, pmapE);
+    TS_ASSERT(*pmapA != *pmapE);
 
     //---  F
     // Different type
-    ParameterMap pmapF;
-    pmapF.addInt(m_testInstrument.get(), name, 5);
+    auto pmapF = attachedMap();
+    pmapF->addInt(m_testInstrument.get(), name, 5);
     // Differs from other
-    TS_ASSERT_DIFFERS(pmapA, pmapF);
+    TS_ASSERT(*pmapA != *pmapF);
     // Adding the same replaces the same par regardless of type
-    pmapF.add(m_testInstrument.get(), par1);
+    pmapF->add(m_testInstrument.get(), par1);
     // Equal
-    TS_ASSERT_EQUALS(pmapA, pmapF);
+    TS_ASSERT(*pmapA == *pmapF);
   }
 
   void test_Diff_Method() {
     const std::string name("TestName");
     const double value(5.1);
 
-    ParameterMap pmapA;
-    ParameterMap pmapB;
+    auto pmapA = attachedMap();
+    auto pmapB = attachedMap();
     // Empty
-    TS_ASSERT_EQUALS(pmapA.diff(pmapB), "");
-    TS_ASSERT_EQUALS(pmapA.diff(pmapA), "");
+    TS_ASSERT_EQUALS(pmapA->diff(*pmapB), "");
+    TS_ASSERT_EQUALS(pmapA->diff(*pmapA), "");
 
-    pmapA.addDouble(m_testInstrument.get(), name, value);
-    TS_ASSERT_DIFFERS(pmapA.diff(pmapB), "");
+    pmapA->addDouble(m_testInstrument.get(), name, value);
+    TS_ASSERT_DIFFERS(pmapA->diff(*pmapB), "");
 
-    pmapB.addDouble(m_testInstrument.get(), name, value);
-    TS_ASSERT_EQUALS(pmapA.diff(pmapB), "");
+    pmapB->addDouble(m_testInstrument.get(), name, value);
+    TS_ASSERT_EQUALS(pmapA->diff(*pmapB), "");
 
-    pmapA.addDouble(m_testInstrument.get(), name, value);
-    pmapB.addDouble(m_testInstrument.get(), name, 5.2);
-    pmapA.addDouble(m_testInstrument.get(), name + "2", value);
-    pmapB.addDouble(m_testInstrument.get(), name + "2", 5.3);
-    TS_ASSERT_DIFFERS(pmapA.diff(pmapB), "");
-    TS_ASSERT_DIFFERS(pmapA.diff(pmapB), "");
+    pmapA->addDouble(m_testInstrument.get(), name, value);
+    pmapB->addDouble(m_testInstrument.get(), name, 5.2);
+    pmapA->addDouble(m_testInstrument.get(), name + "2", value);
+    pmapB->addDouble(m_testInstrument.get(), name + "2", 5.3);
+    TS_ASSERT_DIFFERS(pmapA->diff(*pmapB), "");
+    TS_ASSERT_DIFFERS(pmapA->diff(*pmapB), "");
   }
 
   void testClone() {
     const double value(5.1);
 
-    ParameterMap pmapA, pmapB;
+    auto pmapA = attachedMap();
 
-    pmapA.addDouble(m_testInstrument.get(), "testDouble", value);
-    pmapA.addV3D(m_testInstrument.get(), "testV3D", Mantid::Kernel::V3D(1, 2, 3));
+    auto pmapB = attachedMap();
 
-    auto parD = pmapA.getRecursive(m_testInstrument.get(), "testDouble");
-    auto parV3 = pmapA.getRecursive(m_testInstrument.get(), "testV3D");
+    pmapA->addDouble(m_testInstrument.get(), "testDouble", value);
+    pmapA->addV3D(m_testInstrument.get(), "testV3D", Mantid::Kernel::V3D(1, 2, 3));
+
+    auto parD = pmapA->getRecursive(m_testInstrument.get(), "testDouble");
+    auto parV3 = pmapA->getRecursive(m_testInstrument.get(), "testV3D");
 
     Mantid::Geometry::Parameter *pParD = parD->clone();
     Mantid::Geometry::Parameter *pParV = parV3->clone();
@@ -167,17 +177,17 @@ public:
     TS_ASSERT_EQUALS(pParD->asString(), parD->asString())
     TS_ASSERT_EQUALS(pParV->asString(), parV3->asString())
 
-    pmapB.add(m_testInstrument.get(), Parameter_sptr(pParD));
-    pmapB.add(m_testInstrument.get(), Parameter_sptr(pParV));
+    pmapB->add(m_testInstrument.get(), Parameter_sptr(pParD));
+    pmapB->add(m_testInstrument.get(), Parameter_sptr(pParV));
 
-    TS_ASSERT_EQUALS(pmapA, pmapB);
+    TS_ASSERT(*pmapA == *pmapB);
   }
 
   void testHelpString() {
-    ParameterMap pmapA;
+    auto pmapA = attachedMap();
     std::string descr("Test description");
-    pmapA.addDouble(m_testInstrument.get(), "testDouble", 4.2, &descr);
-    auto parD = pmapA.getRecursive(m_testInstrument.get(), "testDouble");
+    pmapA->addDouble(m_testInstrument.get(), "testDouble", 4.2, &descr);
+    auto parD = pmapA->getRecursive(m_testInstrument.get(), "testDouble");
     TS_ASSERT_EQUALS(parD->getDescription(), descr);
     TS_ASSERT_EQUALS(parD->getShortDescription(), "Test description");
 
@@ -185,14 +195,15 @@ public:
     TS_ASSERT_EQUALS(parD->getDescription(), "Short description. LongDescription.");
     TS_ASSERT_EQUALS(parD->getShortDescription(), "Short description.");
 
-    descr = pmapA.getDescription("basic", "testDouble");
+    descr = pmapA->getDescription("basic", "testDouble");
     TS_ASSERT_EQUALS(descr, "Short description. LongDescription.");
-    descr = pmapA.getShortDescription("basic", "testDouble");
+    descr = pmapA->getShortDescription("basic", "testDouble");
     TS_ASSERT_EQUALS(descr, "Short description.");
   }
 
   void test_add_string_with_spaces() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     auto const comp = m_testInstrument.get();
     pmap.add("string", comp, "name", std::string("A B C"));
     auto value = pmap.get(comp, "name");
@@ -204,7 +215,8 @@ public:
     IComponent_sptr comp = m_testInstrument->getChild(0);
     const std::string name("TestName");
     const double value(5.1);
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     TS_ASSERT_EQUALS(pmap.size(), 0);
     TSM_ASSERT("Newly created parameter map should be empty", pmap.empty())
     pmap.addDouble(comp.get(), name, value);
@@ -220,7 +232,8 @@ public:
     // Add a parameter for the first component of the instrument
     IComponent_sptr comp = m_testInstrument->getChild(0);
     const std::string name("TestName");
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addDouble(comp.get(), name, 5.1);
     TS_ASSERT_EQUALS(pmap.size(), 1);
     const double finalValue(10.1);
@@ -244,48 +257,46 @@ public:
     // -- Specialized Helper Functions --
 
     // double
-    boost::function<void(ParameterMap *, const IComponent *, const std::string &, double, const std::string *const,
-                         const std::string &)>
+    std::function<void(ParameterMap *, const IComponent *, const std::string &, double, const std::string *const,
+                       const std::string &)>
         faddDouble;
     faddDouble = (void (ParameterMap::*)(const IComponent *, const std::string &, double, const std::string *const,
                                          const std::string &))&ParameterMap::addDouble;
     doCopyAndUpdateTestUsingAddHelpers(faddDouble, "name", 5.0, 4.0);
 
     // int
-    boost::function<void(ParameterMap *, const IComponent *, const std::string &, int, const std::string *const,
-                         const std::string &)>
+    std::function<void(ParameterMap *, const IComponent *, const std::string &, int, const std::string *const,
+                       const std::string &)>
         faddInt;
     faddInt = (void (ParameterMap::*)(const IComponent *, const std::string &, int, const std::string *const,
                                       const std::string &))&ParameterMap::addInt;
     doCopyAndUpdateTestUsingAddHelpers(faddInt, "name", 3, 5);
 
     // bool
-    boost::function<void(ParameterMap *, const IComponent *, const std::string &, bool, const std::string *const,
-                         const std::string &)>
+    std::function<void(ParameterMap *, const IComponent *, const std::string &, bool, const std::string *const,
+                       const std::string &)>
         faddBool;
     faddBool = (void (ParameterMap::*)(const IComponent *, const std::string &, bool, const std::string *const,
                                        const std::string &))&ParameterMap::addBool;
     doCopyAndUpdateTestUsingAddHelpers(faddBool, "name", true, false);
 
     // string
-    boost::function<void(ParameterMap *, const IComponent *, const std::string &, const std::string &,
-                         const std::string *const, const std::string &)>
+    std::function<void(ParameterMap *, const IComponent *, const std::string &, const std::string &,
+                       const std::string *const, const std::string &)>
         faddStr;
     faddStr = (void (ParameterMap::*)(const IComponent *, const std::string &, const std::string &,
                                       const std::string *const, const std::string &))&ParameterMap::addString;
     doCopyAndUpdateTestUsingAddHelpers(faddStr, "name", std::string("first"), std::string("second"));
 
     // V3D
-    boost::function<void(ParameterMap *, const IComponent *, const std::string &, const V3D &,
-                         const std::string *const)>
+    std::function<void(ParameterMap *, const IComponent *, const std::string &, const V3D &, const std::string *const)>
         faddV3D;
     faddV3D = (void (ParameterMap::*)(const IComponent *, const std::string &, const V3D &,
                                       const std::string *const))&ParameterMap::addV3D;
     doCopyAndUpdateTestUsingAddHelpersPositions(faddV3D, "V3D", V3D(1, 2, 3), V3D(4, 5, 6));
 
     // Quat
-    boost::function<void(ParameterMap *, const IComponent *, const std::string &, const Quat &,
-                         const std::string *const)>
+    std::function<void(ParameterMap *, const IComponent *, const std::string &, const Quat &, const std::string *const)>
         faddQuat;
     faddQuat = (void (ParameterMap::*)(const IComponent *, const std::string &, const Quat &,
                                        const std::string *const))&ParameterMap::addQuat;
@@ -295,8 +306,8 @@ public:
   void test_Replacing_Existing_Parameter_On_A_Copy_Does_Not_Update_Original_Value_Using_AddHelpers_As_Strings() {
     // -- Specialized Helper Functions --
 
-    using AddFuncHelper = boost::function<void(ParameterMap *, const IComponent *, const std::string &,
-                                               const std::string &, const std::string *const, const std::string &)>;
+    using AddFuncHelper = std::function<void(ParameterMap *, const IComponent *, const std::string &,
+                                             const std::string &, const std::string *const, const std::string &)>;
 
     // double
     AddFuncHelper faddDouble;
@@ -320,7 +331,8 @@ public:
   void test_Replacing_Existing_Parameter_On_A_Copy_Does_Not_Update_Original_Value_Using_AddPosition_Helper() {
     using namespace Mantid::Kernel;
 
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     V3D origValue(1, 2, 3);
     pmap.addV3D(m_testInstrument.get(), ParameterMap::pos(), origValue);
 
@@ -342,7 +354,8 @@ public:
   void test_Replacing_Existing_Parameter_On_A_Copy_Does_Not_Update_Original_Value_Using_AddRotation_Helper() {
     using namespace Mantid::Kernel;
 
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     Quat origValue(45.0, V3D(0, 0, 1));
     pmap.addQuat(m_testInstrument.get(), ParameterMap::rot(), origValue);
 
@@ -364,7 +377,8 @@ public:
   }
 
   void testMap_Contains_Newly_Added_Value_For_Correct_Component() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     const std::string name("NewValue");
     pmap.addInt(m_testInstrument.get(), name, 1);
     TS_ASSERT_EQUALS(pmap.contains(m_testInstrument.get(), name), true);
@@ -373,7 +387,8 @@ public:
   }
 
   void testMap_Contains_Newly_Added_Value_For_Correct_Component_Of_Correct_Type() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     const std::string name("MyValue");
     const std::string type(ParameterMap::pInt());
     const int value(1);
@@ -383,7 +398,8 @@ public:
   }
 
   void testMap_Contains_Parameter() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     const std::string name("NewValue");
     pmap.addInt(m_testInstrument.get(), name, 1);
     auto param = pmap.get(m_testInstrument.get(), name);
@@ -397,7 +413,8 @@ public:
     IComponent_sptr parametrized = m_testInstrument->getChild(0);
     const std::string camelCase("TestCase");
     const double value(10.01);
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addDouble(parametrized.get(), camelCase, value);
     Parameter_sptr fetched = pmap.get(parametrized.get(), "TESTCASE");
     TSM_ASSERT("The parameter should be found by a case insensitive search", fetched);
@@ -407,7 +424,8 @@ public:
     // Attach 2 parameters to the instrument
     const std::string topLevel1("top1"), topLevel2("top2");
     const int value1(2), value2(3);
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addInt(m_testInstrument.get(), topLevel1, value1);
     pmap.addInt(m_testInstrument.get(), topLevel2, value2);
     // Ask for the parameter on a child
@@ -429,7 +447,8 @@ public:
   }
 
   void testClearByName_Only_Removes_Named_Parameter() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addDouble(m_testInstrument.get(), "first", 5.4);
     pmap.addDouble(m_testInstrument.get(), "second", 10.3);
     TS_ASSERT_EQUALS(pmap.size(), 2);
@@ -443,7 +462,8 @@ public:
   }
 
   void testClearByName_Only_Removes_Named_Parameter_for_Cmpt() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addDouble(m_testInstrument.get(), "first", 5.4);
     pmap.addDouble(m_testInstrument.get(), "second", 10.3);
     IComponent_sptr comp = m_testInstrument->getChild(0);
@@ -461,7 +481,8 @@ public:
   }
 
   void testClear_Results_In_Empty_Map() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addInt(m_testInstrument.get(), "P1", 1);
     pmap.addInt(m_testInstrument.get(), "P2", 2);
     TS_ASSERT_EQUALS(pmap.size(), 2);
@@ -470,11 +491,117 @@ public:
     TSM_ASSERT("Cleared parameter map should be empty", pmap.empty())
   }
 
+  void testClear_Keeps_Index_Domain_Shared_With_ComponentInfo() {
+    ParameterMap pmap;
+    const auto comp = m_testInstrument->getChild(0);
+    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    const auto index = comp->index();
+    componentInfo->addInt(index, "P1", 1);
+    pmap.clear();
+    TS_ASSERT(pmap.empty());
+
+    // A write by component index after clearing must still be visible through the component
+    componentInfo->addInt(index, "P2", 2);
+    const auto parameter = pmap.get(comp.get(), "P2");
+    TS_ASSERT(parameter);
+    if (parameter)
+      TS_ASSERT_EQUALS(parameter->value<int>(), 2);
+  }
+
+  void test_attached_map_writes_by_component_at_its_component_index() {
+    ParameterMap pmap;
+    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    const auto comp = m_testInstrument->getChild(0);
+    pmap.addInt(comp.get(), "P", 3);
+
+    TS_ASSERT_EQUALS(componentInfo->getIntParameter(comp->index(), "P", false), std::vector<int>{3});
+  }
+
+  void test_attached_map_rejects_components_of_another_instrument() {
+    // A copy of an instrument, such as the physical instrument, has components of its own
+    ParameterMap pmap;
+    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    const Instrument copy(*m_testInstrument);
+    const auto comp = m_testInstrument->getChild(0);
+    const auto copyComp = copy.getChild(0);
+    pmap.addInt(comp.get(), "P", 1);
+
+    TS_ASSERT_THROWS(pmap.addInt(copyComp.get(), "P", 2), const std::invalid_argument &);
+    TS_ASSERT(!pmap.get(copyComp.get(), "P"));
+    TS_ASSERT_EQUALS(pmap.get(comp.get(), "P")->value<int>(), 1);
+  }
+
+  void test_physical_instrument_metadata_carries_no_parameters_of_the_neutronic_instrument() {
+    auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    instrument->setPhysicalInstrument(std::make_unique<Instrument>(*instrument));
+    ParameterMap pmap;
+    pmap.setInstrument(instrument.get());
+    auto &componentInfo = pmap.mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.root(), "P", 1.5);
+    componentInfo.addInt(instrument->getChild(0)->index(), "Q", 2);
+
+    const auto &metadata = pmap.instrumentMetadata();
+    TS_ASSERT(metadata.hasPhysicalInstrument());
+    const auto &physicalComponentInfo = metadata.physicalComponentInfo();
+    for (size_t index = 0; index < physicalComponentInfo.size(); ++index) {
+      TS_ASSERT(physicalComponentInfo.parameters(index).empty());
+    }
+    TS_ASSERT_EQUALS(componentInfo.getNumberParameter(componentInfo.root(), "P", false), std::vector<double>{1.5});
+  }
+
+  void test_entries_of_an_attached_map_give_component_indices() {
+    ParameterMap pmap;
+    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    const auto comp = m_testInstrument->getChild(0);
+    pmap.addInt(comp.get(), "P", 3);
+
+    const auto entries = pmap.entries();
+    TS_ASSERT_EQUALS(entries.size(), 1);
+    TS_ASSERT_EQUALS(entries[0].first, comp->index());
+    TS_ASSERT_EQUALS(entries[0].second->value<int>(), 3);
+  }
+
+  void test_writing_to_a_detached_map_throws() {
+    ParameterMap pmap;
+    TS_ASSERT_THROWS(pmap.addInt(m_testInstrument->getChild(0).get(), "P", 3), const std::logic_error &);
+    size_t const index = 0;
+    std::string const name("P"), value("3");
+    TS_ASSERT_THROWS(pmap.add(ParameterMap::pInt(), index, name, value), const std::logic_error &);
+    TS_ASSERT_THROWS(pmap.addFittingParameter(index, name, "Gaussian", value), const std::logic_error &);
+    TS_ASSERT(pmap.empty());
+  }
+
+  void test_entries_of_a_detached_map_are_empty() {
+    ParameterMap const pmap;
+    TS_ASSERT(pmap.entries().empty());
+  }
+
+  void test_map_attached_from_cached_beamline_shares_its_index_domain() {
+    auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    instrument->parseTreeAndCacheBeamline();
+    ParameterMap pmap;
+    // An empty map takes a copy of the cached beamline rather than walking the tree
+    auto [componentInfo, detectorInfo] = instrument->makeBeamline(pmap);
+    const auto comp = instrument->getChild(0);
+    pmap.addInt(comp.get(), "P", 4);
+
+    TS_ASSERT_EQUALS(componentInfo->getIntParameter(comp->index(), "P", false), std::vector<int>{4});
+  }
+
+  void test_asString_names_components_of_an_attached_map() {
+    auto const pmap = attachedMap();
+    const auto comp = m_testInstrument->getChild(0);
+    pmap->addInt(comp.get(), "P", 5);
+
+    TS_ASSERT_EQUALS(pmap->asString(), comp->getFullName() + ";int;P;5;visible:true|");
+  }
+
   void test_lookup_via_type_returns_null_if_fails() {
     // Add a parameter for the first component of the instrument
     IComponent_sptr comp = m_testInstrument->getChild(0);
     // Create the parameter map with a single boolean type.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     TS_ASSERT_EQUALS(pmap.size(), 0);
     pmap.addBool(comp.get(), "A", true);
     TS_ASSERT_EQUALS(pmap.size(), 1);
@@ -487,7 +614,8 @@ public:
     // Add a parameter for the first component of the instrument
     IComponent_sptr comp = m_testInstrument->getChild(0);
     // Create the parameter map and add some new parameters.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     TS_ASSERT_EQUALS(pmap.size(), 0);
     pmap.addDouble(comp.get(), "A", 1.2);
     pmap.addBool(comp.get(), "B", true);
@@ -510,7 +638,8 @@ public:
     IComponent_sptr component = m_testInstrument;
 
     // Add something to the parent component ONLY.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addBool(component.get(), "A", true);
 
     // Find it via the component
@@ -526,7 +655,8 @@ public:
     IComponent_sptr parentComponent = m_testInstrument;
 
     // Add something to the parent component ONLY.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addBool(parentComponent.get(), "A", true);
 
     // Find it via the child
@@ -542,7 +672,8 @@ public:
     IComponent_sptr parentComponent = m_testInstrument;
 
     // Add something to the child component.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     pmap.addBool(childComponent.get(), "A", false);
 
     // Add something with the SAME TYPE TO THE PARENT TOO.
@@ -562,7 +693,8 @@ public:
     // Add a parameter for the first component of the instrument with visible attribute
     IComponent_sptr comp = m_testInstrument->getChild(0);
     // Create the parameter map with a single boolean type.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     TS_ASSERT_EQUALS(pmap.size(), 0);
     std::string descr("Test description");
     pmap.addDouble(comp.get(), "A", 2.71, &descr, "false");
@@ -577,11 +709,13 @@ public:
     IComponent_sptr oldComp = m_testInstrument->getChild(0);
     IComponent_sptr newComp = m_testInstrument->getChild(1);
 
-    ParameterMap oldPMap;
+    auto const oldPMapHolder = attachedMap();
+    auto &oldPMap = *oldPMapHolder;
     oldPMap.addBool(oldComp.get(), "A", false);
     oldPMap.addDouble(oldComp.get(), "B", 1.2);
 
-    ParameterMap newPMap;
+    auto const newPMapHolder = attachedMap();
+    auto &newPMap = *newPMapHolder;
 
     TS_ASSERT_DIFFERS(oldPMap, newPMap);
 
@@ -602,7 +736,8 @@ public:
   }
 
   void test_asString_for_doubles() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     auto comp = m_testInstrument.get();
     pmap.addDouble(comp, "d", 0.123456789012345);
     pmap.addV3D(comp, "v", Mantid::Kernel::V3D(0.123456789012345, 0.123456789012345, 0.123456789012345));
@@ -614,7 +749,8 @@ public:
     // Two functions on the same component declare a parameter with the same short name
     // (e.g. Bk2BkExpConvPV:Gamma and IkedaCarpenterPV:Gamma). addFittingParameter must
     // dedupe by (name, function), so both entries should coexist.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     IComponent_sptr comp = m_testInstrument->getChild(0);
     pmap.addFittingParameter(comp.get(), "Gamma", "Bk2BkExpConvPV", "1.5 , Bk2BkExpConvPV , Gamma");
     pmap.addFittingParameter(comp.get(), "Gamma", "IkedaCarpenterPV", "2.5 , IkedaCarpenterPV , Gamma");
@@ -637,7 +773,8 @@ public:
 
   void test_addFittingParameter_replaces_only_same_function_entry() {
     // A second add for the SAME (name, function) must replace, not duplicate.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     IComponent_sptr comp = m_testInstrument->getChild(0);
     pmap.addFittingParameter(comp.get(), "Gamma", "Bk2BkExpConvPV", "1.5 , Bk2BkExpConvPV , Gamma");
     pmap.addFittingParameter(comp.get(), "Gamma", "IkedaCarpenterPV", "2.5 , IkedaCarpenterPV , Gamma");
@@ -658,7 +795,8 @@ public:
 
   void test_getRecursiveFittingParameter_walks_up_component_tree() {
     // Parameter declared on the parent should be visible from a child component.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     IComponent_sptr parent = m_testInstrument; // the instrument itself
     IComponent_sptr child = m_testInstrument->getChild(0);
     pmap.addFittingParameter(parent.get(), "Gamma", "IkedaCarpenterPV", "3.3 , IkedaCarpenterPV , Gamma");
@@ -671,7 +809,8 @@ public:
   void test_getRecursive_still_finds_one_entry_after_addFittingParameter() {
     // Backwards-compat: callers that don't care which function the param belongs to should
     // still get a hit from the plain getRecursive("Gamma", "fitting") path.
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     IComponent_sptr comp = m_testInstrument->getChild(0);
     pmap.addFittingParameter(comp.get(), "Gamma", "Bk2BkExpConvPV", "1.5 , Bk2BkExpConvPV , Gamma");
     pmap.addFittingParameter(comp.get(), "Gamma", "IkedaCarpenterPV", "2.5 , IkedaCarpenterPV , Gamma");
@@ -685,10 +824,18 @@ public:
   }
 
 private:
+  /// A map attached to m_testInstrument, so that its components have names to compare by
+  std::shared_ptr<ParameterMap> attachedMap() const {
+    auto pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(m_testInstrument.get());
+    return pmap;
+  }
+
   template <typename ValueType>
   void doCopyAndUpdateTestUsingGenericAdd(const std::string &type, const ValueType &origValue,
                                           const ValueType &newValue) {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     const std::string name = "Parameter";
     pmap.add<ValueType>(type, m_testInstrument.get(), name, origValue, nullptr);
 
@@ -709,7 +856,8 @@ private:
   template <typename FuncType, typename ValueType>
   void doCopyAndUpdateTestUsingAddHelpers(const FuncType &addFunc, const std::string &name, const ValueType &origValue,
                                           const ValueType &newValue) {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     addFunc(&pmap, m_testInstrument.get(), name, origValue, NULL, "true");
     ParameterMap copy(pmap); // invoke copy constructor
 
@@ -728,7 +876,8 @@ private:
   template <typename FuncType, typename ValueType>
   void doCopyAndUpdateTestUsingAddHelpersPositions(const FuncType &addFunc, const std::string &name,
                                                    const ValueType &origValue, const ValueType &newValue) {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     addFunc(&pmap, m_testInstrument.get(), name, origValue, NULL);
     ParameterMap copy(pmap); // invoke copy constructor
 
@@ -750,7 +899,8 @@ private:
     std::string origValue = boost::lexical_cast<std::string>(origTypedValue);
     std::string newValue = boost::lexical_cast<std::string>(newTypedValue);
 
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     addFunc(&pmap, m_testInstrument.get(), name, origValue, NULL, "true");
 
     ParameterMap copy(pmap); // invoke copy constructor
@@ -774,7 +924,8 @@ public:
   }
 
   void test_getMemorySize_grows_with_parameters() {
-    ParameterMap pmap;
+    auto const pmapHolder = attachedMap();
+    auto &pmap = *pmapHolder;
     const size_t before = pmap.getMemorySize();
     auto comp = m_testInstrument->getChild(0);
     pmap.addDouble(comp.get(), "testparam", 3.14);
@@ -825,10 +976,12 @@ public:
     m_testInst->add(subbank1);
     m_testInst->add(topbank);
 
-    // Add a double parameter at the top level
-    m_pmap.addDouble(m_testInst->getComponentID(), "instlevel", 10.0);
+    // Attach the map to the finished instrument, then add a double parameter at the top level
+    m_pmap.setInstrument(m_testInst.get());
+    auto &componentInfo = m_pmap.mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.root(), "instlevel", 10.0);
     // and at leaf level
-    m_pmap.addDouble(m_leaf->getComponentID(), "leaflevel", 11.0);
+    componentInfo.addDouble(m_pmap.detectorInfo().indexOf(m_leaf->getID()), "leaflevel", 11.0);
   }
 
   void test_Inst_Par_Lookup_Via_GetRecursive_And_Leaf_Component() {

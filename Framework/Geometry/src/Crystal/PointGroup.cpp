@@ -81,7 +81,7 @@ const std::string &PointGroup::getSymbol() const { return m_symbolHM; }
 bool PointGroup::isEquivalent(const Kernel::V3D &hkl, const Kernel::V3D &hkl2) const {
   auto hklEquivalents = getAllEquivalents(hkl);
 
-  return (std::find(hklEquivalents.cbegin(), hklEquivalents.cend(), hkl2) != hklEquivalents.end());
+  return (std::ranges::contains(hklEquivalents, hkl2));
 }
 
 std::string PointGroup::getLauePointGroupSymbol() const {
@@ -89,7 +89,7 @@ std::string PointGroup::getLauePointGroupSymbol() const {
   case CrystalSystem::Triclinic:
     return "-1";
   case CrystalSystem::Monoclinic:
-    if (m_symbolHM.substr(0, 2) == "11") {
+    if (m_symbolHM.starts_with("11")) {
       return "112/m"; // unique axis c
     } else {
       return "2/m"; // unique axis b

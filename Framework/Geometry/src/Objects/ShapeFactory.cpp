@@ -31,9 +31,13 @@
 #include <Poco/DOM/Element.h>
 #include <Poco/DOM/NodeList.h>
 
-#include "boost/make_shared.hpp"
+#include <memory>
 
 #include <algorithm>
+#include <iomanip>
+#include <limits>
+#include <optional>
+#include <sstream>
 
 using Poco::XML::Document;
 using Poco::XML::DOMParser;
@@ -125,17 +129,31 @@ std::shared_ptr<CSGObject> ShapeFactory::createShape(Poco::XML::Element *pElem) 
     return retVal;
   }
 
+  // <goniometer> is the TOTAL rotation applied to the surfaces below as they are parsed.
   Poco::AutoPtr<NodeList> pNL_gonio = pElem->getElementsByTagName("goniometer");
   auto *pElemGonio = static_cast<Element *>(pNL_gonio->item(0));
   m_gonioRotateMatrix.identityMatrix();
   if (pElemGonio) {
-    // Parse the rotate matrix, defined in units of radians
-    for (size_t i = 0; i < 3; ++i) {
-      for (size_t j = 0; j < 3; ++j) {
-        m_gonioRotateMatrix[i][j] = getDoubleAttribute(pElemGonio, "a" + std::to_string(i + 1) + std::to_string(j + 1));
-      }
-    }
+    m_gonioRotateMatrix = parseMatrixElement(pElemGonio);
   }
+
+  // <applied-goniometer> says how much of that total is a bake into the lab frame. Pure metadata -
+  // it rotates nothing - and the only account of which frame the parsed surfaces ended up in.
+  Poco::AutoPtr<NodeList> pNL_applied = pElem->getElementsByTagName("applied-goniometer");
+  auto *pElemApplied = static_cast<Element *>(pNL_applied->item(0));
+  Kernel::Matrix<double> bakedRotation(3, 3, true);
+  if (pElemApplied && !pElemGonio) {
+    g_log.warning() << "An <applied-goniometer> tag was given without a <goniometer> tag. There is "
+                    << "no rotation for it to describe, so it is ignored.\n";
+  } else if (pElemApplied) {
+    bakedRotation = parseMatrixElement(pElemApplied);
+  } else {
+    // No <applied-goniometer>: read the whole <goniometer> as a bake, which is what CopySample and
+    // SetSample wrote. RotateSampleShape also wrote a lone tag, holding Rs * R, and that cannot be told
+    // apart here, so its Rs is misread as part of the bake.
+    bakedRotation = m_gonioRotateMatrix;
+  }
+  retVal->setAppliedGoniometerRotation(bakedRotation);
 
   Poco::AutoPtr<NodeList> pNL_rotate_all = pElem->getElementsByTagName("rotate-all");
   auto *pElemRotateAll = static_cast<Element *>(pNL_rotate_all->item(0));
@@ -178,9 +196,10 @@ std::shared_ptr<CSGObject> ShapeFactory::createShape(Poco::XML::Element *pElem) 
         // shapes are ignored
         // this way an empty object is returned to the user.
         try {
+          // set lastElement only after a successful parse, so createGeometryHandler skips ignored shapes
           if (primitiveName == "sphere") {
-            lastElement = pE;
             idMatching[idFromUser] = parseSphere(pE, primitives, l_id);
+            lastElement = pE;
             numPrimitives++;
           } else if (primitiveName == "infinite-plane") {
             idMatching[idFromUser] = parseInfinitePlane(pE, primitives, l_id);
@@ -191,28 +210,28 @@ std::shared_ptr<CSGObject> ShapeFactory::createShape(Poco::XML::Element *pElem) 
             retVal->setFiniteGeometryFlag(false);
             numPrimitives++;
           } else if (primitiveName == "cylinder") {
-            lastElement = pE;
             idMatching[idFromUser] = parseCylinder(pE, primitives, l_id);
+            lastElement = pE;
             numPrimitives++;
           } else if (primitiveName == "hollow-cylinder") {
-            lastElement = pE;
             idMatching[idFromUser] = parseHollowCylinder(pE, primitives, l_id);
+            lastElement = pE;
             numPrimitives++;
           } else if (primitiveName == "cuboid") {
-            lastElement = pE;
             idMatching[idFromUser] = parseCuboid(pE, primitives, l_id);
+            lastElement = pE;
             numPrimitives++;
           } else if (primitiveName == "infinite-cone") {
             idMatching[idFromUser] = parseInfiniteCone(pE, primitives, l_id);
             retVal->setFiniteGeometryFlag(false);
             numPrimitives++;
           } else if (primitiveName == "cone") {
-            lastElement = pE;
             idMatching[idFromUser] = parseCone(pE, primitives, l_id);
+            lastElement = pE;
             numPrimitives++;
           } else if (primitiveName == "hexahedron") {
-            lastElement = pE;
             idMatching[idFromUser] = parseHexahedron(pE, primitives, l_id);
+            lastElement = pE;
             numPrimitives++;
           } else if (primitiveName == "tapered-guide") {
             idMatching[idFromUser] = parseTaperedGuide(pE, primitives, l_id);
@@ -328,18 +347,8 @@ std::string ShapeFactory::parseSphere(Poco::XML::Element *pElem, std::map<int, s
   Element *pElemCentre = getOptionalShapeElement(pElem, "centre");
   Element *pElemRadius = getShapeElement(pElem, "radius");
   const double radius = getDoubleAttribute(pElemRadius, "val");
-  V3D centre = pElemCentre ? parsePosition(pElemCentre) : DEFAULT_CENTRE;
-
-  // Only rotate the normal vector by the rotate-all and goniometer tags
-  // Special case: do not obey rotate tag as rotation around the centre of sphere is unneccessary
-  if (m_rotateAllMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the rotate-all tag
-    centre.rotate(m_rotateAllMatrix);
-  }
-  if (m_gonioRotateMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the goniometer that should NOT be manually defined by the user
-    centre.rotate(m_gonioRotateMatrix);
-  }
+  // <rotate> cannot move a sphere, so it is not read
+  const V3D centre = rotateWithWholeShape(pElemCentre ? parsePosition(pElemCentre) : DEFAULT_CENTRE);
 
   prim[l_id] = std::make_shared<Sphere>(centre, radius);
   const auto algebra = sphereAlgebra(l_id);
@@ -369,29 +378,9 @@ std::string ShapeFactory::parseInfinitePlane(Poco::XML::Element *pElem, std::map
                                              int &l_id) {
   Element *pElemPip = getShapeElement(pElem, "point-in-plane");
   Element *pElemNormal = getShapeElement(pElem, "normal-to-plane");
-  Element *pElem_rot = getOptionalShapeElement(pElem, "rotate");
 
-  V3D normVec = normalize(parsePosition(pElemNormal));
-  V3D centre = parsePosition(pElemPip);
-
-  // Rotate the normal vector by the rotate, rotate-all and goniometer tags
-  // Rotate the centre by the rotate-all and goniometer tags
-  if (pElem_rot) {
-    // Apply manual rotation supplied to rotate tag
-    std::vector<double> rotateAngles = DegreesToRadians(parsePosition(pElem_rot));
-    const std::vector<double> rotateMatrix = generateMatrix(rotateAngles[0], rotateAngles[1], rotateAngles[2]);
-    normVec.rotate(rotateMatrix);
-  }
-  if (m_rotateAllMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the rotate-all tag
-    centre.rotate(m_rotateAllMatrix);
-    normVec.rotate(m_rotateAllMatrix);
-  }
-  if (m_gonioRotateMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the goniometer that should NOT be manually defined by the user
-    centre.rotate(m_gonioRotateMatrix);
-    normVec.rotate(m_gonioRotateMatrix);
-  }
+  const auto [centre, normVec] =
+      applyShapeRotations(pElem, parsePosition(pElemPip), normalize(parsePosition(pElemNormal)));
 
   // create infinite-plane
   auto pPlane = std::make_shared<Plane>();
@@ -420,31 +409,11 @@ std::string ShapeFactory::parseInfiniteCylinder(Poco::XML::Element *pElem,
   Element *pElemCentre = getShapeElement(pElem, "centre");
   Element *pElemAxis = getShapeElement(pElem, "axis");
   Element *pElemRadius = getShapeElement(pElem, "radius");
-  Element *pElem_rot = getOptionalShapeElement(pElem, "rotate");
 
   // getDoubleAttribute can throw - put the calls above any new
   const double radius = getDoubleAttribute(pElemRadius, "val");
-  V3D normVec = normalize(parsePosition(pElemAxis));
-  V3D centre = parsePosition(pElemCentre);
-
-  // Rotate the normal vector by the rotate, rotate-all and goniometer tags
-  // Rotate the centre by the rotate-all and goniometer tags
-  if (pElem_rot) {
-    // Apply manual rotation supplied to rotate tag
-    std::vector<double> rotateAngles = DegreesToRadians(parsePosition(pElem_rot));
-    const std::vector<double> rotateMatrix = generateMatrix(rotateAngles[0], rotateAngles[1], rotateAngles[2]);
-    normVec.rotate(rotateMatrix);
-  }
-  if (m_rotateAllMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the rotate-all tag
-    centre.rotate(m_rotateAllMatrix);
-    normVec.rotate(m_rotateAllMatrix);
-  }
-  if (m_gonioRotateMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the goniometer that should NOT be manually defined by the user
-    centre.rotate(m_gonioRotateMatrix);
-    normVec.rotate(m_gonioRotateMatrix);
-  }
+  const auto [centre, normVec] =
+      applyShapeRotations(pElem, parsePosition(pElemCentre), normalize(parsePosition(pElemAxis)));
 
   // create infinite-cylinder
   auto pCylinder = std::make_shared<Cylinder>();
@@ -477,39 +446,19 @@ std::string ShapeFactory::parseCylinder(Poco::XML::Element *pElem, std::map<int,
   Element *pElemAxis = getShapeElement(pElem, "axis");
   Element *pElemRadius = getShapeElement(pElem, "radius");
   Element *pElemHeight = getShapeElement(pElem, "height");
-  Element *pElem_rot = getOptionalShapeElement(pElem, "rotate");
 
-  V3D normVec = normalize(parsePosition(pElemAxis));
+  const V3D axis = normalize(parsePosition(pElemAxis));
 
   // getDoubleAttribute can throw - put the calls above any new
   const double radius = getDoubleAttribute(pElemRadius, "val");
   const double height = getDoubleAttribute(pElemHeight, "val");
 
+  // <rotate> turns the cylinder about the midpoint of its axis
+  const auto [centre, normVec] = applyShapeRotations(pElem, parsePosition(pElemBase) + axis * (0.5 * height), axis);
+
   // add infinite cylinder
   auto pCylinder = std::make_shared<Cylinder>();
-  V3D centreOfBottomBase = parsePosition(pElemBase);
-  V3D centre = centreOfBottomBase + normVec * (0.5 * height);
   pCylinder->setRadius(radius);
-
-  // Rotate the normal vector by the rotate, rotate-all and goniometer tags
-  // Rotate the centre by the rotate-all and goniometer tags
-  if (pElem_rot) {
-    // Apply manual rotation supplied to rotate tag
-    std::vector<double> rotateAngles = DegreesToRadians(parsePosition(pElem_rot));
-    const std::vector<double> rotateMatrix = generateMatrix(rotateAngles[0], rotateAngles[1], rotateAngles[2]);
-    normVec.rotate(rotateMatrix);
-  }
-  if (m_rotateAllMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the rotate-all tag
-    centre.rotate(m_rotateAllMatrix);
-    normVec.rotate(m_rotateAllMatrix);
-  }
-  if (m_gonioRotateMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the goniometer that should NOT be manually defined by the user
-    centre.rotate(m_gonioRotateMatrix);
-    normVec.rotate(m_gonioRotateMatrix);
-  }
-
   pCylinder->setNorm(normVec);
   pCylinder->setCentre(centre);
 
@@ -557,7 +506,6 @@ std::string ShapeFactory::parseHollowCylinder(Poco::XML::Element *pElem, std::ma
   Element *pElemInnerRadius = getShapeElement(pElem, "inner-radius");
   Element *pElemOuterRadius = getShapeElement(pElem, "outer-radius");
   Element *pElemHeight = getShapeElement(pElem, "height");
-  Element *pElem_rot = getOptionalShapeElement(pElem, "rotate");
 
   const double innerRadius = getDoubleAttribute(pElemInnerRadius, "val");
   if (innerRadius <= 0.0) {
@@ -574,28 +522,9 @@ std::string ShapeFactory::parseHollowCylinder(Poco::XML::Element *pElem, std::ma
   if (height <= 0.0) {
     throw std::runtime_error("ShapeFactory::parseHollowCylinder(): height < 0.0");
   }
-  V3D centreOfBottomBase = parsePosition(pElemBase);
-  V3D normVec = normalize(parsePosition(pElemAxis));
-  V3D centre = centreOfBottomBase + normVec * (0.5 * height);
-
-  // Rotate the normal vector by the rotate, rotate-all and goniometer tags
-  // Rotate the centre by the rotate-all and goniometer tags
-  if (pElem_rot) {
-    // Apply manual rotation supplied to rotate tag
-    std::vector<double> rotateAngles = DegreesToRadians(parsePosition(pElem_rot));
-    const std::vector<double> rotateMatrix = generateMatrix(rotateAngles[0], rotateAngles[1], rotateAngles[2]);
-    normVec.rotate(rotateMatrix);
-  }
-  if (m_rotateAllMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the rotate-all tag
-    centre.rotate(m_rotateAllMatrix);
-    normVec.rotate(m_rotateAllMatrix);
-  }
-  if (m_gonioRotateMatrix != Kernel::Matrix<double>(3, 3, true)) {
-    // Apply automatic rotation due to the goniometer that should NOT be manually defined by the user
-    centre.rotate(m_gonioRotateMatrix);
-    normVec.rotate(m_gonioRotateMatrix);
-  }
+  const V3D axis = normalize(parsePosition(pElemAxis));
+  // <rotate> turns the cylinder about the midpoint of its axis
+  const auto [centre, normVec] = applyShapeRotations(pElem, parsePosition(pElemBase) + axis * (0.5 * height), axis);
 
   // add outer infinite cylinder surface
   auto outerCylinder = std::make_shared<Cylinder>();
@@ -692,7 +621,7 @@ CuboidCorners ShapeFactory::parseCuboid(Poco::XML::Element *pElem) {
     const double deltaW = getDoubleAttribute(pElem_width, "val") / 2;
     const double deltaD = getDoubleAttribute(pElem_depth, "val") / 2;
 
-    V3D centre = pElem_centre ? parsePosition(pElem_centre) : DEFAULT_CENTRE;
+    const V3D centre = pElem_centre ? parsePosition(pElem_centre) : DEFAULT_CENTRE;
 
     result.lfb = V3D(-deltaW, -deltaH, -deltaD);
     result.lft = V3D(-deltaW, deltaH, -deltaD);
@@ -712,23 +641,11 @@ CuboidCorners ShapeFactory::parseCuboid(Poco::XML::Element *pElem) {
       rotate.rotate(result.rfb);
     }
 
-    // Rotate the points by the rotate, rotate-all and goniometer tags
-    // Rotate the centre by the rotate-all and goniometer tags
     if (pElem_rot) {
       // Apply manual rotation supplied to rotate tag
       std::vector<double> rotateAngles = DegreesToRadians(parsePosition(pElem_rot));
       const std::vector<double> rotateMatrix = generateMatrix(rotateAngles[0], rotateAngles[1], rotateAngles[2]);
       result.rotatePoints(rotateMatrix);
-    }
-    if (m_rotateAllMatrix != Kernel::Matrix<double>(3, 3, true)) {
-      // Apply automatic rotation due to the rotate-all tag
-      result.rotatePoints(m_rotateAllMatrix);
-      centre.rotate(m_rotateAllMatrix);
-    }
-    if (m_gonioRotateMatrix != Kernel::Matrix<double>(3, 3, true)) {
-      // Apply automatic rotation due to the goniometer that should NOT be manually defined by the user
-      result.rotatePoints(m_gonioRotateMatrix);
-      centre.rotate(m_gonioRotateMatrix);
     }
 
     result.lfb += centre;
@@ -739,6 +656,10 @@ CuboidCorners ShapeFactory::parseCuboid(Poco::XML::Element *pElem) {
     throw std::invalid_argument(SYNTAX_ERROR_MSG);
   }
 
+  // The corners are now absolute positions, so they turn with the whole shape about the origin
+  for (auto *corner : {&result.lfb, &result.lft, &result.lbb, &result.rfb}) {
+    *corner = rotateWithWholeShape(*corner);
+  }
   return result;
 }
 
@@ -851,14 +772,16 @@ std::string ShapeFactory::parseInfiniteCone(Poco::XML::Element *pElem, std::map<
   Element *pElemAxis = getShapeElement(pElem, "axis");
   Element *pElemAngle = getShapeElement(pElem, "angle");
 
-  const V3D normVec = normalize(parsePosition(pElemAxis));
-
   // getDoubleAttribute can throw - put the calls above any new
   const double angle = getDoubleAttribute(pElemAngle, "val");
 
+  // a cone turns about its tip, so <rotate> moves only the axis
+  const auto [tipPoint, normVec] =
+      applyShapeRotations(pElem, parsePosition(pElemTipPoint), normalize(parsePosition(pElemAxis)));
+
   // add infinite double cone
   auto pCone = std::make_shared<Cone>();
-  pCone->setCentre(parsePosition(pElemTipPoint));
+  pCone->setCentre(tipPoint);
   pCone->setNorm(normVec);
   pCone->setAngle(angle);
   prim[l_id] = pCone;
@@ -869,7 +792,7 @@ std::string ShapeFactory::parseInfiniteCone(Poco::XML::Element *pElem, std::map<
 
   // plane top cut of top part of double cone
   auto pPlaneBottom = std::make_shared<Plane>();
-  pPlaneBottom->setPlane(parsePosition(pElemTipPoint), normVec);
+  pPlaneBottom->setPlane(tipPoint, normVec);
   prim[l_id] = pPlaneBottom;
   retAlgebraMatch << "-" << l_id << ")";
   l_id++;
@@ -895,15 +818,21 @@ std::string ShapeFactory::parseCone(Poco::XML::Element *pElem, std::map<int, std
   Element *pElemAngle = getShapeElement(pElem, "angle");
   Element *pElemHeight = getShapeElement(pElem, "height");
 
-  const V3D normVec = normalize(parsePosition(pElemAxis));
-
   // getDoubleAttribute can throw - put the calls above any new
   const double angle = getDoubleAttribute(pElemAngle, "val");
   const double height = getDoubleAttribute(pElemHeight, "val");
+  if (height < 0.0) {
+    throw std::runtime_error("ShapeFactory::parseCone(): height < 0.0");
+  }
+
+  // Rotate the tip and the axis exactly as createGeometryHandler rotates the ShapeInfo it builds from
+  // the same XML, so the surfaces and the metadata cannot describe the cone in two different places
+  const auto [tipPoint, normVec] =
+      applyShapeRotations(pElem, parsePosition(pElemTipPoint), normalize(parsePosition(pElemAxis)));
 
   // add infinite double cone
   auto pCone = std::make_shared<Cone>();
-  pCone->setCentre(parsePosition(pElemTipPoint));
+  pCone->setCentre(tipPoint);
   pCone->setNorm(normVec);
   pCone->setAngle(angle);
   prim[l_id] = pCone;
@@ -914,7 +843,7 @@ std::string ShapeFactory::parseCone(Poco::XML::Element *pElem, std::map<int, std
 
   // Plane to cut off cone from below
   auto pPlaneTop = std::make_shared<Plane>();
-  V3D pointInPlane = parsePosition(pElemTipPoint);
+  V3D pointInPlane = tipPoint;
   pointInPlane -= (normVec * height);
   pPlaneTop->setPlane(pointInPlane, normVec);
   prim[l_id] = pPlaneTop;
@@ -923,7 +852,7 @@ std::string ShapeFactory::parseCone(Poco::XML::Element *pElem, std::map<int, std
 
   // plane top cut of top part of double cone
   auto pPlaneBottom = std::make_shared<Plane>();
-  pPlaneBottom->setPlane(parsePosition(pElemTipPoint), normVec);
+  pPlaneBottom->setPlane(tipPoint, normVec);
   prim[l_id] = pPlaneBottom;
   retAlgebraMatch << "-" << l_id << ")";
   l_id++;
@@ -1529,6 +1458,50 @@ std::shared_ptr<CSGObject> ShapeFactory::createHexahedralShape(double xlb, doubl
   return shape;
 }
 
+/** Apply to a primitive's centre and axis every rotation its surfaces will have had applied to them.
+ *
+ * The three tags do not act on the same things. A per-primitive \<rotate\> turns the shape about its
+ * own centre, so it moves the axis and leaves the centre alone; \<rotate-all\> and the automatic
+ * \<goniometer\> reorient the whole shape about the origin, so they move both.
+ *
+ * Shared by createGeometryHandler and the parse functions, which read the same XML separately and
+ * so must not disagree about where the shape is.
+ *
+ * @return the rotated centre and axis
+ */
+std::pair<V3D, V3D> ShapeFactory::applyShapeRotations(Poco::XML::Element *pElem, V3D centre, V3D axis) const {
+  if (Element *pElemRotate = getOptionalShapeElement(pElem, "rotate")) {
+    const std::vector<double> rotateAngles = DegreesToRadians(parsePosition(pElemRotate));
+    axis.rotate(generateMatrix(rotateAngles[0], rotateAngles[1], rotateAngles[2]));
+  }
+  return {rotateWithWholeShape(centre), rotateWithWholeShape(axis)};
+}
+
+/// Turn a point or direction by \<rotate-all\> then the automatic \<goniometer\>, both about the origin.
+V3D ShapeFactory::rotateWithWholeShape(V3D vector) const {
+  static const Kernel::Matrix<double> identity(3, 3, true);
+  for (const auto *automaticRotation : {&m_rotateAllMatrix, &m_gonioRotateMatrix}) {
+    if (*automaticRotation != identity) {
+      vector.rotate(*automaticRotation);
+    }
+  }
+  return vector;
+}
+
+/** Apply the same rotations to a cylinder's base and axis that parseCylinder applies to its surfaces.
+ *
+ * A cylinder is defined by its bottom base, but \<rotate\> turns it about the midpoint of its axis,
+ * which is what parseCylinder and parseHollowCylinder build their surfaces around. So the base is
+ * recovered from the rotated midpoint; rotating it directly would swing the cylinder about its end.
+ *
+ * @return the rotated base and axis
+ */
+std::pair<V3D, V3D> ShapeFactory::rotatedCylinderBase(Poco::XML::Element *pElem, const V3D &base, const V3D &axis,
+                                                      const double height) const {
+  const auto [midpoint, normVec] = applyShapeRotations(pElem, base + axis * (0.5 * height), axis);
+  return {midpoint - normVec * (0.5 * height), normVec};
+}
+
 /// create a special geometry handler for the known finite primitives
 void ShapeFactory::createGeometryHandler(Poco::XML::Element *pElem, const std::shared_ptr<CSGObject> &Obj) {
 
@@ -1549,36 +1522,39 @@ void ShapeFactory::createGeometryHandler(Poco::XML::Element *pElem, const std::s
     V3D centre;
     if (pElemCentre)
       centre = parsePosition(pElemCentre);
-    shapeInfo.setSphere(centre, std::stod(pElemRadius->getAttribute("val")));
+    // parseSphere never reads <rotate>, which cannot move a sphere, so neither does this
+    shapeInfo.setSphere(rotateWithWholeShape(centre), std::stod(pElemRadius->getAttribute("val")));
   } else if (pElem->tagName() == "cylinder") {
     Element *pElemCentre = getShapeElement(pElem, "centre-of-bottom-base");
     Element *pElemAxis = getShapeElement(pElem, "axis");
     Element *pElemRadius = getShapeElement(pElem, "radius");
     Element *pElemHeight = getShapeElement(pElem, "height");
-    const V3D normVec = normalize(parsePosition(pElemAxis));
-    shapeInfo.setCylinder(parsePosition(pElemCentre), normVec, std::stod(pElemRadius->getAttribute("val")),
-                          std::stod(pElemHeight->getAttribute("val")));
+    const double height = std::stod(pElemHeight->getAttribute("val"));
+    const auto [base, normVec] =
+        rotatedCylinderBase(pElem, parsePosition(pElemCentre), normalize(parsePosition(pElemAxis)), height);
+    shapeInfo.setCylinder(base, normVec, std::stod(pElemRadius->getAttribute("val")), height);
   } else if (pElem->tagName() == "hollow-cylinder") {
     Element *pElemCentre = getShapeElement(pElem, "centre-of-bottom-base");
     Element *pElemAxis = getShapeElement(pElem, "axis");
     Element *pElemInnerRadius = getShapeElement(pElem, "inner-radius");
     Element *pElemOuterRadius = getShapeElement(pElem, "outer-radius");
     Element *pElemHeight = getShapeElement(pElem, "height");
-    V3D normVec = parsePosition(pElemAxis);
-    normVec.normalize();
-    shapeInfo.setHollowCylinder(parsePosition(pElemCentre), normVec, std::stod(pElemInnerRadius->getAttribute("val")),
-                                std::stod(pElemOuterRadius->getAttribute("val")),
-                                std::stod(pElemHeight->getAttribute("val")));
+    const double height = std::stod(pElemHeight->getAttribute("val"));
+    const auto [base, normVec] =
+        rotatedCylinderBase(pElem, parsePosition(pElemCentre), normalize(parsePosition(pElemAxis)), height);
+    shapeInfo.setHollowCylinder(base, normVec, std::stod(pElemInnerRadius->getAttribute("val")),
+                                std::stod(pElemOuterRadius->getAttribute("val")), height);
   } else if (pElem->tagName() == "cone") {
     Element *pElemTipPoint = getShapeElement(pElem, "tip-point");
     Element *pElemAxis = getShapeElement(pElem, "axis");
     Element *pElemAngle = getShapeElement(pElem, "angle");
     Element *pElemHeight = getShapeElement(pElem, "height");
 
-    const V3D normVec = normalize(parsePosition(pElemAxis));
+    const auto [tipPoint, normVec] =
+        applyShapeRotations(pElem, parsePosition(pElemTipPoint), normalize(parsePosition(pElemAxis)));
     const double height = std::stod(pElemHeight->getAttribute("val"));
     const double radius = height * tan(M_PI * std::stod(pElemAngle->getAttribute("val")) / 180.0);
-    shapeInfo.setCone(parsePosition(pElemTipPoint), normVec, radius, height);
+    shapeInfo.setCone(tipPoint, normVec, radius, height);
   }
 
   geomHandler->setShapeInfo(std::move(shapeInfo));
@@ -1636,41 +1612,111 @@ Kernel::Matrix<double> ShapeFactory::generateZRotation(double zrotate) {
   return Kernel::Matrix<double>(matrixList);
 }
 
-std::string ShapeFactory::addGoniometerTag(const Kernel::Matrix<double> &rotateMatrix, std::string xml) {
-
-  // Delete previous goniometer from xml
-  std::size_t foundGonioTag = xml.find("<goniometer");
-  if (foundGonioTag != std::string::npos) {
-    std::size_t gonioTagLength = xml.find(">", foundGonioTag + 1) - foundGonioTag;
-    xml.erase(foundGonioTag, gonioTagLength);
-  }
-
-  // Put goniometer tag in correct place in xml
-  std::size_t gonioPlace;
-  std::size_t foundType = xml.find("</type>");
-  std::size_t foundSampleGeometry = xml.find("</samplegeometry");
-
-  if (foundType != std::string::npos) {
-    // Add goniometer BEFORE Type end tag
-    gonioPlace = foundType;
-  } else if (foundSampleGeometry != std::string::npos) {
-    // If no type tag, add goniometer BEFORE SampleGeometry end tag
-    gonioPlace = foundSampleGeometry;
-  } else {
-    // If no Type or SampleGeometry tag, add goniometer to the end
-    gonioPlace = xml.size();
-  }
-
-  const std::vector<std::string> matrixElementNames = {"a11", "a12", "a13", "a21", "a22", "a23", "a31", "a32", "a33"};
-  std::string goniometerRotate = " <goniometer ";
-  for (size_t i = 0; i < rotateMatrix.numRows(); ++i) {
-    for (size_t j = 0; j < rotateMatrix.numCols(); ++j) {
-      goniometerRotate += matrixElementNames[3 * i + j] + " = '" + std::to_string(rotateMatrix[i][j]) + "' ";
+/// Read a 3x3 matrix held as a11..a33 attributes on an XML element.
+Kernel::Matrix<double> ShapeFactory::parseMatrixElement(Poco::XML::Element *pElem) {
+  Kernel::Matrix<double> matrix(3, 3, true);
+  for (size_t i = 0; i < 3; ++i) {
+    for (size_t j = 0; j < 3; ++j) {
+      matrix[i][j] = getDoubleAttribute(pElem, "a" + std::to_string(i + 1) + std::to_string(j + 1));
     }
   }
-  goniometerRotate += "/>";
-  xml.insert(gonioPlace, goniometerRotate);
+  return matrix;
+}
+
+/// Replace, or insert, a tag holding a 3x3 matrix as a11..a33 attributes. tagName carries no
+/// angle brackets.
+std::string ShapeFactory::insertMatrixTag(const std::string &tagName, const Kernel::Matrix<double> &matrix,
+                                          std::string xml) {
+  // Keeping the '<' attached is what stops "goniometer" matching inside "<applied-goniometer".
+  const std::string openTag = "<" + tagName;
+
+  // Delete any previous tag of this name. The closing bracket is part of the tag, so erase it too -
+  // leaving it behind drops a stray '>' into the character data on every rewrite, which is legal
+  // XML and so goes unnoticed until the tags are rewritten repeatedly.
+  const std::size_t foundTag = xml.find(openTag);
+  if (foundTag != std::string::npos) {
+    xml.erase(foundTag, xml.find(">", foundTag + 1) - foundTag + 1);
+  }
+
+  // Insert before the innermost enclosing end tag, or at the end if there is none
+  std::size_t tagPlace = xml.find("</type>");
+  if (tagPlace == std::string::npos) {
+    tagPlace = xml.find("</samplegeometry");
+  }
+  if (tagPlace == std::string::npos) {
+    tagPlace = xml.size();
+  }
+
+  // Full precision: these matrices are now composed rather than overwritten, so rounding here
+  // accumulates over repeated CopySample and RotateSampleShape calls.
+  std::ostringstream tag;
+  tag << std::setprecision(std::numeric_limits<double>::max_digits10);
+  tag << " " << openTag << " ";
+  for (size_t i = 0; i < matrix.numRows(); ++i) {
+    for (size_t j = 0; j < matrix.numCols(); ++j) {
+      tag << "a" << i + 1 << j + 1 << " = '" << matrix[i][j] << "' ";
+    }
+  }
+  tag << "/>";
+  xml.insert(tagPlace, tag.str());
 
   return xml;
+}
+
+std::string ShapeFactory::addGoniometerTag(const Kernel::Matrix<double> &rotateMatrix, std::string xml) {
+  return insertMatrixTag("goniometer", rotateMatrix, std::move(xml));
+}
+
+std::string ShapeFactory::addAppliedGoniometerTag(const Kernel::Matrix<double> &bakedRotation, std::string xml) {
+  return insertMatrixTag("applied-goniometer", bakedRotation, std::move(xml));
+}
+
+/// The matrix held in the named tag of a shape XML string, read as createShape reads it, or nullopt
+/// when there is no such tag or the XML does not parse.
+std::optional<Kernel::Matrix<double>> ShapeFactory::matrixFromXMLTag(const std::string &xml,
+                                                                     const std::string &tagName) {
+  Poco::AutoPtr<Document> pDoc;
+  try {
+    // wrapped as createShape(std::string) does, so a bare list of primitives parses too
+    pDoc = DOMParser().parseString("<type name=\"userShape\"> " + xml + " </type>");
+  } catch (...) {
+    return std::nullopt;
+  }
+  Poco::AutoPtr<NodeList> pNL = pDoc->getElementsByTagName(tagName);
+  if (pNL->length() == 0) {
+    return std::nullopt;
+  }
+  return parseMatrixElement(static_cast<Element *>(pNL->item(0)));
+}
+
+Kernel::Matrix<double> ShapeFactory::goniometerFromXML(const std::string &xml) {
+  return matrixFromXMLTag(xml, "goniometer").value_or(Kernel::Matrix<double>(3, 3, true));
+}
+
+Kernel::Matrix<double> ShapeFactory::appliedGoniometerFromXML(const std::string &xml) {
+  // Mirrors how createShape reads the pair, so a shape rebuilt from this XML reports what is
+  // returned here.
+  if (const auto applied = matrixFromXMLTag(xml, "applied-goniometer")) {
+    // On its own the tag describes nothing and createShape ignores it, so nothing has been baked.
+    return matrixFromXMLTag(xml, "goniometer") ? *applied : Kernel::Matrix<double>(3, 3, true);
+  }
+  // the whole of a lone <goniometer> is taken to be a bake, as in createShape
+  return goniometerFromXML(xml);
+}
+
+std::string ShapeFactory::rebakeGoniometer(const Kernel::Matrix<double> &newBake, std::string xml,
+                                           const Kernel::Matrix<double> &currentBake) {
+  // Strip the old bake off the total, leaving the definition-frame rotation, then put the new bake
+  // on the outside of it. These are orthonormal so the transpose is the exact inverse.
+  //
+  // With nothing to preserve the answer is just the new bake. Taking that shortcut is not merely
+  // cheaper but exact: the long way round multiplies by the old bake and its transpose, identity
+  // only to within rounding, and those last bits reorder the rendered mesh's triangles and
+  // accumulate over copies.
+  const Kernel::Matrix<double> total = goniometerFromXML(xml);
+  const Kernel::Matrix<double> newTotal = total == currentBake ? newBake : newBake * currentBake.Tprime() * total;
+
+  xml = addGoniometerTag(newTotal, std::move(xml));
+  return addAppliedGoniometerTag(newBake, std::move(xml));
 }
 } // namespace Mantid::Geometry

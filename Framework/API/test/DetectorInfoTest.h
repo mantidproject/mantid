@@ -8,6 +8,7 @@
 
 #include <cxxtest/TestSuite.h>
 
+#include "MantidAPI/SpectrumInfo.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
 #include "MantidFrameworkTestHelpers/InstrumentCreationHelper.h"
@@ -42,7 +43,7 @@ public:
     std::set<int64_t> toMask{0, 3};
     auto &detInfo = m_workspace.mutableDetectorInfo();
     for (size_t i = 0; i < m_workspace.getNumberHistograms(); ++i) {
-      if (toMask.find(i) != toMask.end()) {
+      if (toMask.contains(i)) {
         detInfo.setMasked(i, true);
       }
     }
@@ -140,7 +141,7 @@ public:
   // removed at some point.
   void test_twoThetaLegacy() {
     const auto &detectorInfo = m_workspace.detectorInfo();
-    auto det = m_workspace.getDetector(2);
+    ALLOW_DEPRECATED(auto det = m_workspace.getDetector(2));
     TS_ASSERT_EQUALS(detectorInfo.twoTheta(2), m_workspace.detectorTwoTheta(*det));
   }
 
@@ -152,6 +153,50 @@ public:
     // Monitors
     TS_ASSERT_THROWS(detectorInfo.signedTwoTheta(3), const std::logic_error &);
     TS_ASSERT_THROWS(detectorInfo.signedTwoTheta(4), const std::logic_error &);
+  }
+
+  void test_twoTheta_with_observer_and_axis() {
+    auto ws = makeWorkspace(1, false, V3D(1.0, 0.0, 1.0));
+    const auto &detectorInfo = ws->detectorInfo();
+    TS_ASSERT_DELTA(detectorInfo.twoTheta(0, V3D(0, 0, 0), V3D(0, 0, 1)), M_PI / 4, 1e-12);
+    TS_ASSERT_DELTA(detectorInfo.twoTheta(0, V3D(0, 0, 1), V3D(0, 0, 1)), M_PI / 2, 1e-12);
+    TS_ASSERT_DELTA(detectorInfo.twoTheta(0, V3D(0, 0, 0), V3D(1, 0, 0)), M_PI / 4, 1e-12);
+  }
+
+  void test_signedTwoTheta_with_observer_and_axis() {
+    const V3D axis(0, 0, 1);
+    const V3D up(1, 0, 0);
+    auto ws = makeWorkspace(1, false, V3D(1.0, 0.0, 1.0));
+    TS_ASSERT_DELTA(ws->detectorInfo().signedTwoTheta(0, V3D(0, 0, 0), axis, up), M_PI / 4, 1e-12);
+    auto ws2 = makeWorkspace(1, false, V3D(-1.0, 0.0, 1.0));
+    TS_ASSERT_DELTA(ws2->detectorInfo().signedTwoTheta(0, V3D(0, 0, 0), axis, up), -M_PI / 4, 1e-12);
+  }
+
+  void test_signedTwoTheta_with_observer_and_axis_uses_theta_sign_axis() {
+    const auto &detectorInfo = m_workspace.detectorInfo();
+    const auto sample = detectorInfo.samplePosition();
+    const auto beam = sample - detectorInfo.sourcePosition();
+    for (size_t i = 0; i < detectorInfo.size(); ++i) {
+      if (detectorInfo.isMonitor(i)) {
+        TS_ASSERT_THROWS_NOTHING(detectorInfo.signedTwoTheta(i, sample, beam));
+      } else {
+        TS_ASSERT_DELTA(detectorInfo.signedTwoTheta(i, sample, beam), detectorInfo.signedTwoTheta(i), 1e-12);
+      }
+    }
+  }
+
+  void test_phi() {
+    auto ws = makeWorkspace(1, false, V3D(1.0, 1.0, 5.0));
+    TS_ASSERT_DELTA(ws->detectorInfo().phi(0), M_PI / 4, 1e-12);
+    auto ws2 = makeWorkspace(1, false, V3D(0.0, -1.0, 5.0));
+    TS_ASSERT_DELTA(ws2->detectorInfo().phi(0), -M_PI / 2, 1e-12);
+  }
+
+  void test_phiOffset() {
+    auto ws = makeWorkspace(1, false, V3D(1.0, 1.0, 5.0));
+    TS_ASSERT_DELTA(ws->detectorInfo().phiOffset(0, M_PI), M_PI - M_PI / 4, 1e-12);
+    auto ws2 = makeWorkspace(1, false, V3D(0.0, -1.0, 5.0));
+    TS_ASSERT_DELTA(ws2->detectorInfo().phiOffset(0, M_PI), -(M_PI - M_PI / 2), 1e-12);
   }
 
   void test_geographicalAngles_casualAngles() {
@@ -302,7 +347,7 @@ public:
     TS_ASSERT_EQUALS(detInfo.position(0), V3D(0.0, -0.1, 5.0));
 
     auto &compInfo = m_workspace.mutableComponentInfo();
-    compInfo.setPosition(compInfo.indexOf(root->getComponentID()), oldPos + offset);
+    compInfo.setPosition(root->index(), oldPos + offset);
 
     TS_ASSERT_EQUALS(detInfo.sourcePosition(), V3D(1.0, 0.0, -20.0));
     TS_ASSERT_EQUALS(detInfo.samplePosition(), V3D(1.0, 0.0, 0.0));
@@ -317,7 +362,7 @@ public:
     TS_ASSERT_EQUALS(info.position(0), V3D(1.0, -0.1, 5.0));
 
     // Reset
-    compInfo.setPosition(compInfo.indexOf(root->getComponentID()), oldPos);
+    compInfo.setPosition(root->index(), oldPos);
   }
 
   void test_setRotation_component() {
@@ -329,7 +374,7 @@ public:
     Quat rot(180.0, e2);
 
     auto &compInfo = m_workspace.mutableComponentInfo();
-    compInfo.setRotation(compInfo.indexOf(root->getComponentID()), rot);
+    compInfo.setRotation(root->index(), rot);
 
     // Rotations *and* positions have changed since *parent* was rotated
     TS_ASSERT_EQUALS(detInfo.rotation(0), rot);
@@ -350,7 +395,7 @@ public:
     TS_ASSERT_EQUALS(info.position(0), V3D(0.0, -0.1, -5.0));
 
     // Reset
-    compInfo.setRotation(compInfo.indexOf(root->getComponentID()), oldRot);
+    compInfo.setRotation(root->index(), oldRot);
   }
 
   void test_setRotation_component_moved_root() {
@@ -363,8 +408,8 @@ public:
     Quat rot(180.0, e2);
 
     auto &compInfo = m_workspace.mutableComponentInfo();
-    compInfo.setPosition(compInfo.indexOf(root->getComponentID()), V3D{0.0, 0.0, 1.0});
-    compInfo.setRotation(compInfo.indexOf(root->getComponentID()), rot);
+    compInfo.setPosition(root->index(), V3D{0.0, 0.0, 1.0});
+    compInfo.setRotation(root->index(), rot);
 
     // Rotations *and* positions have changed since *parent* was rotated
     TS_ASSERT_EQUALS(detInfo.rotation(0), rot);
@@ -385,8 +430,8 @@ public:
     TS_ASSERT_EQUALS(info.position(0), V3D(0.0, -0.1, -4.0));
 
     // Reset
-    compInfo.setRotation(compInfo.indexOf(root->getComponentID()), oldRot);
-    compInfo.setPosition(compInfo.indexOf(root->getComponentID()), oldPos);
+    compInfo.setRotation(root->index(), oldRot);
+    compInfo.setPosition(root->index(), oldPos);
   }
 
   void test_setRotation_setPosition_commute() {
@@ -401,7 +446,7 @@ public:
 
     // Note the order: We are going in a (figurative) square...
     auto &compInfo = m_workspace.mutableComponentInfo();
-    const size_t rootIndex = compInfo.indexOf(root->getComponentID());
+    const size_t rootIndex = root->index();
     compInfo.setRotation(rootIndex, rot);
     compInfo.setPosition(rootIndex, pos);
     compInfo.setRotation(rootIndex, oldRot);
@@ -437,8 +482,8 @@ public:
     V3D delta2{1.0, 3.0, 2.0};
 
     auto &compInfo = ws.mutableComponentInfo();
-    const size_t rootIndex = compInfo.indexOf(root->getComponentID());
-    const size_t bankIndex = compInfo.indexOf(bank->getComponentID());
+    const size_t rootIndex = root->index();
+    const size_t bankIndex = bank->index();
     compInfo.setRotation(rootIndex, rot);
     compInfo.setPosition(rootIndex, delta1);
     compInfo.setPosition(bankIndex, delta1 + delta2);
@@ -461,11 +506,11 @@ public:
     const std::string instrumentName("SimpleFakeInstrument");
     InstrumentCreationHelper::addFullInstrumentToWorkspace(workspace, includeMonitors, startYNegative, instrumentName);
     // Check that *workspace* does not have sorted IDs.
-    TS_ASSERT_EQUALS(workspace.getDetector(0)->getID(), 5);
-    TS_ASSERT_EQUALS(workspace.getDetector(1)->getID(), 4);
-    TS_ASSERT_EQUALS(workspace.getDetector(2)->getID(), 3);
-    TS_ASSERT_EQUALS(workspace.getDetector(3)->getID(), 2);
-    TS_ASSERT_EQUALS(workspace.getDetector(4)->getID(), 1);
+    TS_ASSERT_EQUALS(workspace.spectrumInfo().firstDetectorID(0), 5);
+    TS_ASSERT_EQUALS(workspace.spectrumInfo().firstDetectorID(1), 4);
+    TS_ASSERT_EQUALS(workspace.spectrumInfo().firstDetectorID(2), 3);
+    TS_ASSERT_EQUALS(workspace.spectrumInfo().firstDetectorID(3), 2);
+    TS_ASSERT_EQUALS(workspace.spectrumInfo().firstDetectorID(4), 1);
     const auto &info = workspace.detectorInfo();
     const auto &ids = info.detectorIDs();
     auto sorted_ids(ids);
@@ -610,7 +655,7 @@ public:
     const auto &root = instrument->getComponentByName("SimpleFakeInstrument");
 
     auto &compInfo = m_workspace.mutableComponentInfo();
-    compInfo.setPosition(compInfo.indexOf(root->getComponentID()), Kernel::V3D(0.1, 0.0, 0.0));
+    compInfo.setPosition(root->index(), Kernel::V3D(0.1, 0.0, 0.0));
     for (int repeat = 0; repeat < 32; ++repeat) {
       Kernel::V3D result;
       const auto &detectorInfo = m_workspace.detectorInfo();

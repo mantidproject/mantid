@@ -26,10 +26,8 @@ auto FindSubtreeRoots::operator()(std::vector<RowLocation> region) -> std::optio
 }
 
 void FindSubtreeRoots::removeIfDepthNotEqualTo(std::vector<RowLocation> &region, int expectedDepth) const {
-  region.erase(std::remove_if(
-                   region.begin(), region.end(),
-                   [expectedDepth](RowLocation const &location) -> bool { return location.depth() != expectedDepth; }),
-               region.end());
+  std::erase_if(region,
+                [expectedDepth](RowLocation const &location) -> bool { return location.depth() != expectedDepth; });
 }
 
 } // namespace MantidQt::MantidWidgets::Batch

@@ -32,7 +32,7 @@ namespace MantidQt::CustomInterfaces::ISISReflectometry {
 namespace { // unnamed
 bool runHasCorrectInstrument(std::string const &run, std::string const &instrument) {
   // Return false if the run appears to be from another instruement
-  return (run.substr(0, instrument.size()) == instrument);
+  return (run.starts_with(instrument));
 }
 
 std::string trimRunName(std::string const &runFile, std::string const &instrument) {
@@ -97,12 +97,8 @@ SearchResults QtCatalogSearcher::convertResultsTableToSearchResults(const ITable
   }
   // If so, only show the runs available in the instrument data cache.
   auto const &runNumbers = dataCache.getRunNumbersInCache(searchCriteria().instrument);
-  searchResults.erase(std::remove_if(searchResults.begin(), searchResults.end(),
-                                     [&](auto const &result) {
-                                       return std::find(runNumbers.cbegin(), runNumbers.cend(), result.runNumber()) ==
-                                              std::end(runNumbers);
-                                     }),
-                      searchResults.end());
+  std::erase_if(searchResults,
+                [&](auto const &result) { return !std::ranges::contains(runNumbers, result.runNumber()); });
   return searchResults;
 }
 
@@ -175,8 +171,7 @@ void QtCatalogSearcher::finishHandle(const Mantid::API::IAlgorithm *alg) {
   }
 }
 
-void QtCatalogSearcher::errorHandle(const Mantid::API::IAlgorithm *alg, const std::string &what) {
-  UNUSED_ARG(what)
+void QtCatalogSearcher::errorHandle(const Mantid::API::IAlgorithm *alg, [[maybe_unused]] const std::string &what) {
   stopObserving(alg);
   if (!hasActiveCatalogSession()) {
     m_notifyee->notifySearchFailed();

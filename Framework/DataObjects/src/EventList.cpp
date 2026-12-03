@@ -13,6 +13,7 @@
 #include "MantidKernel/Logger.h"
 #include "MantidKernel/TimeROI.h"
 #include "MantidKernel/Unit.h"
+#include "MantidKernel/WarningSuppressions.h"
 
 #ifdef _MSC_VER
 // qualifier applied to function type has no meaning; ignored
@@ -28,6 +29,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <ranges>
 #include <stdexcept>
 
 using std::ostream;
@@ -1269,8 +1271,11 @@ EventSortType EventList::getSortType() const { return this->order; }
  * Does nothing if sorted otherwise or unsorted.
  * */
 void EventList::reverse() {
-  // reverse the histogram bin parameters
-  MantidVec &x = dataX();
+  // reverse the histogram bin parameters. Changing X invalidates any histogram cached in the MRU,
+  // so drop it first -- this is what the deprecated dataX() used to do implicitly.
+  if (mru)
+    mru->deleteIndex(this);
+  auto &x = mutableX();
   std::reverse(x.begin(), x.end());
 
   // flip the events if they are tof sorted
@@ -1374,6 +1379,7 @@ size_t EventList::histogram_size() const {
  * view. This will NOT cause the histogram to be calculated.
  * @param X :: The vector of doubles to set as the histogram limits.
  */
+[[deprecated("The setX() method is deprecated in Mantid 7.0.  Use setSharedX() instead.")]]
 void EventList::setX(const Kernel::cow_ptr<HistogramData::HistogramX> &X) {
   m_histogram.setSharedX(X);
   if (mru)
@@ -1383,28 +1389,54 @@ void EventList::setX(const Kernel::cow_ptr<HistogramData::HistogramX> &X) {
 /** Deprecated, use mutableX() instead. Returns a reference to the x data.
  *  @return a reference to the X (bin) vector.
  */
+[[deprecated("The dataX() method is deprecated in Mantid 7.0.  Use mutableX() instead.")]]
 MantidVec &EventList::dataX() {
   if (mru)
     mru->deleteIndex(this);
-  return m_histogram.dataX();
+  // Handing out a mutable MantidVec would allow the length to be changed, so
+  // FixedLengthVector::mutableRawData() is protected and Histogram is its only friend. The
+  // deprecated legacy accessor is therefore the only way to express this.
+  ALLOW_DEPRECATED(return m_histogram.dataX());
 }
 
 /** Deprecated, use x() instead. Returns a const reference to the x data.
  *  @return a reference to the X (bin) vector. */
-const MantidVec &EventList::dataX() const { return m_histogram.dataX(); }
+[[deprecated("The dataX() method is deprecated in Mantid 7.0.  Use x() instead.")]]
+const MantidVec &EventList::dataX() const {
+  return m_histogram.x().rawData();
+}
 
 /// Deprecated, use x() instead. Returns the x data const
-const MantidVec &EventList::readX() const { return m_histogram.x().rawData(); }
+[[deprecated("The readX() method is deprecated in Mantid 7.0.  Use x() instead.")]]
+const MantidVec &EventList::readX() const {
+  return m_histogram.x().rawData();
+}
 
 /// Deprecated, use sharedX() instead. Returns a pointer to the x data
-Kernel::cow_ptr<HistogramData::HistogramX> EventList::ptrX() const { return m_histogram.sharedX(); }
+[[deprecated("The sharedX() method is deprecated in Mantid 7.0.  Use sharedX() instead,")]]
+Kernel::cow_ptr<HistogramData::HistogramX> EventList::ptrX() const {
+  return m_histogram.sharedX();
+}
 
 /// Deprecated, use mutableDx() instead.
-MantidVec &EventList::dataDx() { return m_histogram.dataDx(); }
+GNU_DIAG_OFF("deprecated-declarations")
+MSVC_DIAG_OFF(4996)
+[[deprecated("The dataDx() method is deprecated in Mantid 7.0.  Use mutableDx() instead.")]]
+MantidVec &EventList::dataDx() {
+  return m_histogram.dataDx();
+}
+MSVC_DIAG_ON(4996)
+GNU_DIAG_ON("deprecated-declarations")
 /// Deprecated, use dx() instead.
-const MantidVec &EventList::dataDx() const { return m_histogram.dataDx(); }
+[[deprecated("The dataDx() method is deprecated in Mantid 7.0.  Use dx() instead.")]]
+const MantidVec &EventList::dataDx() const {
+  return m_histogram.dx().rawData();
+}
 /// Deprecated, use dx() instead.
-const MantidVec &EventList::readDx() const { return m_histogram.readDx(); }
+[[deprecated("The readDx() method is deprecated in Mantid 7.0.  Use dx() instead.")]]
+const MantidVec &EventList::readDx() const {
+  return m_histogram.dx().rawData();
+}
 
 // ==============================================================================================
 // --- Return Data Vectors --------------------------------------------------
@@ -1419,7 +1451,7 @@ MantidVec *EventList::makeDataY() const {
   auto Y = new MantidVec();
   MantidVec E;
   // Generate the Y histogram while skipping the E if possible.
-  generateHistogram(readX(), *Y, E, true);
+  generateHistogram(x().rawData(), *Y, E, true);
   return Y;
 }
 
@@ -1431,7 +1463,7 @@ MantidVec *EventList::makeDataY() const {
 MantidVec *EventList::makeDataE() const {
   MantidVec Y;
   auto E = new MantidVec();
-  generateHistogram(readX(), Y, *E);
+  generateHistogram(x().rawData(), Y, *E);
   // Y is unused.
   return E;
 }
@@ -1489,7 +1521,7 @@ Kernel::cow_ptr<HistogramData::HistogramY> EventList::sharedY() const {
   if (!yData) {
     MantidVec Y;
     MantidVec E;
-    this->generateHistogram(readX(), Y, E);
+    this->generateHistogram(x().rawData(), Y, E);
 
     // Create the MRU object
     yData = Kernel::make_cow<HistogramData::HistogramY>(std::move(Y));
@@ -1520,7 +1552,7 @@ Kernel::cow_ptr<HistogramData::HistogramE> EventList::sharedE() const {
     // Now use that to get E -- Y values are generated from another function
     MantidVec Y_ignored;
     MantidVec E;
-    this->generateHistogram(readX(), Y_ignored, E);
+    this->generateHistogram(x().rawData(), Y_ignored, E);
     eData = Kernel::make_cow<HistogramData::HistogramE>(std::move(E));
 
     // Lets save it in the MRU
@@ -2856,8 +2888,11 @@ void EventList::integrate(const double minX, const double maxX, const bool entir
  * positive = unchanged, negative = reverse.
  */
 void EventList::convertTof(std::function<double(double)> func, const int sorting) {
-  // fix the histogram parameter
-  MantidVec &x = dataX();
+  // fix the histogram parameter. Changing X invalidates any histogram cached in the MRU, so drop
+  // it first -- this is what the deprecated dataX() used to do implicitly.
+  if (mru)
+    mru->deleteIndex(this);
+  auto &x = mutableX();
   transform(x.cbegin(), x.cend(), x.begin(), func);
 
   // do nothing if sorting > 0
@@ -2978,10 +3013,8 @@ template <class T> void EventList::addPulsetimeHelper(std::vector<T> &events, co
  * @param seconds :: The set of values to shift the pulsetime by, in seconds
  */
 template <class T> void EventList::addPulsetimesHelper(std::vector<T> &events, const std::vector<double> &seconds) {
-  auto eventIterEnd{events.end()};
-  auto secondsIter{seconds.cbegin()};
-  for (auto eventIter = events.begin(); eventIter < eventIterEnd; ++eventIter, ++secondsIter) {
-    eventIter->m_pulsetime += *secondsIter;
+  for (auto &&[event, offset] : std::views::zip(events, seconds)) {
+    event.m_pulsetime += offset;
   }
 }
 

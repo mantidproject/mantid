@@ -176,7 +176,7 @@ void CalculateFlatBackground::exec() {
       wasCounts = true;
       histogram.convertToFrequencies();
     }
-    bool skipCalculation = std::find(wsInds.cbegin(), wsInds.cend(), i) == wsInds.cend();
+    bool skipCalculation = !std::ranges::contains(wsInds, i);
     if (!skipCalculation && skipMonitors) {
       const auto &spectrumInfo = inputWS->spectrumInfo();
       if (!spectrumInfo.hasDetectors(i)) {

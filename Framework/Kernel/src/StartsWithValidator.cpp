@@ -5,12 +5,35 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidKernel/StartsWithValidator.h"
+#include "MantidKernel/WarningSuppressions.h"
 #include <algorithm>
 #ifndef Q_MOC_RUN
 #include <memory>
 #endif
+#include <sstream>
 
 namespace Mantid::Kernel {
+
+template <> std::string ListValidator<std::string>::checkValidity(const std::string &value) const {
+  if (std::ranges::contains(m_allowedValues, value)) {
+    return "";
+  }
+  if (value.empty())
+    return "Select a value";
+  if (isAlias(value))
+    return "_alias";
+  std::ostringstream os;
+  os << "The value \"" << value << "\" is not in the list of allowed values";
+  return os.str();
+}
+
+/// @cond
+GNU_DIAG_OFF("attributes")
+template class MANTID_KERNEL_DLL ListValidator<std::string>;
+template class MANTID_KERNEL_DLL TypedValidator<std::string>;
+GNU_DIAG_ON("attributes")
+/// @endcond
+
 /**
  * Constructor.
  * @param values :: A vector with the allowed values.

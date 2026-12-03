@@ -337,7 +337,7 @@ def set_perspective(plot_axes, workspace=None, beam_direction=None):
         plot_axes.view_init(vertical_axis="y", elev=30, azim=-135)
         raise Exception("set_perspective must be called with either beam_direction or a workspace")
     if direction_not_valid(beam_direction):
-        frame = workspace.getInstrument().getReferenceFrame()
+        frame = workspace.getReferenceFrame()
         if frame.pointingUpAxis() == "Y" and frame.pointingAlongBeamAxis() == "Z":
             # almost all instruments have this instrument reference frame
             beam_direction = "Z"
@@ -418,20 +418,17 @@ def greater_limits(new_limits, old_limits):
     return [min_x, min_y, min_z, max_x, max_y, max_z]
 
 
-def calculate_beam_direction(source, sample):
-    source_position = source.getPos()
-    sample_position = sample.getPos()
+def calculate_beam_direction(source_position, sample_position):
     beam_vector = sample_position - source_position
     return beam_vector
 
 
 def add_beam_arrow(plot_axes, workspace):
     # Add arrow along beam direction
-    source = workspace.getInstrument().getSource()
-    sample = workspace.getInstrument().getSample()
-    if source is not None and sample is not None:
+    component_info = workspace.componentInfo()
+    if component_info.hasSource() and component_info.hasSample():
         beam_origin = plot_axes.get_xlim3d()[0], plot_axes.get_ylim3d()[0], plot_axes.get_zlim3d()[0]
-        beam_direction = calculate_beam_direction(source, sample)
+        beam_direction = calculate_beam_direction(component_info.sourcePosition(), component_info.samplePosition())
         add_arrow(plot_axes, beam_direction, origin=beam_origin)
 
 

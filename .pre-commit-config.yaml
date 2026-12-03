@@ -32,7 +32,7 @@ repos:
     hooks:
       - id: gitleaks
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: v22.1.8
+    rev: v23.1.5
     hooks:
     - id: clang-format
       exclude: Testing/Tools/cxxtest|tools|qt/icons/resources/
@@ -42,7 +42,7 @@ repos:
     hooks:
       - id: cmake-missing-pytest-files
         # Exclude sphinx / template file
-        exclude: test_doctest.py|python_export_maker.py
+        exclude: test_doctest.py|test_release_notes.py|python_export_maker.py
       - id: mantid-release-note-check
         files: docs\/source\/release\/v\d+\.\d+\.\d+\/.*\/.*\.rst
 
@@ -53,7 +53,7 @@ repos:
     #- id: cmake-lint <- not ready yet
 
   - repo: https://github.com/rstcheck/rstcheck
-    rev: v6.3.0
+    rev: v6.3.1
     hooks:
       - id: rstcheck
         additional_dependencies: [sphinx]
@@ -76,7 +76,7 @@ repos:
         - mdformat-ruff # ruff format code snippets
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.2
+    rev: v0.17.6
     # ruff must appear before black in the list of hooks
     hooks:
       - id: ruff-check
@@ -112,3 +112,11 @@ repos:
         pass_filenames: false
         # a note can be orphaned by a change to a page that the filter would not have matched, so always check
         always_run: true
+
+  - repo: https://github.com/codespell-project/codespell
+    # Configuration for codespell is in pyproject.toml
+    rev: v2.4.3
+    hooks:
+      - id: codespell
+        # Initially limited to documentation; extend as other areas get fixed
+        files: ^(dev-docs|docs)/

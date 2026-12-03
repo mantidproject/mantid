@@ -195,7 +195,7 @@ public:
     std::set<unsigned int> skip1{peakm, peak, peakp};
     for (unsigned int i = 0; i < nbins; i++) {
       // except at the peak points, all equal
-      if (!skip1.count(i)) {
+      if (!skip1.contains(i)) {
         TS_ASSERT_DELTA(Ybank1[i], Ybank1in[i], 0.00001);
       }
     }
@@ -221,7 +221,7 @@ public:
     std::set<unsigned int> skip2{peak2m, peakm, peak, peakp, peak2p};
     for (unsigned int i = 0; i < nbins; i++) {
       // except at the peak points, all equal
-      if (!skip2.count(i)) {
+      if (!skip2.contains(i)) {
         TS_ASSERT_DELTA(Ybank2[i], Ybank2in[i], 0.00001);
       }
     }

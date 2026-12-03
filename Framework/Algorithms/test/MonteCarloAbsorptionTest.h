@@ -26,6 +26,7 @@
 #include "MantidKernel/UnitFactory.h"
 #include "MantidKernel/WarningSuppressions.h"
 
+#include "SampleFrameEquivalence.h"
 #include <cxxtest/TestSuite.h>
 #include <gmock/gmock.h>
 
@@ -303,6 +304,11 @@ public:
     TS_ASSERT_DELTA(calculatedAttFactor2, yData[1], delta);
     const double calculatedAttFactorSD2 = sqrt(calculatedAttFactorSq2 - pow(calculatedAttFactor2, 2));
     TS_ASSERT_DELTA(calculatedAttFactorSD2, attenuationFactorsSD2, delta);
+  }
+
+  void test_Both_Ways_Of_Orienting_The_Sample_Agree() {
+    SampleFrameEquivalence::assertFramesAgree(SampleFrameEquivalence::rotationY(30.0),
+                                              [this](const auto &r, bool baked) { return runOverPlate(r, baked); });
   }
 
   void test_Workspace_With_Just_Sample_For_Direct() {
@@ -801,25 +807,17 @@ private:
 
   protected:
     std::shared_ptr<Mantid::Algorithms::IMCAbsorptionStrategy>
-    createStrategy(std::shared_ptr<Mantid::Algorithms::IMCInteractionVolume> interactionVol,
-                   const Mantid::Algorithms::IBeamProfile &beamProfile, Mantid::Kernel::DeltaEMode::Type EMode,
-                   const size_t nevents, const size_t maxScatterPtAttempts,
-                   const bool regenerateTracksForEachLambda) override {
-      UNUSED_ARG(interactionVol);
-      UNUSED_ARG(beamProfile);
-      UNUSED_ARG(EMode);
-      UNUSED_ARG(nevents);
-      UNUSED_ARG(maxScatterPtAttempts);
-      UNUSED_ARG(regenerateTracksForEachLambda);
+    createStrategy([[maybe_unused]] std::shared_ptr<Mantid::Algorithms::IMCInteractionVolume> interactionVol,
+                   [[maybe_unused]] const Mantid::Algorithms::IBeamProfile &beamProfile,
+                   [[maybe_unused]] Mantid::Kernel::DeltaEMode::Type EMode, [[maybe_unused]] const size_t nevents,
+                   [[maybe_unused]] const size_t maxScatterPtAttempts,
+                   [[maybe_unused]] const bool regenerateTracksForEachLambda) override {
       return m_MCAbsorptionStrategy;
     }
     std::shared_ptr<Mantid::Algorithms::SparseWorkspace>
-    createSparseWorkspace(const Mantid::API::MatrixWorkspace &modelWS, const size_t wavelengthPoints, const size_t rows,
-                          const size_t columns) override {
-      UNUSED_ARG(modelWS);
-      UNUSED_ARG(wavelengthPoints);
-      UNUSED_ARG(rows);
-      UNUSED_ARG(columns);
+    createSparseWorkspace([[maybe_unused]] const Mantid::API::MatrixWorkspace &modelWS,
+                          [[maybe_unused]] const size_t wavelengthPoints, [[maybe_unused]] const size_t rows,
+                          [[maybe_unused]] const size_t columns) override {
       return m_SparseWorkspace;
     }
 
@@ -851,6 +849,21 @@ private:
     }
     mcabs->execute();
     return getOutputWorkspace(mcabs);
+  }
+
+  /// Run the correction over a plate sample held in the given frame, with a fixed seed so two runs
+  /// over identical geometry give identical numbers.
+  Mantid::HistogramData::HistogramY runOverPlate(const Mantid::Kernel::Matrix<double> &rotation, const bool baked) {
+    using Mantid::Kernel::DeltaEMode;
+    TestWorkspaceDescriptor wsProps = {1, 2, false, Environment::CubeSampleOnly, DeltaEMode::Elastic, -1};
+    auto testWS = setUpWS(wsProps);
+    SampleFrameEquivalence::setSample(*testWS, rotation, baked);
+    auto mcAbsorb = createAlgorithm();
+    mcAbsorb->setProperty("EventsPerPoint", 2000);
+    mcAbsorb->setProperty("SeedValue", 123456789);
+    mcAbsorb->setProperty("InputWorkspace", testWS);
+    mcAbsorb->execute();
+    return getOutputWorkspace(mcAbsorb)->getSpectrum(0).y();
   }
 
   Mantid::API::IAlgorithm_sptr createAlgorithm() {

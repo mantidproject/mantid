@@ -12,13 +12,13 @@
 #include "MantidKernel/V2D.h"
 #include "MantidKernel/V3D.h"
 
+#include <limits>
 #include <string>
 #include <typeinfo>
 #include <vector>
 
 namespace Poco {
 namespace XML {
-class Attributes;
 class XMLWriter;
 } // namespace XML
 } // namespace Poco
@@ -140,8 +140,6 @@ public:
   // one for each type, luckily there won't be too many
   /// Return the parameter names
   std::set<std::string> getParameterNames(bool recursive = true) const override;
-  /// return the parameter names and the component they are from
-  std::map<std::string, ComponentID> getParameterNamesByComponent() const override;
   /// Returns a boolean indicating if the component has the named parameter
   bool hasParameter(const std::string &name, bool recursive = true) const override;
 
@@ -177,6 +175,10 @@ public:
    * is not found
    */
   std::string getParameterType(const std::string &pname, bool recursive = true) const override {
+    if (!m_map) {
+      // Not parametrized = no parameters
+      return std::string("");
+    }
     Parameter_sptr param;
     if (recursive) {
       param = m_map->getRecursive(this, pname);
@@ -294,7 +296,6 @@ public:
   /** Returns the bare pointer to the IComponent parent */
   const IComponent *getBareParent() const override { return m_parent; }
 
-  virtual void readXMLAttributes(const Poco::XML::Attributes &attr);
   virtual void writeXML(Poco::XML::XMLWriter &writer) const;
   virtual void appendXML(std::ostream &xmlStream) const;
 
@@ -302,7 +303,7 @@ public:
 
   virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
   bool hasComponentInfo() const;
-  size_t index() const;
+  size_t index() const override;
 
 protected:
   /// Parent component in the tree
@@ -359,6 +360,14 @@ protected:
   /// Swap the current references to the un-parameterized component and
   /// parameter map for new ones
   void swap(const Component *base, const ParameterMap *pmap);
+
+private:
+  friend class InstrumentVisitor;
+  friend class Instrument;
+  /// Index of the unparametrized component in its instrument's ComponentInfo. Set by InstrumentVisitor when the
+  /// finished tree is walked to cache its beamline, or by Instrument::fromBeamline. A copy carries the original's index
+  /// until its own tree is walked; it is only read for a tree whose beamline has been cached.
+  mutable std::size_t m_index{std::numeric_limits<std::size_t>::max()};
 };
 
 } // namespace Geometry

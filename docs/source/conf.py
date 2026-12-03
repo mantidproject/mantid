@@ -1,5 +1,4 @@
 # -*- mode: python -*-
-# -*- coding: utf-8 -*-
 # All configuration values have a default; values that are commented out
 # serve to show the default.
 
@@ -62,6 +61,7 @@ extensions = [
     "mantiddoc.directives.summary",
     "mantiddoc.autodoc",
     "mantiddoc.doctest",
+    "mantiddoc.release_notes",
     # myst_parser enables markdown support
     "myst_parser",
 ]
@@ -162,6 +162,7 @@ html_theme = "mantid_sphinx_theme"
 
 # Path to static files
 html_static_path = ["_static"]
+html_css_files = ["custom.css"]
 
 # -- Options for Epub output ---------------------------------------------------
 # This flag determines if a toc entry is inserted again at the beginning of its nested toc listing.

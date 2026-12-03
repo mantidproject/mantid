@@ -11,8 +11,7 @@
 #include "MantidAPI/Run.h"
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidAPI/WorkspaceFactory.h"
-#include "MantidGeometry/IDetector.h"
-#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidHistogramData/LinearGenerator.h"
@@ -228,8 +227,7 @@ void ReflectometryReductionOne2::exec() {
 
   // Cache the spectrum info and reference frame
   m_spectrumInfo = &m_runWS->spectrumInfo();
-  auto instrument = m_runWS->getInstrument();
-  m_refFrame = instrument->getReferenceFrame();
+  m_refFrame = m_runWS->getReferenceFrame();
   m_partialBins = getProperty("IncludePartialBins");
 
   // Find and cache detector groups and theta0
@@ -276,9 +274,7 @@ double ReflectometryReductionOne2::getDetectorTwoThetaRange(const size_t spectru
   const V3D detSample = m_spectrumInfo->position(spectrumIdx) - m_spectrumInfo->samplePosition();
   const double beamOffset = m_refFrame->vecPointingAlongBeam().scalar_prod(detSample);
   // Get the bounding box for this detector/group
-  BoundingBox boundingBox;
-  auto detector = m_runWS->getDetector(spectrumIdx);
-  detector->getBoundingBox(boundingBox);
+  BoundingBox const boundingBox = m_spectrumInfo->boundingBox(spectrumIdx);
   // Get the top and bottom on the axis pointing up
   const double top = getBoundingBoxExtent(boundingBox, m_refFrame->pointingUp(), true);
   const double bottom = getBoundingBoxExtent(boundingBox, m_refFrame->pointingUp(), false);
@@ -625,7 +621,7 @@ bool ReflectometryReductionOne2::useDetectorAngleForQConversion(const MatrixWork
   // Note that when summing in lambda it is not allowed to pass ThetaIn with
   // multiple groups, so we can assume we only have one group (i.e. one output
   // spectrum) here.
-  bool const singleDetector = ws->getDetector(0)->nDets() <= 1;
+  bool const singleDetector = ws->spectrumInfo().spectrumDefinition(0).size() <= 1;
   if (singleDetector)
     return true;
 
@@ -961,7 +957,7 @@ MatrixWorkspace_sptr ReflectometryReductionOne2::constructIvsLamWS(const MatrixW
     // Set the detector ID from the twoThetaR detector.
     const size_t twoThetaRIdx = twoThetaRDetectorIdx(detectors);
     auto &outSpec = outputWS->getSpectrum(groupIdx);
-    const detid_t twoThetaRDetID = m_spectrumInfo->detector(twoThetaRIdx).getID();
+    const detid_t twoThetaRDetID = m_spectrumInfo->firstDetectorID(twoThetaRIdx);
     outSpec.clearDetectorIDs();
     outSpec.addDetectorID(twoThetaRDetID);
     // Set the spectrum number from the twoThetaR detector
@@ -1058,9 +1054,8 @@ void ReflectometryReductionOne2::sumInQProcessValue(const int inputIdx, const do
                                                     const size_t outSpecIdx, const MatrixWorkspace_sptr &IvsLam,
                                                     std::vector<double> &outputE) {
 
-  // Check whether there are any counts (if not, nothing to share)
   const double inputCounts = inputY[inputIdx];
-  if (inputCounts <= 0.0 || std::isnan(inputCounts) || std::isinf(inputCounts)) {
+  if (std::isnan(inputCounts) || std::isinf(inputCounts)) {
     return;
   }
   // Get the bin width and the bin centre
@@ -1133,7 +1128,7 @@ void ReflectometryReductionOne2::sumInQShareCounts(const double inputCounts, con
       // Projection to a single value. Put all counts in the overlapping output
       // bin.
       outputY[outIdx] += inputCounts;
-      outputE[outIdx] += inputCounts;
+      outputE[outIdx] += inputErr;
     }
   }
 }

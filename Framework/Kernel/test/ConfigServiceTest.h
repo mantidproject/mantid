@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <ranges>
 #include <regex>
 #include <string>
 
@@ -157,10 +158,8 @@ public:
 
     TS_ASSERT_LESS_THAN(0, names.size());
     TS_ASSERT_EQUALS(facilities.size(), names.size());
-    auto itFacilities = facilities.begin();
-    auto itNames = names.begin();
-    for (; itFacilities != facilities.end(); ++itFacilities, ++itNames) {
-      TS_ASSERT_EQUALS(*itNames, (**itFacilities).name());
+    for (const auto &[facility, name] : std::views::zip(facilities, names)) {
+      TS_ASSERT_EQUALS(name, facility->name());
     }
   }
 
@@ -432,7 +431,7 @@ public:
     const std::string contents = readFile(settings.getUserFilename());
     // No mention of mantid.legs but not empty
     TS_ASSERT(!contents.empty());
-    TS_ASSERT(contents.find("mantid.legs") == std::string::npos);
+    TS_ASSERT(!contents.contains("mantid.legs"));
 
     try {
       std::filesystem::rename(userFileBackup, settings.getUserFilename());
@@ -472,8 +471,8 @@ public:
     settings.saveConfig(settings.getUserFilename());
     const std::string contents = readFile(settings.getUserFilename());
     TS_ASSERT(!contents.empty());
-    TS_ASSERT(contents.find(garbage) == std::string::npos);
-    TS_ASSERT(contents.find(keeps) != std::string::npos);
+    TS_ASSERT(!contents.contains(garbage));
+    TS_ASSERT(contents.contains(keeps));
 
     // restore the old file
     try {

@@ -95,7 +95,7 @@ template <typename T> T reportEvery(const T &maxReports, const T &maxIterations)
 // Helper function for determining if a set contains a specific value.
 template <typename Container>
 bool does_contain_key(const Container &container, const typename Container::key_type &value) {
-  return container.find(value) != container.end();
+  return container.contains(value);
 }
 
 using EdgeIndexPair = boost::tuple<size_t, size_t>;
@@ -280,8 +280,8 @@ ClusterMap ConnectedComponentLabeling::calculateDisjointTree(const IMDHistoWorks
     // PARALLEL_FOR_NO_WSP_CHECK()
     for (int i = 0; i < m_nThreadsToUse; ++i) {
       API::IMDIterator *iterator = iterators[i].get();
-      boost::scoped_ptr<BackgroundStrategy> strategy(baseStrategy->clone()); // local strategy
-      VecEdgeIndexPair &edgeVec = parallelEdgeVec[i];                        // local edge indexes
+      std::unique_ptr<BackgroundStrategy> strategy(baseStrategy->clone()); // local strategy
+      VecEdgeIndexPair &edgeVec = parallelEdgeVec[i];                      // local edge indexes
 
       const size_t startLabel = m_startId + (i * maxClustersPossible); // Ensure that label ids are
                                                                        // totally unique within each

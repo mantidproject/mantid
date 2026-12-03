@@ -20,6 +20,7 @@ set(TEST_FILES
     RunsTable/RunsTablePresenterGroupInsertionTest.h
     RunsTable/RunsTablePresenterRowInsertionTest.h
     RunsTable/RunsTablePresenterProcessingTest.h
+    RunsTable/AdjustedAngleTest.h
     RunsTable/RunsTablePresenterDisplayTest.h
     RunsTable/RunsTablePresenterGroupDeletionTest.h
     RunsTable/RunsTablePresenterMergeJobsTest.h
@@ -36,10 +37,19 @@ set(TEST_FILES
     Common/DecoderTest.h
     Common/DetectorTest.h
     Common/EncoderTest.h
+    Common/PlotOptionsProviderTest.h
+    Common/GroupHelperTest.h
     Common/PlotterTest.h
     Experiment/ExperimentPresenterTest.h
     Experiment/LookupTableValidatorTest.h
     Experiment/ExperimentOptionDefaultsTest.h
+    Plotting/PlottingModelTest.h
+    Plotting/PlottingPresenterTest.h
+    Plotting/PlottingViewStateProviderTest.h
+    Plotting/PlottingWorkspaceTreeTest.h
+    Plotting/QtActiveFigureMonitorTest.h
+    Plotting/QtPlottingViewTest.h
+    Plotting/PlottingWorkspaceTreePresenterTest.h
     Reduction/BatchLookupIndexTest.h
     Reduction/LookupTableTest.h
     Reduction/ReductionJobsMergeTest.h
@@ -53,6 +63,8 @@ set(TEST_FILES
     Preview/PreviewJobManagerTest.h
     Preview/PreviewModelTest.h
     Preview/PreviewPresenterTest.h
+    Preview/QtPreviewDockedWidgetsTest.h
+    Preview/QtPreviewViewTest.h
     Preview/PreviewSettingsTest.h
 )
 
@@ -72,6 +84,11 @@ mtd_add_qt_tests(
 )
 
 add_framework_test_helpers(MantidScientificInterfacesISISReflectometryTestQt${MANTID_QT_VERSION})
+
+target_sources(
+  MantidScientificInterfacesISISReflectometryTestQt${MANTID_QT_VERSION}
+  PRIVATE Plotting/PlottingWorkspaceTreeTestHelpers.h
+)
 
 if(TARGET GTest::gmock AND TARGET GTest::gtest)
 

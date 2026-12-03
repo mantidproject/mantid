@@ -46,9 +46,7 @@ std::vector<detail::TubeBuilder> findAndSortTubes(const Mantid::Geometry::IObjec
   }
 
   // Remove "tubes" with only 1 element
-  tubes.erase(
-      std::remove_if(tubes.begin(), tubes.end(), [](const detail::TubeBuilder &tube) { return tube.size() == 1; }),
-      tubes.end());
+  std::erase_if(tubes, [](const detail::TubeBuilder &tube) { return tube.size() == 1; });
 
   return tubes;
 }

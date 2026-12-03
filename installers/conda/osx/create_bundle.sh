@@ -189,7 +189,11 @@ fi
 bundle_name="$BUNDLE_PREFIX$suffix"
 bundle_icon="${ICON_DIR}/mantid_workbench$(echo $suffix | tr '[:upper:]' '[:lower:]').icns"
 bundle_dirname="$bundle_name".app
-bundle_contents="$BUILD_DIR"/"$bundle_dirname"/Contents
+# Assemble the bundle in a directory without the .app extension and rename it at the end.
+# macOS can block writes into a .app bundle while it is being filled, which made the conda
+# install below fail with "Operation not permitted".
+staging_dirname="$bundle_name".staging
+bundle_contents="$BUILD_DIR"/"$staging_dirname"/Contents
 echo "Building '$bundle_dirname' in '$BUILD_DIR' from '$conda_channel' conda channel"
 echo "Using bundle icon ${bundle_icon}"
 
@@ -225,7 +229,7 @@ if [ -z "$mantid_version" ]; then
 fi
 
 echo "Creating conda environment in '$bundle_conda_prefix'"
-CONDA_SUBDIR="$platform" "$CONDA_EXE" create --quiet --prefix "$bundle_conda_prefix" --copy \
+CONDA_SUBDIR="$platform" "$CONDA_EXE" create --prefix "$bundle_conda_prefix" --copy \
   --channel "$conda_channel" --channel conda-forge --channel $mantid_channel --yes \
   "mantidworkbench==${mantid_version}" \
   "mantiddocs==${mantid_version}" \
@@ -238,6 +242,7 @@ fixup_qt "$bundle_conda_prefix" "$HERE"/../common/qt.conf
 fixup_reexport_paths "$bundle_conda_prefix"
 add_resources "$bundle_contents" "$bundle_name" "$bundle_icon"
 create_plist "$bundle_contents" "$bundle_name" "$bundle_icon" "$mantid_version"
+mv "$BUILD_DIR"/"$staging_dirname" "$BUILD_DIR"/"$bundle_dirname"
 
 # Create DMG using `create-dmg` tool:
 # https://github.com/sindresorhus/create-dmg

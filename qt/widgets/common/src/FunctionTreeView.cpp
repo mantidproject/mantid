@@ -1512,10 +1512,8 @@ void FunctionTreeView::setBooleanAttribute(std::string const &attrName, bool val
  * @param attrName :: Attribute name
  * @param value :: New value
  */
-void FunctionTreeView::setVectorAttribute(std::string const &attrName, std::vector<double> &value) {
-  UNUSED_ARG(attrName);
-  UNUSED_ARG(value);
-}
+void FunctionTreeView::setVectorAttribute([[maybe_unused]] std::string const &attrName,
+                                          [[maybe_unused]] std::vector<double> &value) {}
 /**
  * Get a value of a parameter
  * @param parameterName :: Parameter name
@@ -1895,8 +1893,7 @@ void FunctionTreeView::attributeChanged(QtProperty *prop) {
   // case we'd need to emit a function replaced signal. If its not one of these
   // attributes emit an attributeValueChanged signal.
   try {
-    if (std::find(REQUIRESRECONSTRUCTIONATTRIBUTES.begin(), REQUIRESRECONSTRUCTIONATTRIBUTES.end(),
-                  removePrefix(attributeName)) != REQUIRESRECONSTRUCTIONATTRIBUTES.end()) {
+    if (std::ranges::contains(REQUIRESRECONSTRUCTIONATTRIBUTES, removePrefix(attributeName))) {
       auto funProp = m_properties[prop].parent;
       if (!funProp)
         return;

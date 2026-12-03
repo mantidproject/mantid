@@ -7,11 +7,14 @@
 #pragma once
 
 #include "MantidBeamline/ComponentType.h"
+#include "MantidBeamline/PixelGridComponent.h"
+#include "MantidBeamline/StructuredGridComponent.h"
 #include "MantidGeometry/DllConfig.h"
 #include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include <Eigen/Geometry>
 #include <Eigen/StdVector>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <unordered_map>
 #include <utility>
@@ -31,6 +34,7 @@ class IDetector;
 class IObjComponent;
 class Instrument;
 class IObject;
+class ParameterInfo;
 class ParameterMap;
 class RectangularDetector;
 class ObjCompAssembly;
@@ -41,16 +45,12 @@ class ObjCompAssembly;
   This visitor ensures only minimal changes are required to any of the
   IComponent/Instrument1.0 hierachy in order to fully process it. It also
   eliminates the need for any dynamic casting. Note that InstrumentVisitor
-  provides accessors for the client to extract visited information such as
-  ComponentIDs.
+  provides accessors for the client to extract visited information.
 */
 class MANTID_GEOMETRY_DLL InstrumentVisitor : public Mantid::Geometry::ComponentVisitor {
 private:
   /// Detector indices
   std::shared_ptr<std::vector<detid_t>> m_orderedDetectorIds;
-
-  /// Detectors components always specified first
-  std::shared_ptr<std::vector<Mantid::Geometry::IComponent *>> m_componentIds;
 
   /// Detector indexes sorted by assembly
   std::shared_ptr<std::vector<size_t>> m_assemblySortedDetectorIndices;
@@ -69,9 +69,6 @@ private:
 
   /// Component ranges.
   std::shared_ptr<std::vector<std::pair<size_t, size_t>>> m_componentRanges;
-
-  /// Component ID -> Component Index map
-  std::shared_ptr<std::unordered_map<Mantid::Geometry::IComponent const *, size_t>> m_componentIdToIndexMap;
 
   /// Detector ID -> index mappings
   std::shared_ptr<const std::unordered_map<detid_t, size_t>> m_detectorIdToIndexMap;
@@ -124,12 +121,24 @@ private:
   /// Component names
   std::shared_ptr<std::vector<std::string>> m_names;
 
+  /// Side-by-side (unwrapped) instrument-view positions when declared in the IDF.
+  std::shared_ptr<std::map<size_t, Eigen::Vector2d>> m_sideBySideViewPositions;
+
+  /// Rectangular/Grid bank pixel-grid metadata
+  std::shared_ptr<std::map<size_t, Beamline::PixelGridComponent>> m_pixelGridComponents;
+
+  /// Pixel counts, ID numbering and pixel vertices of Structured banks, keyed by component index
+  std::shared_ptr<std::map<size_t, Beamline::StructuredGridComponent>> m_structuredGridComponents;
+
   void markAsSourceOrSample(Mantid::Geometry::IComponent *componentId, const size_t componentIndex);
 
-  std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers() const;
+  /// Rekey the ParameterMap's parameters from legacy component pointers to component indices.
+  std::shared_ptr<ParameterInfo> makeParameterInfo() const;
 
   /// Extract the common aspects relevant to all component types
   size_t commonRegistration(const Mantid::Geometry::IComponent &component);
+
+  void recordIndex(const Mantid::Geometry::IComponent &component, const size_t componentIndex) const;
 
 public:
   InstrumentVisitor(std::shared_ptr<const Instrument> instrument);
@@ -156,10 +165,6 @@ public:
 
   virtual size_t registerObjComponentAssembly(const ObjCompAssembly &obj) override;
 
-  std::shared_ptr<const std::vector<Mantid::Geometry::IComponent *>> componentIds() const;
-
-  std::shared_ptr<const std::unordered_map<Mantid::Geometry::IComponent const *, size_t>> componentIdToIndexMap() const;
-
   std::shared_ptr<const std::unordered_map<detid_t, size_t>> detectorIdToIndexMap() const;
   size_t size() const;
 
@@ -169,6 +174,9 @@ public:
   std::unique_ptr<Beamline::DetectorInfo> detectorInfo() const;
 
   std::shared_ptr<std::vector<detid_t>> detectorIds() const;
+
+  /// Make the wrappers from the data collected by walkInstrument(), which must be called first.
+  std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers() const;
 
   static std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
   makeWrappers(const Instrument &instrument, ParameterMap *pmap = nullptr);

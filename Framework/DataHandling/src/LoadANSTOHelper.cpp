@@ -13,9 +13,8 @@
 #include "MantidKernel/UnitFactory.h"
 #include "MantidNexus/NexusClasses.h"
 
-#include <boost/filesystem.hpp>
-
 #include <algorithm>
+#include <filesystem>
 #include <numeric>
 
 namespace Mantid::DataHandling::ANSTO {
@@ -158,8 +157,7 @@ EventCounter::EventCounter(const std::vector<bool> &roi, const size_t stride, co
 size_t EventCounter::numFrames() const { return m_framesValid; }
 double EventCounter::tofMin() const { return m_tofMin <= m_tofMax ? m_tofMin : 0.0; }
 double EventCounter::tofMax() const { return m_tofMin <= m_tofMax ? m_tofMax : 0.0; }
-void EventCounter::addEventImpl(size_t id, int64_t pulse, double tof) {
-  UNUSED_ARG(pulse);
+void EventCounter::addEventImpl(size_t id, [[maybe_unused]] int64_t pulse, double tof) {
   if (m_tofMin > tof)
     m_tofMin = tof;
   if (m_tofMax < tof)
@@ -521,7 +519,7 @@ int64_t epochRelDateTimeBase(int64_t epochInNanoSeconds) {
 }
 
 std::string extractWorkspaceTitle(const std::string &nxsFile) {
-  namespace fs = boost::filesystem;
+  namespace fs = std::filesystem;
   fs::path p = nxsFile;
   for (; !p.extension().empty();)
     p = p.stem();

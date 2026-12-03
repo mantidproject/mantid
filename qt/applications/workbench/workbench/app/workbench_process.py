@@ -9,11 +9,10 @@ import argparse
 import atexit
 import os
 import sys
-from sys import setswitchinterval
 from functools import partial
 
 from mantid.api import FrameworkManagerImpl
-from mantid.kernel import ConfigService, UsageService, version_str as mantid_version_str
+from mantid.kernel import ConfigService, UsageService, version_str as mantid_version_str, amend_config
 from mantidqt.utils.qt import plugins
 import mantidqt.utils.qt as qtutils
 import mantid.kernel.environment as mtd_env
@@ -21,7 +20,7 @@ import mantid.kernel.environment as mtd_env
 # Find Qt plugins for development builds on some platforms
 plugins.setup_library_paths()
 
-from qtpy.QtGui import QIcon, QSurfaceFormat  # noqa: E402
+from qtpy.QtGui import QIcon, QSurfaceFormat, QColor, QPalette  # noqa: E402
 from qtpy.QtWidgets import QApplication  # noqa: E402
 from qtpy.QtCore import QCoreApplication, Qt  # noqa: E402
 
@@ -30,11 +29,9 @@ from qtpy.QtCore import QCoreApplication, Qt  # noqa: E402
 from workbench.app.resource_loader import register_resources, cleanup_resources  # noqa: E402
 
 register_resources()
-from workbench.config import APPNAME, ORG_DOMAIN, ORGANIZATION  # noqa: E402
-from workbench.widgets.about.presenter import AboutPresenter  # noqa: E402
+from workbench.identity import APPNAME, ORG_DOMAIN, ORGANIZATION  # noqa: E402
 
 # Constants
-SYSCHECK_INTERVAL = 50
 ORIGINAL_SYS_EXIT = sys.exit
 ORIGINAL_STDERR = sys.stderr
 STACKTRACE_FILE = "workbench_stacktrace.txt"
@@ -65,10 +62,21 @@ def qapplication():
         # Don't try to use the system GTK palette instead apply the standard theme palette
         if mtd_env.is_linux():
             app.setPalette(app.style().standardPalette())
+        elif mtd_env.is_windows():
+            from qtpy.QtCore import Qt as QtCore_Qt  # Qt.ColorScheme lives here
+
+            if app.styleHints().colorScheme() == QtCore_Qt.ColorScheme.Dark:
+                app.setStyle("Fusion")
+                palette = app.palette()
+                if hasattr(QPalette.ColorRole, "Accent"):
+                    palette.setColor(QPalette.ColorRole.Accent, QColor("#9a9a9a"))  # ticked fill
+                app.setPalette(palette)
         app.setOrganizationName(ORGANIZATION)
         app.setOrganizationDomain(ORG_DOMAIN)
         app.setApplicationName(APPNAME)
         app.setApplicationVersion(mantid_version_str())
+        # Default icon for every window, e.g. interfaces, that does not set its own
+        app.setWindowIcon(QIcon(":/images/MantidIcon.ico"))
         # Spin up the usage service and set the name for the usage reporting
         # The report is sent when the FrameworkManager kicks up
         UsageService.setApplicationName(APPNAME)
@@ -117,6 +125,8 @@ def create_and_launch_workbench(app, command_line_options):
         # MainWindow needs to be imported locally to ensure the matplotlib
         # backend is not imported too early.
         from workbench.app.mainwindow import MainWindow
+        from workbench.widgets.about.presenter import AboutPresenter
+        from workbench.widgets.update_notification.presenter import UpdateNotificationPresenter
 
         # The ordering here is very delicate. Test thoroughly when
         # changing anything!
@@ -143,9 +153,15 @@ def create_and_launch_workbench(app, command_line_options):
         # Setup widget layouts etc. mantid.simple cannot be used before this
         # or the log messages don't get through to the widget
         main_window.setup()
+
+        notify_update_popup = ConfigService.getString("CheckMantidVersion.NotifyUpdateOnStartup").lower() in ("1", "on", "true")
+        update_check_popup = ConfigService.getString("CheckMantidVersion.OnStartup").lower() in ("1", "on", "true")
+        config_overrides = {"CheckMantidVersion.OnStartup": "0"} if notify_update_popup and update_check_popup else {}
+
         # start mantid
         main_window.set_splash("Initializing mantid framework")
-        FrameworkManagerImpl.Instance()
+        with amend_config(**config_overrides):
+            FrameworkManagerImpl.Instance()
         main_window.post_mantid_init()
 
         if main_window.splash:
@@ -179,6 +195,10 @@ def create_and_launch_workbench(app, command_line_options):
         if not (command_line_options.execute or command_line_options.quit):
             if AboutPresenter.should_show_on_startup():
                 AboutPresenter(main_window).show()
+
+            if notify_update_popup:
+                main_window.update_notifier = UpdateNotificationPresenter(main_window)
+                main_window.update_notifier.check_for_update()
 
         # lift-off!
         exit_value = app.exec()
@@ -219,9 +239,6 @@ def initialise_qapp_and_launch_workbench(command_line_options):
             command_line_options.script = None
 
     app = initialize()
-    # the default sys check interval leads to long lags
-    # when request scripts to be aborted
-    setswitchinterval(SYSCHECK_INTERVAL)
 
     create_and_launch_workbench(app, command_line_options)
 

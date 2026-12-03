@@ -59,6 +59,12 @@ public:
   void setComponentLinks(std::shared_ptr<Geometry::Instrument> &instrument, Poco::XML::Element *pRootElem,
                          Kernel::ProgressBase *progress = nullptr, const std::string &requestedDate = std::string());
 
+  /// As above, but collect the parameters into 'logfileCache' rather than into the instrument's own
+  /// cache, so that the instrument is not modified
+  void setComponentLinks(const std::shared_ptr<const Geometry::Instrument> &instrument, Poco::XML::Element *pRootElem,
+                         InstrumentParameterCache &logfileCache, Kernel::ProgressBase *progress = nullptr,
+                         const std::string &requestedDate = std::string());
+
   std::string getMangledName();
 
   /// Get parent component element of location element
@@ -189,8 +195,7 @@ private:
   /// elements with \<cuboid\>'s
   /// (note for now this will only work for \<cuboid\>'s and when necessary this
   /// can be extended).
-  void adjust(Poco::XML::Element *pElem, const std::map<std::string, bool> &isTypeAssembly,
-              std::map<std::string, Poco::XML::Element *> &getTypeElement);
+  void adjust(Poco::XML::Element *pElem, std::map<std::string, Poco::XML::Element *> &getTypeElement);
 
   /// Take as input a \<locations\> element. Such an element is a short-hand
   /// notation for a sequence of \<location\> elements.
@@ -243,8 +248,9 @@ public: // for testing
   Kernel::V3D getAbsolutPositionInCompCoorSys(Geometry::ICompAssembly *comp, Kernel::V3D);
 
 private:
-  /// Reads from a cache file.
-  void applyCache(const IDFObject_const_sptr &cacheToApply);
+  /// Reads from a cache file. Returns false, and deletes the cache file, if it
+  /// cannot be read.
+  bool applyCache(const IDFObject_const_sptr &cacheToApply);
 
   /// Write out a cache file.
   CachingOption writeAndApplyCache(IDFObject_const_sptr firstChoiceCache, IDFObject_const_sptr fallBackCache);
@@ -334,6 +340,11 @@ private:
   /// A map containing the neutronic position for each detector. Used when
   /// m_indirectPositions is true.
   std::map<Geometry::IComponent *, Poco::XML::Element *> m_neutronicPos;
+
+  /// True if the IDF has \<indirect-neutronic-positions-mixed/\> tag set,
+  /// allowing detectors without \<neutronic\> tags to keep their physical
+  /// positions rather than being removed from the neutronic instrument.
+  bool m_mixedNeutronicPositions;
 
   /** Stripped down vector that holds position in terms of spherical
    * coordinates,

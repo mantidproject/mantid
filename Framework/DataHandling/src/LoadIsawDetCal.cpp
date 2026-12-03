@@ -19,7 +19,6 @@
 
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
-#include "MantidGeometry/Instrument/RectangularDetector.h"
 
 #include "MantidKernel/Strings.h"
 #include "MantidKernel/V3D.h"
@@ -74,12 +73,12 @@ std::string getBankName(const std::string &bankPart, const int idnum) {
 std::string getInstName(const API::Workspace_const_sptr &wksp) {
   MatrixWorkspace_const_sptr matrixWksp = std::dynamic_pointer_cast<const MatrixWorkspace>(wksp);
   if (matrixWksp) {
-    return matrixWksp->getInstrument()->getName();
+    return matrixWksp->getInstrumentName();
   }
 
   PeaksWorkspace_const_sptr peaksWksp = std::dynamic_pointer_cast<const PeaksWorkspace>(wksp);
   if (peaksWksp) {
-    return peaksWksp->getInstrument()->getName();
+    return peaksWksp->getInstrumentName();
   }
 
   throw std::runtime_error("Failed to determine instrument name");
@@ -121,6 +120,9 @@ void LoadIsawDetCal::exec() {
 
   std::string instname = inst->getName();
 
+  auto expInfoWS = std::dynamic_pointer_cast<ExperimentInfo>(ws);
+  auto &componentInfo = expInfoWS->mutableComponentInfo();
+
   const auto filenames = getFilenames();
 
   // Output summary to log file
@@ -129,44 +131,11 @@ void LoadIsawDetCal::exec() {
   std::ifstream input(filenames[0].c_str(), std::ios_base::in);
   std::string line;
   std::string detname;
-  // Build a list of Rectangular Detectors
-  std::vector<std::shared_ptr<RectangularDetector>> detList;
-  for (int i = 0; i < inst->nelements(); i++) {
-    std::shared_ptr<RectangularDetector> det;
-    std::shared_ptr<ICompAssembly> assem;
-    std::shared_ptr<ICompAssembly> assem2;
-
-    det = std::dynamic_pointer_cast<RectangularDetector>((*inst)[i]);
-    if (det) {
-      detList.emplace_back(det);
-    } else {
-      // Also, look in the first sub-level for RectangularDetectors (e.g. PG3).
-      // We are not doing a full recursive search since that will be very long
-      // for lots of pixels.
-      assem = std::dynamic_pointer_cast<ICompAssembly>((*inst)[i]);
-      if (assem) {
-        for (int j = 0; j < assem->nelements(); j++) {
-          det = std::dynamic_pointer_cast<RectangularDetector>((*assem)[j]);
-          if (det) {
-            detList.emplace_back(det);
-
-          } else {
-            // Also, look in the second sub-level for RectangularDetectors (e.g.
-            // PG3).
-            // We are not doing a full recursive search since that will be very
-            // long for lots of pixels.
-            assem2 = std::dynamic_pointer_cast<ICompAssembly>((*assem)[j]);
-            if (assem2) {
-              for (int k = 0; k < assem2->nelements(); k++) {
-                det = std::dynamic_pointer_cast<RectangularDetector>((*assem2)[k]);
-                if (det) {
-                  detList.emplace_back(det);
-                }
-              }
-            }
-          }
-        }
-      }
+  // Build a list of Rectangular/Grid Detectors (as component indices)
+  std::vector<size_t> detList;
+  for (size_t i = 0; i < componentInfo.size(); ++i) {
+    if (componentInfo.isGridDetector(i)) {
+      detList.emplace_back(i);
     }
   }
   std::unordered_set<int> uniqueBanks; // for CORELLI and WISH
@@ -174,10 +143,6 @@ void LoadIsawDetCal::exec() {
   if (instname == "WISH")
     bankPart = "WISHpanel";
   if (detList.empty()) {
-    // Get all components using ComponentInfo
-    auto expInfoWS = std::dynamic_pointer_cast<ExperimentInfo>(ws);
-    const auto &componentInfo = expInfoWS->componentInfo();
-
     // iterate over the top level components, which contain the banks
     size_t const rootIndex = componentInfo.root();
     auto const topChildren = componentInfo.children(rootIndex);
@@ -197,8 +162,6 @@ void LoadIsawDetCal::exec() {
     }
   }
 
-  auto expInfoWS = std::dynamic_pointer_cast<ExperimentInfo>(ws);
-  auto &componentInfo = expInfoWS->mutableComponentInfo();
   std::vector<ComponentScaling> rectangularDetectorScalings;
 
   while (std::getline(input, line)) {
@@ -207,10 +170,14 @@ void LoadIsawDetCal::exec() {
       std::stringstream(line) >> count >> mL1 >> mT0;
       setProperty("TimeOffset", mT0);
       // Convert from cm to m
-      if (instname == "WISH")
-        center(0.0, 0.0, -mL1, "undulator", ws, componentInfo);
-      else
-        center(0.0, 0.0, -mL1, "moderator", ws, componentInfo);
+      const std::string sourceName = instname == "WISH" ? "undulator" : "moderator";
+      size_t sourceIndex;
+      try {
+        sourceIndex = componentInfo.indexOfAny(sourceName);
+      } catch (const std::invalid_argument &) {
+        throw std::runtime_error("Component with name " + sourceName + " was not found.");
+      }
+      center(0.0, 0.0, -mL1, sourceIndex, componentInfo);
       // mT0 and time of flight are both in microsec
       if (mT0 != 0.0) {
         if (inputW) {
@@ -255,26 +222,23 @@ void LoadIsawDetCal::exec() {
           break;
       }
     }
-    std::shared_ptr<RectangularDetector> det;
     std::string bankName = getBankName(bankPart, id);
-    auto matchingDetector =
-        std::find_if(detList.begin(), detList.end(), [&bankName](const std::shared_ptr<RectangularDetector> &detector) {
-          return detector->getName() == bankName;
-        });
-    if (matchingDetector != detList.end()) {
-      det = *matchingDetector;
-    }
+    auto matchingDetector = std::find_if(detList.begin(), detList.end(), [&bankName, &componentInfo](size_t index) {
+      return componentInfo.name(index) == bankName;
+    });
 
     V3D rX(base_x, base_y, base_z);
     V3D rY(up_x, up_y, up_z);
 
-    if (det) {
-      detname = det->getName();
-      center(x, y, z, detname, ws, componentInfo);
+    if (matchingDetector != detList.end()) {
+      const size_t bankIndex = *matchingDetector;
+      detname = componentInfo.name(bankIndex);
+      center(x, y, z, bankIndex, componentInfo);
 
       ComponentScaling detScaling;
-      detScaling.scaleX = CM_TO_M * width / det->xsize();
-      detScaling.scaleY = CM_TO_M * height / det->ysize();
+      const auto grid = componentInfo.pixelGridComponent(bankIndex);
+      detScaling.scaleX = CM_TO_M * width / (grid.nX * grid.xStep);
+      detScaling.scaleY = CM_TO_M * height / (grid.nY * grid.yStep);
       detScaling.componentName = detname;
       // Scaling will need both scale factors if LoadIsawPeaks or LoadIsawDetCal
       // has already
@@ -300,7 +264,7 @@ void LoadIsawDetCal::exec() {
 
       rectangularDetectorScalings.emplace_back(detScaling);
 
-      doRotation(rX, rY, componentInfo, det);
+      doRotation(rX, rY, componentInfo, bankIndex);
     }
     auto bank = uniqueBanks.find(id);
     if (bank == uniqueBanks.end())
@@ -309,23 +273,24 @@ void LoadIsawDetCal::exec() {
 
     bankName = getBankName(bankPart, idnum);
     // Retrieve it
-    auto comp = inst->getComponentByName(bankName);
+    size_t componentIndex;
+    try {
+      componentIndex = componentInfo.indexOfAny(bankName);
+    } catch (const std::invalid_argument &) {
+      continue;
+    }
     // for Corelli with sixteenpack under bank
     if (instname == "CORELLI") {
-      const size_t bankIndex = componentInfo.indexOfAny(bankName);
-      const auto children = componentInfo.children(bankIndex);
+      const auto children = componentInfo.children(componentIndex);
       if (!children.empty()) {
-        comp = IComponent_const_sptr(componentInfo.componentID(children[0]), NoDeleting());
+        componentIndex = children[0];
       }
     }
-    if (comp) {
-      // Omitted scaling tubes
-      detname = comp->getFullName();
-      center(x, y, z, detname, ws, componentInfo);
+    // Omitted scaling tubes
+    center(x, y, z, componentIndex, componentInfo);
 
-      bool doWishCorrection = (instname == "WISH"); // TODO: find out why this is needed for WISH
-      doRotation(rX, rY, componentInfo, comp, doWishCorrection);
-    }
+    bool doWishCorrection = (instname == "WISH"); // TODO: find out why this is needed for WISH
+    doRotation(rX, rY, componentInfo, componentIndex, doWishCorrection);
   }
 
   // Do this last, to avoid the issue of invalidating DetectorInfo
@@ -340,23 +305,12 @@ void LoadIsawDetCal::exec() {
  * @param x :: The shift along the X-axis
  * @param y :: The shift along the Y-axis
  * @param z :: The shift along the Z-axis
- * @param detname :: The detector name
- * @param ws :: The workspace
+ * @param componentIndex :: The index of the detector
  * @param componentInfo :: The component info object for the workspace
  */
-void LoadIsawDetCal::center(const double x, const double y, const double z, const std::string &detname,
-                            const API::Workspace_sptr &ws, Geometry::ComponentInfo &componentInfo) {
-
-  Instrument_sptr inst = getCheckInst(ws);
-
-  IComponent_const_sptr comp = inst->getComponentByName(detname);
-  if (comp == nullptr) {
-    throw std::runtime_error("Component with name " + detname + " was not found.");
-  }
-
+void LoadIsawDetCal::center(const double x, const double y, const double z, const size_t componentIndex,
+                            Geometry::ComponentInfo &componentInfo) {
   const V3D position(x * CM_TO_M, y * CM_TO_M, z * CM_TO_M);
-
-  const auto componentIndex = componentInfo.indexOf(comp->getComponentID());
   componentInfo.setPosition(componentIndex, position);
 }
 
@@ -416,11 +370,11 @@ std::vector<std::string> LoadIsawDetCal::getFilenames() {
  * @param rX the vector of (base_x, base_y, base_z) from the calibration file
  * @param rY the vector of (up_x, up_y, up_z) from the calibration file
  * @param componentInfo the ComponentInfo object from the workspace
- * @param comp the component to rotate
+ * @param componentIndex the index of the component to rotate
  * @param doWishCorrection if true apply a special correction for WISH
  */
-void LoadIsawDetCal::doRotation(V3D rX, V3D rY, ComponentInfo &componentInfo,
-                                const std::shared_ptr<const IComponent> &comp, bool doWishCorrection) {
+void LoadIsawDetCal::doRotation(V3D rX, V3D rY, ComponentInfo &componentInfo, const size_t componentIndex,
+                                bool doWishCorrection) {
   // These are the ISAW axes
   rX.normalize();
   rY.normalize();
@@ -453,9 +407,6 @@ void LoadIsawDetCal::doRotation(V3D rX, V3D rY, ComponentInfo &componentInfo,
   }
   // Final = those two rotations in succession; Q1 is done first.
   const Quat Rot = Q2 * Q1;
-
-  // Then find the corresponding relative position
-  const auto componentIndex = componentInfo.indexOf(comp->getComponentID());
 
   componentInfo.setRotation(componentIndex, Rot);
 }

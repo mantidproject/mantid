@@ -40,6 +40,12 @@ bool isCustomGroupingInvalid(const std::string &group) {
 
 namespace MantidQt::CustomInterfaces {
 
+namespace {
+// In microseconds. First good data usually lies on a bin edge, where float rounding in the edge would otherwise
+// decide whether that bin is used. Offsetting the start time means the bin is consistently included.
+constexpr double FIRST_GOOD_DATA_TOLERANCE = 1e-5;
+} // namespace
+
 ALCDataLoadingModel::ALCDataLoadingModel()
     : m_numDetectors(0), m_loadingData(false), m_directoryChanged(false), m_lastRunLoadedAuto(-2),
       m_wasLastAutoRange(false), m_minTime(0) {}
@@ -166,7 +172,7 @@ void ALCDataLoadingModel::load(const std::string &log, const std::string &functi
     if (timeMin >= timeMax) {
       throw std::invalid_argument("Invalid time limits");
     }
-    alg->setProperty("TimeMin", timeMin);
+    alg->setProperty("TimeMin", timeMin - FIRST_GOOD_DATA_TOLERANCE);
     alg->setProperty("TimeMax", timeMax);
   }
 
@@ -239,8 +245,7 @@ int ALCDataLoadingModel::extractRunNumber(const std::string &file) {
   returnVal = returnVal.substr(found + 1);
 
   // Remove all non-digits
-  returnVal.erase(std::remove_if(returnVal.begin(), returnVal.end(), [](unsigned char c) { return !std::isdigit(c); }),
-                  returnVal.end());
+  std::erase_if(returnVal, [](unsigned char c) { return !std::isdigit(c); });
 
   // Return run number as int (removes leading 0's)
   return std::stoi(returnVal);
@@ -319,7 +324,7 @@ bool ALCDataLoadingModel::loadFilesFromWatchingDirectory(const std::string &firs
     return false;
   }
 
-  if (std::find(files.begin(), files.end(), latestFile) != files.end()) {
+  if (std::ranges::contains(files, latestFile)) {
     m_directoryChanged = false;
     return false;
   }
@@ -341,7 +346,7 @@ bool ALCDataLoadingModel::loadFilesFromWatchingDirectory(const std::string &firs
   if (runNumber == m_lastRunLoadedAuto + 1) {
     // Add as range
     // Check if last added was a range
-    if (newText.find('-') != std::string::npos) {
+    if (newText.contains('-')) {
       // Remove last run number from text
       newText = newText.substr(0, newText.find_last_of('-'));
     }

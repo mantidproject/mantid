@@ -10,12 +10,21 @@
 
 #include "MantidAPI/Algorithm.h"
 #include "MantidAPI/AlgorithmManager.h"
+#include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/WorkspaceGroup.h"
+#include "MantidAPI/WorkspaceProperty.h"
+#include "MantidFrameworkTestHelpers/FakeObjects.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/MultiThreaded.h"
 #include <Poco/ActiveResult.h>
+#include <Poco/ActiveThreadPool.h>
+#include <Poco/Runnable.h>
 #include <Poco/Thread.h>
+#include <chrono>
+#include <latch>
+#include <memory>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 using namespace Mantid::API;
@@ -91,9 +100,47 @@ public:
   void cancel() override { isRunningFlag = false; }
 };
 
+class AlgThrowsInExec : public Algorithm {
+public:
+  void init() override {}
+  void exec() override { throw std::runtime_error("AlgThrowsInExec failed"); }
+  const std::string name() const override { return "AlgThrowsInExec"; }
+  int version() const override { return (1); }
+  const std::string category() const override { return ("Cat1"); }
+  const std::string summary() const override { return "Test summary"; }
+};
+
+class AlgWithInputWorkspace : public Algorithm {
+public:
+  void init() override {
+    declareProperty(std::make_unique<WorkspaceProperty<>>("InputWorkspace", "", Mantid::Kernel::Direction::Input));
+  }
+  void exec() override {}
+  const std::string name() const override { return "AlgWithInputWorkspace"; }
+  int version() const override { return (1); }
+  const std::string category() const override { return ("Cat1"); }
+  const std::string summary() const override { return "Test summary"; }
+};
+
+class BlockingRunnable final : public Poco::Runnable {
+public:
+  BlockingRunnable(std::latch &started, std::latch &release) : m_started(started), m_release(release) {}
+
+  void run() override {
+    m_started.count_down();
+    m_release.wait();
+  }
+
+private:
+  std::latch &m_started;
+  std::latch &m_release;
+};
+
 DECLARE_ALGORITHM(AlgTest)
 DECLARE_ALGORITHM(AlgRunsForever)
 DECLARE_ALGORITHM(AlgTestSecond)
+DECLARE_ALGORITHM(AlgThrowsInExec)
+DECLARE_ALGORITHM(AlgWithInputWorkspace)
 
 class AlgorithmManagerTest : public CxxTest::TestSuite {
 public:
@@ -174,6 +221,37 @@ public:
     AlgorithmManager::Instance().notificationCenter.removeObserver(my_observer);
   }
 
+  void testExecuteAsyncIsRunningBeforeWorkerStarts() {
+    auto &manager = AlgorithmManager::Instance();
+    manager.clear();
+
+    auto &threadPool = Poco::ActiveThreadPool::defaultPool();
+    threadPool.joinAll();
+    const auto capacity = threadPool.capacity();
+    std::latch blockersStarted(capacity);
+    std::latch releaseBlockers(1);
+    std::vector<std::unique_ptr<BlockingRunnable>> blockers;
+    blockers.reserve(capacity);
+    // create a bunch of threads to make the worst possible state
+    for (int i = 0; i < capacity; ++i) {
+      blockers.emplace_back(std::make_unique<BlockingRunnable>(blockersStarted, releaseBlockers));
+      threadPool.start(*blockers.back());
+    }
+    blockersStarted.wait();
+
+    auto algorithm = manager.create("AlgTest");
+    auto result = algorithm->executeAsync();
+
+    TS_ASSERT(algorithm->isRunning());
+    TS_ASSERT_EQUALS(manager.runningInstances().size(), 1);
+
+    releaseBlockers.count_down();
+    result.wait();
+    threadPool.joinAll();
+    TS_ASSERT(!algorithm->isRunning());
+    manager.clear();
+  }
+
   void testThreadSafety() {
     PARALLEL_FOR_NO_WSP_CHECK()
     for (int i = 0; i < 5000; i++) {
@@ -237,5 +315,127 @@ public:
     AlgorithmManager::Instance().clear();
   }
 
+  void test_finished_algorithms_removed_when_managed_algorithm_finishes() {
+    auto &mgr = AlgorithmManager::Instance();
+    mgr.clear();
+    // create() itself prunes finished algorithms, so create the algorithm to run first
+    auto alg = mgr.create("AlgTest");
+    auto finished = createFinishedAlgorithm();
+    TS_ASSERT_EQUALS(mgr.size(), 2);
+
+    alg->execute();
+
+    // The just-executed algorithm is kept until its garbage-collection delay expires
+    TS_ASSERT_EQUALS(mgr.size(), 1);
+    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
+    TS_ASSERT(!mgr.getAlgorithm(finished->getAlgorithmID()));
+    mgr.clear();
+  }
+
+  void test_finished_algorithms_removed_when_managed_algorithm_fails() {
+    auto &mgr = AlgorithmManager::Instance();
+    mgr.clear();
+    auto alg = mgr.create("AlgThrowsInExec");
+    auto finished = createFinishedAlgorithm();
+    TS_ASSERT_EQUALS(mgr.size(), 2);
+
+    alg->setRethrows(true);
+    TS_ASSERT_THROWS(alg->execute(), const std::runtime_error &);
+
+    TS_ASSERT_EQUALS(mgr.size(), 1);
+    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
+    TS_ASSERT(!mgr.getAlgorithm(finished->getAlgorithmID()));
+    mgr.clear();
+  }
+
+  void test_finished_algorithms_removed_when_ADS_cleared() {
+    auto &mgr = AlgorithmManager::Instance();
+    mgr.clear();
+    createFinishedAlgorithm();
+    TS_ASSERT_EQUALS(mgr.size(), 1);
+
+    AnalysisDataService::Instance().clear();
+
+    TS_ASSERT_EQUALS(mgr.size(), 0);
+  }
+
+  void test_finished_algorithms_removed_when_workspace_deleted_from_ADS() {
+    auto &mgr = AlgorithmManager::Instance();
+    auto &ads = AnalysisDataService::Instance();
+    ads.addOrReplace("AlgorithmManagerTest_ws", std::make_shared<WorkspaceTester>());
+    mgr.clear();
+    createFinishedAlgorithm();
+    TS_ASSERT_EQUALS(mgr.size(), 1);
+
+    ads.remove("AlgorithmManagerTest_ws");
+
+    TS_ASSERT_EQUALS(mgr.size(), 0);
+  }
+
+  void test_recently_finished_algorithm_not_removed_when_workspace_deleted_from_ADS() {
+    auto &mgr = AlgorithmManager::Instance();
+    auto &ads = AnalysisDataService::Instance();
+    ads.addOrReplace("AlgorithmManagerTest_ws", std::make_shared<WorkspaceTester>());
+    mgr.clear();
+    auto alg = mgr.create("AlgTest");
+    alg->execute();
+
+    ads.remove("AlgorithmManagerTest_ws");
+
+    // The algorithm is kept until its garbage-collection delay expires
+    TS_ASSERT_EQUALS(mgr.size(), 1);
+    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
+    mgr.clear();
+  }
+
+  void test_group_execution_refreshes_garbage_collection_time() {
+    auto &mgr = AlgorithmManager::Instance();
+    auto &ads = AnalysisDataService::Instance();
+    ads.addOrReplace("AlgorithmManagerTest_scalar", std::make_shared<WorkspaceTester>());
+    auto group = std::make_shared<WorkspaceGroup>();
+    ads.addOrReplace("AlgorithmManagerTest_group", group);
+    for (const std::string member : {"AlgorithmManagerTest_group_1", "AlgorithmManagerTest_group_2"}) {
+      ads.addOrReplace(member, std::make_shared<WorkspaceTester>());
+      group->add(member);
+    }
+    mgr.clear();
+
+    auto alg = mgr.create("AlgWithInputWorkspace");
+    alg->setPropertyValue("InputWorkspace", "AlgorithmManagerTest_scalar");
+    TS_ASSERT(alg->execute());
+
+    // Wait until the garbage-collection time set by the scalar execution has expired
+    std::this_thread::sleep_for(std::chrono::seconds(6));
+
+    alg->setPropertyValue("InputWorkspace", "AlgorithmManagerTest_group");
+    TS_ASSERT(alg->execute());
+
+    // The group execution must set a fresh garbage-collection time, so the algorithm stays registered
+    TS_ASSERT_EQUALS(mgr.size(), 1);
+    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
+    mgr.clear();
+    ads.clear();
+  }
+
+  void test_running_algorithms_not_removed_when_ADS_cleared() {
+    auto &mgr = AlgorithmManager::Instance();
+    mgr.clear();
+    mgr.create("AlgRunsForever");
+
+    AnalysisDataService::Instance().clear();
+
+    TS_ASSERT_EQUALS(mgr.size(), 1);
+    mgr.cancelAll();
+    mgr.clear();
+  }
+
   int m_notificationValue;
+
+private:
+  /// Creates a managed algorithm that reports as finished and is ready for garbage collection
+  IAlgorithm_sptr createFinishedAlgorithm() {
+    auto alg = AlgorithmManager::Instance().create("AlgRunsForever");
+    std::dynamic_pointer_cast<AlgRunsForever>(alg)->setIsRunningTo(false);
+    return alg;
+  }
 };

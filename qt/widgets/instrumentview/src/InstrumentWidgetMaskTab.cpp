@@ -517,8 +517,8 @@ void InstrumentWidgetMaskTab::singlePixelPicked(size_t pickID) {
       m_instrWidget->updateInfoText(QString("Pixel %0 picked for grouping").arg(pickID));
 
     } else if (m_tube->isChecked()) {
-      QString message = QString("Component %0 picked for grouping")
-                            .arg(QString::fromStdString(componentInfo.componentID(parentIndex)->getName()));
+      QString message =
+          QString("Component %0 picked for grouping").arg(QString::fromStdString(componentInfo.name(parentIndex)));
       m_instrWidget->updateInfoText(message);
     }
   }
@@ -989,8 +989,7 @@ void InstrumentWidgetMaskTab::saveMaskingToCalFile(bool invertMask) {
  * @param invertMask :: if true, the selected mask will be inverted; if false,
  * the mask will be used as is
  */
-void InstrumentWidgetMaskTab::saveMaskingToTableWorkspace(bool invertMask) {
-  UNUSED_ARG(invertMask);
+void InstrumentWidgetMaskTab::saveMaskingToTableWorkspace([[maybe_unused]] bool invertMask) {
 
   // Set override cursor
   QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
@@ -1063,7 +1062,7 @@ std::string InstrumentWidgetMaskTab::generateMaskWorkspaceName(bool temp) const 
   int maxIndex = 0;
   const std::string baseName = "MaskWorkspace";
   for (auto &wsName : wsNames) {
-    if (wsName.find(baseName) == 0) {
+    if (wsName.starts_with(baseName)) {
       int index = Mantid::Kernel::Strings::endsWithInt(wsName);
       if (index > 0 && index > maxIndex)
         maxIndex = index;
@@ -1298,8 +1297,7 @@ Mantid::API::MatrixWorkspace_sptr InstrumentWidgetMaskTab::loadMask(const std::s
   // build path and input properties etc.
   const auto &actor = m_instrWidget->getInstrumentActor();
   auto workspace = actor.getWorkspace();
-  auto instrument = workspace->getInstrument();
-  auto instrumentName = instrument->getName();
+  auto instrumentName = workspace->getInstrumentName();
   auto tempName = "__" + workspace->getName() + "MaskView";
 
   // load the mask from the project folder

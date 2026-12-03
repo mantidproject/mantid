@@ -22,7 +22,6 @@
 #include "MantidKernel/VisibleWhenProperty.h"
 
 #include <boost/algorithm/string/erase.hpp>
-#include <boost/algorithm/string/predicate.hpp>
 #include <sstream>
 
 using namespace Mantid::Kernel;
@@ -538,7 +537,7 @@ void DgsReduction::exec() {
   // Put all properties except input files/workspaces into property manager.
   const std::vector<Property *> props = this->getProperties();
   for (auto prop : props) {
-    if (!boost::contains(prop->name(), "Input")) {
+    if (!prop->name().contains("Input")) {
       this->reductionManager->declareProperty(std::unique_ptr<Property>(prop->clone()));
     }
   }
@@ -554,11 +553,11 @@ void DgsReduction::exec() {
   Workspace_sptr sampleWS = this->loadInputData("Sample");
   MatrixWorkspace_sptr WS = std::dynamic_pointer_cast<MatrixWorkspace>(sampleWS);
   this->reductionManager->declareProperty(
-      std::make_unique<PropertyWithValue<std::string>>("InstrumentName", WS->getInstrument()->getName()));
+      std::make_unique<PropertyWithValue<std::string>>("InstrumentName", WS->getInstrumentName()));
 
   // Check the facility for the loaded file and make sure it's the
   // same as the default.
-  const InstrumentInfo info = ConfigService::Instance().getInstrument(WS->getInstrument()->getName());
+  const InstrumentInfo info = ConfigService::Instance().getInstrument(WS->getInstrumentName());
   if (defaultFacility.name() != info.facility().name()) {
     std::ostringstream mess;
     mess << "Default facility must be set to " << info.facility().name();

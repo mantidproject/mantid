@@ -11,8 +11,7 @@
 #include "Reduction/RowLocation.h"
 #include "Reduction/ValidateRow.h"
 #include "RegexRowFilter.h"
-#include <boost/range/algorithm/fill.hpp>
-#include <boost/range/iterator_range_core.hpp>
+#include <algorithm>
 #include <boost/regex.hpp>
 #include <stdexcept>
 
@@ -70,7 +69,7 @@ bool groupNameExists(std::string const &groupName, ReductionJobs const &jobs,
 
   // If it exists but in one of the roots to ignore, return false
   auto existingGroupLocation = MantidWidgets::Batch::RowLocation({maybeExistingGroupIndex.value()});
-  if (std::find(rootsToIgnore.cbegin(), rootsToIgnore.cend(), existingGroupLocation) != rootsToIgnore.cend())
+  if (std::ranges::contains(rootsToIgnore, existingGroupLocation))
     return false;
 
   return true;
@@ -118,9 +117,10 @@ void makePastedGroupNamesUnique(Clipboard &clipboard,
 } // namespace
 
 RunsTablePresenter::RunsTablePresenter(IRunsTableView *view, std::vector<std::string> const &instruments,
-                                       double thetaTolerance, ReductionJobs jobs, const IPlotter &plotter)
+                                       double thetaTolerance, ReductionJobs jobs, const IPlotter &plotter,
+                                       const IPlotOptionsProvider &plotOptionsProvider)
     : m_view(view), m_model(instruments, thetaTolerance, std::move(jobs)), m_clipboard(),
-      m_jobViewUpdater(m_view->jobs()), m_plotter(plotter) {
+      m_jobViewUpdater(m_view->jobs()), m_plotter(plotter), m_plotOptionsProvider(plotOptionsProvider) {
   m_view->subscribe(this);
 
   // Add Group to view and model, add row to this group in view and model.
@@ -286,6 +286,7 @@ void RunsTablePresenter::notifyAnyBatchAutoreductionPaused() { updateWidgetEnabl
 
 void RunsTablePresenter::notifyInstrumentChanged(std::string const &instrumentName) {
   m_view->setInstrumentName(instrumentName);
+  notifyRowModelChanged();
 }
 
 void RunsTablePresenter::setTablePrecision(int &precision) { m_jobViewUpdater.setPrecision(precision); }
@@ -298,9 +299,18 @@ void RunsTablePresenter::settingsChanged() {
   notifyRowModelChanged();
 }
 
+void RunsTablePresenter::resetReadOnlyCells(MantidWidgets::Batch::RowLocation const &location) {
+  // Empty rows use the editable default style. Disable these fields immediately,
+  // before a valid Row exists to supply its output cells through JobsViewUpdater.
+  for (auto const column : readOnlyColumns)
+    m_view->jobs().setCellAt(location, column, m_view->jobs().deadCell());
+}
+
 void RunsTablePresenter::appendRowsToGroupsInView(std::vector<int> const &groupIndices) {
-  for (auto const &groupIndex : groupIndices)
-    m_view->jobs().appendChildRowOf(MantidWidgets::Batch::RowLocation({groupIndex}));
+  for (auto const &groupIndex : groupIndices) {
+    auto const location = m_view->jobs().appendChildRowOf(MantidWidgets::Batch::RowLocation({groupIndex}));
+    resetReadOnlyCells(location);
+  }
 }
 
 void RunsTablePresenter::appendRowsToGroupsInModel(std::vector<int> const &groupIndices) {
@@ -400,7 +410,7 @@ bool isGroup(MantidWidgets::Batch::RowLocation const &location) { return isGroup
 
 void RunsTablePresenter::notifyFillDown() {
   auto selected = m_view->jobs().selectedRowLocations();
-  selected.erase(std::remove_if(selected.begin(), selected.end(), isGroup), selected.end());
+  std::erase_if(selected, isGroup);
   std::sort(selected.begin(), selected.end());
 
   if (selected.size() < 1)
@@ -408,6 +418,8 @@ void RunsTablePresenter::notifyFillDown() {
 
   auto const topRow = selected[0];
   auto const column = m_view->jobs().currentColumn();
+  if (!isUserEditableColumn(column))
+    return;
   auto const cellContent = m_view->jobs().cellAt(topRow, column).contentText();
 
   for (auto const &rowLocation : selected) {
@@ -474,6 +486,8 @@ void RunsTablePresenter::updateGroupName(MantidWidgets::Batch::RowLocation const
 
 void RunsTablePresenter::updateRowField(MantidWidgets::Batch::RowLocation const &itemIndex, int column,
                                         std::string const &, std::string const &) {
+  if (!isUserEditableColumn(column))
+    return;
   // User has edited the text so reset the output-value flag as it now contains
   // an input
   auto cell = m_view->jobs().cellAt(itemIndex, column);
@@ -491,6 +505,7 @@ void RunsTablePresenter::updateRowField(MantidWidgets::Batch::RowLocation const 
     Item const &row = m_model.reductionJobs().groups()[groupIndex].rows()[rowIndex].value();
     notifyRowModelChanged(row);
   } else {
+    resetReadOnlyCells(itemIndex);
     showCellsAsInvalidInView(itemIndex, rowValidationResult.assertError());
   }
 }
@@ -517,7 +532,7 @@ void RunsTablePresenter::notifySelectionChanged() {
 void RunsTablePresenter::applyGroupStylingToRow(MantidWidgets::Batch::RowLocation const &location) {
   auto cells = m_view->jobs().cellsAt(location);
   if (cells.size() > 0) {
-    boost::fill(boost::make_iterator_range(cells.begin() + 1, cells.end()), m_view->jobs().deadCell());
+    std::fill(cells.begin() + 1, cells.end(), m_view->jobs().deadCell());
     m_view->jobs().setCellsAt(location, cells);
   }
 }
@@ -538,6 +553,7 @@ void RunsTablePresenter::notifyRowInserted(MantidWidgets::Batch::RowLocation con
     applyGroupStylingToRow(newRowLocation);
   } else if (isRowLocation(newRowLocation)) {
     insertEmptyRowInModel(groupOf(newRowLocation), rowOf(newRowLocation));
+    resetReadOnlyCells(newRowLocation);
   }
   notifyTableChanged();
   notifyRowStateChanged();
@@ -834,14 +850,17 @@ void RunsTablePresenter::notifyPlotSelectedPressed() {
   const auto rows = m_model.selectedRows();
 
   for (const auto &row : rows) {
-    if (row.state() == State::ITEM_SUCCESS)
-      workspaces.emplace_back(row.reducedWorkspaceNames().iVsQBinned());
+    if (row.state() == State::ITEM_SUCCESS) {
+      std::copy(row.reducedWorkspaceNames().iVsQBinned().cbegin(), row.reducedWorkspaceNames().iVsQBinned().cend(),
+                std::back_inserter(workspaces));
+    }
   }
 
   if (workspaces.empty())
     return;
 
-  m_plotter.reflectometryPlot(workspaces);
+  m_plotter.plot(
+      {workspaces, m_plotOptionsProvider.optionsFor(PlotOutputType::ReflectivityCurve, PlotLayout::Individual)});
 }
 
 void RunsTablePresenter::notifyPlotSelectedStitchedOutputPressed() {
@@ -849,13 +868,16 @@ void RunsTablePresenter::notifyPlotSelectedStitchedOutputPressed() {
   const auto groups = m_model.selectedGroups();
 
   for (const auto *group : groups) {
-    if (group->state() == State::ITEM_SUCCESS)
-      workspaces.emplace_back(group->postprocessedWorkspaceName());
+    if (group->state() == State::ITEM_SUCCESS) {
+      auto const &postprocessed = group->postprocessedWorkspaceNames();
+      std::copy(postprocessed.cbegin(), postprocessed.cend(), std::back_inserter(workspaces));
+    }
   }
 
   if (workspaces.empty())
     return;
 
-  m_plotter.reflectometryPlot(workspaces);
+  m_plotter.plot(
+      {workspaces, m_plotOptionsProvider.optionsFor(PlotOutputType::ReflectivityCurve, PlotLayout::Individual)});
 }
 } // namespace MantidQt::CustomInterfaces::ISISReflectometry

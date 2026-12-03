@@ -15,8 +15,8 @@
 
 #include <boost/date_time/gregorian/gregorian.hpp>
 #include <boost/date_time/posix_time/posix_time.hpp>
-#include <boost/scoped_ptr.hpp>
 #include <cxxtest/TestSuite.h>
+#include <memory>
 
 #include <string>
 
@@ -29,6 +29,7 @@
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/Memory.h"
 #include "MantidKernel/Timer.h"
+#include "MantidKernel/WarningSuppressions.h"
 #include "PropertyManagerHelper.h"
 
 using namespace Mantid;
@@ -129,8 +130,8 @@ public:
     // Are the returned arrays the right size?
     const EventList el(ew->getSpectrum(1));
     TS_ASSERT_EQUALS(el.x().size(), NUMBINS);
-    boost::scoped_ptr<MantidVec> Y(el.makeDataY());
-    boost::scoped_ptr<MantidVec> E(el.makeDataE());
+    std::unique_ptr<MantidVec> Y(el.makeDataY());
+    std::unique_ptr<MantidVec> E(el.makeDataE());
     TS_ASSERT_EQUALS(Y->size(), NUMBINS - 1);
     TS_ASSERT_EQUALS(E->size(), NUMBINS - 1);
     TS_ASSERT(el.hasDetectorID(1));
@@ -215,10 +216,10 @@ public:
     TS_ASSERT_EQUALS(el.x().size(), 2);
     TS_ASSERT_EQUALS(el.x()[0], 0.0);
     TS_ASSERT_EQUALS(el.x()[1], std::numeric_limits<double>::min());
-    boost::scoped_ptr<MantidVec> Y(el.makeDataY());
+    std::unique_ptr<MantidVec> Y(el.makeDataY());
     TS_ASSERT_EQUALS(Y->size(), 1);
     TS_ASSERT_EQUALS((*Y)[0], 0.0);
-    boost::scoped_ptr<MantidVec> E(el.makeDataE());
+    std::unique_ptr<MantidVec> E(el.makeDataE());
     TS_ASSERT_EQUALS(E->size(), 1);
     TS_ASSERT_EQUALS((*E)[0], 0.0);
   }
@@ -275,10 +276,14 @@ public:
     TS_ASSERT_EQUALS(el5.getNumberEvents(), 55);
 
     // Out of range
-    TS_ASSERT_THROWS(uneven->dataX(-3), const std::range_error &);
-    TS_ASSERT_THROWS(uneven->dataX(NUMPIXELS / 10), const std::range_error &);
+    TS_ASSERT_THROWS(uneven->mutableX(-3), const std::range_error &);
+    TS_ASSERT_THROWS(uneven->mutableX(NUMPIXELS / 10), const std::range_error &);
   }
 
+  // This test pins the error contract of the deprecated accessors themselves
+  // The warnings are therefore suppressed rather than migrated.
+  GNU_DIAG_OFF("deprecated-declarations")
+  MSVC_DIAG_OFF(4996)
   void test_data_access() {
     // Non-const access throws errors for Y & E - not for X
     TS_ASSERT_THROWS_NOTHING(ew->dataX(1));
@@ -292,6 +297,8 @@ public:
 
     // Can't try the const access; copy constructors are not allowed.
   }
+  MSVC_DIAG_ON(4996)
+  GNU_DIAG_ON("deprecated-declarations")
 
   void test_setX_individually() {
     // Create A DIFFERENT x-axis for histogramming.
@@ -305,8 +312,8 @@ public:
     // Are the returned arrays the right size?
     TS_ASSERT_EQUALS(el.x().size(), NUMBINS / 2);
 
-    boost::scoped_ptr<MantidVec> Y(el.makeDataY());
-    boost::scoped_ptr<MantidVec> E(el.makeDataE());
+    std::unique_ptr<MantidVec> Y(el.makeDataY());
+    std::unique_ptr<MantidVec> E(el.makeDataE());
     TS_ASSERT_EQUALS(Y->size(), NUMBINS / 2 - 1);
     TS_ASSERT_EQUALS(E->size(), NUMBINS / 2 - 1);
 
@@ -317,7 +324,7 @@ public:
     // But pixel 1 is the same, 2 events in the bin
     const EventList el1(ew->getSpectrum(1));
     TS_ASSERT_EQUALS(el1.x()[1], BIN_DELTA * 1);
-    boost::scoped_ptr<MantidVec> Y1(el1.makeDataY());
+    std::unique_ptr<MantidVec> Y1(el1.makeDataY());
     TS_ASSERT_EQUALS((*Y1)[1], 2);
   }
 
@@ -356,13 +363,13 @@ public:
     EventWorkspace_const_sptr ew2 = std::dynamic_pointer_cast<const EventWorkspace>(ew);
 
     // Are the returned arrays the right size?
-    MantidVec data1 = ew2->dataY(1);
+    MantidVec data1 = ew2->y(1).rawData();
     TS_ASSERT_EQUALS(data1.size(), NUMBINS - 1);
     // A single cached value now
     TS_ASSERT_EQUALS(ew2->MRUSize(), 1);
 
     // This should get the cached one
-    MantidVec data2 = ew2->dataY(1);
+    MantidVec data2 = ew2->y(1).rawData();
     TS_ASSERT_EQUALS(data2.size(), NUMBINS - 1);
     // Still a single cached value
     TS_ASSERT_EQUALS(ew2->MRUSize(), 1);
@@ -373,11 +380,11 @@ public:
 
     // Now test the caching. The first 100 will load in memory
     for (int i = 0; i < 100; i++)
-      data1 = ew2->dataY(i);
+      data1 = ew2->y(i).rawData();
 
     // Check the bins contain 2
-    data1 = ew2->dataY(0);
-    TS_ASSERT_DELTA(ew2->dataY(0)[1], 2.0, 1e-6);
+    data1 = ew2->y(0).rawData();
+    TS_ASSERT_DELTA(ew2->y(0)[1], 2.0, 1e-6);
     TS_ASSERT_DELTA(data1[1], 2.0, 1e-6);
     // Cache should now be full
     TS_ASSERT_EQUALS(ew2->MRUSize(), 50);
@@ -385,7 +392,7 @@ public:
     int last = 100;
     // Read more;
     for (int i = last; i < last + 100; i++)
-      data1 = ew2->dataY(i);
+      data1 = ew2->y(i).rawData();
 
     // Cache should now be full still
     TS_ASSERT_EQUALS(ew2->MRUSize(), 50);
@@ -393,7 +400,7 @@ public:
     // Do it some more
     last = 200;
     for (int i = last; i < last + 100; i++)
-      data1 = ew2->dataY(i);
+      data1 = ew2->y(i).rawData();
 
     //----- Now we test that setAllX clears the memory ----
 
@@ -411,10 +418,10 @@ public:
     // Try caching and most-recently-used MRU list.
     EventWorkspace_const_sptr ew2 = ew;
     // Are the returned arrays the right size?
-    MantidVec data1 = ew2->dataE(1);
+    MantidVec data1 = ew2->e(1).rawData();
     TS_ASSERT_EQUALS(data1.size(), NUMBINS - 1);
     // This should get the cached one
-    MantidVec data2 = ew2->dataE(1);
+    MantidVec data2 = ew2->e(1).rawData();
     TS_ASSERT_EQUALS(data2.size(), NUMBINS - 1);
     // All elements are the same
     for (std::size_t i = 0; i < data1.size(); i++)
@@ -422,24 +429,24 @@ public:
 
     // Now test the caching. The first 100 will load in memory
     for (int i = 0; i < 100; i++)
-      data1 = ew2->dataE(i);
+      data1 = ew2->e(i).rawData();
 
     // Check the bins contain 2
-    data1 = ew2->dataE(0);
-    TS_ASSERT_DELTA(ew2->dataE(0)[1], M_SQRT2, 1e-6);
+    data1 = ew2->e(0).rawData();
+    TS_ASSERT_DELTA(ew2->e(0)[1], M_SQRT2, 1e-6);
     TS_ASSERT_DELTA(data1[1], M_SQRT2, 1e-6);
     // But the Y is still 2.0
-    TS_ASSERT_DELTA(ew2->dataY(0)[1], 2.0, 1e-6);
+    TS_ASSERT_DELTA(ew2->y(0)[1], 2.0, 1e-6);
 
     int last = 100;
     // Read more; memory use should be the same?
     for (int i = last; i < last + 100; i++)
-      data1 = ew2->dataE(i);
+      data1 = ew2->e(i).rawData();
 
     // Do it some more
     last = 200;
     for (int i = last; i < last + 100; i++)
-      data1 = ew2->dataE(i);
+      data1 = ew2->e(i).rawData();
   }
 
   void test_histogram_pulse_time_throws_if_index_too_large() {
@@ -661,7 +668,7 @@ public:
   }
 
   /** Refs #2649: Add a dirty flag when changing X on an event list */
-  void do_test_dirtyFlag(bool do_parallel) {
+  void do_test_dirtyFlag([[maybe_unused]] bool do_parallel) {
     // 50 pixels, 100 bins, 2 events in each
     int numpixels = 900;
     EventWorkspace_sptr ew1 = WorkspaceCreationHelper::createEventWorkspace2(numpixels, 100);
@@ -690,8 +697,6 @@ public:
       Mantid::HistogramData::HistogramE const &E_other = ew1->e(i + 1);
       TS_ASSERT_DELTA(E_other[0], M_SQRT2, 1e-5);
     }
-    // suppress unused argument when built without openmp.
-    UNUSED_ARG(do_parallel)
   }
 
   void test_dirtyFlag() { do_test_dirtyFlag(false); }
@@ -788,6 +793,10 @@ public:
     TS_ASSERT(ws->isCommonBins())
   }
 
+  // This test deliberately covers the deprecated accessors alongside the modern ones, so the
+  // warnings are suppressed rather than migrated.
+  GNU_DIAG_OFF("deprecated-declarations")
+  MSVC_DIAG_OFF(4996)
   void test_readYE() {
     int numEvents = 2;
     int numHistograms = 2;
@@ -797,6 +806,8 @@ public:
     TS_ASSERT_THROWS_NOTHING(ws->e(0));
     TS_ASSERT_THROWS_NOTHING(ws->dataE(0));
   }
+  MSVC_DIAG_ON(4996)
+  GNU_DIAG_ON("deprecated-declarations")
 
   void test_histogram() {
     int numEvents = 2;

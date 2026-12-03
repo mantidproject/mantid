@@ -798,7 +798,7 @@ void WorkspaceTreeWidget::populateChildData(QTreeWidgetItem *item) {
     auto members = group->getAllItems();
     auto visibleNames = AnalysisDataService::Instance().getObjectNames();
     for (const auto &ws : members) {
-      if (std::find(visibleNames.begin(), visibleNames.end(), ws->getName()) != visibleNames.end()) {
+      if (std::ranges::contains(visibleNames, ws->getName())) {
         auto *node = addTreeEntry(std::make_pair(ws->getName(), ws), item);
         excludeItemFromSort(node);
         if (shouldBeSelected(node->text(0)))
@@ -967,7 +967,7 @@ void WorkspaceTreeWidget::addMatrixWorkspaceMenuItems(QMenu *menu,
   menu->addAction(m_showInst);
   // Disable the 'show instrument' option if a workspace doesn't have an
   // instrument attached or if it does not have a spectra axis
-  m_showInst->setEnabled(matrixWS->getInstrument() && !matrixWS->getInstrument()->getName().empty() &&
+  m_showInst->setEnabled(matrixWS->getInstrument() && !matrixWS->getInstrumentName().empty() &&
                          matrixWS->getAxis(1)->isSpectra());
   menu->addSeparator();
   menu->addAction(m_plotSpec);
@@ -1370,8 +1370,8 @@ void WorkspaceTreeWidget::saveToProgram() {
   }
 
   // Check to see if mandatory information is included
-  if ((programKeysAndDetails.count("name") != 0) && (programKeysAndDetails.count("target") != 0) &&
-      (programKeysAndDetails.count("saveusing") != 0)) {
+  if ((programKeysAndDetails.contains("name")) && (programKeysAndDetails.contains("target")) &&
+      (programKeysAndDetails.contains("saveusing"))) {
     std::string expTarget = expandEnvironmentVariables(programKeysAndDetails.find("target")->second);
 
     QFileInfo target(QString::fromStdString(expTarget));
@@ -1398,7 +1398,7 @@ void WorkspaceTreeWidget::saveToProgram() {
         alg->setPropertyValue("InputWorkspace", selectedWsName.toStdString());
 
         // If there are any save parameters
-        if (programKeysAndDetails.count("saveparameters") != 0) {
+        if (programKeysAndDetails.contains("saveparameters")) {
           QString saveParametersGrouped = QString::fromStdString(programKeysAndDetails.find("saveparameters")->second);
           QStringList saveParameters = saveParametersGrouped.split(',');
 
@@ -1426,7 +1426,7 @@ void WorkspaceTreeWidget::saveToProgram() {
         QStringList arguments;
 
         // Arguments for the program to take. Default will be the file anyway.
-        if (programKeysAndDetails.count("arguments") != 0) {
+        if (programKeysAndDetails.contains("arguments")) {
           QString temp = QString::fromStdString(programKeysAndDetails.find("arguments")->second);
           temp.replace(QString("[file]"), savedFile);
           // temp.replace(QString("[user]"), user;

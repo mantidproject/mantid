@@ -91,7 +91,7 @@ void DownloadInstrument::exec() {
     fileMap = processRepository();
   } catch (Mantid::Kernel::Exception::InternetError &ex) {
     std::string errorText(ex.what());
-    if (errorText.find("rate limit") != std::string::npos) {
+    if (errorText.contains("rate limit")) {
       g_log.information() << "Instrument Definition Update: " << errorText << '\n';
     } else {
       // log the failure at Notice Level
@@ -304,7 +304,7 @@ size_t DownloadInstrument::removeOrphanedFiles(const std::filesystem::path &dire
       auto const entryPath = it.path();
       if (entryPath.extension().string() != ".xml")
         continue;
-      if (filenamesToKeep.find(entryPath.filename().string()) == filenamesToKeep.end()) {
+      if (!filenamesToKeep.contains(entryPath.filename().string())) {
         g_log.debug() << "File not found in remote instrument repository, will "
                          "be deleted: "
                       << entryPath.filename().string() << '\n';

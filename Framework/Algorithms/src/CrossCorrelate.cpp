@@ -21,8 +21,10 @@
 #include "MantidKernel/CompositeValidator.h"
 #include "MantidKernel/UnitFactory.h"
 #include "MantidKernel/VectorHelper.h"
-#include <boost/iterator/counting_iterator.hpp>
+#include <algorithm>
+#include <iterator>
 #include <numeric>
+#include <ranges>
 
 namespace {
 struct Variances {
@@ -39,14 +41,12 @@ Variances subtractMean(std::vector<double> &signal, std::vector<double> &error) 
   errorMeanSquared /= static_cast<double>(n * n);
 
   double variance = 0.0, errorVariance = 0.0;
-  auto itY = signal.begin();
-  auto itE = error.begin();
-  for (; itY != signal.end(); ++itY, ++itE) {
-    (*itY) -= mean;                              // Now the vector is (y[i]-refMean)
-    (*itE) = (*itE) * (*itE) + errorMeanSquared; // New error squared
-    const double t = (*itY) * (*itY);            //(y[i]-refMean)^2
-    variance += t;                               // Sum previous term
-    errorVariance += 4.0 * t * (*itE);           // Error squared
+  for (auto &&[y, e] : std::views::zip(signal, error)) {
+    y -= mean;                    // Now the vector is (y[i]-refMean)
+    e = e * e + errorMeanSquared; // New error squared
+    const double t = y * y;       //(y[i]-refMean)^2
+    variance += t;                // Sum previous term
+    errorVariance += 4.0 * t * e; // Error squared
   }
   return {variance, errorVariance};
 }
@@ -154,8 +154,7 @@ void CrossCorrelate::exec() {
     const int wsIndexMin = getProperty("WorkspaceIndexMin");
     const int wsIndexMax = getProperty("WorkspaceIndexMax");
     indexes.reserve(static_cast<size_t>(wsIndexMax - wsIndexMin + 1)); // validated in validateInputs
-    std::copy(boost::make_counting_iterator(wsIndexMin), boost::make_counting_iterator(wsIndexMax + 1),
-              std::back_inserter(indexes));
+    std::ranges::copy(std::views::iota(wsIndexMin, wsIndexMax + 1), std::back_inserter(indexes));
   }
   const int numSpectra = static_cast<int>(indexes.size());
 

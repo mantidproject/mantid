@@ -27,13 +27,14 @@ requirements:
     - libboost-python-devel ${{ libboost }}
     - librdkafka ${{ librdkafka }}
     - mantid-sphinx-theme ${{ mantid_sphinx_theme }}
-    - matplotlib ${{ matplotlib }}
+    - matplotlib-base ${{ matplotlib }}
     - muparser ${{ muparser }}
     - myst-parser ${{ mystparser }}
     - ninja ${{ ninja }}
     - numpy ${{ numpy }}
     - occt ${{ occt }}
     - pip ${{ pip }}
+    - plotly ${{ plotly }}
     - poco ${{ poco }}
     - psutil ${{ psutil }}
     - pycifrw
@@ -52,7 +53,7 @@ requirements:
     - qscintilla2 ${{ qscintilla2 }}
     - qtpy ${{ qtpy }}
     - quickbayes ${{ quickbayes }}
-    - rattler-build ==0.70.0
+    - rattler-build 0.76.*
     - rattler-index
     - requests>=2.32.4
     - scipy ${{ scipy }}
@@ -67,6 +68,8 @@ requirements:
     # Development tooling
     - cppcheck==2.18.1
     - pre-commit>=4.0
+    - pyright>=1.1.407,<2
+    - wcwidth ${{ wcwidth }}
     - if: linux
       then:
         - lz4
@@ -94,6 +97,7 @@ requirements:
       then:
         - conda-wrappers
         - lib3mf
+        - mkl ${{ mkl }}
     - if: osx
       then:
         - python.app

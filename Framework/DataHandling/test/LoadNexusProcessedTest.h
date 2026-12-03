@@ -40,6 +40,7 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidKernel/WarningSuppressions.h"
 
 using namespace Mantid::Geometry;
 using namespace Mantid::Kernel;
@@ -104,7 +105,7 @@ public:
     doHistoryTest(matrix_ws);
 
     std::shared_ptr<const Mantid::Geometry::Instrument> inst = matrix_ws->getInstrument();
-    TS_ASSERT_EQUALS(inst->getName(), "GEM");
+    TS_ASSERT_EQUALS(matrix_ws->getInstrumentName(), "GEM");
     TS_ASSERT_EQUALS(inst->getSource()->getPos().Z(), -17);
   }
 
@@ -1470,7 +1471,7 @@ private:
     doHistoryTest(matrix_ws);
 
     std::shared_ptr<const Mantid::Geometry::Instrument> inst = matrix_ws->getInstrument();
-    TS_ASSERT_EQUALS(inst->getName(), "GEM");
+    TS_ASSERT_EQUALS(matrix_ws->getInstrumentName(), "GEM");
     TS_ASSERT_EQUALS(inst->getSource()->getPos().Z(), -17);
   }
 
@@ -1509,7 +1510,7 @@ private:
     doHistoryTest(matrix_ws);
 
     std::shared_ptr<const Mantid::Geometry::Instrument> inst = matrix_ws->getInstrument();
-    TS_ASSERT_EQUALS(inst->getName(), "GEM");
+    TS_ASSERT_EQUALS(matrix_ws->getInstrumentName(), "GEM");
     TS_ASSERT_EQUALS(inst->getSource()->getPos().Z(), -17);
   }
 
@@ -1576,9 +1577,14 @@ private:
       inputWs->setPointStandardDeviations(1, dx2);
       if (legacyXErrors) {
         // Deliberately grow Dx to the legacy length (one longer than Y). Only the legacy
-        // accessor can do this; the size-checked histogram types forbid it by design.
+        // accessor can do this; the size-checked histogram types forbid it by design, so the
+        // deprecation warning is suppressed rather than migrated.
+        GNU_DIAG_OFF("deprecated-declarations")
+        MSVC_DIAG_OFF(4996)
         inputWs->dataDx(0).emplace_back(1);
         inputWs->dataDx(1).emplace_back(1);
+        MSVC_DIAG_ON(4996)
+        GNU_DIAG_ON("deprecated-declarations")
       }
     }
     if (numericAxis) {

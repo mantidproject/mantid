@@ -20,6 +20,7 @@
 #include "MantidKernel/CompositeValidator.h"
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -263,7 +264,7 @@ void VesuvioCalculateGammaBackground::calculateBackgroundFromFoils(const size_t 
     // subtract spectrum values from zeroth position
     std::transform(ctfoil.begin(), ctfoil.end(), foilSpectrum.begin(), ctfoil.begin(), std::minus<double>());
   }
-  bool reversed = (m_reversed.count(m_inputWS->getSpectrum(inputIndex).getSpectrumNo()) != 0);
+  bool reversed = (m_reversed.contains(m_inputWS->getSpectrum(inputIndex).getSpectrumNo()));
   // This is quicker than the if within the loop
   if (reversed) {
     // The reversed ones should be (C0 - C1)
@@ -392,7 +393,7 @@ std::vector<double> VesuvioCalculateGammaBackground::calculateTofSpectrum(std::s
 void VesuvioCalculateGammaBackground::retrieveInputs() {
   m_inputWS = getProperty("InputWorkspace");
   m_profileFunction = getPropertyValue("ComptonFunction");
-  if (m_profileFunction.find(';') == std::string::npos) // not composite
+  if (!m_profileFunction.contains(';')) // not composite
   {
     m_profileFunction = "composite=CompositeFunction;" + m_profileFunction;
   }
@@ -444,12 +445,11 @@ void VesuvioCalculateGammaBackground::createOutputWorkspaces() {
 
 void VesuvioCalculateGammaBackground::cacheInstrumentGeometry() {
   auto inst = m_inputWS->getInstrument();
-  auto refFrame = inst->getReferenceFrame();
+  auto const &componentInfo = m_inputWS->componentInfo();
+  auto refFrame = componentInfo.referenceFrame();
   auto upAxis = refFrame->pointingUp();
-  auto source = inst->getSource();
-  auto sample = inst->getSample();
-  m_samplePos = sample->getPos();
-  m_l1 = m_samplePos.distance(source->getPos());
+  m_samplePos = componentInfo.samplePosition();
+  m_l1 = componentInfo.l1();
 
   // foils
   auto changer = std::dynamic_pointer_cast<const Geometry::IObjComponent>(inst->getComponentByName("foil-changer"));

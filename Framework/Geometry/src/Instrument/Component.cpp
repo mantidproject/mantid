@@ -297,8 +297,8 @@ V3D Component::getScaleFactor() const {
   return V3D(1, 1, 1);
 }
 
-/// Helper for legacy access mode. Returns the index of the component.
-size_t Component::index() const { return m_map->componentIndex(this->getComponentID()); }
+/// Returns the index of the component, or ComponentInfo::invalidIndex if the instrument has not been cached
+size_t Component::index() const { return m_base ? m_base->m_index : m_index; }
 
 bool Component::hasComponentInfo() const {
   const IComponent *root = m_base;
@@ -339,21 +339,13 @@ Kernel::V3D Component::getPos() const {
       if (!baseParent) {
         return this->getRelativePos();
       } else {
-        // Avoid instantiation of parent shared pointer if we can
         V3D absPos = this->getRelativePos();
-        // get the parent rotation, try to get it from the cache first to avoid
-        // instantiaing the class
-
         Quat parentRot;
         V3D parentPos;
-        if (!(m_map->getCachedLocation(baseParent, parentPos) && m_map->getCachedRotation(baseParent, parentRot))) {
-          // Couldn't get them from the cache, so I have to instantiate the
-          // class
-          std::shared_ptr<const IComponent> parParent = getParent();
-          if (parParent) {
-            parentRot = parParent->getRotation();
-            parentPos = parParent->getPos();
-          }
+        std::shared_ptr<const IComponent> parParent = getParent();
+        if (parParent) {
+          parentRot = parParent->getRotation();
+          parentPos = parParent->getPos();
         }
         parentRot.rotate(absPos);
         absPos += parentPos;
@@ -416,12 +408,9 @@ Kernel::Quat Component::getRotation() const {
         return getRelativeRot();
       } else {
         Quat parentRot;
-        if (!m_map->getCachedRotation(baseParent, parentRot)) {
-          // Get the parent's rotation
-          std::shared_ptr<const IComponent> parParent = getParent();
-          if (parParent) {
-            parentRot = parParent->getRotation();
-          }
+        std::shared_ptr<const IComponent> parParent = getParent();
+        if (parParent) {
+          parentRot = parParent->getRotation();
         }
         return parentRot * getRelativeRot();
       }
@@ -469,32 +458,6 @@ std::set<std::string> Component::getParameterNames(bool recursive) const {
     }
   }
   return names;
-}
-
-/**
- * Get the names of the parameters for this component and it's parents.
- * @returns A map of strings giving the parameter names and the component they
- * are from, warning this contains shared pointers keeping transient objects
- * alive, do not keep longer than needed
- */
-std::map<std::string, ComponentID> Component::getParameterNamesByComponent() const {
-  auto retVal = std::map<std::string, ComponentID>();
-  if (!m_map)
-    return retVal;
-
-  auto names = m_map->names(this);
-  for (const auto &name : names) {
-    retVal.insert(std::pair<std::string, ComponentID>(name, this->getComponentID()));
-  }
-
-  // Walk up the tree and find the parameters attached to the parent components
-  std::shared_ptr<const IComponent> parent = getParent();
-  if (parent) {
-    auto parentNames = parent->getParameterNamesByComponent();
-    // this should discard duplicates
-    retVal.insert(parentNames.begin(), parentNames.end());
-  }
-  return retVal;
 }
 
 /**
@@ -548,17 +511,6 @@ void Component::printSelf(std::ostream &os) const {
 std::ostream &operator<<(std::ostream &os, const Component &comp) {
   comp.printSelf(os);
   return os;
-}
-
-//------------------------------------------------------------------------------------------------
-/** Reads the XML attributes from Poco XML parser
- * @param attr :: XML attributes  */
-void Component::readXMLAttributes(const Poco::XML::Attributes &attr) {
-  UNUSED_ARG(attr);
-  //    std::string pos = attr.getValue("", "pos");
-  //    m_pos.fromString(pos);
-  //    std::string rot = attr.getValue("", "rot");
-  //    m_rot.fromString(rot);
 }
 
 void Component::writeXML(Poco::XML::XMLWriter &writer) const {

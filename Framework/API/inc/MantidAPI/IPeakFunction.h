@@ -10,7 +10,7 @@
 // Includes
 //----------------------------------------------------------------------
 #include "MantidAPI/IFunctionWithLocation.h"
-#include "boost/shared_ptr.hpp"
+#include <memory>
 
 namespace Mantid {
 namespace API {
@@ -111,8 +111,7 @@ public:
   /// by intensity() is constant during fitting.
   /// @param isDefault :: If true fix intensity by default:
   ///    don't show it in ties
-  virtual void fixIntensity(bool isDefault = false) {
-    UNUSED_ARG(isDefault);
+  virtual void fixIntensity([[maybe_unused]] bool isDefault = false) {
     throw std::runtime_error("Generic intensity fixing isn't implemented for this function.");
   }
 
@@ -133,7 +132,7 @@ private:
   /// The default level for searching a domain interval (getDomainInterval())
   static constexpr double DEFAULT_SEARCH_LEVEL = 1e-5;
   // Cache the result of a PeakFunctionIntegrator call
-  mutable boost::shared_ptr<IntegrationResultCache> integrationResult = nullptr;
+  mutable std::shared_ptr<IntegrationResultCache> integrationResult = nullptr;
   // Flag to dirty the cache when a param has been set
   mutable bool m_parameterContextDirty = false;
 };

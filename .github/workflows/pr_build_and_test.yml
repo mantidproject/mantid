@@ -10,12 +10,20 @@ on:
         description: 'Match Runner Label'
         required: false
         type: string
+      CLEAN:
+        description: 'Run clean-builder before building. Only available via workflow_dispatch; use Run workflow, not Re-run jobs.'
+        required: false
+        default: false
+        type: boolean
 
 
 # cancel previous job if a new commit is pushed
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   check-filters:
@@ -27,9 +35,9 @@ jobs:
       files_cppcheck: ${{ steps.changes.outputs.files_cppcheck }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - uses: dorny/paths-filter@v4
+    - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
       id: changes
       with:
         filters: .github/filters.yaml
@@ -37,8 +45,9 @@ jobs:
   doxygen:
     needs: [check-filters]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/setup-pixi
         if: ${{ needs.check-filters.outputs.doxygen == 'true' }}
@@ -49,6 +58,7 @@ jobs:
 
   conda-packaging-linux:
     needs: [cppcheck, doxygen, check-filters]
+    timeout-minutes: 150
     runs-on:
       - ${{ (inputs.RUNNER_LABEL == '' && 'self-hosted') || inputs.RUNNER_LABEL }}
       - self-hosted
@@ -60,7 +70,7 @@ jobs:
         shell: bash
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 100
           fetch-tags: true
@@ -69,15 +79,34 @@ jobs:
       - uses: ./.github/actions/setup-pixi
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
 
-      - name: Build conda packages
+      - name: Clean conda package output directory
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
         run: |
           rm -rf ${GITHUB_WORKSPACE}/conda-bld
-          bash -ex ${GITHUB_WORKSPACE}/source/buildconfig/Jenkins/Conda/package-conda ${GITHUB_WORKSPACE} --build-mantid --build-qt --build-docs --build-workbench
+
+      - name: Build mantid and mantidmpi conda packages
+        if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        run: |
+          bash -ex ${GITHUB_WORKSPACE}/source/buildconfig/Jenkins/Conda/package-conda ${GITHUB_WORKSPACE} --build-mantid
+
+      - name: Build mantidqt conda package
+        if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        run: |
+          bash -ex ${GITHUB_WORKSPACE}/source/buildconfig/Jenkins/Conda/package-conda ${GITHUB_WORKSPACE} --build-qt
+
+      - name: Build mantiddocs conda package
+        if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        run: |
+          bash -ex ${GITHUB_WORKSPACE}/source/buildconfig/Jenkins/Conda/package-conda ${GITHUB_WORKSPACE} --build-docs
+
+      - name: Build mantidworkbench conda package
+        if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        run: |
+          bash -ex ${GITHUB_WORKSPACE}/source/buildconfig/Jenkins/Conda/package-conda ${GITHUB_WORKSPACE} --build-workbench
 
       - name: Upload conda packages
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: conda_packages
           if-no-files-found: error
@@ -85,7 +114,7 @@ jobs:
 
       - name: Upload conda environment logs
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: env_logs
           if-no-files-found: warn
@@ -93,6 +122,7 @@ jobs:
 
   cppcheck:
     needs: [check-filters]
+    timeout-minutes: 60
     runs-on:
       - ${{ (inputs.RUNNER_LABEL == '' && 'self-hosted') || inputs.RUNNER_LABEL }}
       - self-hosted
@@ -104,7 +134,7 @@ jobs:
         shell: bash
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install pixi
         uses: ./.github/actions/setup-pixi
@@ -127,7 +157,7 @@ jobs:
         run: echo "::remove-matcher owner=cppcheck::"
 
       - name: Upload cppcheck SARIF report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() && needs.check-filters.outputs.files_cppcheck == 'true' && hashFiles('build/cppcheck.sarif') != '' }}
         with:
           name: cppcheck_sarif_report
@@ -137,12 +167,17 @@ jobs:
 
   build-and-test:
     needs: [cppcheck, doxygen, check-filters]
+    # Without a limit a hung step holds the runner for GitHub's six hour default
+    timeout-minutes: 180
     permissions:
       contents: read
 
     strategy:
+      # failed jobs in the matrix don't cancel each other
+      fail-fast: false
       matrix:
         # Skip Windows and macOS when the PR targets ornl-next (ORNL-specific branch, Linux only)
+        # Windows builds with Ninja rather than Visual Studio so that ccache can be used
         include: ${{ fromJson(github.base_ref == 'ornl-next' && '[{"os":"Linux","cmake_preset":"linux-64-ci","arch":"X64"}]' || '[{"os":"Linux","cmake_preset":"linux-64-ci","arch":"X64"},{"os":"Windows","cmake_preset":"win-64-ci","arch":"X64"},{"os":"macOS","cmake_preset":"osx-arm64-ci","arch":"ARM64"}]') }}
 
     runs-on:
@@ -169,6 +204,13 @@ jobs:
       ENABLE_DOCS: false
       ENABLE_DOC_TESTS: false
       ENABLE_DEV_DOCS: false
+      # Records this job's cache hits and misses, which the shared cache statistics cannot
+      # separate from those of other runners on the same host
+      CCACHE_STATSLOG: ${{ github.workspace }}/build/test_logs/ccache_stats.log
+      # Temporary, while the move to Ninja without precompiled headers exposes headers that do
+      # not include what they use under MSVC: report every compile error in one run, not only
+      # the first. Remove once the Windows build is clean.
+      BUILD_KEEP_GOING: ${{ matrix.os == 'Windows' }}
 
     steps:
       - name: Print shell environment vars (debug)
@@ -181,7 +223,7 @@ jobs:
       # print a sorted list of all shell environment variables
       #
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Needed to fetch the tags for versioningit
           fetch-depth: 100
@@ -193,26 +235,93 @@ jobs:
 
       - name: Clean build tree
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
-        # supplying --clean-build or CLEAN_BUILD=true should be added here
-        run: ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/clean-builder ${GITHUB_WORKSPACE}
+        run: |
+          CLEAN_ARGS=""
+          if [ "${{ inputs.CLEAN }}" == "true" ]; then
+            CLEAN_ARGS="--clean-build"
+          fi
+          ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/clean-builder ${GITHUB_WORKSPACE} ${CLEAN_ARGS}
 
       - name: Determine if a PR build
         if: ${{ github.event_name == 'pull_request' && needs.check-filters.outputs.code_changes == 'true' }}
         # telling jenkins scripts this is a PR build
         run: echo "JOB_NAME=pull_requests" >> $GITHUB_ENV
 
+      - name: Register GCC Problem Matchers
+        if: ${{ matrix.os == 'Linux' }}
+        run: echo "::add-matcher::.github/matchers/gcc.json"
+
+      - name: Register MSVC Problem Matchers
+        if: ${{ matrix.os == 'Windows' }}
+        run: echo "::add-matcher::.github/matchers/msvc.json"
+
+      # The cache lives in the runner user's profile and is shared by every runner on the host.
+      # BASEDIR makes paths relative to the workspace so that runners with different workspace
+      # directories hit each other's entries. The default size of 5G holds less than one build.
+      - name: Configure ccache
+        if: ${{ matrix.os == 'Windows' }}
+        run: |
+          {
+            echo "CCACHE_BASEDIR=${GITHUB_WORKSPACE}"
+            echo "CCACHE_MAXSIZE=30G"
+            echo "CCACHE_COMPILERCHECK=content"
+          } >> "$GITHUB_ENV"
+
+      - name: Install pixi environment
+        if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        # fails a stuck install promptly instead of at the job timeout
+        timeout-minutes: 30
+        run: |
+          pixi install --frozen -v
+
       - name: Build code
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        timeout-minutes: 100
         run: |
+          set -o pipefail
           echo "For Jenkins scripts JOB_NAME=${JOB_NAME}"
           cd ${GITHUB_WORKSPACE}
-          echo "::add-matcher::.github/matchers/gcc.json"
-          pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET $ENABLE_DOCS $ENABLE_DEV_DOCS $ENABLE_BUILD_CODE $ENABLE_UNIT_TESTS $ENABLE_SYSTEM_TESTS $ENABLE_DOC_TESTS $EXTRA_CMAKE_FLAGS
-          echo "::remove-matcher owner=gcc-problem-matcher::"
+          # 2>&1 is required as compiler diagnostics are written to stderr, and the
+          # warning check in the next step reads them back out of this log
+          mkdir -p ${GITHUB_WORKSPACE}/build/test_logs/
+          pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET $ENABLE_DOCS $ENABLE_DEV_DOCS $ENABLE_BUILD_CODE $ENABLE_UNIT_TESTS $ENABLE_SYSTEM_TESTS $ENABLE_DOC_TESTS $EXTRA_CMAKE_FLAGS 2>&1 \
+              | tee ${GITHUB_WORKSPACE}/build/test_logs/build_${{ matrix.os }}.log
+
+      - name: Show ccache statistics
+        if: ${{ !cancelled() && needs.check-filters.outputs.code_changes == 'true' && hashFiles('build/test_logs/ccache_stats.log') != '' }}
+        run: |
+          {
+            echo "### ccache statistics for this build (${{ matrix.os }})"
+            echo
+            echo '```'
+            pixi run --frozen ccache --show-log-stats -v
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove GCC Problem Matchers
+        if: ${{ matrix.os == 'Linux' }}
+        run: echo "::remove-matcher owner=gcc-problem-matcher::"
+
+      - name: Remove MSVC Problem Matchers
+        if: ${{ matrix.os == 'Windows' }}
+        run: echo "::remove-matcher owner=msvc-problem-matcher::"
+
+      # Runs after the whole build has completed so that every warning is reported at once,
+      # and before the tests so that a warning stops the job from proceeding any further.
+      # The parser understands both the gcc and the MSVC diagnostic formats, so the same
+      # check covers the Linux and the Windows build.
+      # TODO: Needs to be expanded for clang on osx.
+      - uses: ./.github/actions/check-build-warnings
+        name: Check for compiler warnings
+        if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
+        with:
+          log-file: build/test_logs/build_${{ matrix.os }}.log
+          os: ${{ matrix.os }}
 
       - name: Run unit tests
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
         id: testunit
+        timeout-minutes: 90
         run: |
           cd ${GITHUB_WORKSPACE}
           # Not physical but logical cores, includes hyper threaded - different for darwin
@@ -225,25 +334,43 @@ jobs:
           # SYSTEM_TESTS UNIT_TESTS DOCS DOC_TESTS
           pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/run-tests ${GITHUB_WORKSPACE} false true $ENABLE_DOCS $ENABLE_DOC_TESTS ${BUILD_THREADS}
 
+      # Lists where the unit test time goes, to guide work on the test stage. clean-builder removes
+      # build/Testing before each run, so the cost data covers this run only.
+      - name: Summarise slowest unit tests
+        if: ${{ !cancelled() && steps.testunit.conclusion != 'skipped' && hashFiles('build/Testing/Temporary/CTestCostData.txt') != '' }}
+        run: |
+          {
+            echo "### Slowest unit tests (${{ matrix.os }})"
+            echo
+            echo "| Seconds | Test |"
+            echo "|--:|:--|"
+            # each line is "<name> <runs> <average seconds>"; the failed test list follows "---".
+            # The final awk reads all of its input rather than stopping at 30 lines, as head would,
+            # because closing the pipe early fails sort with SIGPIPE under pipefail.
+            awk '/^---/ { exit } NF >= 3 { printf "%.1f %s\n", $3, $1 }' \
+                ${GITHUB_WORKSPACE}/build/Testing/Temporary/CTestCostData.txt \
+              | sort -rn | awk 'NR <= 30 { printf "| %s | %s |\n", $1, $2 }'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Archive unit test output (Linux)
-        uses: actions/upload-artifact@v7
-        if: ${{ matrix.os == 'Linux' && failure() && steps.testunit.conclusion == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.os == 'Linux' && !cancelled() && github.event_name == 'pull_request' && steps.testunit.conclusion != 'skipped' }}
         with:
           name: junit-unit-Linux
           if-no-files-found: ignore
           path: ${{ github.workspace }}/build/Testing/*unittest.xml
 
       - name: Archive unit test output (Windows)
-        uses: actions/upload-artifact@v7
-        if: ${{ matrix.os == 'Windows' && failure() && steps.testunit.conclusion == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.os == 'Windows' && !cancelled() && github.event_name == 'pull_request' && steps.testunit.conclusion != 'skipped' }}
         with:
           name: junit-unit-Windows
           if-no-files-found: ignore
           path: ${{ github.workspace }}/build/Testing/*unittest.xml
 
       - name: Archive unit test output (macOS)
-        uses: actions/upload-artifact@v7
-        if: ${{ matrix.os == 'macOS' && failure() && steps.testunit.conclusion == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.os == 'macOS' && !cancelled() && github.event_name == 'pull_request' && steps.testunit.conclusion != 'skipped' }}
         with:
           name: junit-unit-macOS
           if-no-files-found: ignore
@@ -252,6 +379,7 @@ jobs:
       - name: Run system tests
         if: ${{ matrix.os == 'Linux' && needs.check-filters.outputs.code_changes == 'true' }}
         id: testsystem
+        timeout-minutes: 90
         run: |
           cd ${GITHUB_WORKSPACE}
           # Not physical but logical cores, includes hyper threaded - different for darwin
@@ -261,7 +389,7 @@ jobs:
           pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/run-tests ${GITHUB_WORKSPACE} true false $ENABLE_DOCS $ENABLE_DOC_TESTS ${BUILD_THREADS}
 
       - name: Upload system test mismatch files
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ matrix.os == 'Linux' && failure() && steps.testsystem.conclusion == 'failure' }}
         with:
           name: system_test_mismatches
@@ -269,22 +397,22 @@ jobs:
           path: ${{ github.workspace }}/build/**/*-mismatch.nxs
 
       - name: Archive system test output
-        uses: actions/upload-artifact@v7
-        if: ${{ matrix.os == 'Linux' && failure() && steps.testsystem.conclusion == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.os == 'Linux' && !cancelled() && github.event_name == 'pull_request' && steps.testsystem.conclusion != 'skipped' }}
         with:
           name: junit-system
           if-no-files-found: ignore
           path: ${{ github.workspace }}/build/Testing/SystemTests/**/TEST-systemtests*.xml
 
       - name: Upload event payload
-        uses: actions/upload-artifact@v7
-        if: ${{ matrix.os == 'Linux' && failure() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.os == 'Linux' && !cancelled() && github.event_name == 'pull_request' }}
         with:
           name: event-file
           path: ${{ github.event_path }}
 
       - name: Upload build and test log artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: test_logs_${{ matrix.os }}
@@ -294,6 +422,7 @@ jobs:
 
   user-docs-build-and-test:
     needs: [cppcheck, doxygen, check-filters]
+    timeout-minutes: 120
     permissions:
       contents: read
 
@@ -319,7 +448,7 @@ jobs:
       ENABLE_DEV_DOCS: false
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Needed to fetch the tags for versioningit
           fetch-depth: 100
@@ -331,11 +460,23 @@ jobs:
 
       - name: Clean build tree
         if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
-        # supplying --clean-build or CLEAN_BUILD=true should be added here
-        run: ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/clean-builder ${GITHUB_WORKSPACE}
+        run: |
+          CLEAN_ARGS=""
+          if [ "${{ inputs.CLEAN }}" == "true" ]; then
+            CLEAN_ARGS="--clean-build"
+          fi
+          ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/clean-builder ${GITHUB_WORKSPACE} ${CLEAN_ARGS}
+
+      - name: Install pixi environment
+        if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
+        # fails a stuck install promptly instead of at the job timeout
+        timeout-minutes: 30
+        run: |
+          pixi install --frozen -v
 
       - name: Build code and user docs
         if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
+        timeout-minutes: 100
         run: |
           cd ${GITHUB_WORKSPACE}
           echo "::add-matcher::.github/matchers/gcc.json"
@@ -345,6 +486,7 @@ jobs:
       - name: Run doctests
         if: ${{ needs.check-filters.outputs.user_docs == 'true' }}
         id: testdocs
+        timeout-minutes: 60
         run: |
           cd ${GITHUB_WORKSPACE}
           # Not physical but logical cores, includes hyper threaded - different for darwin
@@ -354,22 +496,22 @@ jobs:
           pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/run-tests ${GITHUB_WORKSPACE} false false $ENABLE_DOCS $ENABLE_DOC_TESTS ${BUILD_THREADS}
 
       - name: Upload doctest results
-        uses: actions/upload-artifact@v7
-        if: ${{ failure() && steps.testdocs.conclusion == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.testdocs.conclusion != 'skipped' }}
         with:
           name: junit-doctest
           if-no-files-found: ignore
           path: ${{ github.workspace }}/build/docs/doctest/TEST-doctest.xml
 
       - name: Upload event payload
-        uses: actions/upload-artifact@v7
-        if: ${{ failure() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         with:
           name: event-file-doctest
           path: ${{ github.event_path }}
 
       - name: Upload build and test log artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: user_docs_test_logs_Linux

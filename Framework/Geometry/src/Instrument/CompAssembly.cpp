@@ -54,11 +54,21 @@ CompAssembly::CompAssembly(const std::string &n, IComponent *reference)
 /** Copy constructor
  *  @param assem :: assembly to copy
  */
-CompAssembly::CompAssembly(const CompAssembly &assem) : ICompAssembly(assem), Component(assem) { *this = assem; }
+CompAssembly::CompAssembly(const CompAssembly &assem)
+    : ICompAssembly(assem), Component(assem), m_children(), m_cachedBoundingBox(nullptr) {
+  *this = assem;
+}
 
 CompAssembly &CompAssembly::operator=(const CompAssembly &assem) {
+  if (this == &assem)
+    return *this;
+  for (auto const *child : m_children) {
+    delete child;
+  }
+  // The bounding box is not copied: each assembly owns its cache, which is rebuilt on demand
+  delete m_cachedBoundingBox;
+  m_cachedBoundingBox = nullptr;
   m_children = assem.m_children;
-  m_cachedBoundingBox = assem.m_cachedBoundingBox;
 
   // Need to do a deep copy
   comp_it it;
@@ -314,7 +324,7 @@ std::shared_ptr<const IComponent> CompAssembly::getComponentByName(const std::st
       if (child)
         return child;
     } else if (bool(structDet) && (node != thisNode)) {
-      auto child = rectDet->getComponentByName(cname, nlevels);
+      auto child = structDet->getComponentByName(cname, nlevels);
       if (child != nullptr)
         return child;
     } else {
@@ -441,42 +451,6 @@ void CompAssembly::printTree(std::ostream &os) const {
       test->printTree(os);
     } else
       os << it->getName() << '\n';
-  }
-}
-
-/** Gets the absolute position of the Parametrized CompAssembly
- * This attempts to read the cached position value from the parameter map, and
- * creates it if it is not available.
- * @returns A vector of the absolute position
- */
-V3D CompAssembly::getPos() const {
-  if (!m_map || hasComponentInfo())
-    return Component::getPos();
-  else {
-    V3D pos;
-    if (!m_map->getCachedLocation(m_base, pos)) {
-      pos = Component::getPos();
-      m_map->setCachedLocation(m_base, pos);
-    }
-    return pos;
-  }
-}
-
-/** Gets the absolute position of the Parametrized CompAssembly
- * This attempts to read the cached position value from the parameter map, and
- * creates it if it is not available.
- * @returns A vector of the absolute position
- */
-Quat CompAssembly::getRotation() const {
-  if (!m_map || hasComponentInfo())
-    return Component::getRotation();
-  else {
-    Quat rot;
-    if (!m_map->getCachedRotation(m_base, rot)) {
-      rot = Component::getRotation();
-      m_map->setCachedRotation(m_base, rot);
-    }
-    return rot;
   }
 }
 

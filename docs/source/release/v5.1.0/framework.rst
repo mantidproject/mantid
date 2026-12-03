@@ -38,9 +38,9 @@ Algorithms
   - A new Operator option has been added ``NotFinite`` that allows you to mask detectors that contain infinite or `NaN <https://en.wikipedia.org/wiki/NaN>`_ values.
 
 - A form of reversible masking that could lead to misleading and incorrect results has been removed from Mantid,
-  this means that ClearMaskedSpectra is no longer necessary after calling :ref:`MaskInstrument <algm-MaskInstrument>` and :ref:`MaskDetectorsIf <algm-MaskDetectorsIf>`.
+  this means that ClearMaskedSpectra is no longer necessary after calling ``MaskInstrument`` and :ref:`MaskDetectorsIf <algm-MaskDetectorsIf>`.
   ClearMaskedSpectra has been removed as it no longer has a use,
-  and :ref:`MaskInstrument <algm-MaskInstrument>` is now deprecated and you should use :ref:`MaskDetectors <algm-MaskDetectors>` instead.
+  and ``MaskInstrument`` is now deprecated and you should use :ref:`MaskDetectors <algm-MaskDetectors>` instead.
 
 - Enhanced :ref:`LoadNGEM <algm-LoadNGEM>` to handle partially written events in the data file.
   When such incomplete data is encountered, it is skipped until the next valid data is encountered and a warning is printed at algorithm completion of the total number of data bytes discarded.
@@ -134,7 +134,7 @@ Bugfixes
 Deprecations
 ------------
 - **CalculateMonteCarloAbsorption** and **SimpleShapeMonteCarloAbsorption** are deprecated and functionality is replaced by the new :ref:`PaalmanPingsMonteCarloAbsorption <algm-PaalmanPingsMonteCarloAbsorption>`. While the new one provides more complete and more correct calculation, it can also fall back to the simpler calculation if the container is not specified.
-- **RecordPythonScript** algorithm hsa been deprecated and functionality continues with :ref:`GeneratePythonScript <algm-GeneratePythonScript>`
+- **RecordPythonScript** algorithm has been deprecated and functionality continues with :ref:`GeneratePythonScript <algm-GeneratePythonScript>`
 
 
 :ref:`Release 5.1.0 <v5.1.0>`

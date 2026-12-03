@@ -5,11 +5,11 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
-#include "DllOption.h"
 #include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/ITableWorkspace.h"
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidAPI/WorkspaceGroup.h"
+#include "MantidQtWidgets/Common/DllOption.h"
 #include <optional>
 #include <string>
 #include <utility>
@@ -23,6 +23,8 @@ EXPORT_OPT_MANTIDQT_COMMON std::string getWorkspaceBasename(const std::string &w
 EXPORT_OPT_MANTIDQT_COMMON std::unordered_map<std::string, size_t>
 extractAxisLabels(const Mantid::API::MatrixWorkspace_const_sptr &workspace, const size_t &axisIndex);
 
+EXPORT_OPT_MANTIDQT_COMMON void setNumericQAxis(std::string const &workspaceName);
+
 EXPORT_OPT_MANTIDQT_COMMON std::string getEMode(const Mantid::API::MatrixWorkspace_sptr &ws);
 EXPORT_OPT_MANTIDQT_COMMON std::optional<double> getEFixed(const Mantid::API::MatrixWorkspace_sptr &ws);
 
@@ -31,7 +33,8 @@ EXPORT_OPT_MANTIDQT_COMMON bool getResolutionRangeFromWs(const Mantid::API::Matr
                                                          std::pair<double, double> &res);
 
 EXPORT_OPT_MANTIDQT_COMMON std::pair<double, double>
-getXRangeFromWorkspace(const Mantid::API::MatrixWorkspace_const_sptr &workspace, double precision = 0.00001);
+getXRangeFromWorkspace(const Mantid::API::MatrixWorkspace_const_sptr &workspace, double precision = 0.00001,
+                       std::size_t wsIndex = 0);
 EXPORT_OPT_MANTIDQT_COMMON std::pair<double, double> getXRangeFromWorkspace(std::string const &workspaceName,
                                                                             double precision = 0.000001);
 
@@ -53,6 +56,8 @@ getADSWorkspace(std::string const &workspaceName);
 template EXPORT_OPT_MANTIDQT_COMMON std::shared_ptr<Mantid::API::ITableWorkspace_sptr>
 getADSWorkspace(std::string const &workspaceName);
 
+EXPORT_OPT_MANTIDQT_COMMON void removeADSWorkspace(std::string const &workspaceName);
+
 template <typename Iterator, typename Functor>
 std::vector<std::string> transformElements(Iterator const fromIter, Iterator const toIter, Functor const &functor) {
   std::vector<std::string> newVector;
@@ -62,9 +67,7 @@ std::vector<std::string> transformElements(Iterator const fromIter, Iterator con
 }
 
 template <typename T, typename Predicate> void removeElementsIf(std::vector<T> &vector, Predicate const &filter) {
-  auto const iter = std::remove_if(vector.begin(), vector.end(), filter);
-  if (iter != vector.end())
-    vector.erase(iter, vector.end());
+  std::erase_if(vector, filter);
 }
 
 EXPORT_OPT_MANTIDQT_COMMON std::vector<std::string> attachPrefix(std::vector<std::string> const &strings,

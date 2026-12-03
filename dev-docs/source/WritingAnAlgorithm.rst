@@ -123,7 +123,7 @@ There are many overloaded signatures for ``declareProperty()`` which are intende
    :lines: 43-57
    :linenos:
 
-This example shows a couple of different ways of declaring properites.
+This example shows a couple of different ways of declaring properties.
 They all have a couple of features in common:
 
 * Every property has a name. Here they are ``InputWorkspace``, ``NumberToApply``, ``WayToApply``, and ``OutputWorkspace``
@@ -174,7 +174,7 @@ check that casting it to its intended type succeeded before attempting to use it
 Execution
 #########
 
-Like initialization, the ``exec()`` method you write is not directly, but can be indirectly called via the ``execute()`` method of the algorith
+Like initialization, the ``exec()`` method you write is not directly, but can be indirectly called via the ``execute()`` method of the algorithm
 There are other methods that will do the same thing in different modes.
 All of them eventually call the `API::Algorithm::executeInternal() <https://github.com/mantidproject/mantid/blob/main/Framework/API/src/Algorithm.cpp#L509>`_ which does the following
 
@@ -290,6 +290,32 @@ This call will also initialise the algorithm, so the algorithm's properties can 
 
 Because ``Property`` is generic to input **and** output, the workspace pointers cannot be ``const`` when shared with a child algorithm.
 
+Cleaning up finished algorithms
+-------------------------------
+
+Algorithms created through ``AlgorithmManager::Instance().create()``, which includes those run from ``mantid.simpleapi`` and the workbench dialogs, are *managed*.
+The ``AlgorithmManager`` keeps a shared pointer to each managed algorithm so that it can be listed and cancelled.
+That shared pointer keeps the algorithm object alive after it finishes, along with everything it owns, such as data members and workspaces held in its properties.
+
+A finished algorithm becomes ready for garbage collection a few seconds after it finishes.
+``AlgorithmManagerImpl::removeFinishedAlgorithms()`` releases every managed algorithm that is ready, and leaves running and recently finished algorithms alone.
+The framework calls it automatically:
+
+* when a new managed algorithm is created
+* when a non-child algorithm finishes executing
+* when the ``AnalysisDataService`` is cleared (e.g. ``mtd.clear()``)
+* when a workspace is deleted from the ``AnalysisDataService``
+
+When writing an algorithm, or code that runs algorithms, follow the same approach:
+
+* Run algorithms used inside ``exec()`` as child algorithms with ``createChildAlgorithm``.
+  Child algorithms are not managed and are released as soon as the last shared pointer to them goes out of scope.
+* Avoid holding large data in data members after ``exec()`` returns.
+  Reset or clear them at the end of ``exec()`` so the memory is freed even while the algorithm object is still held by the manager.
+* If C++ code needs to release finished managed algorithms at a specific point, call ``AlgorithmManager::Instance().removeFinishedAlgorithms()``.
+  **Do not** call ``AlgorithmManager::Instance().clear()`` for this.
+  ``clear()`` removes every algorithm that is not running, including recently finished ones that the GUI or a caller may still be using.
+
 WorkspaceGroup history from processGroups
 -----------------------------------------
 
@@ -353,3 +379,11 @@ Once your algorithm is working from a script, and provided it is registered with
 Multiple ``IPropertySettings`` can be attached to a single property, by applying either the ``IPropertyManager::setPropertySettings`` method of the algorithm, or the ``Property::setSettings`` method of the property itself, multiple times.  For this reason the property's ``getSettings`` method returns a *vector* of settings, which will be *empty* in the default no-settings case.
 
 With respect to the property's enabled and visibility states (on its owner widget), any setting in the vector of settings returning ``isEnabled`` or ``isVisible`` values of ``false``, results in disabling or hiding the property's widget.  In general, it is expected that only one instance of each of the ``EnabledWhenProperty`` and ``VisibleWhenProperty`` settings would be attached to a given property, in combination with any number of instances of other ``IPropertySettings``-derived types, although this behavior is not strictly enforced.
+
+
+Python type stubs
+-----------------
+
+The ``mantid.simpleapi`` type stub that editors and type checkers use for algorithm signatures is generated from the registered algorithms and their properties.
+It is a build output that is not committed, so your pull request does not need to update it, but you can generate it with ``ninja simpleapi_stubs`` to check your algorithm's signature.
+See :ref:`Python type stubs <PythonTypeStubs>` for how to generate and check it.

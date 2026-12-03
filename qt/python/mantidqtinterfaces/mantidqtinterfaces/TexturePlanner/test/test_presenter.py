@@ -24,6 +24,10 @@ def _make_view():
     view.get_rd_name.return_value = "RD"
     view.get_nd_name.return_value = "ND"
     view.get_td_name.return_value = "TD"
+    # both direction-frame checkboxes start unticked in the .ui; a bare MagicMock would report a
+    # truthy value for them and silently take the lab-frame branch
+    view.get_transform_dirs.return_value = False
+    view.get_lab_dirs.return_value = False
     view.get_group.return_value = "banks"
     view.get_vecs.return_value = ["vecs"]
     view.get_senses.return_value = ["senses"]
@@ -77,6 +81,19 @@ class TestTexturePlannerPresenter_Init(unittest.TestCase):
 
         self.assertIs(presenter.model, model)
         self.assertIs(presenter.view, view)
+
+    @patch(file_path + ".InterfaceManager")
+    def test_open_help_window_calls_interface_manager(self, interface_manager, mock_settings_view, mock_settings_presenter):
+        model = _make_model()
+        view = _make_view()
+        presenter = TexturePlannerPresenter(model, view)
+
+        mgr = MagicMock()
+        interface_manager.return_value = mgr
+
+        presenter.open_help_window()
+
+        mgr.showCustomInterfaceHelp.assert_called_once_with(presenter.DOC_TITLE, presenter.DOC_FOLDER)
 
     def test_constructs_settings_presenter_with_settings_view(self, mock_settings_view, mock_settings_presenter):
         model = _make_model()
@@ -280,15 +297,115 @@ class TestTexturePlannerPresenter_DirectionsUpdated(unittest.TestCase):
         model.set_ax_transform.reset_mock()
         model.set_dir_names.reset_mock()
         model.geometry.recompute.reset_mock()
+        model.geometry.recompute_scattering_geometry.reset_mock()
         model.update_all_projected_data.reset_mock()
 
         presenter.on_directions_updated()
 
         model.set_ax_transform.assert_called_once_with("1,0,0", "0,1,0", "0,0,1")
         model.set_dir_names.assert_called_once_with("RD", "ND", "TD")
-        model.geometry.recompute.assert_called_once_with()
+        # new directions only move the scattering geometry; the detector grouping is unchanged
+        model.geometry.recompute_scattering_geometry.assert_called_once_with()
+        model.geometry.recompute.assert_not_called()
         model.update_all_projected_data.assert_called_once_with()
         presenter.update_plots.assert_called_once_with()
+
+    def test_renames_without_rewriting_vectors_while_showing_the_lab_frame(self, mock_settings_view, mock_settings_presenter):
+        model = _make_model()
+        view = _make_view()
+        view.get_lab_dirs.return_value = True
+        presenter = TexturePlannerPresenter(model, view)
+        presenter.update_plots = MagicMock()
+
+        model.set_ax_transform.reset_mock()
+        model.set_dir_names.reset_mock()
+
+        presenter.on_directions_updated()
+
+        # the fields hold derived lab-frame values, so they must not be fed back into the model
+        model.set_ax_transform.assert_not_called()
+        model.set_dir_names.assert_called_once_with("RD", "ND", "TD")
+
+
+@patch(file_path + ".TexturePlannerSettingsPresenter")
+@patch(file_path + ".TexturePlannerSettingsView")
+class TestTexturePlannerPresenter_DirectionFrames(unittest.TestCase):
+    def test_transform_toggle_pushes_to_model_and_reprojects(self, mock_settings_view, mock_settings_presenter):
+        model = _make_model()
+        view = _make_view()
+        view.get_transform_dirs.return_value = True
+        presenter = TexturePlannerPresenter(model, view)
+        presenter.update_plots = MagicMock()
+        model.update_all_projected_data.reset_mock()
+
+        presenter.set_transform_dirs()
+
+        model.set_transform_dirs.assert_called_once_with(True)
+        model.update_all_projected_data.assert_called_once_with()
+        presenter.update_plots.assert_called_once_with()
+
+    def test_transform_toggle_leaves_the_sample_frame_fields_alone(self, mock_settings_view, mock_settings_presenter):
+        model = _make_model()
+        view = _make_view()
+        view.get_transform_dirs.return_value = True
+        presenter = TexturePlannerPresenter(model, view)
+        presenter.update_plots = MagicMock()
+        view.set_rd_dir.reset_mock()
+
+        presenter.set_transform_dirs()
+
+        # the displayed sample-frame values do not depend on the toggle, so rewriting them would only
+        # push the model's rounded values back over what the user typed
+        view.set_rd_dir.assert_not_called()
+
+    def test_transform_toggle_refreshes_the_fields_while_showing_the_lab_frame(self, mock_settings_view, mock_settings_presenter):
+        model = _make_model()
+        view = _make_view()
+        view.get_transform_dirs.return_value = True
+        view.get_lab_dirs.return_value = True
+        model.get_texture_directions.return_value = (("RD", "ND", "TD"), ((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+        presenter = TexturePlannerPresenter(model, view)
+        presenter.update_plots = MagicMock()
+        view.set_nd_dir.reset_mock()
+
+        presenter.set_transform_dirs()
+
+        model.get_texture_directions.assert_called_with(True)
+        view.set_nd_dir.assert_called_once_with((0, 0, 1))
+
+    def test_lab_frame_toggle_shows_derived_values_read_only(self, mock_settings_view, mock_settings_presenter):
+        model = _make_model()
+        view = _make_view()
+        view.get_lab_dirs.return_value = True
+        model.get_texture_directions.return_value = (("RD", "ND", "TD"), ((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+        presenter = TexturePlannerPresenter(model, view)
+
+        presenter.set_lab_dirs()
+
+        model.get_texture_directions.assert_called_with(True)
+        view.set_td_dir.assert_called_with((0, -1, 0))
+        view.set_texture_directions_enabled.assert_called_with(False)
+
+    def test_clearing_lab_frame_toggle_shows_entered_values_editable(self, mock_settings_view, mock_settings_presenter):
+        model = _make_model()
+        view = _make_view()
+        view.get_lab_dirs.return_value = False
+        model.get_texture_directions.return_value = (("RD", "ND", "TD"), ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+        presenter = TexturePlannerPresenter(model, view)
+
+        presenter.set_lab_dirs()
+
+        model.get_texture_directions.assert_called_with(False)
+        view.set_texture_directions_enabled.assert_called_with(True)
+
+    def test_fields_start_editable(self, mock_settings_view, mock_settings_presenter):
+        model = _make_model()
+        view = _make_view()
+
+        TexturePlannerPresenter(model, view)
+
+        # the lab-frame box starts unticked, so construction must leave the fields editable
+        view.set_texture_directions_enabled.assert_called_once_with(True)
 
 
 @patch(file_path + ".TexturePlannerSettingsPresenter")
@@ -825,12 +942,13 @@ class TestTexturePlannerPresenter_SelectionAndDeletion(unittest.TestCase):
 @patch(file_path + ".TexturePlannerSettingsPresenter")
 @patch(file_path + ".TexturePlannerSettingsView")
 class TestTexturePlannerPresenter_Exports(unittest.TestCase):
-    def _export_with_format(self, fmt):
+    def _export_with_format(self, fmt, save_euler=False):
         model = _make_model()
         view = _make_view()
         view.get_save_dir.return_value = "/out"
         view.get_save_filename.return_value = "name"
         view.get_export_format.return_value = fmt
+        view.get_save_euler_on_ref.return_value = save_euler
         presenter = TexturePlannerPresenter(model, view)
 
         presenter.on_export_clicked()
@@ -848,9 +966,17 @@ class TestTexturePlannerPresenter_Exports(unittest.TestCase):
         model = self._export_with_format("Matrix Orientation File")
         model.exporter.output_as_matrix.assert_called_once_with("/out", "name")
 
-    def test_export_reference_workspace_format_delegates_to_exporter(self, mock_settings_view, mock_settings_presenter):
-        model = self._export_with_format("Reference Workspace")
-        model.exporter.output_as_reference_workspace.assert_called_once_with("/out", "name")
+    def test_export_reference_workspace_passes_the_save_euler_choice(self, mock_settings_view, mock_settings_presenter):
+        model = self._export_with_format("Reference Workspace", save_euler=True)
+        model.exporter.output_as_reference_workspace.assert_called_once_with("/out", "name", save_euler=True)
+
+    def test_save_euler_checkbox_only_shown_for_reference_workspace(self, mock_settings_view, mock_settings_presenter):
+        view = _make_view()
+        presenter = TexturePlannerPresenter(_make_model(), view)
+        for fmt, visible in (("Reference Workspace", True), ("Euler Orientation File", False)):
+            view.get_export_format.return_value = fmt
+            presenter.update_save_euler_on_ref_visible()
+            view.set_save_euler_on_ref_visible.assert_called_with(visible)
 
     def test_export_transmission_weighting_format_delegates_to_exporter(self, mock_settings_view, mock_settings_presenter):
         model = self._export_with_format("Transmission Weighting")
@@ -971,6 +1097,35 @@ class TestTexturePlannerPresenter_Settings(unittest.TestCase):
         presenter.open_settings()
 
         mock_settings_presenter.return_value.show.assert_called_with()
+
+
+@patch("mantidqt.widgets.tutorial.presenter.run_tutorial")
+@patch(file_path + ".TexturePlannerSettingsPresenter")
+@patch(file_path + ".TexturePlannerSettingsView")
+class TestTexturePlannerPresenter_Tutorial(unittest.TestCase):
+    """When the tutorial is offered is tested on ``TutorialPresenter``; these check the planner
+    hooks into it."""
+
+    def test_closing_the_planner_closes_a_tutorial_it_started(self, mock_settings_view, mock_settings_presenter, mock_run_tutorial):
+        # the tour drives a second planner, which would otherwise be left with nothing to return to
+        presenter = TexturePlannerPresenter(_make_model(), _make_view(), offer_tutorial=False)
+        presenter.open_tutorial()
+
+        presenter.on_close()
+
+        mock_run_tutorial.return_value.close.assert_called_once_with()
+
+    @patch("mantidqt.widgets.tutorial.presenter.should_show_on_startup", return_value=True)
+    def test_it_is_not_offered_when_the_planner_is_the_tutorials_own(
+        self, mock_should_show, mock_settings_view, mock_settings_presenter, mock_run_tutorial
+    ):
+        # a tutorial inside a tutorial, recursively, on a first ever open
+        view = _make_view()
+
+        TexturePlannerPresenter(_make_model(), view, offer_tutorial=False)
+
+        mock_run_tutorial.assert_not_called()
+        view.set_tutorial_button_visible.assert_called_once_with(False)
 
 
 @patch(file_path + ".TexturePlannerSettingsPresenter")

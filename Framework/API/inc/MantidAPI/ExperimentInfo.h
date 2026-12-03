@@ -7,18 +7,20 @@
 #pragma once
 
 #include "MantidAPI/DllConfig.h"
+#include "MantidKernel/PropertyWithValue.h"
 
 #include "MantidAPI/SpectraDetectorTypes.h"
 #include "MantidGeometry/Instrument_fwd.h"
 
 #include "MantidKernel/DeltaEMode.h"
-#include "MantidKernel/Unit.h"
-#include "MantidKernel/V3D.h"
 #include "MantidKernel/cow_ptr.h"
 
 #include <mutex>
 
 namespace Mantid {
+namespace Nexus {
+class File;
+}
 class SpectrumDefinition;
 namespace Kernel {
 class Property;
@@ -32,7 +34,10 @@ namespace Geometry {
 class ComponentInfo;
 class DetectorInfo;
 class IDetector;
+class InstrumentMetadata;
 class ParameterMap;
+class PositionAndRotationAccumulator;
+class ReferenceFrame;
 class XMLInstrumentParameter;
 } // namespace Geometry
 
@@ -114,6 +119,8 @@ public:
                              const Kernel::DeltaEMode::Type emode) const;
   double getEFixedForIndirect(const std::shared_ptr<const Geometry::IDetector> &detector,
                               const std::vector<std::string> &parameterNames) const;
+  /// Easy access to the efixed value for this run & the detector with the given index
+  double getEFixedForDetectorIndex(std::size_t const detectorIndex, Kernel::DeltaEMode::Type const emode) const;
   /// Set the efixed value for a given detector ID
   void setEFixed(const detid_t detID, const double value);
 
@@ -159,7 +166,15 @@ public:
   const Geometry::ComponentInfo &componentInfo() const;
   Geometry::ComponentInfo &mutableComponentInfo();
 
+  /// Returns a ComponentInfo for the base (unparametrized) instrument, i.e. the geometry as loaded from the
+  /// instrument definition, before any moves, rotations or other parameters were applied.
+  Geometry::ComponentInfo const &baseComponentInfo() const;
+
+  Geometry::InstrumentMetadata const &instrumentMetadata() const;
+
   std::string getInstrumentName() const;
+
+  std::shared_ptr<Geometry::ReferenceFrame const> getReferenceFrame() const;
 
   void invalidateSpectrumDefinition(const size_t index);
   void updateSpectrumDefinitionIfNecessary(const size_t index) const;
@@ -177,17 +192,31 @@ protected:
   /// The base (unparametrized) instrument
   Geometry::Instrument_const_sptr sptr_instrument;
 
+  /** The 2.0 instrument layers, of which this object is the primary owner.
+   *
+   * Co-owned with m_parmap rather than held exclusively: a parametrized legacy Component
+   * reaches ComponentInfo only through its ParameterMap, and getInstrument() hands out
+   * parametrized instruments that share m_parmap and may outlive this ExperimentInfo.
+   * Kept in step with m_parmap by adoptBeamline(), which is the only place they are set. */
+  std::shared_ptr<Geometry::ComponentInfo> m_componentInfo;
+  std::shared_ptr<Geometry::DetectorInfo> m_detectorInfo;
+  std::shared_ptr<Geometry::InstrumentMetadata> m_instrumentMetadata;
+
+  /// Take co-ownership of whatever m_parmap currently holds. Call after anything that
+  /// (re)builds the beamline, so the two never disagree about which objects are current.
+  void adoptBeamline();
+
 private:
   /// Fill with given instrument parameter
-  void populateWithParameter(Geometry::ParameterMap &paramMap, Geometry::ParameterMap &paramMapForPosAndRot,
-                             const std::string &name, const Geometry::XMLInstrumentParameter &paramInfo,
-                             const Run &runData);
+  void populateWithParameter(Geometry::ComponentInfo &compInfo, Geometry::PositionAndRotationAccumulator &posAndRot,
+                             const size_t compIndex, const std::string &name,
+                             const Geometry::XMLInstrumentParameter &paramInfo, const Run &runData);
 
   /// Attempt to load instrument embedded in Nexus file. *file must have instrument group open.
   void loadEmbeddedInstrumentInfoNexus(Nexus::File *file, std::string &instrumentName, std::string &instrumentXml);
 
   /// Set the instrument given the name and XML leading from IDF file if XML string is empty
-  void setInstumentFromXML(const std::string &nxFilename, std::string &instrumentName, std::string &instrumentXml);
+  void setInstrumentFromXML(const std::string &nxFilename, std::string &instrumentName, std::string &instrumentXml);
 
   // Loads the xml from an instrument file with some basic error handling
   std::string loadInstrumentXML(const std::string &filename);
@@ -206,6 +235,13 @@ private:
   mutable std::unique_ptr<Beamline::SpectrumInfo> m_spectrumInfo;
   mutable std::unique_ptr<SpectrumInfo> m_spectrumInfoWrapper;
   mutable std::mutex m_spectrumInfoMutex;
+
+  /// Lazily-built 2.0 layers of the base instrument, reset whenever the instrument is set.
+  /// The Beamline ComponentInfo holds a raw pointer into the DetectorInfo, so the DetectorInfo is
+  /// kept alive alongside it and declared first so that it is destroyed last.
+  mutable std::unique_ptr<Geometry::DetectorInfo> m_baseDetectorInfo;
+  mutable std::unique_ptr<Geometry::ComponentInfo> m_baseComponentInfo;
+  mutable std::mutex m_baseComponentInfoMutex;
   // This vector stores boolean flags but uses char to do so since std::vector<bool> is not thread-safe.
   mutable std::vector<char> m_spectrumDefinitionNeedsUpdate;
 };
@@ -218,3 +254,6 @@ using ExperimentInfo_const_sptr = std::shared_ptr<const ExperimentInfo>;
 
 } // namespace API
 } // namespace Mantid
+
+// Instantiated and exported by API/src/PropertyWithValue.cpp
+MANTID_API_EXTERN_TEMPLATE(Mantid::Kernel::PropertyWithValue<std::shared_ptr<Mantid::API::ExperimentInfo>>);

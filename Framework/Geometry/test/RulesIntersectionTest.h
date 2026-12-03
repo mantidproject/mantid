@@ -12,7 +12,7 @@
 #include "MantidGeometry/Surfaces/Plane.h"
 #include "MantidGeometry/Surfaces/Quadratic.h"
 #include "MantidGeometry/Surfaces/Sphere.h"
-#include "MantidKernel/Logger.h"
+#include "MantidKernel/Logger_fwd.h"
 #include "MantidKernel/V3D.h"
 
 #include <cfloat>
@@ -20,7 +20,7 @@
 #include <cxxtest/TestSuite.h>
 #include <vector>
 
-#include "boost/make_shared.hpp"
+#include <memory>
 
 using namespace Mantid;
 using namespace Geometry;

@@ -7,10 +7,9 @@
 #include "MantidDataObjects/PeakColumn.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/Exception.h"
+#include "MantidKernel/Logger.h"
 #include "MantidKernel/MultiThreaded.h"
 #include "MantidKernel/Strings.h"
-
-#include <boost/variant/get.hpp>
 
 using namespace Mantid::Kernel;
 
@@ -235,8 +234,7 @@ template <class T> long int PeakColumn<T>::sizeOfData() const {
  * @param count :: Count of new column size (unused)
  * @throw Exception::NotImplementedError
  */
-template <class T> void PeakColumn<T>::resize(size_t count) {
-  UNUSED_ARG(count);
+template <class T> void PeakColumn<T>::resize([[maybe_unused]] size_t count) {
   throw Exception::NotImplementedError("PeakColumn::resize - Peaks must be "
                                        "added through the PeaksWorkspace "
                                        "interface.");
@@ -248,8 +246,7 @@ template <class T> void PeakColumn<T>::resize(size_t count) {
  * @param index :: The new index position (unused)
  * @throw Exception::NotImplementedError
  */
-template <class T> void PeakColumn<T>::insert(size_t index) {
-  UNUSED_ARG(index);
+template <class T> void PeakColumn<T>::insert([[maybe_unused]] size_t index) {
   throw Exception::NotImplementedError("PeakColumn::insert - Peaks must be "
                                        "inserted through the PeaksWorkspace "
                                        "interface.");
@@ -261,8 +258,7 @@ template <class T> void PeakColumn<T>::insert(size_t index) {
  * @param index :: The index position removed(unused)
  * @throw Exception::NotImplementedError
  */
-template <class T> void PeakColumn<T>::remove(size_t index) {
-  UNUSED_ARG(index);
+template <class T> void PeakColumn<T>::remove([[maybe_unused]] size_t index) {
   throw Exception::NotImplementedError("PeakColumn::remove - Peaks must be "
                                        "remove through the PeaksWorkspace "
                                        "interface.");
@@ -300,31 +296,31 @@ template <class T> const void *PeakColumn<T>::void_pointer(size_t index) const {
 
   if (type() == "double") {
     value = peak.getValueByColName(m_name); // Assign the value to the store
-    return boost::get<double>(&value);      // Given a pointer it will return a pointer
+    return std::get_if<double>(&value);     // Given a pointer it will return a pointer
   } else if (m_name == "RunNumber") {
     value = peak.getRunNumber();
-    return boost::get<int>(&value);
+    return std::get_if<int>(&value);
   } else if (m_name == "PeakNumber") {
     value = peak.getPeakNumber();
-    return boost::get<int>(&value);
+    return std::get_if<int>(&value);
   } else if (m_name == "DetID" && fullPeak) {
     value = fullPeak->getDetectorID();
-    return boost::get<int>(&value);
+    return std::get_if<int>(&value);
   } else if (m_name == "BankName" && fullPeak) {
     value = fullPeak->getBankName();
-    return boost::get<std::string>(&value);
+    return std::get_if<std::string>(&value);
   } else if (m_name == "QLab") {
     value = peak.getQLabFrame();
-    return boost::get<Kernel::V3D>(&value);
+    return std::get_if<Kernel::V3D>(&value);
   } else if (m_name == "QSample") {
     value = peak.getQSampleFrame();
-    return boost::get<Kernel::V3D>(&value);
+    return std::get_if<Kernel::V3D>(&value);
   } else if (m_name == "IntHKL") {
     value = peak.getIntHKL();
-    return boost::get<Kernel::V3D>(&value);
+    return std::get_if<Kernel::V3D>(&value);
   } else if (m_name == "IntMNP") {
     value = peak.getIntMNP();
-    return boost::get<Kernel::V3D>(&value);
+    return std::get_if<Kernel::V3D>(&value);
   } else {
     throw std::runtime_error("void_pointer() - Unknown peak column name or type: " + m_name);
   }

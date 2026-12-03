@@ -12,7 +12,12 @@
 #include "MantidGeometry/IDTypes.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/Goniometer.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
+#include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument_fwd.h"
+#include "MantidGeometry/Objects/IObject.h"
+#include "MantidGeometry/Objects/ShapeRotation.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include "MantidPythonInterface/core/Converters/PySequenceToVector.h"
 #include "MantidPythonInterface/core/Converters/ToPyList.h"
@@ -45,17 +50,21 @@ list getResourceFilenames(const std::string &prefix, const list &fileFormats, co
 }
 
 Mantid::Geometry::Instrument_const_sptr getInstrumentDeprecated(const ExperimentInfo &self) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "'ExperimentInfo.getInstrument()' is deprecated in Mantid 7.0. "
-             "Use the componentInfo(), detectorInfo() and spectrumInfo() access layers instead. "
-             "See the 'Instrument Access via SpectrumInfo, DetectorInfo, ComponentInfo' concept page, "
-             "located at: https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html");
+  /** TODO Uncomment this block for Mantid 7.1
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'ExperimentInfo.getInstrument()' is deprecated in Mantid 7.0. "
+                 "Use the componentInfo(), detectorInfo() and spectrumInfo() access layers instead. "
+                 "See the 'Instrument Access via SpectrumInfo, DetectorInfo, ComponentInfo' concept page, "
+                 "located at: https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
+  */
   return self.getInstrument();
 }
 
 std::string getInstrumentFilenameWarn(const std::string &instName, const std::string &date = "") {
-  PyErr_Warn(PyExc_DeprecationWarning, "ExperimentInfo.getInstrumentFilename() is deprecated.\n"
-                                       "Use InstrumentFileFinder.getInstrumentFilename() instead.");
+  if (PyErr_Warn(PyExc_DeprecationWarning, "ExperimentInfo.getInstrumentFilename() is deprecated.\n"
+                                           "Use InstrumentFileFinder.getInstrumentFilename() instead.") < 0)
+    throw boost::python::error_already_set();
   return InstrumentFileFinder::getInstrumentFilename(instName, date);
 }
 
@@ -72,6 +81,29 @@ GNU_DIAG_ON("unused-local-typedef")
 namespace {
 void setSample(ExperimentInfo &expInfo, const Mantid::API::Sample &sample) { expInfo.mutableSample() = sample; }
 void setRun(ExperimentInfo &expInfo, const Mantid::API::Run &run) { expInfo.mutableRun() = run; }
+
+// Forward the InstrumentMetadata accessors so that the metadata object itself does not
+// need to be handed out to Python.
+Mantid::Types::Core::DateAndTime instrumentValidFromDate(const ExperimentInfo &expInfo) {
+  return expInfo.instrumentMetadata().validFromDate();
+}
+Mantid::Types::Core::DateAndTime instrumentValidToDate(const ExperimentInfo &expInfo) {
+  return expInfo.instrumentMetadata().validToDate();
+}
+const std::string &instrumentFilename(const ExperimentInfo &expInfo) { return expInfo.instrumentMetadata().filename(); }
+const std::string &instrumentXmlText(const ExperimentInfo &expInfo) { return expInfo.instrumentMetadata().xmlText(); }
+const std::string &instrumentDefaultView(const ExperimentInfo &expInfo) {
+  return expInfo.instrumentMetadata().defaultView();
+}
+const std::string &instrumentDefaultAxis(const ExperimentInfo &expInfo) {
+  return expInfo.instrumentMetadata().defaultAxis();
+}
+
+/// Lives here rather than on Sample: ExperimentInfo is the only class holding both the sample and
+/// the run the goniometer sits on.
+Mantid::Geometry::IObject_sptr getLabFrameSampleShape(const ExperimentInfo &self) {
+  return Mantid::Geometry::getLabFrameShape(self.sample().getShape(), self.run().getGoniometer().getR());
+}
 } // namespace
 
 void export_ExperimentInfo() {
@@ -105,6 +137,14 @@ void export_ExperimentInfo() {
            "modified, use mutableSample to modify.")
       .def("mutableSample", &ExperimentInfo::mutableSample, return_value_policy<reference_existing_object>(),
            args("self"), "Return a modifiable :class:`~mantid.api.Sample` object.")
+      .def("getLabFrameSampleShape", &getLabFrameSampleShape, args("self"),
+           "Return the sample shape as it sits in the lab frame, rotated by whatever part of this "
+           "workspace's goniometer rotation the shape does not already carry.\n\n"
+           "A shape may be stored in its own frame or already rotated into the lab frame - "
+           ":ref:`algm-CopySample` bakes the goniometer in, while :ref:`algm-SetGoniometer` alone "
+           "leaves the shape untouched - so rotating by the goniometer unconditionally would turn an "
+           "already-rotated shape a second time. This applies only what is outstanding, and returns "
+           "a new shape; the workspace's own sample is unchanged.")
       .def("run", &ExperimentInfo::run, return_value_policy<reference_existing_object>(), args("self"),
            "Return the :class:`~mantid.api.Run` object. This cannot be "
            "modified, use mutableRun to modify.")
@@ -129,8 +169,27 @@ void export_ExperimentInfo() {
            "Return a const reference to the "
            ":class:`~mantid.geometry.ComponentInfo` "
            "object.")
+      .def("baseComponentInfo", &ExperimentInfo::baseComponentInfo, return_value_policy<reference_existing_object>(),
+           args("self"),
+           "Return a const reference to a :class:`~mantid.geometry.ComponentInfo` "
+           "describing the base instrument: the geometry as loaded from the instrument "
+           "definition, before any moves, rotations or other parameters were applied.")
+      .def("instrumentValidFromDate", &instrumentValidFromDate, args("self"),
+           "Return the valid-from :class:`~mantid.kernel.DateAndTime` of the instrument.")
+      .def("instrumentValidToDate", &instrumentValidToDate, args("self"),
+           "Return the valid-to :class:`~mantid.kernel.DateAndTime` of the instrument.")
+      .def("instrumentFilename", &instrumentFilename, args("self"), return_value_policy<copy_const_reference>(),
+           "Return the name of the file that the original IDF was from.")
+      .def("instrumentXmlText", &instrumentXmlText, args("self"), return_value_policy<copy_const_reference>(),
+           "Return the instrument XML.")
+      .def("instrumentDefaultView", &instrumentDefaultView, args("self"), return_value_policy<copy_const_reference>(),
+           "Return the name of the preferred view in instrument view.")
+      .def("instrumentDefaultAxis", &instrumentDefaultAxis, args("self"), return_value_policy<copy_const_reference>(),
+           "Return the axis the instrument view is wrapped around by default.")
       .def("getInstrumentName", &ExperimentInfo::getInstrumentName, args("self"),
            "Return the name of the instrument for this experiment.")
+      .def("getReferenceFrame", &ExperimentInfo::getReferenceFrame, return_value_policy<RemoveConstSharedPtr>(),
+           args("self"), "Return the reference frame of the instrument for this experiment.")
       .def("setSample", setSample, args("self", "sample"))
       .def("setRun", setRun, args("self", "run"))
       .def("populateInstrumentParameters", &ExperimentInfo::populateInstrumentParameters, (arg("self")),

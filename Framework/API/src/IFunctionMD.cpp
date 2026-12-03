@@ -16,8 +16,7 @@
 #include "MantidAPI/Jacobian.h"
 #include "MantidKernel/Exception.h"
 
-#include "MantidGeometry/muParser_Silent.h"
-#include <boost/lambda/lambda.hpp>
+#include <muParser.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -101,7 +100,7 @@ void IFunctionMD::evaluateFunction(const FunctionDomainMD &domain, FunctionValue
  */
 void IFunctionMD::useDimension(const std::string &id) {
   size_t n = m_dimensionIndexMap.size();
-  if (m_dimensionIndexMap.find(id) != m_dimensionIndexMap.end()) {
+  if (m_dimensionIndexMap.contains(id)) {
     throw std::invalid_argument("Dimension " + id + " has already been used.");
   }
   m_dimensionIndexMap[id] = n;

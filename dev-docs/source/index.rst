@@ -18,6 +18,7 @@ Guides
    GettingStarted/GettingStarted
    Packaging
    Architecture
+   InstrumentGeometry
    BuildingOnOSX
    BuildingWithCMake
    LocalMantidBuildWithPixi
@@ -28,6 +29,7 @@ Guides
    NewStarterC++
    NewStarterPython
    PythonAlgorithmsInExternalProjects
+   PythonTypeStubs
 
 :doc:`DeveloperAccounts`
    Details of the accounts required for developers.
@@ -40,6 +42,9 @@ Guides
 
 :doc:`Architecture`
    Describes the architecture of the mantid libraries and applications.
+
+:doc:`InstrumentGeometry`
+   How instrument geometry is built and stored, including the Instrument 2.0 layers.
 
 :doc:`LocalMantidBuildWithPixi`
    How to set up a pixi environment to use a local Mantid build instead of conda packages in other projects.
@@ -58,6 +63,9 @@ Guides
 
 :doc:`NewStarterPython`
    Exercises for learning Python.
+
+:doc:`PythonTypeStubs`
+   Generate, review, and validate Mantid's Python type stubs.
 
 ===================
 Development Process
@@ -108,7 +116,7 @@ Development Process
    How to perform a patch release of Mantid.
 
 :doc:`TSC`
-   Overview of the role of the technical steering committee.
+   Overview of the role of the Technical Working Group.
 
 :doc:`DesignDocumentGuides`
    When and how to write a good design document.
@@ -187,6 +195,7 @@ Testing
    Gatekeeping
    WritingPerformanceTests
    SystemTests
+   AutomatedUITests
    DataFilesForTesting
    TestingUtilities
    RunningSanitizers
@@ -213,11 +222,14 @@ Testing
 :doc:`SystemTests`
    Guidance on working with the system tests.
 
+:doc:`AutomatedUITests`
+   Guidance on working with the automated UI tests, which drive a real Qt interface.
+
 :doc:`DataFilesForTesting`
    How to work with test data files in the mantid repository.
 
 :doc:`TestingUtilities`
-   Helper utlities used for testing.
+   Helper utilities used for testing.
 
 :doc:`RunningSanitizers`
    How to run the various sanitizers locally.
@@ -235,9 +247,12 @@ GUI Development
    MVPDesign
    MVPTutorial/index
    QtDesignerForPython
+   CustomAlgorithmDialogs
+   GuiTutorialFramework
    BalsamiqWireframes
    MantidUsedIconsTable
    ISISReflectometryInterface
+   ISISReflectometryPlottingTab
 
 :doc:`MVPDesign`
    Gives some guidelines to consider when developing a new graphical user interface.
@@ -248,6 +263,12 @@ GUI Development
 :doc:`QtDesignerForPython`
    Describes how to use the Qt designer to produce GUI views.
 
+:doc:`CustomAlgorithmDialogs`
+   How to replace the automatically generated dialog for an algorithm with a custom one.
+
+:doc:`GuiTutorialFramework`
+   How to add a guided, automated tutorial that walks a user through a Qt interface.
+
 :doc:`BalsamiqWireframes`
    An introduction to mockups with Balsamiq Wireframes.
 
@@ -256,6 +277,9 @@ GUI Development
 
 :doc:`ISISReflectometryInterface`
    An example of a complex C++ interface that uses MVP.
+
+:doc:`ISISReflectometryPlottingTab`
+   Describes the architecture and execution flow of the ISIS Reflectometry Plotting tab.
 
 =========
 Workbench
@@ -290,6 +314,7 @@ Component Overviews
    IndirectDataAnalysisFileStructure
    InelasticDataProcessorFileStructure
    InstrumentViewer
+   LegacyInstrumentViewer
    ISISReflectometryInterface
    ISISSANSReductionBackend
    LoadAlgorithmHook

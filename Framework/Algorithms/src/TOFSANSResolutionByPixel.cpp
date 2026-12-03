@@ -57,10 +57,7 @@ void TOFSANSResolutionByPixel::init() {
 /*
  * Double Boltzmann fit to the TOF resolution as a function of wavelength
  */
-double TOFSANSResolutionByPixel::getTOFResolution(double wl) {
-  UNUSED_ARG(wl);
-  return m_wl_resolution;
-}
+double TOFSANSResolutionByPixel::getTOFResolution([[maybe_unused]] double wl) { return m_wl_resolution; }
 
 void TOFSANSResolutionByPixel::exec() {
   MatrixWorkspace_sptr inWS = getProperty("InputWorkspace");
@@ -227,8 +224,7 @@ TOFSANSResolutionByPixel::getModeratorWorkspace(const Mantid::API::MatrixWorkspa
 void TOFSANSResolutionByPixel::checkInput(const Mantid::API::MatrixWorkspace_sptr &inWS) {
   // Make sure that input workspace has an instrument as we rely heavily on
   // thisa
-  auto inst = inWS->getInstrument();
-  if (inst->getName().empty()) {
+  if (inWS->getInstrumentName().empty()) {
     throw std::invalid_argument("TOFSANSResolutionByPixel: The input workspace "
                                 "does not contain an instrument");
   }

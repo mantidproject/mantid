@@ -22,6 +22,7 @@ set(PYTHON_PLUGINS
     algorithms/CalculateEfficiencyCorrection.py
     algorithms/CalculateFlux.py
     algorithms/CalculateSampleTransmission.py
+    algorithms/calibration_utils.py
     algorithms/CheckForSampleLogs.py
     algorithms/CleanFileCache.py
     algorithms/ClipPeaks.py
@@ -51,6 +52,7 @@ set(PYTHON_PLUGINS
     algorithms/DPDFreduction.py
     algorithms/DakotaChiSquared.py
     algorithms/DeltaPDF3D.py
+    algorithms/diffraction_utils.py
     algorithms/LoadElementalAnalysisData.py
     algorithms/ElasticEMUauReduction.py
     algorithms/EnggCalibrate.py
@@ -76,6 +78,7 @@ set(PYTHON_PLUGINS
     algorithms/FindGlobalBMatrix.py
     algorithms/FindSatellitePeaks.py
     algorithms/FindSXPeaksConvolve.py
+    algorithms/FindUBFromConventionalCell.py
     algorithms/FindUBFromScatteringPlane.py
     algorithms/FindMultipleUMatrices.py
     algorithms/FitGaussian.py
@@ -95,6 +98,7 @@ set(PYTHON_PLUGINS
     algorithms/HB3APredictPeaks.py
     algorithms/HFIRCalculateGoniometer.py
     algorithms/HFIRSANS2Wavelength.py
+    algorithms/HFIRSCDSubtractBackground.py
     algorithms/IndexSatellitePeaks.py
     algorithms/IndirectTransmission.py
     algorithms/InelasticEMUauReduction.py
@@ -126,7 +130,6 @@ set(PYTHON_PLUGINS
     algorithms/LoadNMoldyn3Ascii.py
     algorithms/LoadNMoldyn4Ascii.py
     algorithms/LoadNMoldyn4Ascii1D.py
-    algorithms/LoadPreNexusLive.py
     algorithms/LoadSANS1MLZ.py
     algorithms/LoadSINQ.py
     algorithms/LoadSINQFile.py
@@ -167,6 +170,7 @@ set(PYTHON_PLUGINS
     algorithms/PoldiCreatePeaksFromFile.py
     algorithms/PoldiLoadRuns.py
     algorithms/PoldiMerge.py
+    algorithms/poldi_calibration_utils.py
     algorithms/poldi_utils.py
     algorithms/PowderReduceP2D.py
     algorithms/RebinRagged.py
@@ -175,6 +179,7 @@ set(PYTHON_PLUGINS
     algorithms/ReorientUnitCell.py
     algorithms/ReflectometryReductionOneLiveData.py
     algorithms/ReflectometrySliceEventWorkspace.py
+    algorithms/ReflectometrySliceEventWorkspace2.py
     algorithms/RetrieveRunInfo.py
     algorithms/SANSSubtract.py
     algorithms/SANSWideAngleCorrection.py

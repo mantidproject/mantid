@@ -10,7 +10,6 @@
 #include "MantidCrystal/AnvredCorrection.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
-#include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/BoundedValidator.h"
 #include "MantidKernel/ListValidator.h"
@@ -104,9 +103,9 @@ void SaveLauenorm::exec() {
 
   // We must sort the peaks
   std::vector<std::pair<std::string, bool>> criteria;
-  if (type.compare(0, 2, "Ba") == 0)
+  if (type.starts_with("Ba"))
     criteria.emplace_back("BankName", true);
-  else if (type.compare(0, 2, "Ru") == 0)
+  else if (type.starts_with("Ru"))
     criteria.emplace_back("RunNumber", true);
   else {
     criteria.emplace_back("RunNumber", true);
@@ -177,12 +176,12 @@ void SaveLauenorm::exec() {
       continue;
     // Take out the "bank" part of the bank name and convert to an int
     bankName.erase(remove_if(bankName.begin(), bankName.end(), std::not_fn(::isdigit)), bankName.end());
-    if (type.compare(0, 2, "Ba") == 0) {
+    if (type.starts_with("Ba")) {
       Strings::convert(bankName, sequence);
     }
     // Do not use peaks from these banks
     std::vector<std::string> notBanks = getProperty("EliminateBankNumbers");
-    if (std::find(notBanks.begin(), notBanks.end(), bankName) != notBanks.end())
+    if (std::ranges::contains(notBanks, bankName))
       continue;
     if (scaleDet) {
       if (inst->hasParameter("detScale" + bankName)) {
@@ -247,12 +246,12 @@ void SaveLauenorm::exec() {
       continue;
     // Take out the "bank" part of the bank name and convert to an int
     bankName.erase(remove_if(bankName.begin(), bankName.end(), std::not_fn(::isdigit)), bankName.end());
-    if (type.compare(0, 2, "Ba") == 0) {
+    if (type.starts_with("Ba")) {
       Strings::convert(bankName, sequence);
     }
     // Do not use peaks from these banks
     std::vector<std::string> notBanks = getProperty("EliminateBankNumbers");
-    if (std::find(notBanks.begin(), notBanks.end(), bankName) != notBanks.end())
+    if (std::ranges::contains(notBanks, bankName))
       continue;
     if (scaleDet) {
       if (inst->hasParameter("detScale" + bankName)) {
@@ -459,17 +458,18 @@ void SaveLauenorm::exec() {
 void SaveLauenorm::sizeBanks(const std::string &bankName, int &nCols, int &nRows) {
   if (bankName == "None")
     return;
-  std::shared_ptr<const IComponent> parent = ws->getInstrument()->getComponentByName(bankName);
-  if (!parent)
+  const auto &componentInfo = ws->componentInfo();
+  size_t parentIndex;
+  try {
+    parentIndex = componentInfo.indexOfAny(bankName);
+  } catch (std::invalid_argument &) {
     return;
-  if (parent->type() == "RectangularDetector") {
-    std::shared_ptr<const RectangularDetector> RDet = std::dynamic_pointer_cast<const RectangularDetector>(parent);
-
-    nCols = RDet->xpixels();
-    nRows = RDet->ypixels();
+  }
+  if (componentInfo.isGridDetector(parentIndex)) {
+    const auto grid = componentInfo.pixelGridComponent(parentIndex);
+    nCols = grid.nX;
+    nRows = grid.nY;
   } else {
-    const auto &componentInfo = ws->componentInfo();
-    const size_t parentIndex = componentInfo.indexOfAny(bankName);
     auto children = componentInfo.children(parentIndex);
     auto grandchildren = componentInfo.children(children[0]);
     nRows = static_cast<int>(grandchildren.size());

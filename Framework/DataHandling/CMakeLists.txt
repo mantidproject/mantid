@@ -32,6 +32,7 @@ set(SRC_FILES
     src/ISISDataArchive.cpp
     src/ISISJournal.cpp
     src/ISISJournalGetExperimentRuns.cpp
+    src/InstrumentSpectraMapping.cpp
     src/JoinISISPolarizationEfficiencies.cpp
     src/Load.cpp
     src/LoadANSTOHelper.cpp
@@ -57,7 +58,6 @@ set(SRC_FILES
     src/LoadEventAsWorkspace2D.cpp
     src/LoadEventNexus.cpp
     src/LoadEventNexusIndexSetup.cpp
-    src/LoadEventPreNexus2.cpp
     src/LoadFITS.cpp
     src/LoadFullprofResolution.cpp
     src/LoadGSASInstrumentFile.cpp
@@ -105,8 +105,6 @@ set(SRC_FILES
     src/LoadPLNnxs.cpp
     src/LoadPSIMuonBin.cpp
     src/LoadParameterFile.cpp
-    src/LoadPreNexus.cpp
-    src/LoadPreNexusMonitors.cpp
     src/LoadQKK.cpp
     src/LoadRKH.cpp
     src/LoadRaw/byte_rel_comp.cpp
@@ -119,7 +117,6 @@ set(SRC_FILES
     src/LoadRawHelper.cpp
     src/LoadRawSpectrum0.cpp
     src/LoadSESANS.cpp
-    src/LoadSINQFocus.cpp
     src/LoadSPE.cpp
     src/LoadSampleDetailsFromRaw.cpp
     src/LoadSampleEnvironment.cpp
@@ -185,6 +182,7 @@ set(SRC_FILES
     src/SaveNexus.cpp
     src/SaveNexusESS.cpp
     src/SaveNexusGeometry.cpp
+    src/SaveNexusMuon.cpp
     src/SaveNexusProcessed.cpp
     src/SaveNexusProcessedHelper.cpp
     src/SaveOpenGenieAscii.cpp
@@ -257,6 +255,7 @@ set(INC_FILES
     inc/MantidDataHandling/ISISDataArchive.h
     inc/MantidDataHandling/ISISJournal.h
     inc/MantidDataHandling/ISISJournalGetExperimentRuns.h
+    inc/MantidDataHandling/InstrumentSpectraMapping.h
     inc/MantidDataHandling/JoinISISPolarizationEfficiencies.h
     inc/MantidDataHandling/Load.h
     inc/MantidDataHandling/LoadANSTOEventFile.h
@@ -283,7 +282,6 @@ set(INC_FILES
     inc/MantidDataHandling/LoadEventAsWorkspace2D.h
     inc/MantidDataHandling/LoadEventNexus.h
     inc/MantidDataHandling/LoadEventNexusIndexSetup.h
-    inc/MantidDataHandling/LoadEventPreNexus2.h
     inc/MantidDataHandling/LoadFITS.h
     inc/MantidDataHandling/LoadFullprofResolution.h
     inc/MantidDataHandling/LoadGSASInstrumentFile.h
@@ -331,8 +329,6 @@ set(INC_FILES
     inc/MantidDataHandling/LoadPLNnxs.h
     inc/MantidDataHandling/LoadPSIMuonBin.h
     inc/MantidDataHandling/LoadParameterFile.h
-    inc/MantidDataHandling/LoadPreNexus.h
-    inc/MantidDataHandling/LoadPreNexusMonitors.h
     inc/MantidDataHandling/LoadQKK.h
     inc/MantidDataHandling/LoadRKH.h
     inc/MantidDataHandling/LoadRaw3.h
@@ -340,7 +336,6 @@ set(INC_FILES
     inc/MantidDataHandling/LoadRawHelper.h
     inc/MantidDataHandling/LoadRawSpectrum0.h
     inc/MantidDataHandling/LoadSESANS.h
-    inc/MantidDataHandling/LoadSINQFocus.h
     inc/MantidDataHandling/LoadSPE.h
     inc/MantidDataHandling/LoadSampleDetailsFromRaw.h
     inc/MantidDataHandling/LoadSampleEnvironment.h
@@ -408,6 +403,7 @@ set(INC_FILES
     inc/MantidDataHandling/SaveNexus.h
     inc/MantidDataHandling/SaveNexusESS.h
     inc/MantidDataHandling/SaveNexusGeometry.h
+    inc/MantidDataHandling/SaveNexusMuon.h
     inc/MantidDataHandling/SaveNexusProcessed.h
     inc/MantidDataHandling/SaveNexusProcessedHelper.h
     inc/MantidDataHandling/SaveOpenGenieAscii.h
@@ -484,7 +480,9 @@ set(TEST_FILES
     ISISDataArchiveTest.h
     ISISJournalGetExperimentRunsTest.h
     ISISJournalTest.h
+    InstrumentDefinitionSnapshotTest.h
     InstrumentRayTracerTest.h
+    InstrumentSpectraMappingTest.h
     JoinISISPolarizationEfficienciesTest.h
     LoadAscii2Test.h
     LoadAsciiStlTest.h
@@ -506,7 +504,6 @@ set(TEST_FILES
     LoadEventAsWorkspace2DTest.h
     LoadEventNexusIndexSetupTest.h
     LoadEventNexusTest.h
-    LoadEventPreNexus2Test.h
     LoadFITSTest.h
     LoadFullprofResolutionTest.h
     LoadGSASInstrumentFileTest.h
@@ -551,8 +548,6 @@ set(TEST_FILES
     LoadPLNnxsTest.h
     LoadPSIMuonBinTest.h
     LoadParameterFileTest.h
-    LoadPreNexusMonitorsTest.h
-    LoadPreNexusTest.h
     LoadQKKTest.h
     LoadRKHTest.h
     LoadRaw3Test.h
@@ -560,7 +555,6 @@ set(TEST_FILES
     LoadRawSaveNxsLoadNxsTest.h
     LoadRawSpectrum0Test.h
     LoadSESANSTest.h
-    LoadSINQFocusTest.h
     LoadSPETest.h
     LoadSampleDetailsFromRawTest.h
     LoadSampleEnvironmentTest.h
@@ -622,6 +616,7 @@ set(TEST_FILES
     SaveNXcanSASTest.h
     SaveNexusESSTest.h
     SaveNexusGeometryTest.h
+    SaveNexusMuonTest.h
     SaveNexusProcessedTest.h
     SaveNexusTest.h
     SaveOpenGenieAsciiTest.h
@@ -693,9 +688,7 @@ target_include_directories(
   DataHandling PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/inc> $<INSTALL_INTERFACE:include/Mantid>
 )
 # Set the name of the generated library
-set_target_properties(
-  DataHandling PROPERTIES OUTPUT_NAME MantidDataHandling COMPILE_DEFINITIONS "IN_MANTID_DATAHANDLING"
-)
+set_target_properties(DataHandling PROPERTIES OUTPUT_NAME MantidDataHandling)
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
   set_target_properties(DataHandling PROPERTIES INSTALL_RPATH "@loader_path/../Contents/MacOS")
@@ -716,7 +709,7 @@ target_link_libraries(
          Mantid::Geometry
          Mantid::Kernel
          Mantid::Indexing
-  PRIVATE Mantid::Json Boost::filesystem Mantid::NexusGeometry Mantid::LegacyNexus
+  PRIVATE Mantid::Json Mantid::NexusGeometry Mantid::LegacyNexus
 )
 
 # Lib3mf is technically a public dependency as it is in our public headers. We are assuming here that it won't be used.

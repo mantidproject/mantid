@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <functional>
 #include <numeric>
+#include <ranges>
 #include <set>
 
 namespace {
@@ -140,17 +141,9 @@ void Load::setPropertyValue(const std::string &name, const std::string &value) {
         auto iflNexus = std::dynamic_pointer_cast<IFileLoader<Nexus::NexusDescriptor>>(loader);
 
         for (size_t i = 1; i < fileNames.size(); ++i) {
-          // If it's loading into a single file, perform a cursory check on file
-          // extensions only.
+          // If it's loading into a single file, perform a cursory check on file extensions only
           if ((ifl && ifl->loadMutipleAsOne()) || (iflNexus && iflNexus->loadMutipleAsOne())) {
-            // Currently disabled for ticket
-            // http://trac.mantidproject.org/mantid/ticket/10397 : should be put
-            // back in when completing 10231
-            /*  if( fileNames[i].substr(fileNames[i].find_last_of(".")) != ext)
-            {
-              throw std::runtime_error("Cannot load multiple files when more
-            than one Loader is needed.");
-            }*/
+            // do nothing
           } else {
             loader = getFileLoader(fileNames[i]);
 
@@ -241,7 +234,7 @@ void Load::declareLoaderProperties(const API::IAlgorithm_sptr &loader) {
   for (auto existingProp : existingProps) {
     const std::string &propName = existingProp->name();
     // Wipe all properties except the Load native ones
-    if (m_baseProps.find(propName) == m_baseProps.end()) {
+    if (!m_baseProps.contains(propName)) {
       this->removeProperty(propName);
     }
   }
@@ -384,7 +377,6 @@ void Load::loadMultipleFiles() {
   std::vector<std::string> wsNames(allFilenames.size());
   std::transform(allFilenames.begin(), allFilenames.end(), wsNames.begin(), generateWsNameFromFileNames);
 
-  auto wsName = wsNames.cbegin();
   assert(allFilenames.size() == wsNames.size());
 
   std::vector<API::Workspace_sptr> loadedWsList;
@@ -393,12 +385,12 @@ void Load::loadMultipleFiles() {
   Workspace_sptr tempWs;
 
   // Cycle through the filenames and wsNames.
-  for (auto filenames = allFilenames.cbegin(); filenames != allFilenames.cend(); ++filenames, ++wsName) {
-    auto filename = filenames->cbegin();
-    Workspace_sptr sumWS = loadFileToWs(*filename, *wsName);
+  for (const auto &[filenames, wsName] : std::views::zip(allFilenames, wsNames)) {
+    auto filename = filenames.cbegin();
+    Workspace_sptr sumWS = loadFileToWs(*filename, wsName);
 
     ++filename;
-    for (; filename != filenames->cend(); ++filename) {
+    for (; filename != filenames.cend(); ++filename) {
       tempWs = loadFileToWs(*filename, "__@loadsum_temp@");
       sumWS = plusWs(sumWS, tempWs);
     }
@@ -672,12 +664,9 @@ API::Workspace_sptr Load::plusWs(Workspace_sptr ws1, const Workspace_sptr &ws2) 
       throw std::runtime_error("Unable to add group workspaces with different "
                                "number of child workspaces.");
 
-    auto group1ChildWsName = group1ChildWsNames.begin();
-    auto group2ChildWsName = group2ChildWsNames.begin();
-
-    for (; group1ChildWsName != group1ChildWsNames.end(); ++group1ChildWsName, ++group2ChildWsName) {
-      Workspace_sptr group1ChildWs = group1->getItem(*group1ChildWsName);
-      Workspace_sptr group2ChildWs = group2->getItem(*group2ChildWsName);
+    for (const auto &[group1ChildWsName, group2ChildWsName] : std::views::zip(group1ChildWsNames, group2ChildWsNames)) {
+      Workspace_sptr group1ChildWs = group1->getItem(group1ChildWsName);
+      Workspace_sptr group2ChildWs = group2->getItem(group2ChildWsName);
 
       auto plusAlg = createChildAlgorithm("Plus", 1);
       plusAlg->setProperty<Workspace_sptr>("LHSWorkspace", group1ChildWs);

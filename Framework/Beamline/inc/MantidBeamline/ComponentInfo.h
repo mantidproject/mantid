@@ -8,10 +8,13 @@
 
 #include "MantidBeamline/ComponentType.h"
 #include "MantidBeamline/DllConfig.h"
+#include "MantidBeamline/PixelGridComponent.h"
+#include "MantidBeamline/StructuredGridComponent.h"
 #include "MantidKernel/cow_ptr.h"
 #include <Eigen/Geometry>
 #include <Eigen/StdVector>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -39,6 +42,11 @@ private:
   Mantid::Kernel::cow_ptr<std::vector<Eigen::Vector3d>> m_scaleFactors;
   Mantid::Kernel::cow_ptr<std::vector<ComponentType>> m_componentType;
   std::shared_ptr<const std::vector<std::string>> m_names;
+  /// Side-by-side (unwrapped) instrument-view position, set from the IDF
+  std::shared_ptr<const std::map<size_t, Eigen::Vector2d>> m_sideBySideViewPositions;
+  /// Rectangular/Grid bank pixel-grid metadata (indices/IDs) for Rectangular/Grid components
+  std::shared_ptr<const std::map<size_t, PixelGridComponent>> m_pixelGridComponents;
+  std::shared_ptr<const std::map<size_t, StructuredGridComponent>> m_structuredGridComponents;
 
   const size_t m_size;
   const int64_t m_sourceIndex;
@@ -77,7 +85,10 @@ public:
       std::shared_ptr<std::vector<Eigen::Quaterniond, Eigen::aligned_allocator<Eigen::Quaterniond>>> rotations,
       std::shared_ptr<std::vector<Eigen::Vector3d>> scaleFactors,
       std::shared_ptr<std::vector<ComponentType>> componentType, std::shared_ptr<const std::vector<std::string>> names,
-      int64_t sourceIndex, int64_t sampleIndex);
+      std::shared_ptr<const std::map<size_t, Eigen::Vector2d>> sideBySideViewPositions,
+      std::shared_ptr<const std::map<size_t, PixelGridComponent>> pixelGridComponents, int64_t sourceIndex,
+      int64_t sampleIndex,
+      std::shared_ptr<const std::map<size_t, StructuredGridComponent>> structuredGridComponents = nullptr);
   /// Copy assignment not permitted because of the way DetectorInfo stored
   ComponentInfo &operator=(const ComponentInfo &other) = delete;
   /// Clone method
@@ -132,6 +143,7 @@ public:
   bool hasEquivalentSource(const ComponentInfo &other) const;
   bool hasSample() const;
   bool hasEquivalentSample(const ComponentInfo &other) const;
+  bool hasSameBase(ComponentInfo const &other) const;
   const Eigen::Vector3d &sourcePosition() const;
   const Eigen::Vector3d &samplePosition() const;
   size_t source() const;
@@ -144,6 +156,12 @@ public:
   Eigen::Vector3d scaleFactor(const size_t componentIndex) const;
   void setScaleFactor(const size_t componentIndex, const Eigen::Vector3d &scaleFactor);
   ComponentType componentType(const size_t componentIndex) const;
+  Eigen::Vector2d const &sideBySideViewPosition(size_t const componentIndex) const;
+  PixelGridComponent const &pixelGridComponent(size_t const componentIndex) const;
+  bool isGridDetector(size_t const componentIndex) const;
+  StructuredGridComponent const &structuredGridComponent(size_t const componentIndex) const;
+  bool isStructuredDetector(size_t const componentIndex) const;
+  size_t detectorIndexAtXYZ(size_t const componentIndex, int const x, int const y, int const z) const;
 
   size_t scanCount() const;
   size_t scanSize() const;

@@ -15,7 +15,7 @@ This release sees many new algorithms added or improved to extend the functional
 including:-
 
 - Superplot, a new widget that facilitates over-plotting and data comparison for a large number of workspaces.
-- The ablity to plot CSGObjects as Sample shapes and merge shapes for greater complexity.
+- The ability to plot CSGObjects as Sample shapes and merge shapes for greater complexity.
 - In MSlice you can now enable powder (Bragg) peaks on cut plots.
 - Maxent Dual Plotting for Frequency Domain Analysis allowing raw and reconstructed data to be plotted together along with the frequency domain data.
 - A new widget and workspace plugin, the Workspace Calculator. This allows users to quickly perform binary operations on selected workspace pairs, optionally with scaling.
@@ -41,7 +41,7 @@ Citation
 
 Please cite any usage of Mantid as follows:
 
-- *Mantid 6.2.0: Manipulation and Analysis Toolkit for Instrument Data.; Mantid Project*. `doi: 10.5286/SOFTWARE/MANTID6.2 <https://dx.doi.org/10.5286/SOFTWARE/MANTID6.2>`_
+- *Mantid 6.2.0: Manipulation and Analysis Toolkit for Instrument Data.; Mantid Project*. `doi: 10.5286/SOFTWARE/MANTID6.2 <https://doi.org/10.5286/SOFTWARE/MANTID6.2>`_
 
 - Arnold, O. et al. *Mantid-Data Analysis and Visualization Package for Neutron Scattering and mu-SR Experiments.* Nuclear Instruments
   and Methods in Physics Research Section A: Accelerators, Spectrometers, Detectors and Associated Equipment 764 (2014): 156-166

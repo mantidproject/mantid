@@ -5,7 +5,7 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
-#include "MantidKernel/Logger.h"
+#include "MantidKernel/Logger_fwd.h"
 #include <cfloat>
 #include <cmath>
 #include <cxxtest/TestSuite.h>
@@ -20,7 +20,7 @@
 #include "MantidGeometry/Surfaces/Sphere.h"
 #include "MantidKernel/V3D.h"
 
-#include "boost/make_shared.hpp"
+#include <memory>
 
 using namespace Mantid;
 using namespace Geometry;

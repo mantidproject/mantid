@@ -76,6 +76,83 @@ set(FRAMEWORK_LIBS
 
 add_custom_target(Framework DEPENDS ${FRAMEWORK_LIBS})
 
+# ######################################################################################################################
+# mantid.simpleapi type stub
+# ######################################################################################################################
+# Generate PythonInterface/mantid/simpleapi.pyi, which git ignores, with `ninja simpleapi_stubs`. It sits next to
+# simpleapi.py in the source tree because developer builds import mantid from there. It is not part of "all" by default
+# (see SIMPLEAPI_STUBS_IN_ALL) because regenerating it after every relink would add seconds to each build; CI presets
+# (except the sanitizer ones, where importing Mantid into an uninstrumented Python fails) and conda package builds turn
+# it on, so CI builds check that the stubs can be generated. Because the stub is in the source tree, build directories
+# sharing a checkout share (and overwrite) one stub. Where the MPIAlgorithms plugin is built (Linux), the target also
+# writes _simpleapi_mpi.pyi for its algorithms.
+option(SIMPLEAPI_STUBS_IN_ALL "Generate the mantid.simpleapi type stubs as part of the default build" OFF)
+set(_simpleapi_stub ${CMAKE_CURRENT_SOURCE_DIR}/PythonInterface/mantid/simpleapi.pyi)
+set(_simpleapi_stub_generator ${CMAKE_SOURCE_DIR}/tools/python_typing/generate_simpleapi_stubs.py)
+# Python algorithms and the mantid package are read from the source tree
+file(GLOB_RECURSE _simpleapi_stub_python_sources ${CMAKE_CURRENT_SOURCE_DIR}/PythonInterface/mantid/*.py
+     ${CMAKE_CURRENT_SOURCE_DIR}/PythonInterface/plugins/*.py
+)
+if(CMAKE_GENERATOR MATCHES "Visual Studio" OR CMAKE_GENERATOR MATCHES "Xcode")
+  set(_simpleapi_stub_module_dir ${CMAKE_BINARY_DIR}/bin/$<CONFIG>)
+else()
+  set(_simpleapi_stub_module_dir ${CMAKE_BINARY_DIR}/bin)
+endif()
+# The source package goes on the path too, because conda builds (CONDA_BUILD) skip the editable install that otherwise
+# makes `mantid` importable from the build tree
+if(WIN32)
+  set(_simpleapi_stub_pythonpath "${CMAKE_CURRENT_SOURCE_DIR}/PythonInterface$<SEMICOLON>${_simpleapi_stub_module_dir}")
+else()
+  set(_simpleapi_stub_pythonpath "${CMAKE_CURRENT_SOURCE_DIR}/PythonInterface:${_simpleapi_stub_module_dir}")
+endif()
+# Depending on the library targets (rather than the Framework utility target, which only orders the build) re-runs the
+# generator whenever one is relinked. The Python extension modules are the dependencies of PythonInterface.
+get_target_property(_simpleapi_stub_python_modules PythonInterface MANUALLY_ADDED_DEPENDENCIES)
+# An empty user properties directory (HOME on Linux/macOS, APPDATA on Windows) keeps settings such as default.facility
+# out of the stub. Not writing bytecode keeps .pyc files for the imported (often noarch) packages out of the conda
+# package build prefix, where they would be packaged with mantid.
+set(_simpleapi_stub_home ${CMAKE_CURRENT_BINARY_DIR}/simpleapi_stubs_home)
+# Fail rather than hang, e.g. a CI agent stuck on MPI start-up, when coreutils timeout is available. Windows has an
+# unrelated timeout.exe, so it is not used there.
+set(_simpleapi_stub_timeout)
+if(NOT WIN32)
+  find_program(TIMEOUT_EXECUTABLE NAMES timeout gtimeout)
+  if(TIMEOUT_EXECUTABLE)
+    set(_simpleapi_stub_timeout ${TIMEOUT_EXECUTABLE} 600) # 10 minutes
+  endif()
+endif()
+set(_simpleapi_stub_command
+    ${CMAKE_COMMAND} -E env "PYTHONDONTWRITEBYTECODE=1" "PYTHONPATH=${_simpleapi_stub_pythonpath}"
+    "HOME=${_simpleapi_stub_home}" "APPDATA=${_simpleapi_stub_home}" ${_simpleapi_stub_timeout} ${Python_EXECUTABLE}
+    ${_simpleapi_stub_generator}
+)
+set(_simpleapi_stub_outputs ${_simpleapi_stub})
+set(_simpleapi_mpi_stub_commands)
+if(TARGET MPIAlgorithms)
+  list(APPEND _simpleapi_stub_python_modules MPIAlgorithms)
+  list(APPEND _simpleapi_stub_outputs ${CMAKE_CURRENT_SOURCE_DIR}/PythonInterface/mantid/_simpleapi_mpi.pyi)
+  set(_simpleapi_mpi_stub_commands COMMAND ${_simpleapi_stub_command} --mpi-only)
+endif()
+
+add_custom_command(
+  OUTPUT ${_simpleapi_stub_outputs}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${_simpleapi_stub_home}
+  COMMAND ${_simpleapi_stub_command} --all ${_simpleapi_mpi_stub_commands}
+  DEPENDS ${FRAMEWORK_LIBS} ${_simpleapi_stub_python_modules} ${_simpleapi_stub_generator}
+          ${_simpleapi_stub_python_sources}
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  VERBATIM
+)
+if(SIMPLEAPI_STUBS_IN_ALL)
+  set(_simpleapi_stubs_all ALL)
+endif()
+add_custom_target(
+  simpleapi_stubs
+  ${_simpleapi_stubs_all}
+  DEPENDS ${_simpleapi_stub}
+)
+set_property(TARGET simpleapi_stubs PROPERTY FOLDER "MantidFramework/Python")
+
 # Installation settings These need to be here so that a Framework only install will pick them up
 #
 # N.B. INBUNDLE variable is empty except on Mac (set in DarwinSetup.cmake)

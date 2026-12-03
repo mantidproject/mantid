@@ -6,8 +6,10 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidBeamline/ComponentInfo.h"
 #include "MantidBeamline/DetectorInfo.h"
+#include "MantidKernel/EmptyValues.h"
 #include "MantidKernel/make_cow.h"
 #include <algorithm>
+#include <deque>
 #include <iterator>
 #include <memory>
 #include <numeric>
@@ -17,6 +19,11 @@
 namespace Mantid::Beamline {
 
 namespace {
+
+Eigen::Vector2d const EMPTY_VEC2D(Mantid::EMPTY_DBL(), Mantid::EMPTY_DBL());
+PixelGridComponent const EMPTY_PIXEL_GRID{};
+StructuredGridComponent const EMPTY_STRUCTURED_GRID{};
+
 void failMerge(const std::string &what) {
   throw std::runtime_error(std::string("Cannot merge ComponentInfo: ") + what);
 }
@@ -52,13 +59,18 @@ ComponentInfo::ComponentInfo(
     std::shared_ptr<std::vector<Eigen::Quaterniond, Eigen::aligned_allocator<Eigen::Quaterniond>>> rotations,
     std::shared_ptr<std::vector<Eigen::Vector3d>> scaleFactors,
     std::shared_ptr<std::vector<ComponentType>> componentType, std::shared_ptr<const std::vector<std::string>> names,
-    int64_t sourceIndex, int64_t sampleIndex)
+    std::shared_ptr<const std::map<size_t, Eigen::Vector2d>> sideBySideViewPositions,
+    std::shared_ptr<const std::map<size_t, PixelGridComponent>> pixelGridComponents, int64_t sourceIndex,
+    int64_t sampleIndex, std::shared_ptr<const std::map<size_t, StructuredGridComponent>> structuredGridComponents)
     : m_assemblySortedDetectorIndices(std::move(assemblySortedDetectorIndices)),
       m_assemblySortedComponentIndices(std::move(assemblySortedComponentIndices)),
       m_detectorRanges(std::move(detectorRanges)), m_componentRanges(std::move(componentRanges)),
       m_parentIndices(std::move(parentIndices)), m_children(std::move(children)), m_positions(std::move(positions)),
       m_rotations(std::move(rotations)), m_scaleFactors(std::move(scaleFactors)),
       m_componentType(std::move(componentType)), m_names(std::move(names)),
+      m_sideBySideViewPositions(std::move(sideBySideViewPositions)),
+      m_pixelGridComponents(std::move(pixelGridComponents)),
+      m_structuredGridComponents(std::move(structuredGridComponents)),
       m_size(ComponentInfo::computeTotalSize(*m_assemblySortedDetectorIndices, *m_detectorRanges)),
       m_sourceIndex(sourceIndex), m_sampleIndex(sampleIndex), m_detectorInfo(nullptr) {
   if (m_rotations->size() != m_positions->size()) {
@@ -504,6 +516,10 @@ void ComponentInfo::setDetectorInfo(DetectorInfo *detectorInfo) {
 
 bool ComponentInfo::hasSource() const { return m_sourceIndex >= 0; }
 
+/// True if both were cloned from the same base, i.e. they describe the same instrument. Clones share the
+/// structure arrays, which are never written after construction.
+bool ComponentInfo::hasSameBase(ComponentInfo const &other) const { return m_parentIndices == other.m_parentIndices; }
+
 /*
  * @brief Check the sources of two componentInfo objects coincide
  *
@@ -597,17 +613,95 @@ Eigen::Vector3d ComponentInfo::scaleFactor(const size_t componentIndex) const {
 
 const std::string &ComponentInfo::name(const size_t componentIndex) const { return (*m_names)[componentIndex]; }
 
+Eigen::Vector2d const &ComponentInfo::sideBySideViewPosition(const size_t componentIndex) const {
+  if (m_sideBySideViewPositions) {
+    const auto it = m_sideBySideViewPositions->find(componentIndex);
+    if (it != m_sideBySideViewPositions->end()) {
+      return it->second;
+    }
+  }
+  return EMPTY_VEC2D;
+}
+
+const PixelGridComponent &ComponentInfo::pixelGridComponent(const size_t componentIndex) const {
+  if (m_pixelGridComponents) {
+    const auto it = m_pixelGridComponents->find(componentIndex);
+    if (it != m_pixelGridComponents->end()) {
+      return it->second;
+    }
+  }
+  return EMPTY_PIXEL_GRID;
+}
+
+bool ComponentInfo::isGridDetector(const size_t componentIndex) const {
+  return m_pixelGridComponents && m_pixelGridComponents->contains(componentIndex);
+}
+
+const StructuredGridComponent &ComponentInfo::structuredGridComponent(const size_t componentIndex) const {
+  if (m_structuredGridComponents) {
+    const auto it = m_structuredGridComponents->find(componentIndex);
+    if (it != m_structuredGridComponents->end()) {
+      return it->second;
+    }
+  }
+  return EMPTY_STRUCTURED_GRID;
+}
+
+bool ComponentInfo::isStructuredDetector(const size_t componentIndex) const {
+  return m_structuredGridComponents && m_structuredGridComponents->contains(componentIndex);
+}
+
+/**
+ * Given the component index of a Rectangular/Grid bank, and pixel indices
+ * (x, y[, z]) into it, return the detector index of that pixel.
+ *
+ * The instrument tree for such a bank always nests x-columns then y-pixels
+ * (and, if 3D, an outer layer of z-layers) regardless of the bank's detector-ID
+ * numbering scheme, so this is a pure tree walk and does not depend on
+ * idStart/idStep/idStepByRow/idFillOrder at all.
+ */
+size_t ComponentInfo::detectorIndexAtXYZ(const size_t componentIndex, const int x, const int y, const int z) const {
+  const auto &grid = pixelGridComponent(componentIndex);
+  if (x < 0 || x >= grid.nX)
+    throw std::out_of_range("ComponentInfo::detectorIndexAtXYZ: x is out of range.");
+  if (y < 0 || y >= grid.nY)
+    throw std::out_of_range("ComponentInfo::detectorIndexAtXYZ: y is out of range.");
+  if (grid.nZ > 0 && (z < 0 || z >= grid.nZ))
+    throw std::out_of_range("ComponentInfo::detectorIndexAtXYZ: z is out of range.");
+
+  size_t index = componentIndex;
+  if (grid.nZ > 0)
+    index = children(index).at(z);
+  index = children(index).at(x);
+  index = children(index).at(y);
+  return index;
+}
+
 bool ComponentInfo::uniqueName(const std::string &name) const { return unique_if_exists((*m_names), name); }
 
+/** The first component with this name found in a breadth-first search from the root.
+ *
+ * Where several components share a name this is the one closest to the root, and among those
+ * the first child in order, matching Geometry::Instrument::getComponentByName().
+ * Unlike that method, a '/' is not treated as a path separator.
+ * @throw std::invalid_argument if no component has this name
+ */
 size_t ComponentInfo::indexOfAny(const std::string &name) const {
-  // Reverse iterate to hit top level components sooner
-  auto it = std::find(m_names->rbegin(), m_names->rend(), name);
-  if (it == m_names->rend()) {
-    std::stringstream buffer;
-    buffer << name << " does not exist";
-    throw std::invalid_argument(buffer.str());
+  if (size() > 0) {
+    std::deque<size_t> queue{root()};
+    while (!queue.empty()) {
+      auto const index = queue.front();
+      queue.pop_front();
+      if ((*m_names)[index] == name) {
+        return index;
+      }
+      auto const &childIndices = children(index);
+      queue.insert(queue.end(), childIndices.cbegin(), childIndices.cend());
+    }
   }
-  return std::distance(m_names->begin(), it.base() - 1);
+  std::stringstream buffer;
+  buffer << name << " does not exist";
+  throw std::invalid_argument(buffer.str());
 }
 
 void ComponentInfo::setScaleFactor(const size_t componentIndex, const Eigen::Vector3d &scaleFactor) {
@@ -781,6 +875,24 @@ size_t ComponentInfo::getMemorySize() const {
     mem += sizeof(*m_names) + m_names->size() * sizeof(std::string);
     mem += std::accumulate(m_names->cbegin(), m_names->cend(), size_t{0},
                            [](size_t acc, const auto &str) { return acc + str.capacity(); });
+  }
+  // m_sideBySideViewPositions: map object + heap buffer for the map's key-value pairs
+  if (m_sideBySideViewPositions) {
+    mem += sizeof(*m_sideBySideViewPositions) +
+           m_sideBySideViewPositions->size() * sizeof(std::pair<const size_t, Eigen::Vector2d>);
+  }
+  // m_pixelGridComponents: map object + heap buffer for the map's key-value pairs
+  if (m_pixelGridComponents) {
+    mem += sizeof(*m_pixelGridComponents) +
+           m_pixelGridComponents->size() * sizeof(std::pair<const size_t, PixelGridComponent>);
+  }
+  // m_structuredGridComponents: map object, its key-value pairs, and each bank's vertex buffers
+  if (m_structuredGridComponents) {
+    mem += sizeof(*m_structuredGridComponents);
+    for (const auto &[index, grid] : *m_structuredGridComponents) {
+      mem += sizeof(std::pair<const size_t, StructuredGridComponent>) +
+             (grid.xVertices.capacity() + grid.yVertices.capacity()) * sizeof(double);
+    }
   }
 
   // m_scanIntervals: inline vector's heap buffer

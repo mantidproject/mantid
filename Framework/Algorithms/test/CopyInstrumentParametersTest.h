@@ -79,13 +79,13 @@ public:
     // Verify that the detectors in the output workspace have been moved as in
     // the input workspace before execution
     const auto &spectrumInfoWs2New = ws2->spectrumInfo();
-    int id1 = spectrumInfoWs2New.detector(0).getID();
+    int id1 = spectrumInfoWs2New.firstDetectorID(0);
     V3D newPos1 = spectrumInfoWs2New.position(0);
     TS_ASSERT_EQUALS(id1, 1);
     TS_ASSERT_DELTA(newPos1.X(), 6.0, 0.0001);
     TS_ASSERT_DELTA(newPos1.Y(), 0.0, 0.0001);
     TS_ASSERT_DELTA(newPos1.Z(), 0.7, 0.0001);
-    int id2 = spectrumInfoWs2New.detector(1).getID();
+    int id2 = spectrumInfoWs2New.firstDetectorID(1);
     V3D newPos2 = spectrumInfoWs2New.position(1);
     TS_ASSERT_EQUALS(id2, 2);
     TS_ASSERT_DELTA(newPos2.X(), 6.0, 0.0001);
@@ -93,8 +93,8 @@ public:
     TS_ASSERT_DELTA(newPos2.Z(), 0.7, 0.0001);
     auto instr2 = ws2->getInstrument();
     auto param_names = instr2->getParameterNames();
-    TS_ASSERT(param_names.find("Ei") != param_names.end());
-    TS_ASSERT(param_names.find("some_param") != param_names.end());
+    TS_ASSERT(param_names.contains("Ei"));
+    TS_ASSERT(param_names.contains("some_param"));
 
     dataStore.remove(wsName1);
     dataStore.remove(wsName2);
@@ -119,6 +119,7 @@ public:
     auto &detectorInfoWs1 = ws1->mutableDetectorInfo();
     detectorInfoWs1.setPosition(0, V3D(6.0, 0.0, 0.7));
     detectorInfoWs1.setPosition(3, V3D(6.0, 0.1, 0.7));
+    detectorInfoWs1.setMasked(1, true);
 
     // Create output workspace with another parameterized instrument and put
     // into data store
@@ -132,6 +133,7 @@ public:
     pmap->addDouble(instrument.get(), "T", 10);
     pmap->addString(instrument.get(), "some_param", "other_value");
     detectorInfoWs2.setPosition(1, V3D(6.0, 0.2, 0.7));
+    detectorInfoWs2.setMasked(2, true);
 
     // Set properties
     TS_ASSERT_THROWS_NOTHING(copyInstParam.setPropertyValue("InputWorkspace", wsName1));
@@ -145,9 +147,9 @@ public:
 
     auto instr2 = ws2->getInstrument();
     auto param_names = instr2->getParameterNames();
-    TS_ASSERT(param_names.find("Ei") != param_names.end());
-    TS_ASSERT(param_names.find("some_param") != param_names.end());
-    TS_ASSERT(param_names.find("T") == param_names.end());
+    TS_ASSERT(param_names.contains("Ei"));
+    TS_ASSERT(param_names.contains("some_param"));
+    TS_ASSERT(!param_names.contains("T"));
     std::vector<std::string> rez = instr2->getStringParameter("some_param");
     TS_ASSERT(std::string("some_value") == rez[0]);
     TS_ASSERT_EQUALS(100, (instr2->getNumberParameter("Ei"))[0]);
@@ -156,22 +158,24 @@ public:
     const auto &spectrumInfoWs2New = ws2->spectrumInfo();
 
     // new detector allocation applied
-    const auto &deto1 = spectrumInfoWs2New.detector(0);
-    int id1 = deto1.getID();
-    V3D newPos1 = deto1.getPos();
+    int id1 = spectrumInfoWs2New.firstDetectorID(0);
+    V3D newPos1 = spectrumInfoWs2New.position(0);
     TS_ASSERT_EQUALS(id1, 1);
     TS_ASSERT_DELTA(newPos1.X(), 6.0, 0.0001);
     TS_ASSERT_DELTA(newPos1.Y(), 0.0, 0.0001);
     TS_ASSERT_DELTA(newPos1.Z(), 0.7, 0.0001);
 
     // previous detector placement rejected
-    const auto &deto2 = spectrumInfoWs2New.detector(1);
-    int id2 = deto2.getID();
-    V3D newPos2 = deto2.getPos();
+    int id2 = spectrumInfoWs2New.firstDetectorID(1);
+    V3D newPos2 = spectrumInfoWs2New.position(1);
     TS_ASSERT_EQUALS(id2, 2);
     TS_ASSERT_DELTA(newPos2.X(), 0.0, 0.0001);
     TS_ASSERT_DELTA(newPos2.Y(), 0.0, 0.0001);
     TS_ASSERT_DELTA(newPos2.Z(), -9.0, 0.0001);
+
+    // new masking applied, previous masking rejected
+    TS_ASSERT(ws2->detectorInfo().isMasked(1));
+    TS_ASSERT(!ws2->detectorInfo().isMasked(2));
 
     dataStore.remove(wsName1);
     dataStore.remove(wsName2);
@@ -259,7 +263,7 @@ public:
     size_t nDetectors = ws2->getNumberHistograms();
     const auto &spectrumInfo = ws2->spectrumInfo();
     for (size_t i = 0; i < nDetectors; i++) {
-      int id = spectrumInfo.detector(i).getID();
+      int id = spectrumInfo.firstDetectorID(i);
       V3D newPos1 = spectrumInfo.position(i);
       TS_ASSERT_EQUALS(id, i + 1);
       TS_ASSERT_DELTA(newPos1.X(), sin(M_PI * double(i)), 0.0001);

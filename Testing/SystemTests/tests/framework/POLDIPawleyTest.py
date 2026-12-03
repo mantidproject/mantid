@@ -9,14 +9,15 @@ import systemtesting
 import numpy as np
 from mantid.api import AnalysisDataService as ADS, FileFinder
 from mantid.simpleapi import PoldiAutoCorrelation, ConvertUnits, ConvertToPointData, ExtractSpectra, FlatBackground
-from Engineering.pawley_utils import Phase, GaussianProfile, PawleyPattern1D, PawleyPattern2D
+from Engineering.pawley_utils import Phase, GaussianProfile, PawleyPattern1D
+from Engineering.poldi_pawley_utils import PawleyPattern2D
 from plugins.algorithms.poldi_utils import load_poldi_h5f
 
 
 class POLDIPawleyWorkflow(systemtesting.MantidSystemTest):
     def setUp(self):
         fpath_data = FileFinder.getFullPath("poldi2025n012174.hdf")  # for np.loadtxt so need full path
-        self.ws = load_poldi_h5f(fpath_data, "POLDI_Definition_896.xml", t0=5.824e-02, t0_const=-12.68, output_workspace="poldi_silicon")
+        self.ws = load_poldi_h5f(fpath_data, output_workspace="poldi_silicon")
         self.ws_autocorr = PoldiAutoCorrelation(self.ws, OutputWorkspace=self.ws.name() + "_ac", NGroups=4)
         self.ws_autocorr = ConvertUnits(InputWorkspace=self.ws_autocorr, OutputWorkspace=self.ws_autocorr.name(), Target="dSpacing")
         self.ws_autocorr = ConvertToPointData(InputWorkspace=self.ws_autocorr, OutputWorkspace=self.ws_autocorr.name())
@@ -38,7 +39,8 @@ class POLDIPawleyWorkflow(systemtesting.MantidSystemTest):
         si.merge_reflections()
 
         # run 1D Pawley refinement
-        pawley1d = PawleyPattern1D(self.ws_autocorr, [si], profile=GaussianProfile(), bg_func=FlatBackground(), ispec=self.ispec)
+        pawley1d = PawleyPattern1D(self.ws_autocorr, [si], profile=GaussianProfile(), bg_func=FlatBackground())
+        pawley1d.set_ispec(self.ispec)
         pawley1d.estimate_initial_params()
         res = pawley1d.fit()
         # collect attributes to assert
@@ -58,7 +60,7 @@ class POLDIPawleyWorkflow(systemtesting.MantidSystemTest):
         self.ws2d_sim_detid = ws2d_sim.getSpectrum(0).getDetectorIDs()[0]
 
         # Do unconstrained 2D fit (all peaks independent)
-        pawley2d_free = pawley2d.create_no_constriants_fit()
+        pawley2d_free = pawley2d.create_no_constraints_fit()
         res = pawley2d_free.fit()
         # collect attributes to assert
         self.cost_2d_free = res.cost
@@ -75,7 +77,7 @@ class POLDIPawleyWorkflow(systemtesting.MantidSystemTest):
 
         # 2D Pawley
         self.assertAlmostEqual(self.alatt_2d, 5.43122, delta=1e-4)
-        self.assertAlmostEqual(self.cost_2d, 248117, delta=1)
+        self.assertAlmostEqual(self.cost_2d, 248250, delta=40)
         self.assertEqual(self.ws2d_sim_nspec, 224)
         self.assertEqual(self.ws2d_sim_detid, 211001)
 

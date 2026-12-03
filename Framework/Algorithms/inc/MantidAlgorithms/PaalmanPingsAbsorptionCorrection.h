@@ -18,7 +18,8 @@ namespace Mantid {
 
 namespace API {
 class Sample;
-}
+class SpectrumInfo;
+} // namespace API
 namespace Geometry {
 class IDetector;
 class IObject;
@@ -62,8 +63,8 @@ private:
   void exec() override;
 
   void retrieveBaseProperties();
-  void constructSample(API::Sample &sample);
-  void calculateDistances(const Geometry::IDetector &detector, std::vector<double> &sample_L2s,
+  void constructSample(const API::Sample &sample);
+  void calculateDistances(const API::SpectrumInfo &spectrumInfo, const size_t index, std::vector<double> &sample_L2s,
                           std::vector<double> &sample_container_L2s, std::vector<double> &container_L2s,
                           std::vector<double> &container_sample_L2s) const;
   void doIntegration(double &integral, double &crossIntegral, const double linearCoefAbs,
@@ -77,6 +78,7 @@ private:
   Geometry::Raster rasterize(const Geometry::IObject *object);
 
   API::MatrixWorkspace_sptr m_inputWS;                  ///< A pointer to the input workspace
+  Geometry::IObject_sptr m_labFrameSampleShape;         ///< Owns the lab-frame shape m_sampleObject points at
   const Geometry::IObject *m_sampleObject;              ///< Local cache of sample object.
   const Geometry::IObject *m_containerObject;           ///< Local cache of container object.
   Kernel::V3D m_beamDirection;                          ///< The direction of the beam.

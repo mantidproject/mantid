@@ -140,11 +140,9 @@ size_t Expression::op_prec(const std::string &op) const {
   return i->second;
 }
 
-bool Expression::is_unary(const std::string &op) const {
-  return m_operators->unary.find(op) != m_operators->unary.end();
-}
+bool Expression::is_unary(const std::string &op) const { return m_operators->unary.contains(op); }
 
-bool Expression::is_op_symbol(const char c) const { return m_operators->symbols.find(c) != m_operators->symbols.end(); }
+bool Expression::is_op_symbol(const char c) const { return m_operators->symbols.contains(c); }
 
 void Expression::trim(std::string &str) {
   size_t i = str.find_first_not_of(" \t\n\r");

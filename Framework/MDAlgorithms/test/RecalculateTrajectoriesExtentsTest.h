@@ -48,8 +48,7 @@ public:
     TS_ASSERT(out);
 
     std::vector<double> L2{1, 1, 1}, pol{0.1, 0.2, 0.3}, azi{0, 1, 2};
-    Instrument_sptr inst = ComponentCreationHelper::createCylInstrumentWithDetInGivenPositions(L2, pol, azi);
-    inst->setName("Test");
+    Instrument_sptr inst = ComponentCreationHelper::createCylInstrumentWithDetInGivenPositions(L2, pol, azi, "Test");
 
     ExperimentInfo_sptr ei = ExperimentInfo_sptr(new Mantid::API::ExperimentInfo());
     ei->setInstrument(inst);
@@ -90,9 +89,8 @@ public:
     auto *highValuesLog = dynamic_cast<VectorDoubleProperty *>(ei->getLog("MDNorm_high"));
     const auto &spectrumInfo = ei->spectrumInfo();
     for (size_t i = 0; i < 3; i++) {
-      const auto &detector = spectrumInfo.detector(i);
-      double theta = detector.getTwoTheta(Mantid::Kernel::V3D(0, 0, 0), Mantid::Kernel::V3D(0, 0, 1));
-      double phi = detector.getPhi();
+      double theta = spectrumInfo.twoTheta(i, Mantid::Kernel::V3D(0, 0, 0), Mantid::Kernel::V3D(0, 0, 1));
+      double phi = spectrumInfo.phi(i);
       double Qx = -sin(theta) * cos(phi);
       double lamMin = (*lowValuesLog)()[i];
       double lamMax = ((*highValuesLog)()[i]);

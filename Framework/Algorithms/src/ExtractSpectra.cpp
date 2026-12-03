@@ -208,7 +208,7 @@ void ExtractSpectra::cropCommon(API::MatrixWorkspace &workspace,
   auto cropped(hist);
   cropped.resize(end - begin);
 
-  cropped.setX(XHistogram);
+  cropped.setSharedX(XHistogram);
 
   if (cropped.sharedY())
     cropped.mutableY().assign(hist.y().begin() + begin, hist.y().begin() + end);
@@ -246,12 +246,10 @@ void ExtractSpectra::cropRagged(MatrixWorkspace &workspace, int index) {
 
 namespace { // anonymous namespace
 template <class T> void filterEventsHelper(std::vector<T> &events, const double xmin, const double xmax) {
-  events.erase(std::remove_if(events.begin(), events.end(),
-                              [xmin, xmax](const T &event) {
-                                const double tof = event.tof();
-                                return bool(tof < xmin || tof > xmax);
-                              }),
-               events.end());
+  std::erase_if(events, [xmin, xmax](const T &event) {
+    const double tof = event.tof();
+    return bool(tof < xmin || tof > xmax);
+  });
 }
 } // namespace
 

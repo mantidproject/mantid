@@ -278,8 +278,8 @@ void LoadMask::exec() {
   this->intializeMaskWorkspace();
 
   if (m_sourceMapWS) { // check if the instruments are compatible
-    auto t_inst_name = m_maskWS->getInstrument()->getName();
-    auto r_inst_name = m_sourceMapWS->getInstrument()->getName();
+    auto t_inst_name = m_maskWS->getInstrumentName();
+    auto r_inst_name = m_sourceMapWS->getInstrumentName();
     if (t_inst_name != r_inst_name) {
       throw std::invalid_argument("If reference workspace is provided, it has "
                                   "to have instrument with the same name as "
@@ -385,7 +385,7 @@ void LoadMask::componentToDetectors(const std::vector<std::string> &componentnam
     size_t componentIndex;
     try {
       componentIndex = componentInfo.indexOfAny(componentname);
-      g_log.debug() << "Component ID = " << componentInfo.componentID(componentIndex) << '\n';
+      g_log.debug() << "Component index = " << componentIndex << '\n';
     } catch (const std::exception &) {
       // A non-exiting component.  Ignore
       g_log.warning() << "Component " << componentname << " does not exist!\n";
@@ -740,8 +740,7 @@ std::map<std::string, std::string> LoadMask::validateInputs() {
       IDF_provided = false;
     }
     try {
-      auto inst = inputWS->getInstrument();
-      std::string Name = inst->getName();
+      std::string Name = inputWS->getInstrumentName();
       boost::algorithm::to_lower(Name);
       if (Name != InstrName && !IDF_provided) {
         result["RefWorkspace"] = "If both reference workspace and instrument name are defined, "

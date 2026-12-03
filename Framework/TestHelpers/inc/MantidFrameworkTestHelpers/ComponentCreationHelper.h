@@ -19,6 +19,7 @@
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidKernel/V3D.h"
+#include "MantidKernel/WarningSuppressions.h"
 #include <memory>
 
 // Forward declarations
@@ -109,13 +110,19 @@ std::shared_ptr<Mantid::Geometry::CompAssembly> createTestAssemblyOfFourCylinder
  */
 std::shared_ptr<Mantid::Geometry::CSGObject>
 createHollowShell(double innerRadius, double outerRadius, const Mantid::Kernel::V3D &centre = Mantid::Kernel::V3D());
+
+// allow DetectorGroup in the below functions
+GNU_DIAG_OFF("deprecated-declarations")
+MSVC_DIAG_OFF(4996)
 /**
  * Create a detector group containing 5 detectors
  */
+[[deprecated("DetectorGroup has been deprecated in Mantid 7.1; this helper only remains to test it")]]
 std::shared_ptr<Mantid::Geometry::DetectorGroup> createDetectorGroupWith5CylindricalDetectors();
 /**
  * Create a detector group containing n detectors with gaps
  */
+[[deprecated("DetectorGroup has been deprecated in Mantid 7.1; this helper only remains to test it")]]
 std::shared_ptr<Mantid::Geometry::DetectorGroup>
 createDetectorGroupWithNCylindricalDetectorsWithGaps(unsigned int nDet = 4, double gap = 0.01);
 /**
@@ -125,8 +132,13 @@ createDetectorGroupWithNCylindricalDetectorsWithGaps(unsigned int nDet = 4, doub
  * z     -- axial z-coordinate of the detectors position;
   The detectors are the cylinders with 1.5cm height and 0.5 cm radius
  */
+[[deprecated("DetectorGroup has been deprecated in Mantid 7.1; this helper only remains to test it")]]
 std::shared_ptr<Mantid::Geometry::DetectorGroup>
-createRingOfCylindricalDetectors(const double R_min = 4.5, const double R_max = 5, const double z000000000000000 = 4);
+createRingOfCylindricalDetectors(const double R_min = 4.5, const double R_max = 5, const double z0 = 4);
+
+MSVC_DIAG_ON(4996)
+GNU_DIAG_ON("deprecated-declarations")
+// end allow DetectorGroup
 
 /**
  * Create a detector vector containing detectors ring
@@ -136,7 +148,7 @@ createRingOfCylindricalDetectors(const double R_min = 4.5, const double R_max = 
   The detectors are the cylinders with 1.5cm height and 0.5 cm radius
  */
 std::vector<std::unique_ptr<Mantid::Geometry::IDetector>>
-createVectorOfCylindricalDetectors(const double R_min = 4.5, const double R_max = 5, const double z000000000000000 = 4);
+createVectorOfCylindricalDetectors(const double R_min = 4.5, const double R_max = 5, const double z0 = 4);
 
 /**
  * Creates a single flat bank with cylindrical (tubes) of detectors. Vertical y
@@ -158,9 +170,10 @@ createCylInstrumentWithVerticalOffsetsSpecified(size_t nTubes, const std::vector
 
 /** create instrument with cylindrical detectors located in specific angular
  * positions */
-Mantid::Geometry::Instrument_sptr createCylInstrumentWithDetInGivenPositions(const std::vector<double> &L2,
-                                                                             const std::vector<double> &polar,
-                                                                             const std::vector<double> &azim);
+Mantid::Geometry::Instrument_sptr
+createCylInstrumentWithDetInGivenPositions(const std::vector<double> &L2, const std::vector<double> &polar,
+                                           const std::vector<double> &azim,
+                                           const std::string &instrumentName = "processed");
 /**
  * Create an test instrument with n panels of 9 cylindrical detectors, a source
  * and a sample position.
@@ -173,13 +186,13 @@ Mantid::Geometry::Instrument_sptr createCylInstrumentWithDetInGivenPositions(con
  * @param samplePos :: Position of the sample component.
  * @param cylRadius :: radius of each detector
  * @param cylHeight :: height of each detector
+ * @param instrumentName :: the name of the new instrument
  * @return Created instrument
  */
-Mantid::Geometry::Instrument_sptr
-createTestInstrumentCylindrical(int num_banks,
-                                const Mantid::Kernel::V3D &sourcePos = Mantid::Kernel::V3D(0.0, 0.0, -10.),
-                                const Mantid::Kernel::V3D &samplePos = Mantid::Kernel::V3D(),
-                                const double cylRadius = 0.004, const double cylHeight = 0.0002);
+Mantid::Geometry::Instrument_sptr createTestInstrumentCylindrical(
+    int num_banks, const Mantid::Kernel::V3D &sourcePos = Mantid::Kernel::V3D(0.0, 0.0, -10.),
+    const Mantid::Kernel::V3D &samplePos = Mantid::Kernel::V3D(), const double cylRadius = 0.004,
+    const double cylHeight = 0.0002, const std::string &instrumentName = "basic");
 
 void addRectangularBank(Mantid::Geometry::Instrument &testInstrument, int idStart, int pixels, double pixelSpacing,
                         const std::string &bankName, const Mantid::Kernel::V3D &bankPos,
@@ -194,7 +207,13 @@ Mantid::Geometry::Instrument_sptr createTestInstrumentRectangular(int num_banks,
                                                                   const std::string &instrumentName = "basic_rect");
 
 Mantid::Geometry::Instrument_sptr createTestInstrumentRectangular2(int num_banks, int pixels,
-                                                                   double pixelSpacing = 0.008);
+                                                                   double pixelSpacing = 0.008,
+                                                                   const std::string &instrumentName = "basic_rect");
+
+/// createTestInstrumentRectangular, plus an "extended-detector-space" component of the given shape at the origin,
+/// for predicting peaks that miss the detectors.
+Mantid::Geometry::Instrument_sptr createTestInstrumentRectangularWithExtendedDetectorSpace(
+    int num_banks, int pixels, std::shared_ptr<const Mantid::Geometry::IObject> extendedSpace);
 
 Mantid::Geometry::Instrument_sptr createTestUnnamedRectangular2(int num_banks, int pixels, double pixelSpacing = 0.008);
 

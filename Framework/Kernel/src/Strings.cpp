@@ -12,6 +12,7 @@
 #include <fstream>
 #include <list>
 #include <memory>
+#include <random>
 
 using std::size_t;
 
@@ -138,15 +139,6 @@ MANTID_KERNEL_DLL std::string toUpper(const std::string &input) {
   std::string output(input);
   std::transform(output.begin(), output.end(), output.begin(), ::toupper);
   return output;
-}
-
-/** Checks if string ends with a suffix
- */
-MANTID_KERNEL_DLL bool endsWith(std::string const &str, std::string const &suffix) {
-  if (str.size() >= suffix.size()) {
-    return str.compare(str.size() - suffix.size(), suffix.size(), suffix) == 0;
-  }
-  return false;
 }
 
 //------------------------------------------------------------------------------------------------
@@ -1098,7 +1090,7 @@ std::vector<int> parseRange(const std::string &str, const std::string &elemSep, 
 
   Tokenizer elements;
 
-  if (elemSep.find(' ') != std::string::npos) {
+  if (elemSep.contains(' ')) {
     // If element separator contains space character it's a special case,
     // because in that case
     // it is allowed to have element separator inside a range, e.g. "4 - 5", but
@@ -1184,12 +1176,18 @@ std::istream &extractToEOL(std::istream &is, std::string &str) {
 //------------------------------------------------------------------------------------------------
 std::string randomString(size_t len) {
   static const std::string alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
+  thread_local std::mt19937 generator = [] {
+    std::random_device randomDevice;
+    std::seed_seq seed{randomDevice(), randomDevice(), randomDevice(), randomDevice()};
+    return std::mt19937(seed);
+  }();
+  std::uniform_int_distribution<size_t> distribution(0, alphabet.size() - 1);
 
   std::string result;
   result.reserve(len);
 
   while (result.size() != len) {
-    size_t randPos = ((rand() % (alphabet.size() - 1)));
+    const size_t randPos = distribution(generator);
     result.push_back(alphabet[randPos]);
   }
 

@@ -37,6 +37,8 @@
 #include <boost/python/suite/indexing/map_indexing_suite.hpp>
 #include <boost/python/tuple.hpp>
 
+#include <numeric>
+
 #define PY_ARRAY_UNIQUE_SYMBOL API_ARRAY_API
 #define NO_IMPORT_ARRAY
 #include <numpy/arrayobject.h>
@@ -53,9 +55,6 @@ using namespace boost::python;
 GET_POINTER_SPECIALIZATION(MatrixWorkspace)
 
 namespace {
-/// Typedef for data access, i.e. dataX,Y,E members
-using data_modifier = Mantid::MantidVec &(MatrixWorkspace::*)(const std::size_t);
-
 /// return_value_policy for read-only numpy array
 using return_readonly_numpy = return_value_policy<VectorRefToNumpy<WrapReadOnly>>;
 /// return_value_policy for read-write numpy array
@@ -75,23 +74,27 @@ GNU_DIAG_ON("conversion")
 GNU_DIAG_ON("unused-local-typedef")
 
 /**
- * Set the values from an python array-style object into the given spectrum in
- * the workspace
- * @param self :: A reference to the calling object
- * @param accessor :: A member-function pointer to the data{X,Y,E} member that
- * will extract the writable values.
- * @param wsIndex :: The workspace index for the spectrum to set
- * @param values :: A numpy array. The length must match the size of the
+ * Set the values from an python array-style object into the given histogram data
+ * @param histogram :: The writable data of a single spectrum, obtained from one of the
+ * MatrixWorkspace::mutable{X,Y,E,Dx} accessors
+ * @param values :: A numpy array. The length must match the size of the histogram
+ *
+ * The converters fill a destination that is already the right length, and throw
+ * std::invalid_argument (ValueError in Python) if the lengths differ. The current values are
+ * therefore copied out, filled in place and handed back through the histogram, which keeps its
+ * length invariant intact; mutableRawData() is deliberately not part of the public interface.
  */
-void setSpectrumFromPyObject(MatrixWorkspace &self, data_modifier accessor, const size_t wsIndex,
-                             const boost::python::object &values) {
+template <typename HistogramType>
+void setSpectrumFromPyObject(HistogramType &histogram, const boost::python::object &values) {
+  auto data = histogram.rawData();
   if (NDArray::check(values)) {
     NDArrayToVector<double> converter(values);
-    converter.copyTo((self.*accessor)(wsIndex));
+    converter.copyTo(data);
   } else {
     PySequenceToVector<double> converter(values);
-    converter.copyTo((self.*accessor)(wsIndex));
+    converter.copyTo(data);
   }
+  histogram = HistogramType(std::move(data));
 }
 
 /**
@@ -173,10 +176,11 @@ const Mantid::MantidVec &mutableDxData(MatrixWorkspace &self, const size_t index
  * @returns xData(self, index)
  */
 const Mantid::MantidVec &readXDeprecated(MatrixWorkspace &self, const size_t index) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.readX()` is deprecated in Mantid 7.0, use `MatrixWorkspace.x()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.readX()` is deprecated in Mantid 7.0, use `MatrixWorkspace.x()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   return xData(self, index);
 }
 
@@ -187,10 +191,11 @@ const Mantid::MantidVec &readXDeprecated(MatrixWorkspace &self, const size_t ind
  * @returns yData(self, index)
  */
 const Mantid::MantidVec &readYDeprecated(MatrixWorkspace &self, const size_t index) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.readY()` is deprecated in Mantid 7.0, use `MatrixWorkspace.y()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.readY()` is deprecated in Mantid 7.0, use `MatrixWorkspace.y()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   return yData(self, index);
 }
 
@@ -201,10 +206,11 @@ const Mantid::MantidVec &readYDeprecated(MatrixWorkspace &self, const size_t ind
  * @returns eData(self, index)
  */
 const Mantid::MantidVec &readEDeprecated(MatrixWorkspace &self, const size_t index) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.readE()` is deprecated in Mantid 7.0, use `MatrixWorkspace.e()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.readE()` is deprecated in Mantid 7.0, use `MatrixWorkspace.e()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   return eData(self, index);
 }
 
@@ -215,10 +221,11 @@ const Mantid::MantidVec &readEDeprecated(MatrixWorkspace &self, const size_t ind
  * @returns dxData(self, index)
  */
 const Mantid::MantidVec &readDxDeprecated(MatrixWorkspace &self, const size_t index) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.readDx()` is deprecated in Mantid 7.0, use `MatrixWorkspace.dx()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.readDx()` is deprecated in Mantid 7.0, use `MatrixWorkspace.dx()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   return dxData(self, index);
 }
 
@@ -229,10 +236,11 @@ const Mantid::MantidVec &readDxDeprecated(MatrixWorkspace &self, const size_t in
  * @returns mutableXData(self, index)
  */
 const Mantid::MantidVec &dataXDeprecated(MatrixWorkspace &self, const size_t index) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.dataX()` is deprecated in Mantid 7.0, use `MatrixWorkspace.mutableX()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.dataX()` is deprecated in Mantid 7.0, use `MatrixWorkspace.mutableX()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   return mutableXData(self, index);
 }
 
@@ -243,10 +251,11 @@ const Mantid::MantidVec &dataXDeprecated(MatrixWorkspace &self, const size_t ind
  * @returns mutableYData(self, index)
  */
 const Mantid::MantidVec &dataYDeprecated(MatrixWorkspace &self, const size_t index) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.dataY()` is deprecated in Mantid 7.0, use `MatrixWorkspace.mutableY()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.dataY()` is deprecated in Mantid 7.0, use `MatrixWorkspace.mutableY()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   return mutableYData(self, index);
 }
 
@@ -257,10 +266,11 @@ const Mantid::MantidVec &dataYDeprecated(MatrixWorkspace &self, const size_t ind
  * @returns mutableEData(self, index)
  */
 const Mantid::MantidVec &dataEDeprecated(MatrixWorkspace &self, const size_t index) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.dataE()` is deprecated in Mantid 7.0, use `MatrixWorkspace.mutableE()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.dataE()` is deprecated in Mantid 7.0, use `MatrixWorkspace.mutableE()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   return mutableEData(self, index);
 }
 
@@ -271,10 +281,11 @@ const Mantid::MantidVec &dataEDeprecated(MatrixWorkspace &self, const size_t ind
  * @returns mutableDxData(self, index)
  */
 const Mantid::MantidVec &dataDxDeprecated(MatrixWorkspace &self, const size_t index) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.dataDx()` is deprecated in Mantid 7.0, use `MatrixWorkspace.mutableDx()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.dataDx()` is deprecated in Mantid 7.0, use `MatrixWorkspace.mutableDx()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   return mutableDxData(self, index);
 }
 
@@ -285,7 +296,7 @@ const Mantid::MantidVec &dataDxDeprecated(MatrixWorkspace &self, const size_t in
  * @param values :: A numpy array. The length must match the size of the
  */
 void setXFromPyObject(MatrixWorkspace &self, const size_t wsIndex, const boost::python::object &values) {
-  setSpectrumFromPyObject(self, &MatrixWorkspace::dataX, wsIndex, values);
+  setSpectrumFromPyObject(self.mutableX(wsIndex), values);
 }
 
 /**
@@ -295,7 +306,7 @@ void setXFromPyObject(MatrixWorkspace &self, const size_t wsIndex, const boost::
  * @param values :: A numpy array. The length must match the size of the
  */
 void setYFromPyObject(MatrixWorkspace &self, const size_t wsIndex, const boost::python::object &values) {
-  setSpectrumFromPyObject(self, &MatrixWorkspace::dataY, wsIndex, values);
+  setSpectrumFromPyObject(self.mutableY(wsIndex), values);
 }
 
 /**
@@ -305,7 +316,7 @@ void setYFromPyObject(MatrixWorkspace &self, const size_t wsIndex, const boost::
  * @param values :: A numpy array. The length must match the size of the
  */
 void setEFromPyObject(MatrixWorkspace &self, const size_t wsIndex, const boost::python::object &values) {
-  setSpectrumFromPyObject(self, &MatrixWorkspace::dataE, wsIndex, values);
+  setSpectrumFromPyObject(self.mutableE(wsIndex), values);
 }
 
 /**
@@ -315,7 +326,7 @@ void setEFromPyObject(MatrixWorkspace &self, const size_t wsIndex, const boost::
  * @param values :: A numpy array. The length must match the size of the
  */
 void setDxFromPyObject(MatrixWorkspace &self, const size_t wsIndex, const boost::python::object &values) {
-  setSpectrumFromPyObject(self, &MatrixWorkspace::dataDx, wsIndex, values);
+  setSpectrumFromPyObject(self.mutableDx(wsIndex), values);
 }
 
 /**
@@ -325,10 +336,11 @@ void setDxFromPyObject(MatrixWorkspace &self, const size_t wsIndex, const boost:
  * @param values A numpy array. The length must match the size of the spectrum
  */
 void setXDeprecated(MatrixWorkspace &self, const size_t wsIndex, const boost::python::object &values) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.setX()` is deprecated in Mantid 7.0, use `MatrixWorkspace.setSharedX()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.setX()` is deprecated in Mantid 7.0, use `MatrixWorkspace.setSharedX()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   setXFromPyObject(self, wsIndex, values);
 }
 
@@ -339,10 +351,11 @@ void setXDeprecated(MatrixWorkspace &self, const size_t wsIndex, const boost::py
  * @param values A numpy array. The length must match the size of the spectrum
  */
 void setYDeprecated(MatrixWorkspace &self, const size_t wsIndex, const boost::python::object &values) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.setY()` is deprecated in Mantid 7.0, use `MatrixWorkspace.setSharedY()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.setY()` is deprecated in Mantid 7.0, use `MatrixWorkspace.setSharedY()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   setYFromPyObject(self, wsIndex, values);
 }
 
@@ -353,10 +366,11 @@ void setYDeprecated(MatrixWorkspace &self, const size_t wsIndex, const boost::py
  * @param values A numpy array. The length must match the size of the spectrum
  */
 void setEDeprecated(MatrixWorkspace &self, const size_t wsIndex, const boost::python::object &values) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.setE()` is deprecated in Mantid 7.0, use `MatrixWorkspace.setSharedE()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.setE()` is deprecated in Mantid 7.0, use `MatrixWorkspace.setSharedE()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   setEFromPyObject(self, wsIndex, values);
 }
 
@@ -367,10 +381,11 @@ void setEDeprecated(MatrixWorkspace &self, const size_t wsIndex, const boost::py
  * @param values A numpy array. The length must match the size of the spectrum
  */
 void setDxDeprecated(MatrixWorkspace &self, const size_t wsIndex, const boost::python::object &values) {
-  PyErr_Warn(PyExc_DeprecationWarning,
-             "`MatrixWorkspace.setDx()` is deprecated in Mantid 7.0, use `MatrixWorkspace.setSharedDx()` instead. "
-             "For more information, see the Histogram data concept page: "
-             "https://docs.mantidproject.org/nightly/concepts/HistogramData.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "`MatrixWorkspace.setDx()` is deprecated in Mantid 7.0, use `MatrixWorkspace.setSharedDx()` instead. "
+                 "For more information, see the Histogram data concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/HistogramData.html") < 0)
+    throw boost::python::error_already_set();
   setDxFromPyObject(self, wsIndex, values);
 }
 
@@ -443,6 +458,25 @@ std::vector<double> getIntegratedCountsForWorkspaceIndices(MatrixWorkspace &self
   return self.getIntegratedCountsForWorkspaceIndices(sWorkspaceIndices, minX, maxX, entireRange);
 }
 
+boost::python::tuple getXMinMaxForWorkspaceIndices(const MatrixWorkspace &self,
+                                                   const boost::python::object &workspaceIndices,
+                                                   const bool includeNonFiniteSpectra) {
+  std::vector<size_t> sWorkspaceIndices;
+  if (workspaceIndices.is_none()) {
+    sWorkspaceIndices.resize(self.getNumberHistograms());
+    std::iota(sWorkspaceIndices.begin(), sWorkspaceIndices.end(), 0);
+  } else if (NDArray::check(workspaceIndices)) {
+    NDArrayToVector<size_t> converter(workspaceIndices);
+    sWorkspaceIndices = converter();
+  } else {
+    PySequenceToVector<size_t> converter(workspaceIndices);
+    sWorkspaceIndices = converter();
+  }
+
+  const auto [xmin, xmax] = self.getXMinMax(sWorkspaceIndices, includeNonFiniteSpectra);
+  return make_tuple(xmin, xmax);
+}
+
 /**
  * Adds a deprecation warning to the getSampleDetails call to warn about using
  * getRun instead
@@ -450,7 +484,8 @@ std::vector<double> getIntegratedCountsForWorkspaceIndices(MatrixWorkspace &self
  * @returns getRun()
  */
 Mantid::API::Run &getSampleDetailsDeprecated(MatrixWorkspace &self) {
-  PyErr_Warn(PyExc_DeprecationWarning, "``getSampleDetails`` is deprecated, use ``getRun`` instead.");
+  if (PyErr_Warn(PyExc_DeprecationWarning, "``getSampleDetails`` is deprecated, use ``getRun`` instead.") < 0)
+    throw boost::python::error_already_set();
   return self.mutableRun();
 }
 
@@ -461,7 +496,8 @@ Mantid::API::Run &getSampleDetailsDeprecated(MatrixWorkspace &self) {
  * @returns The blocksize()
  */
 std::size_t getNumberBinsDeprecated(MatrixWorkspace &self) {
-  PyErr_Warn(PyExc_DeprecationWarning, "``getNumberBins`` is deprecated, use ``blocksize`` instead.");
+  if (PyErr_Warn(PyExc_DeprecationWarning, "``getNumberBins`` is deprecated, use ``blocksize`` instead.") < 0)
+    throw boost::python::error_already_set();
   return self.blocksize();
 }
 
@@ -476,7 +512,8 @@ std::size_t getNumberBinsDeprecated(MatrixWorkspace &self) {
  * @returns The yIndexOfX(xValue, index, tolerance)
  */
 std::size_t binIndexOfDeprecated(MatrixWorkspace &self, const double xValue, const std::size_t index = 0) {
-  PyErr_Warn(PyExc_DeprecationWarning, "``binIndexOf`` is deprecated, use ``yIndexOfX`` instead.");
+  if (PyErr_Warn(PyExc_DeprecationWarning, "``binIndexOf`` is deprecated, use ``yIndexOfX`` instead.") < 0)
+    throw boost::python::error_already_set();
   return self.yIndexOfX(xValue, index);
 }
 
@@ -587,6 +624,15 @@ boost::python::dict getDetectorIDToWorkspaceIndexMap(MatrixWorkspace &self, bool
   return pythonDict;
 }
 
+std::shared_ptr<Mantid::Geometry::IDetector const> getDetectorDeprecated(MatrixWorkspace const &self, size_t const wi) {
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'MatrixWorkspace.getDetector' is deprecated in Mantid 7.1. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
+  ALLOW_DEPRECATED(return self.getDetector(wi));
+}
+
 } // namespace
 
 /** Python exports of the Mantid::API::MatrixWorkspace class. */
@@ -640,7 +686,7 @@ void export_MatrixWorkspace() {
            (arg("self"), arg("throwIfMultipleDets"), arg("ignoreIfNoValidDets")),
            " Return a map where the key is detector ID (pixel ID), and the value at that index = the corresponding "
            "workspace index")
-      .def("getDetector", &MatrixWorkspace::getDetector, return_value_policy<RemoveConstSharedPtr>(),
+      .def("getDetector", &getDetectorDeprecated, return_value_policy<RemoveConstSharedPtr>(),
            (arg("self"), arg("workspaceIndex")),
            "Return the :class:`~mantid.geometry.Detector` or "
            ":class:`~mantid.geometry.DetectorGroup` that is linked to "
@@ -806,34 +852,36 @@ void export_MatrixWorkspace() {
       // --------------------------------------- Extract data
       // ------------------------------
       .def("extractX", Mantid::PythonInterface::cloneX, args("self"),
-           "Extracts (copies) the X data from the workspace into a 2D numpy "
-           "array. "
-           "Note: This can fail for large workspaces as numpy will require a "
-           "block "
-           "of memory free that will fit all of the data.")
+           "Extracts (copies) the X data from the workspace into a 2D numpy array. "
+           "Note: This can fail for large workspaces as numpy will require a block of memory free that will fit all of "
+           "the data. "
+           "Note: This will fail for ragged workspaces.")
       .def("extractY", Mantid::PythonInterface::cloneY, args("self"),
-           "Extracts (copies) the Y data from the workspace into a 2D numpy "
-           "array. "
-           "Note: This can fail for large workspaces as numpy will require a "
-           "block "
-           "of memory free that will fit all of the data.")
+           "Extracts (copies) the Y data from the workspace into a 2D numpy array. "
+           "Note: This can fail for large workspaces as numpy will require a block of memory free that will fit all of "
+           "the data. "
+           "Note: This will fail for ragged workspaces.")
       .def("extractE", Mantid::PythonInterface::cloneE, args("self"),
-           "Extracts (copies) the E data from the workspace into a 2D numpy "
-           "array. "
-           "Note: This can fail for large workspaces as numpy will require a "
-           "block "
-           "of memory free that will fit all of the data.")
+           "Extracts (copies) the E data from the workspace into a 2D numpy array. "
+           "Note: This can fail for large workspaces as numpy will require a block of memory free that will fit all of "
+           "the data. "
+           "Note: This will fail for ragged workspaces.")
       .def("extractDx", Mantid::PythonInterface::cloneDx, args("self"),
-           "Extracts (copies) the E data from the workspace into a 2D numpy "
-           "array. "
-           "Note: This can fail for large workspaces as numpy will require a "
-           "block "
-           "of memory free that will fit all of the data.")
+           "Extracts (copies) the Dx data from the workspace into a 2D numpy array. "
+           "Note: This can fail for large workspaces as numpy will require a block of memory free that will fit all of "
+           "the data. "
+           "Note: This will fail for ragged workspaces.")
       .def("getSignalAtCoord", &getSignalAtCoord, args("self", "coords", "normalization"),
            "Return signal for array of coordinates")
       .def("getIntegratedCountsForWorkspaceIndices", &getIntegratedCountsForWorkspaceIndices,
            args("self", "workspaceIndices", "numberOfWorkspaces", "minX", "maxX", "entireRange"),
            "Return a vector with the integrated counts within the given range for the given workspace indices")
+      .def("getXMinMax", &getXMinMaxForWorkspaceIndices,
+           (arg("self"), arg("workspaceIndices") = boost::python::object(), arg("includeNonFiniteSpectra") = false),
+           "Return a tuple of the lowest and highest X values of the given workspace indices, or of all spectra if "
+           "workspaceIndices is None. A spectrum with a non-finite first or last value contributes its finite values "
+           "if includeNonFiniteSpectra is True, and is skipped otherwise. The lowest value is greater than the "
+           "highest if no spectrum contributes.")
       //-------------------------------------- Operators
       //-----------------------------------
       .def("equals", &Mantid::API::equals, args("self", "other", "tolerance"),

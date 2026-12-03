@@ -8,6 +8,7 @@
 
 #include "MantidAPI/ITableWorkspace.h"
 #include "MantidKernel/MandatoryValidator.h"
+#include "MantidKernel/V3D.h"
 
 #include <deque>
 #include <unordered_map>
@@ -116,12 +117,11 @@ void WorkflowAlgorithmRunner::exec() {
     const auto &inputPropertyName = ioMappingTable->getColumn(col)->name();
     const auto &outputPropertyName = ioMappingTable->String(0, col);
     if (!outputPropertyName.empty()) {
-      if (std::find(inputPropertyNames.cbegin(), inputPropertyNames.cend(), outputPropertyName) !=
-          inputPropertyNames.cend()) {
+      if (std::ranges::contains(inputPropertyNames, outputPropertyName)) {
         throw std::runtime_error("Property " + outputPropertyName + " linked to " + inputPropertyName +
                                  " is also an input property.");
       }
-      if (ioMap.find(inputPropertyName) != ioMap.end()) {
+      if (ioMap.contains(inputPropertyName)) {
         throw std::runtime_error("Cannot assign more than one output to " + inputPropertyName + '.');
       }
       ioMap[inputPropertyName] = outputPropertyName;
@@ -210,7 +210,7 @@ void WorkflowAlgorithmRunner::configureRow(ITableWorkspace_sptr setupTable, ITab
 
   // 1. currentRow is already in queue? Nothing to be done, then.
   // Here we blindly assume that propertyTable has been configured as well.
-  if (std::find(queue.cbegin(), queue.cend(), currentRow) != queue.cend()) {
+  if (std::ranges::contains(queue, currentRow)) {
     return;
   }
 

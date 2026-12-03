@@ -19,20 +19,17 @@
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
 #include "MantidFrameworkTestHelpers/InstrumentCreationHelper.h"
-#include "MantidFrameworkTestHelpers/NexusTestHelper.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
-#include "MantidGeometry/MDGeometry/MDImplicitFunction.h"
 #include "MantidHistogramData/Histogram.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidHistogramData/LogarithmicGenerator.h"
 #include "MantidIndexing/IndexInfo.h"
 #include "MantidKernel/TimeSeriesProperty.h"
-#include "MantidKernel/VMD.h"
 #include "MantidKernel/make_cow.h"
 #include "MantidTypes/SpectrumDefinition.h"
 #include "PropertyManagerHelper.h"
@@ -644,7 +641,7 @@ public:
     // Initially un masked
     for (int i = 0; i < numHist; ++i) {
       IDetector_const_sptr det;
-      TS_ASSERT_THROWS_NOTHING(det = workspace->getDetector(i));
+      ALLOW_DEPRECATED(TS_ASSERT_THROWS_NOTHING(det = workspace->getDetector(i)));
       if (det) {
         TS_ASSERT_EQUALS(det->getID(), i);
       } else {
@@ -657,14 +654,14 @@ public:
     spec.addDetectorID(1);
     spec.addDetectorID(2);
     IDetector_const_sptr det;
-    TS_ASSERT_THROWS_NOTHING(det = workspace->getDetector(0));
+    ALLOW_DEPRECATED(TS_ASSERT_THROWS_NOTHING(det = workspace->getDetector(0)));
     TS_ASSERT(det);
 
     // Now an empty (no detector) pixel
     auto &spec2 = workspace->getSpectrum(1);
     spec2.clearDetectorIDs();
     IDetector_const_sptr det2;
-    TS_ASSERT_THROWS_ANYTHING(det2 = workspace->getDetector(1));
+    ALLOW_DEPRECATED(TS_ASSERT_THROWS_ANYTHING(det2 = workspace->getDetector(1)));
     TS_ASSERT(!det2);
   }
 
@@ -1243,12 +1240,75 @@ public:
   }
 
   void test_getXMinMax() {
-    double xmin, xmax;
-    ws->getXMinMax(xmin, xmax);
+    const auto [xmin, xmax] = ws->getXMinMax();
     TS_ASSERT_EQUALS(xmin, 1.0);
     TS_ASSERT_EQUALS(xmax, 1.0);
     TS_ASSERT_EQUALS(ws->getXMin(), 1.0);
     TS_ASSERT_EQUALS(ws->getXMax(), 1.0);
+  }
+
+  void test_getXMinMax_of_all_spectra_skips_spectra_with_a_non_finite_end() {
+    const auto workspace = createWorkspaceForXMinMax();
+    const auto [xmin, xmax] = workspace->getXMinMax();
+    TS_ASSERT_EQUALS(xmin, 1.0);
+    TS_ASSERT_EQUALS(xmax, 30.0);
+  }
+
+  void test_getXMinMax_with_workspace_indices_only_uses_those_spectra() {
+    const auto workspace = createWorkspaceForXMinMax();
+    const auto [oneXMin, oneXMax] = workspace->getXMinMax({1});
+    TS_ASSERT_EQUALS(oneXMin, 10.0);
+    TS_ASSERT_EQUALS(oneXMax, 30.0);
+    const auto [bothXMin, bothXMax] = workspace->getXMinMax({0, 1});
+    TS_ASSERT_EQUALS(bothXMin, 1.0);
+    TS_ASSERT_EQUALS(bothXMax, 30.0);
+  }
+
+  void test_getXMinMax_with_repeated_workspace_indices() {
+    const auto workspace = createWorkspaceForXMinMax();
+    const auto [xmin, xmax] = workspace->getXMinMax({1, 1, 0, 0});
+    TS_ASSERT_EQUALS(xmin, 1.0);
+    TS_ASSERT_EQUALS(xmax, 30.0);
+  }
+
+  void test_getXMinMax_with_workspace_indices_of_ragged_spectra() {
+    const auto workspace = createWorkspaceForXMinMax();
+    workspace->setHistogram(1, HistogramData::BinEdges{10.0, 20.0, 30.0, 40.0}, HistogramData::Counts{1.0, 1.0, 1.0});
+    const auto [xmin, xmax] = workspace->getXMinMax({0, 1});
+    TS_ASSERT_EQUALS(xmin, 1.0);
+    TS_ASSERT_EQUALS(xmax, 40.0);
+  }
+
+  void test_getXMinMax_skips_spectra_with_a_non_finite_end_by_default() {
+    const auto workspace = createWorkspaceForXMinMax();
+    const auto [xmin, xmax] = workspace->getXMinMax({0, 2, 3});
+    TS_ASSERT_EQUALS(xmin, 1.0);
+    TS_ASSERT_EQUALS(xmax, 3.0);
+  }
+
+  void test_getXMinMax_can_include_the_finite_values_of_spectra_with_a_non_finite_end() {
+    const auto workspace = createWorkspaceForXMinMax();
+    // Spectrum 2 has an infinite last value, and spectrum 3 a NaN first value
+    const auto [infXMin, infXMax] = workspace->getXMinMax({2}, true);
+    TS_ASSERT_EQUALS(infXMin, 0.5);
+    TS_ASSERT_EQUALS(infXMax, 2.0);
+    const auto [nanXMin, nanXMax] = workspace->getXMinMax({0, 3}, true);
+    TS_ASSERT_EQUALS(nanXMin, 1.0);
+    TS_ASSERT_EQUALS(nanXMax, 8.0);
+  }
+
+  void test_getXMinMax_gets_no_range_from_spectra_with_no_finite_values() {
+    const auto workspace = createWorkspaceForXMinMax();
+    const auto [includedXMin, includedXMax] = workspace->getXMinMax({4}, true);
+    TS_ASSERT_LESS_THAN(includedXMax, includedXMin);
+    const auto [skippedXMin, skippedXMax] = workspace->getXMinMax({4});
+    TS_ASSERT_LESS_THAN(skippedXMax, skippedXMin);
+  }
+
+  void test_getXMinMax_gets_no_range_from_no_workspace_indices() {
+    const auto workspace = createWorkspaceForXMinMax();
+    const auto [xmin, xmax] = workspace->getXMinMax({}, true);
+    TS_ASSERT_LESS_THAN(xmax, xmin);
   }
 
   void test_monitorWorkspace() {
@@ -1744,7 +1804,7 @@ public:
     for (size_t spec = 0; spec < numspec; ++spec) {
       TSM_ASSERT("Should not have any x resolution values", !ws.hasDx(spec));
     }
-    ws.dataDx(workspaceIndexWithDx[0]) = dxSpec0;
+    ws.mutableDx(workspaceIndexWithDx[0]) = dxSpec0;
     ws.setSharedDx(workspaceIndexWithDx[1], dxSpec1);
     ws.setSharedDx(workspaceIndexWithDx[2], dxSpec2);
 
@@ -1752,10 +1812,10 @@ public:
     auto compareValue = [&values](double data, size_t index) { return data == values[index]; };
     for (auto &index : workspaceIndexWithDx) {
       TSM_ASSERT("Should have x resolution values", ws.hasDx(index));
-      TSM_ASSERT_EQUALS("Should have a length of 3", ws.dataDx(index).size(), j);
+      TSM_ASSERT_EQUALS("Should have a length of 3", ws.dx(index).size(), j);
       auto compareValueForSpecificWorkspaceIndex = std::bind(compareValue, std::placeholders::_1, index);
 
-      auto &dataDx = ws.dataDx(index);
+      auto &dataDx = ws.dx(index);
       TSM_ASSERT("dataDx should allow access to the spectrum",
                  std::all_of(std::begin(dataDx), std::end(dataDx), compareValueForSpecificWorkspaceIndex));
 
@@ -1801,18 +1861,7 @@ public:
     TS_ASSERT_EQUALS(specInfo.position(0), V3D(1, 0, 0));
     TS_ASSERT_EQUALS(specInfo.position(1), V3D(2, 0, 0));
 
-    TS_ASSERT_THROWS_NOTHING(specInfo.detector(0));
-    const auto &det = specInfo.detector(0);
-    // Failing legacy methods (use DetectorInfo/SpectrumInfo instead):
-    TS_ASSERT_THROWS(det.getPos(), const std::runtime_error &);
-    TS_ASSERT_THROWS(det.getRelativePos(), const std::runtime_error &);
-    TS_ASSERT_THROWS(det.getRotation(), const std::runtime_error &);
-    TS_ASSERT_THROWS(det.getRelativeRot(), const std::runtime_error &);
-    TS_ASSERT_THROWS(det.getPhi(), const std::runtime_error &);
-    // Failing methods, currently without replacement:
-    TS_ASSERT_THROWS(det.solidAngle(V3D(0, 0, 0)), const std::runtime_error &);
-    BoundingBox bb;
-    TS_ASSERT_THROWS(det.getBoundingBox(bb), const std::runtime_error &);
+    auto const detIndex = specInfo.firstDetectorIndex(0);
     // Moving parent not possible since non-detector components do not have time
     // indices and thus DetectorInfo cannot tell which set of detector positions
     // to adjust.
@@ -1820,11 +1869,9 @@ public:
     auto &compInfo = merged->mutableComponentInfo();
 
     // Try to move the parent
-    TS_ASSERT_THROWS(compInfo.setPosition(compInfo.parent(compInfo.indexOf(det.getComponentID())), V3D(1, 2, 3)),
-                     const std::runtime_error &);
+    TS_ASSERT_THROWS(compInfo.setPosition(compInfo.parent(detIndex), V3D(1, 2, 3)), const std::runtime_error &);
     // Try to rotate the parent
-    TS_ASSERT_THROWS(compInfo.setRotation(compInfo.parent(compInfo.indexOf(det.getComponentID())), Quat(1, 2, 3, 4)),
-                     const std::runtime_error &);
+    TS_ASSERT_THROWS(compInfo.setRotation(compInfo.parent(detIndex), Quat(1, 2, 3, 4)), const std::runtime_error &);
   }
 
   void test_detectorSignedTwoTheta() {
@@ -2212,6 +2259,19 @@ public:
   }
 
 private:
+  std::shared_ptr<WorkspaceTester> createWorkspaceForXMinMax() {
+    const auto inf = std::numeric_limits<double>::infinity();
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    const std::vector<std::vector<double>> binEdges{
+        {1.0, 2.0, 3.0}, {10.0, 20.0, 30.0}, {0.5, 2.0, inf}, {nan, 4.0, 8.0}, {inf, inf, inf}};
+    auto workspace = std::make_shared<WorkspaceTester>();
+    workspace->initialize(binEdges.size(), 3, 2);
+    for (size_t wsIndex = 0; wsIndex < binEdges.size(); ++wsIndex) {
+      std::copy(binEdges[wsIndex].cbegin(), binEdges[wsIndex].cend(), workspace->mutableX(wsIndex).begin());
+    }
+    return workspace;
+  }
+
   std::shared_ptr<WorkspaceTester> generateTestWorkspaceWithDistributionAndLabelSet(const bool distribution,
                                                                                     const std::string &yLabel) {
     auto testWS = std::make_shared<WorkspaceTester>();
@@ -2387,16 +2447,13 @@ public:
   }
   /// This test is equivalent to GeometryInfoFactoryTestPerformance, see there.
   void test_typical() {
-    auto instrument = m_workspace.getInstrument();
-    auto source = instrument->getSource();
-    auto sample = instrument->getSample();
-    auto L1 = source->getDistance(*sample);
+    auto const &specInfo = m_workspace.spectrumInfo();
+    double const L1 = specInfo.l1();
     double result = 0.0;
     for (size_t i = 0; i < 10000; ++i) {
-      auto detector = m_workspace.getDetector(i);
       result += L1;
-      result += detector->getDistance(*sample);
-      result += m_workspace.detectorTwoTheta(*detector);
+      result += specInfo.l2(i);
+      result += specInfo.twoTheta(i);
     }
     // We are computing and using the result to fool the optimizer.
     TS_ASSERT_DELTA(result, 5214709.740869, 1e-6);
@@ -2408,12 +2465,10 @@ public:
      * Simulate the L2 calculation performed via the Workspace/Instrument
      * interface.
      */
-    auto instrument = m_workspaceSans.getInstrument();
-    auto sample = instrument->getSample();
+    auto const &spectrumInfo = m_workspaceSans.spectrumInfo();
     double l2 = 0;
     for (size_t i = 0; i < m_workspaceSans.getNumberHistograms(); ++i) {
-      auto detector = m_workspaceSans.getDetector(i);
-      l2 += detector->getDistance(*sample);
+      l2 += spectrumInfo.l2(i);
     }
     // Prevent optimization
     TS_ASSERT(l2 > 0);
@@ -2426,14 +2481,12 @@ public:
      * interface. Repeat several times to benchmark any caching/optmisation that
      * might be taken place in parameter maps.
      */
-    auto instrument = m_workspaceSans.getInstrument();
-    auto sample = instrument->getSample();
+    auto const &spectrumInfo = m_workspaceSans.spectrumInfo();
     double l2 = 0;
     int count = 0;
     while (count < 10) {
       for (size_t i = 0; i < m_workspaceSans.getNumberHistograms(); ++i) {
-        auto detector = m_workspaceSans.getDetector(i);
-        l2 += detector->getDistance(*sample);
+        l2 += spectrumInfo.l2(i);
       }
       ++count;
     }
@@ -2456,11 +2509,11 @@ public:
     while (count < 10) {
       // Rotate the bank
       auto &compInfo = m_workspaceSans.mutableComponentInfo();
-      compInfo.setRotation(compInfo.indexOf(m_sansBank->getComponentID()), m_zRotation);
+      compInfo.setRotation(m_sansBank->index(), m_zRotation);
 
       V3D pos;
       for (size_t i = 1; i < m_workspaceSans.getNumberHistograms(); ++i) {
-        pos += m_workspaceSans.getDetector(i)->getPos();
+        pos += m_workspaceSans.spectrumInfo().position(i);
       }
       ++count;
     }
@@ -2481,11 +2534,11 @@ public:
     while (count < 10) {
       // move the bank
       auto &compInfo = m_workspaceSans.mutableComponentInfo();
-      compInfo.setPosition(compInfo.indexOf(m_sansBank->getComponentID()), m_pos);
+      compInfo.setPosition(m_sansBank->index(), m_pos);
 
       V3D pos;
       for (size_t i = 1; i < m_workspaceSans.getNumberHistograms(); ++i) {
-        pos += m_workspaceSans.getDetector(i)->getPos();
+        pos += m_workspaceSans.spectrumInfo().position(i);
       }
       ++count;
     }
@@ -2497,7 +2550,7 @@ public:
     while (count < 10) {
       // Rotate the bank
       auto &compInfo = m_workspaceSans.mutableComponentInfo();
-      compInfo.setRotation(compInfo.indexOf(m_sansBank->getComponentID()), m_zRotation);
+      compInfo.setRotation(m_sansBank->index(), m_zRotation);
 
       V3D pos;
       const auto &spectrumInfo = m_workspaceSans.spectrumInfo();
@@ -2508,13 +2561,13 @@ public:
     }
   }
 
-  // As test_move_bank_and_read_positions_x10 but based on SpectrumInfo.
+  // Move a bank in the workspace and read the positions out again via SpectrumInfo.
   void test_move_bank_and_read_positions_SpectrumInfo_x10() {
     int count = 0;
     while (count < 10) {
       // move the bank
       auto &compInfo = m_workspaceSans.mutableComponentInfo();
-      compInfo.setPosition(compInfo.indexOf(m_sansBank->getComponentID()), m_pos);
+      compInfo.setPosition(m_sansBank->index(), m_pos);
 
       V3D pos;
       const auto &spectrumInfo = m_workspaceSans.spectrumInfo();

@@ -1,12 +1,16 @@
-set(COMMON_SRC_FILES Plotter.cpp Encoder.cpp Decoder.cpp)
+set(COMMON_SRC_FILES Plotter.cpp PlotOptions.cpp PlotOptionsProvider.cpp Encoder.cpp Decoder.cpp)
 
 # Include files aren't required, but this makes them appear in Visual Studio
 set(COMMON_INC_FILES
+    InstrumentCategory.h
     IFileHandler.h
     IJobManager.h
     IReflMessageHandler.h
     IPythonRunner.h
     IPlotter.h
+    IPlotOptionsProvider.h
+    PlotOptions.h
+    PlotOptionsProvider.h
     Plotter.h
     Encoder.h
     Decoder.h

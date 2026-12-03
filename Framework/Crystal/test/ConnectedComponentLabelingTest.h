@@ -7,9 +7,9 @@
 #pragma once
 
 #include <algorithm>
-#include <boost/scoped_ptr.hpp>
 #include <cxxtest/TestSuite.h>
 #include <gmock/gmock.h>
+#include <memory>
 #include <set>
 
 #include "MantidAPI/AlgorithmManager.h"
@@ -30,12 +30,12 @@ using namespace testing;
 namespace {
 // Helper function for determining if a set contains a specific value.
 template <typename T> bool does_set_contain(const std::unordered_set<T> &container, const T &value) {
-  return std::find(container.begin(), container.end(), value) != container.end();
+  return std::ranges::contains(container, value);
 }
 
 // Helper function for determining if a set contains a specific value.
 bool does_vector_contain(const std::vector<size_t> &container, const size_t &value) {
-  return std::find(container.begin(), container.end(), value) != container.end();
+  return std::ranges::contains(container, value);
 }
 
 // Helper function for converting a IMDHistoWorkspace of labels into a set of
@@ -589,7 +589,7 @@ class ConnectedComponentLabelingTestPerformance : public CxxTest::TestSuite {
 private:
   IMDHistoWorkspace_sptr m_inWS;
   const double m_backgroundSignal;
-  boost::scoped_ptr<BackgroundStrategy> m_backgroundStrategy;
+  std::unique_ptr<BackgroundStrategy> m_backgroundStrategy;
 
 public:
   // This pair of boilerplate methods prevent the suite being created statically

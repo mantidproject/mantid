@@ -652,7 +652,7 @@ detid_t const &GridDetector::maxDetectorID() const {
 std::shared_ptr<const IComponent> GridDetector::getComponentByName(const std::string &cname, int nlevels) const {
   // exact matches
   if (cname == this->getName())
-    return std::shared_ptr<const IComponent>(this);
+    return std::shared_ptr<const IComponent>(this, NoDeleting());
 
   // cache the detector's name as all the other names are longer
   // The extra ( is because all children of this have that as the next character
@@ -661,7 +661,7 @@ std::shared_ptr<const IComponent> GridDetector::getComponentByName(const std::st
 
   // check that the searched for name starts with the detector's
   // name as they are generated
-  if (cname.substr(0, MEMBER_NAME.length()) != MEMBER_NAME) {
+  if (!cname.starts_with(MEMBER_NAME)) {
     return std::shared_ptr<const IComponent>();
   } else {
     return CompAssembly::getComponentByName(cname, nlevels);
@@ -736,7 +736,7 @@ void GridDetector::testIntersectionWithChildren(Track &testRay,
   std::shared_ptr<IObject> const &pixelShape = isParametrized() ? m_gridBase->m_shape : m_shape;
 
   auto comp = getAtXYZ(xIndex, yIndex, 0);
-  testRay.addLink(intersec, intersec, 0.0, *pixelShape, comp->getComponentID());
+  testRay.addLink(intersec, intersec, 0.0, *pixelShape, comp->index());
 }
 
 //-------------------------------------------------------------------------------------------------

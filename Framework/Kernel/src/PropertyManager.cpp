@@ -54,11 +54,7 @@ std::string PropertyManager::getLogNameFromInvalidValuesFilter(const std::string
 /// Determine if the log's name has a substring indicating it should not be filtered
 bool PropertyManager::isAnInvalidValuesFilterLog(const std::string &logName) {
   const auto ending = PropertyManager::INVALID_VALUES_SUFFIX;
-  if (logName.length() >= ending.length()) {
-    return (0 == logName.compare(logName.length() - ending.length(), ending.length(), ending));
-  } else {
-    return false;
-  }
+  return logName.ends_with(ending);
 }
 //-----------------------------------------------------------------------------------------------
 /// Default constructor
@@ -141,8 +137,7 @@ void PropertyManager::filterByProperty(Mantid::Kernel::LogFilter *logFilter,
   for (auto &orderedProperty : m_orderedProperties) {
     // cppcheck-suppress invalidLifetime
     std::string const propName = orderedProperty->name();
-    if (std::find(excludedFromFiltering.cbegin(), excludedFromFiltering.cend(), propName) !=
-        excludedFromFiltering.cend()) {
+    if (std::ranges::contains(excludedFromFiltering, propName)) {
       // this log should be excluded from filtering
       continue;
     }
@@ -154,14 +149,15 @@ void PropertyManager::filterByProperty(Mantid::Kernel::LogFilter *logFilter,
       std::unique_ptr<Property> filtered(nullptr);
       if (this->existsProperty(PropertyManager::getInvalidValuesFilterLogName(propName))) {
 
-        // add the filter to the passed in filters
+        // combine this log's invalid values filter with a copy of the passed in filter
         auto const *filterProp = getPointerToProperty(PropertyManager::getInvalidValuesFilterLogName(propName));
         auto const *tspFilterProp = dynamic_cast<TimeSeriesProperty<bool> const *>(filterProp);
         if (!tspFilterProp)
           break;
-        logFilter->addFilter(*tspFilterProp);
+        LogFilter propFilter(*filter);
+        propFilter.addFilter(*tspFilterProp);
 
-        filtered = std::make_unique<FilteredTimeSeriesProperty<double>>(doubleSeries, *logFilter->filter());
+        filtered = std::make_unique<FilteredTimeSeriesProperty<double>>(doubleSeries, *propFilter.filter());
       } else if (filter->size() > 0) {
         // attach the filter to the TimeSeriesProperty, thus creating  the FilteredTimeSeriesProperty<double>
         filtered = std::make_unique<FilteredTimeSeriesProperty<double>>(doubleSeries, *filter);
@@ -347,7 +343,7 @@ void PropertyManager::setProperties(const ::Json::Value &jsonValue, IPropertyMan
   const auto memberNames = jsonValue.getMemberNames();
   for (::Json::ArrayIndex i = 0; i < jsonValue.size(); i++) {
     const auto &propName = memberNames[i];
-    if ((propFilename == propName) || (ignoreProperties.find(propName) != ignoreProperties.end())) {
+    if ((propFilename == propName) || (ignoreProperties.contains(propName))) {
       continue;
     }
     const ::Json::Value &propValue = jsonValue[propName];

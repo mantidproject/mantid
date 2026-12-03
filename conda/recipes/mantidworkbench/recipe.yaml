@@ -13,6 +13,7 @@ source:
 
 build:
   number: 0
+  noarch: python
   python:
     entry_points:
       - workbench = workbench.app.mantidworkbench_launch_wrapper:launch
@@ -41,21 +42,13 @@ requirements:
     - ipykernel
     - mantidqt == ${{ version }}
     - psutil ${{ psutil }}
-    - ${{ pin_compatible("python", upper_bound="x.x") }}
-    - matplotlib ${{ matplotlib }}
+    - python ${{ python }}
+    - matplotlib-base ${{ matplotlib }}
     - pyvista ${{ pyvista }}
     - pyvistaqt ${{ pyvistaqt }}
     - superqt
-    - ${{ pin_compatible("setuptools", upper_bound="x.x") }}
     # qtconsole-base avoids pulling in PyQt5 on the Qt6 build
     - qtconsole-base ${{ qtconsole }}
-    - if: linux
-      then:
-        - pystack
-        - lz4
-    - if: osx
-      then:
-        - python.app
   run_constraints:
     - mslice ${{ mslice }}
     - mantiddocs == ${{ version }}

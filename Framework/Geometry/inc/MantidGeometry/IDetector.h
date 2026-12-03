@@ -13,15 +13,9 @@
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/IDTypes.h"
 #include "MantidGeometry/IObjComponent.h"
+#include "MantidKernel/V3D_fwd.h"
 
 namespace Mantid {
-namespace Kernel {
-//----------------------------------------------------------------------
-// Forward declaration
-//----------------------------------------------------------------------
-class V3D;
-} // namespace Kernel
-
 namespace Geometry {
 /** Describes the topology of a detectors group used to calculate angular
  * position and angular
@@ -88,8 +82,6 @@ public:
 
   /// Helper for legacy access mode. Returns a reference to the ParameterMap.
   virtual const ParameterMap &parameterMap() const = 0;
-  /// Helper for legacy access mode. Returns the index of the detector.
-  virtual size_t index() const = 0;
 
   /// (Empty) Constructor.
   /// prevent Warning C4436 and many failing unit tests on MSVC 2015.

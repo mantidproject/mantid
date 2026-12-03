@@ -9,6 +9,7 @@
 #include "MantidKernel/DllConfig.h"
 #include "MantidKernel/SingletonHolder.h"
 #include "MantidKernel/Task.h"
+#include <atomic>
 #include <deque>
 #include <map>
 #include <memory>
@@ -57,10 +58,7 @@ public:
    * @param task :: the Task that was completed.
    * @param threadnum :: Thread ID that launched the task
    */
-  virtual void finished(Task *task, size_t threadnum) {
-    UNUSED_ARG(task);
-    UNUSED_ARG(threadnum);
-  }
+  virtual void finished([[maybe_unused]] Task *task, [[maybe_unused]] size_t threadnum) {}
 
   //-----------------------------------------------------------------------------------
   /** Signal to the scheduler that a task is complete. The
@@ -101,6 +99,20 @@ public:
   /// Returns true if the execution was aborted.
   bool getAborted() { return m_aborted; }
 
+  //-------------------------------------------------------------------------------
+  /** Mark a thread as busy. A thread calls this before asking for a task and
+   * calls markIdle() once it has none, or once the task it got has finished.
+   */
+  void markBusy() { ++m_numBusyThreads; }
+
+  /// Mark a thread as no longer busy. See markBusy().
+  void markIdle() { --m_numBusyThreads; }
+
+  /** Returns true if any thread is busy. A running task may still add tasks to
+   * the queue, so threads should not exit while this is true.
+   */
+  bool hasBusyThreads() const { return m_numBusyThreads.load() > 0; }
+
 protected:
   /// Total cost of all tasks
   double m_cost;
@@ -112,6 +124,8 @@ protected:
   std::runtime_error m_abortException;
   /// The run was aborted due to an exception
   bool m_aborted;
+  /// Number of threads that are getting or running a task
+  std::atomic<size_t> m_numBusyThreads{0};
 };
 
 //===========================================================================
@@ -147,8 +161,7 @@ public:
   }
 
   //-------------------------------------------------------------------------------
-  std::shared_ptr<Task> pop(size_t threadnum) override {
-    UNUSED_ARG(threadnum);
+  std::shared_ptr<Task> pop([[maybe_unused]] size_t threadnum) override {
     std::shared_ptr<Task> temp = nullptr;
     m_queueLock.lock();
     // Check the size within the same locking block; otherwise the size may
@@ -197,8 +210,7 @@ protected:
 class MANTID_KERNEL_DLL ThreadSchedulerLIFO : public ThreadSchedulerFIFO {
 
   //-------------------------------------------------------------------------------
-  std::shared_ptr<Task> pop(size_t threadnum) override {
-    UNUSED_ARG(threadnum);
+  std::shared_ptr<Task> pop([[maybe_unused]] size_t threadnum) override {
     std::shared_ptr<Task> temp = nullptr;
     m_queueLock.lock();
     // Check the size within the same locking block; otherwise the size may
@@ -249,8 +261,7 @@ public:
   }
 
   //-------------------------------------------------------------------------------
-  std::shared_ptr<Task> pop(size_t threadnum) override {
-    UNUSED_ARG(threadnum);
+  std::shared_ptr<Task> pop([[maybe_unused]] size_t threadnum) override {
     std::shared_ptr<Task> temp = nullptr;
     m_queueLock.lock();
     // Check the size within the same locking block; otherwise the size may

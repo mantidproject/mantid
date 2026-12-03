@@ -9,6 +9,7 @@
 #include "MantidAPI/FileProperty.h"
 #include "MantidAPI/ISpectrum.h"
 #include "MantidAPI/Run.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
 
 #include <Poco/DOM/AutoPtr.h>
 #include <Poco/DOM/DOMWriter.h>
@@ -144,8 +145,7 @@ void SaveDetectorsGrouping::printToXML(const std::map<int, std::vector<detid_t>>
                                        const std::string &xmlfilename) {
 
   // 1. Get Instrument information
-  const auto &instrument = mGroupWS->getInstrument();
-  const std::string instrumentName = instrument->getName();
+  const std::string instrumentName = mGroupWS->getInstrumentName();
   g_log.debug() << "Instrument " << instrumentName << '\n';
 
   // 2. Start document (XML)
@@ -153,7 +153,7 @@ void SaveDetectorsGrouping::printToXML(const std::map<int, std::vector<detid_t>>
   AutoPtr<Element> pRoot = pDoc->createElement("detector-grouping");
   pDoc->appendChild(pRoot);
   pRoot->setAttribute("instrument", instrumentName);
-  pRoot->setAttribute("idf-date", instrument->getValidFromDate().toISO8601String());
+  pRoot->setAttribute("idf-date", mGroupWS->instrumentMetadata().validFromDate().toISO8601String());
 
   // Set description if was specified by user
   if (mGroupWS->run().hasProperty("Description")) {
@@ -229,7 +229,6 @@ void SaveDetectorsGrouping::printToXML(const std::map<int, std::vector<detid_t>>
 
   ofs << "<?xml version=\"1.0\"?>\n";
 
-  writer.writeNode(std::cout, pDoc);
   writer.writeNode(ofs, pDoc);
   ofs.close();
 }

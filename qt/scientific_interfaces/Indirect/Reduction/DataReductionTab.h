@@ -6,8 +6,8 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
-#include "../DllConfig.h"
 #include "Common/InstrumentConfig.h"
+#include "DllConfig.h"
 #include "MantidQtWidgets/Spectroscopy/InelasticTab.h"
 #include "MantidQtWidgets/Spectroscopy/OutputWidget/OutputPlotOptionsPresenter.h"
 
@@ -90,8 +90,8 @@ private slots:
   void handleNewInstrumentConfiguration();
 
 private:
-  virtual void setFileExtensionsByName(bool filter) { UNUSED_ARG(filter); };
-  virtual void setLoadHistory(bool doLoadHistory) { (void)doLoadHistory; }
+  virtual void setFileExtensionsByName([[maybe_unused]] bool filter) {};
+  virtual void setLoadHistory([[maybe_unused]] bool doLoadHistory) {}
   virtual void updateInstrumentConfiguration() = 0;
 };
 } // namespace CustomInterfaces

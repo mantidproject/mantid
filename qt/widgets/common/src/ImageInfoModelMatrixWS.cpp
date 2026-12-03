@@ -101,7 +101,7 @@ void ImageInfoModelMatrixWS::setUnitsInfo(ImageInfoModel::ImageInfo *info, int i
   UnitParametersMap pmap{};
   m_spectrumInfo->getDetectorValues(Units::Empty(), Units::Empty(), emode, false, wsIndex, pmap);
   double efixed = 0.;
-  if (pmap.find(UnitParams::efixed) != pmap.end()) {
+  if (pmap.contains(UnitParams::efixed)) {
     efixed = pmap[UnitParams::efixed];
   }
   // if it's not possible to find an efixed we are forced to treat is as elastic
@@ -174,7 +174,7 @@ void ImageInfoModelMatrixWS::createItemNames() {
   auto appendName = [this](const auto &name) { m_names.emplace_back(name); };
   auto shortUnitName = [](const Unit &unit) {
     const auto caption = unit.caption();
-    if (caption.rfind("-flight") != std::string::npos)
+    if (caption.contains("-flight"))
       return QString("TOF");
     else if (caption == "q")
       return QString("|Q|");

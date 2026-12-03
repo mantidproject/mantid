@@ -18,7 +18,8 @@
 #include "MantidAPI/WorkspaceFactory.h"
 #include "MantidCrystal/CalibrationHelpers.h"
 #include "MantidCrystal/PeakHKLErrors.h"
-#include "MantidCrystal/SCDCalibratePanels.h"
+#include "MantidDataObjects/Workspace2D.h"
+#include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidGeometry/Crystal/IPeak.h"
 #include "MantidGeometry/Crystal/IndexingUtils.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
@@ -406,7 +407,7 @@ void OptimizeCrystalPlacement::exec() {
     int RunNum = peak.getRunNumber();
     std::string RunNumStr = std::to_string(RunNum);
     Matrix<double> GonMatrix;
-    if (RunNum == prevRunNum || MapRunNum2GonMat.find(RunNum) != MapRunNum2GonMat.end())
+    if (RunNum == prevRunNum || MapRunNum2GonMat.contains(RunNum))
       GonMatrix = MapRunNum2GonMat[RunNum];
     else if (OptRun2.find("/" + RunNumStr + "/") < OptRun2.size() - 2) {
 

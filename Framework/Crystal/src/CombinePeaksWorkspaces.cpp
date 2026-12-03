@@ -59,7 +59,7 @@ void CombinePeaksWorkspaces::exec() {
   const bool CombineMatchingPeaks = getProperty("CombineMatchingPeaks");
 
   // Warn if not the same instrument, sample
-  if (LHSWorkspace->getInstrument()->getName() != RHSWorkspace->getInstrument()->getName()) {
+  if (LHSWorkspace->getInstrumentName() != RHSWorkspace->getInstrumentName()) {
     g_log.warning("The two input workspaces do not appear to come from data "
                   "take on the same instrument");
   }
@@ -97,9 +97,7 @@ void CombinePeaksWorkspaces::exec() {
 
     // Add only unique mod vectors from the rhs list to the lhs list.
     std::remove_copy_if(rhsModVectors.begin(), rhsModVectors.end(), back_inserter(lhsModVectors),
-                        [lhsModVectors](Kernel::V3D modVec) {
-                          return lhsModVectors.end() != std::find(lhsModVectors.begin(), lhsModVectors.end(), modVec);
-                        });
+                        [lhsModVectors](Kernel::V3D modVec) { return std::ranges::contains(lhsModVectors, modVec); });
 
     // Hard limit of 3 mod vectors until PeaksWorkspace is refactored.
     if (lhsModVectors.size() > 3) {

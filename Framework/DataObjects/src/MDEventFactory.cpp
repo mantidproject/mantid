@@ -6,10 +6,10 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidDataObjects/MDEventFactory.h"
 #include "MantidAPI/IMDEventWorkspace.h"
+#include "MantidDataObjects/DllConfig.h"
 #include "MantidDataObjects/MDEventWorkspace.h"
 #include <memory>
 
-#include "MantidDataObjects/MDBin.h"
 #include "MantidDataObjects/MDBox.h"
 #include "MantidDataObjects/MDBoxBase.h"
 #include "MantidDataObjects/MDBoxIterator.h"
@@ -21,7 +21,6 @@
 // We need to include the .cpp files so that the declarations are picked up
 // correctly. Weird, I know.
 // See http://www.parashift.com/c++-faq-lite/templates.html#faq-35.13
-#include "MantidDataObjects/MDBin.hxx"
 #include "MantidDataObjects/MDBox.hxx"
 #include "MantidDataObjects/MDBoxBase.hxx"
 #include "MantidDataObjects/MDBoxIterator.hxx"
@@ -37,144 +36,124 @@ namespace Mantid::DataObjects {
  */
 
 // Instantiations for MDLeanEvent
-template class DLLExport MDLeanEvent<1>;
-template class DLLExport MDLeanEvent<2>;
-template class DLLExport MDLeanEvent<3>;
-template class DLLExport MDLeanEvent<4>;
-template class DLLExport MDLeanEvent<5>;
-template class DLLExport MDLeanEvent<6>;
-template class DLLExport MDLeanEvent<7>;
-template class DLLExport MDLeanEvent<8>;
-template class DLLExport MDLeanEvent<9>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<1>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<2>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<3>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<4>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<5>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<6>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<7>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<8>;
+template class MANTID_DATAOBJECTS_DLL MDLeanEvent<9>;
 // Instantiations for MDEvent
-template class DLLExport MDEvent<1>;
-template class DLLExport MDEvent<2>;
-template class DLLExport MDEvent<3>;
-template class DLLExport MDEvent<4>;
-template class DLLExport MDEvent<5>;
-template class DLLExport MDEvent<6>;
-template class DLLExport MDEvent<7>;
-template class DLLExport MDEvent<8>;
-template class DLLExport MDEvent<9>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<1>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<2>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<3>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<4>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<5>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<6>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<7>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<8>;
+template class MANTID_DATAOBJECTS_DLL MDEvent<9>;
 // Instantiations for MDBoxBase
-template class DLLExport MDBoxBase<MDLeanEvent<1>, 1>;
-template class DLLExport MDBoxBase<MDLeanEvent<2>, 2>;
-template class DLLExport MDBoxBase<MDLeanEvent<3>, 3>;
-template class DLLExport MDBoxBase<MDLeanEvent<4>, 4>;
-template class DLLExport MDBoxBase<MDLeanEvent<5>, 5>;
-template class DLLExport MDBoxBase<MDLeanEvent<6>, 6>;
-template class DLLExport MDBoxBase<MDLeanEvent<7>, 7>;
-template class DLLExport MDBoxBase<MDLeanEvent<8>, 8>;
-template class DLLExport MDBoxBase<MDLeanEvent<9>, 9>;
-template class DLLExport MDBoxBase<MDEvent<1>, 1>;
-template class DLLExport MDBoxBase<MDEvent<2>, 2>;
-template class DLLExport MDBoxBase<MDEvent<3>, 3>;
-template class DLLExport MDBoxBase<MDEvent<4>, 4>;
-template class DLLExport MDBoxBase<MDEvent<5>, 5>;
-template class DLLExport MDBoxBase<MDEvent<6>, 6>;
-template class DLLExport MDBoxBase<MDEvent<7>, 7>;
-template class DLLExport MDBoxBase<MDEvent<8>, 8>;
-template class DLLExport MDBoxBase<MDEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDLeanEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDBoxBase<MDEvent<9>, 9>;
 
 // Instantiations for MDBox
-template class DLLExport MDBox<MDLeanEvent<1>, 1>;
-template class DLLExport MDBox<MDLeanEvent<2>, 2>;
-template class DLLExport MDBox<MDLeanEvent<3>, 3>;
-template class DLLExport MDBox<MDLeanEvent<4>, 4>;
-template class DLLExport MDBox<MDLeanEvent<5>, 5>;
-template class DLLExport MDBox<MDLeanEvent<6>, 6>;
-template class DLLExport MDBox<MDLeanEvent<7>, 7>;
-template class DLLExport MDBox<MDLeanEvent<8>, 8>;
-template class DLLExport MDBox<MDLeanEvent<9>, 9>;
-template class DLLExport MDBox<MDEvent<1>, 1>;
-template class DLLExport MDBox<MDEvent<2>, 2>;
-template class DLLExport MDBox<MDEvent<3>, 3>;
-template class DLLExport MDBox<MDEvent<4>, 4>;
-template class DLLExport MDBox<MDEvent<5>, 5>;
-template class DLLExport MDBox<MDEvent<6>, 6>;
-template class DLLExport MDBox<MDEvent<7>, 7>;
-template class DLLExport MDBox<MDEvent<8>, 8>;
-template class DLLExport MDBox<MDEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDLeanEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDBox<MDEvent<9>, 9>;
 
 // Instantiations for MDEventWorkspace
-template class DLLExport MDEventWorkspace<MDLeanEvent<1>, 1>;
-template class DLLExport MDEventWorkspace<MDLeanEvent<2>, 2>;
-template class DLLExport MDEventWorkspace<MDLeanEvent<3>, 3>;
-template class DLLExport MDEventWorkspace<MDLeanEvent<4>, 4>;
-template class DLLExport MDEventWorkspace<MDLeanEvent<5>, 5>;
-template class DLLExport MDEventWorkspace<MDLeanEvent<6>, 6>;
-template class DLLExport MDEventWorkspace<MDLeanEvent<7>, 7>;
-template class DLLExport MDEventWorkspace<MDLeanEvent<8>, 8>;
-template class DLLExport MDEventWorkspace<MDLeanEvent<9>, 9>;
-template class DLLExport MDEventWorkspace<MDEvent<1>, 1>;
-template class DLLExport MDEventWorkspace<MDEvent<2>, 2>;
-template class DLLExport MDEventWorkspace<MDEvent<3>, 3>;
-template class DLLExport MDEventWorkspace<MDEvent<4>, 4>;
-template class DLLExport MDEventWorkspace<MDEvent<5>, 5>;
-template class DLLExport MDEventWorkspace<MDEvent<6>, 6>;
-template class DLLExport MDEventWorkspace<MDEvent<7>, 7>;
-template class DLLExport MDEventWorkspace<MDEvent<8>, 8>;
-template class DLLExport MDEventWorkspace<MDEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDLeanEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDEventWorkspace<MDEvent<9>, 9>;
 
 // Instantiations for MDGridBox
-template class DLLExport MDGridBox<MDLeanEvent<1>, 1>;
-template class DLLExport MDGridBox<MDLeanEvent<2>, 2>;
-template class DLLExport MDGridBox<MDLeanEvent<3>, 3>;
-template class DLLExport MDGridBox<MDLeanEvent<4>, 4>;
-template class DLLExport MDGridBox<MDLeanEvent<5>, 5>;
-template class DLLExport MDGridBox<MDLeanEvent<6>, 6>;
-template class DLLExport MDGridBox<MDLeanEvent<7>, 7>;
-template class DLLExport MDGridBox<MDLeanEvent<8>, 8>;
-template class DLLExport MDGridBox<MDLeanEvent<9>, 9>;
-template class DLLExport MDGridBox<MDEvent<1>, 1>;
-template class DLLExport MDGridBox<MDEvent<2>, 2>;
-template class DLLExport MDGridBox<MDEvent<3>, 3>;
-template class DLLExport MDGridBox<MDEvent<4>, 4>;
-template class DLLExport MDGridBox<MDEvent<5>, 5>;
-template class DLLExport MDGridBox<MDEvent<6>, 6>;
-template class DLLExport MDGridBox<MDEvent<7>, 7>;
-template class DLLExport MDGridBox<MDEvent<8>, 8>;
-template class DLLExport MDGridBox<MDEvent<9>, 9>;
-
-// Instantiations for MDBin
-template class DLLExport MDBin<MDLeanEvent<1>, 1>;
-template class DLLExport MDBin<MDLeanEvent<2>, 2>;
-template class DLLExport MDBin<MDLeanEvent<3>, 3>;
-template class DLLExport MDBin<MDLeanEvent<4>, 4>;
-template class DLLExport MDBin<MDLeanEvent<5>, 5>;
-template class DLLExport MDBin<MDLeanEvent<6>, 6>;
-template class DLLExport MDBin<MDLeanEvent<7>, 7>;
-template class DLLExport MDBin<MDLeanEvent<8>, 8>;
-template class DLLExport MDBin<MDLeanEvent<9>, 9>;
-template class DLLExport MDBin<MDEvent<1>, 1>;
-template class DLLExport MDBin<MDEvent<2>, 2>;
-template class DLLExport MDBin<MDEvent<3>, 3>;
-template class DLLExport MDBin<MDEvent<4>, 4>;
-template class DLLExport MDBin<MDEvent<5>, 5>;
-template class DLLExport MDBin<MDEvent<6>, 6>;
-template class DLLExport MDBin<MDEvent<7>, 7>;
-template class DLLExport MDBin<MDEvent<8>, 8>;
-template class DLLExport MDBin<MDEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDLeanEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDGridBox<MDEvent<9>, 9>;
 
 // Instantiations for MDBoxIterator
-template class DLLExport MDBoxIterator<MDLeanEvent<1>, 1>;
-template class DLLExport MDBoxIterator<MDLeanEvent<2>, 2>;
-template class DLLExport MDBoxIterator<MDLeanEvent<3>, 3>;
-template class DLLExport MDBoxIterator<MDLeanEvent<4>, 4>;
-template class DLLExport MDBoxIterator<MDLeanEvent<5>, 5>;
-template class DLLExport MDBoxIterator<MDLeanEvent<6>, 6>;
-template class DLLExport MDBoxIterator<MDLeanEvent<7>, 7>;
-template class DLLExport MDBoxIterator<MDLeanEvent<8>, 8>;
-template class DLLExport MDBoxIterator<MDLeanEvent<9>, 9>;
-template class DLLExport MDBoxIterator<MDEvent<1>, 1>;
-template class DLLExport MDBoxIterator<MDEvent<2>, 2>;
-template class DLLExport MDBoxIterator<MDEvent<3>, 3>;
-template class DLLExport MDBoxIterator<MDEvent<4>, 4>;
-template class DLLExport MDBoxIterator<MDEvent<5>, 5>;
-template class DLLExport MDBoxIterator<MDEvent<6>, 6>;
-template class DLLExport MDBoxIterator<MDEvent<7>, 7>;
-template class DLLExport MDBoxIterator<MDEvent<8>, 8>;
-template class DLLExport MDBoxIterator<MDEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDLeanEvent<9>, 9>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<1>, 1>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<2>, 2>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<3>, 3>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<4>, 4>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<5>, 5>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<6>, 6>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<7>, 7>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<8>, 8>;
+template class MANTID_DATAOBJECTS_DLL MDBoxIterator<MDEvent<9>, 9>;
 
 /* CODE ABOVE WAS AUTO-GENERATED BY generate_mdevent_declarations.py - DO NOT
  * EDIT! */
@@ -288,13 +267,10 @@ MDEventFactory::createMDWorkspaceND(const std::string &eventType,
  * derived histo workspace
  */
 template <>
-API::IMDEventWorkspace *
-MDEventFactory::createMDWorkspaceND<0>(const std::string &eventType,
-                                       const Mantid::API::MDNormalization &preferredNormalization,
-                                       const Mantid::API::MDNormalization &preferredNormalizationHisto) {
-  UNUSED_ARG(eventType);
-  UNUSED_ARG(preferredNormalization);
-  UNUSED_ARG(preferredNormalizationHisto);
+API::IMDEventWorkspace *MDEventFactory::createMDWorkspaceND<0>(
+    [[maybe_unused]] const std::string &eventType,
+    [[maybe_unused]] const Mantid::API::MDNormalization &preferredNormalization,
+    [[maybe_unused]] const Mantid::API::MDNormalization &preferredNormalizationHisto) {
   throw std::invalid_argument("Workspace can not have 0 dimensions");
 }
 

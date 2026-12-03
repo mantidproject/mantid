@@ -15,7 +15,8 @@
 #include "MantidDataObjects/PeaksWorkspace.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/RectangularDetector.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidKernel/Unit.h"
 
 #include <boost/math/special_functions/round.hpp>
 #include <cmath>
@@ -65,8 +66,7 @@ void SCDCalibratePanels2ObjFunc::setPeakWorkspace(IPeaksWorkspace_sptr &pws, con
   m_cmpt = componentName;
 
   // Special adjustment for CORELLI
-  Instrument_sptr inst = std::const_pointer_cast<Instrument>(m_pws->getInstrument());
-  if (inst->getName().compare("CORELLI") == 0 && m_cmpt != "moderator")
+  if (m_pws->getInstrumentName().compare("CORELLI") == 0 && m_cmpt != "moderator")
     // the second check is just to ensure that no accidental passing in
     // a bank name with sixteenpack already appended
     if (!m_cmpt.ends_with("/sixteenpack"))
@@ -91,7 +91,8 @@ void SCDCalibratePanels2ObjFunc::setPeakWorkspace(IPeaksWorkspace_sptr &pws, con
  * @param xValues :: feature vector [shiftx3, rotx3, T0]
  * @param order   :: dimensionality of feature vector
  */
-void SCDCalibratePanels2ObjFunc::function1D(double *out, const double *xValues, const size_t order) const {
+void SCDCalibratePanels2ObjFunc::function1D(double *out, [[maybe_unused]] const double *xValues,
+                                            [[maybe_unused]] const size_t order) const {
   // Get the feature vector component (numeric type)
   //-- delta in translation
   const double dx = getParameter("DeltaX");
@@ -111,12 +112,6 @@ void SCDCalibratePanels2ObjFunc::function1D(double *out, const double *xValues, 
   //-- scale of the detector size
   const double scalex = getParameter("ScaleX");
   const double scaley = getParameter("ScaleY");
-
-  //-- NOTE: given that these components are never used as
-  //         one vector, there is no need to construct a
-  //         xValues
-  UNUSED_ARG(xValues);
-  UNUSED_ARG(order);
 
   // -- always working on a copy only
   IPeaksWorkspace_sptr pws = m_pws->clone();
@@ -305,22 +300,23 @@ SCDCalibratePanels2ObjFunc::scaleRectagularDetectorSize(const double &scalex, co
                                                         const std::string &componentName,
                                                         Mantid::API::IPeaksWorkspace_sptr &pws) const {
 
-  Geometry::Instrument_sptr inst = std::const_pointer_cast<Geometry::Instrument>(pws->getInstrument());
-  Geometry::IComponent_const_sptr comp = inst->getComponentByName(componentName);
-  std::shared_ptr<const Geometry::RectangularDetector> rectDet =
-      std::dynamic_pointer_cast<const Geometry::RectangularDetector>(comp);
-  if (rectDet) {
-    // get instrument parameter map and find out whether the
-    const Geometry::ParameterMap &pmap = pws->instrumentParameters();
-    auto oldscalex = pmap.getDouble(rectDet->getName(), "scalex");
-    auto oldscaley = pmap.getDouble(rectDet->getName(), "scaley");
+  auto &componentInfo = pws->mutableComponentInfo();
+  size_t componentIndex;
+  try {
+    componentIndex = componentInfo.indexOfAny(componentName);
+  } catch (std::invalid_argument &) {
+    return pws;
+  }
+  if (componentInfo.componentType(componentIndex) == Beamline::ComponentType::Rectangular) {
+    // find out whether the bank has already been scaled
+    auto oldscalex = componentInfo.getNumberParameter(componentIndex, "scalex", false);
+    auto oldscaley = componentInfo.getNumberParameter(componentIndex, "scaley", false);
     double relscalex{scalex}, relscaley{scaley};
     if (!oldscalex.empty())
       relscalex /= oldscalex[0];
     if (!oldscaley.empty())
       relscaley /= oldscaley[0];
-    applyRectangularDetectorScaleToComponentInfo(pws->mutableComponentInfo(), rectDet->getComponentID(), relscalex,
-                                                 relscaley);
+    applyRectangularDetectorScaleToComponentInfo(componentInfo, componentIndex, relscalex, relscaley);
   }
 
   return pws;

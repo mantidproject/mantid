@@ -1,7 +1,6 @@
 set(SRC_FILES
     src/H5Util.cpp
     src/NexusClasses.cpp
-    src/inverted_napi.cpp
     src/hdf5_type_helper.cpp
     src/NexusDescriptor.cpp
     src/NexusDescriptorLazy.cpp
@@ -16,7 +15,6 @@ set(INC_FILES
     inc/MantidNexus/NexusClasses.h
     inc/MantidNexus/NexusIOHelper.h
     inc/MantidNexus/NexusFile_fwd.h
-    inc/MantidNexus/inverted_napi.h
     inc/MantidNexus/hdf5_type_helper.h
     inc/MantidNexus/NexusDescriptor.h
     inc/MantidNexus/NexusDescriptorLazy.h
@@ -37,7 +35,6 @@ set(TEST_FILES
     NexusFileNapiTest.h
     NexusFileReadWriteTest.h
     NexusAddressTest.h
-    NapiUnitTest.h
     UniqueIDTest.h
 )
 
@@ -67,7 +64,7 @@ target_include_directories(
 )
 
 # Set the name of the generated library
-set_target_properties(Nexus PROPERTIES OUTPUT_NAME MantidNexus COMPILE_DEFINITIONS IN_MANTID_NEXUS)
+set_target_properties(Nexus PROPERTIES OUTPUT_NAME MantidNexus)
 
 # H5_BUILT_AS_DYNAMIC_LIB required https://github.com/conda-forge/hdf5-feedstock/issues/58
 target_compile_definitions(Nexus PUBLIC -DH5_BUILT_AS_DYNAMIC_LIB)

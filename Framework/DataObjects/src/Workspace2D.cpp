@@ -10,12 +10,14 @@
 #include "MantidAPI/Run.h"
 #include "MantidAPI/SpectraAxis.h"
 #include "MantidAPI/WorkspaceFactory.h"
+#include "MantidDataObjects/DllConfig.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/IPropertyManager.h"
 #include "MantidKernel/VectorHelper.h"
 
 #include <algorithm>
+#include <ranges>
 #include <sstream>
 
 using Mantid::API::MantidImage;
@@ -242,10 +244,10 @@ void Workspace2D::setImageYAndE(const API::MantidImage &imageY, const API::Manti
       const auto &rowY = imageY[i];
       const auto &rowE = imageE[i];
       size_t spec = start + static_cast<size_t>(i) * width;
-      auto pE = rowE.begin();
-      for (auto pY = rowY.begin(); pY != rowY.end() && pE != rowE.end(); ++pY, ++pE, ++spec) {
-        data[spec]->mutableY()[0] = *pY;
-        data[spec]->mutableE()[0] = *pE;
+      for (const auto &[y, e] : std::views::zip(rowY, rowE)) {
+        data[spec]->mutableY()[0] = y;
+        data[spec]->mutableE()[0] = e;
+        ++spec;
       }
     }
   } else {
@@ -323,8 +325,7 @@ size_t Workspace2D::getHistogramNumberHelper() const { return data.size(); }
  *        CURRENTLY IGNORED, the Error is always calculated.
  */
 void Workspace2D::generateHistogram(const std::size_t index, std::span<double const> X, MantidVec &Y, MantidVec &E,
-                                    bool skipError) const {
-  UNUSED_ARG(skipError);
+                                    [[maybe_unused]] bool skipError) const {
   if (index >= data.size())
     throw std::range_error("Workspace2D::generateHistogram, histogram number out of range");
   // output data arrays are implicitly filled by function
@@ -356,7 +357,7 @@ Workspace2D *Workspace2D::doCloneEmpty() const { return new Workspace2D(); }
 
 namespace Mantid::Kernel {
 template <>
-DLLExport Mantid::DataObjects::Workspace2D_sptr
+MANTID_DATAOBJECTS_DLL Mantid::DataObjects::Workspace2D_sptr
 IPropertyManager::getValue<Mantid::DataObjects::Workspace2D_sptr>(const std::string &name) const {
   auto *prop = dynamic_cast<PropertyWithValue<Mantid::DataObjects::Workspace2D_sptr> *>(getPointerToProperty(name));
   if (prop) {
@@ -369,7 +370,7 @@ IPropertyManager::getValue<Mantid::DataObjects::Workspace2D_sptr>(const std::str
 }
 
 template <>
-DLLExport Mantid::DataObjects::Workspace2D_const_sptr
+MANTID_DATAOBJECTS_DLL Mantid::DataObjects::Workspace2D_const_sptr
 IPropertyManager::getValue<Mantid::DataObjects::Workspace2D_const_sptr>(const std::string &name) const {
   const auto *prop =
       dynamic_cast<PropertyWithValue<Mantid::DataObjects::Workspace2D_sptr> *>(getPointerToProperty(name));

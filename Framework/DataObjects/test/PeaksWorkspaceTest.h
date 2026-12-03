@@ -37,8 +37,7 @@ using namespace Mantid::Kernel;
  * @return PeaksWorkspace
  */
 PeaksWorkspace_sptr buildPW() {
-  Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentRectangular2(1, 10);
-  inst->setName("SillyInstrument");
+  Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentRectangular2(1, 10, 0.008, "SillyInstrument");
   auto pw = std::make_shared<PeaksWorkspace>();
   pw->setInstrument(inst);
   std::string val = "value";
@@ -72,7 +71,7 @@ public:
       return;
     TS_ASSERT_DELTA(pw.getPeak(0).getWavelength(), 3.0, 1e-4);
     // Experiment info stuff got copied
-    TS_ASSERT_EQUALS(pw.getInstrument()->getName(), "SillyInstrument");
+    TS_ASSERT_EQUALS(pw.getInstrumentName(), "SillyInstrument");
     TS_ASSERT(pw.run().hasProperty("TestProp"));
   }
 

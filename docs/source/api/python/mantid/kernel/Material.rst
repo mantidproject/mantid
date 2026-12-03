@@ -74,14 +74,14 @@ where :math:`f` is the packing fraction
 
 It can be specified in one of several ways:
 
-1. Specifiying it directly with ``EffectiveNumberDensity``
+1. Specifying it directly with ``EffectiveNumberDensity``
 2. Specifying the mass density. In this case the effective number density is calculated as follows:
 
 .. math:: \rho_{n,eff} = \frac{N_{atoms} \rho_m N_A}{\sum_{i}n_{i}M_i}
 
 where :math:`\rho_m` is the mass density, :math:`N_A` is the Avogadro constant, and :math:`M_i` is the relative molecular mass of the ith atom.
 
-3. The default behaviour is to set it equal to the full number density multipled by the optional packing fraction (which is assumed to be 1 if not supplied)
+3. The default behaviour is to set it equal to the full number density multiplied by the optional packing fraction (which is assumed to be 1 if not supplied)
 
 
 The effective number density, :math:`\rho_{n,eff}`, should be used for :ref:`absorption calculations<Sample Corrections>`.
@@ -135,11 +135,11 @@ References
 The data used in this algorithm comes from the following paper.
 
 #. Varley F. Sears, *Neutron scattering lengths and cross sections*, Neutron News **3:3** (1992) 26
-   `doi: 10.1080/10448639208218770 <http://dx.doi.org/10.1080/10448639208218770>`_
+   `doi: 10.1080/10448639208218770 <https://doi.org/10.1080/10448639208218770>`_
 #. J. A. K. Howard, O. Johnson, A. J. Schultz and A. M. Stringer, *Determination of the neutron
    absorption cross section for hydrogen as a function of wavelength with a pulsed neutron
-   source*, J. Appl. Cryst. (1987). 20, 120-122
-   `doi: 10.1107/S0021889887087028 <http://dx.doi.org/10.1107/S0021889887087028>`_
+   source*, Journal of Applied Crystallography. (1987). 20, 120-122
+   `doi: 10.1107/S0021889887087028 <https://doi.org/10.1107/S0021889887087028>`_
 
 Reference
 ---------

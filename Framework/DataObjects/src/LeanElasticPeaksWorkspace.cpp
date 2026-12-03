@@ -8,6 +8,7 @@
 #include "MantidAPI/Run.h"
 #include "MantidAPI/Sample.h"
 #include "MantidAPI/WorkspaceFactory.h"
+#include "MantidDataObjects/DllConfig.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
 #include "MantidKernel/IPropertyManager.h"
@@ -128,12 +129,11 @@ void LeanElasticPeaksWorkspace::removePeaks(std::vector<int> badPeaks) {
     return;
   // if index of peak is in badPeaks remove
   int ip = -1;
-  auto it = std::remove_if(m_peaks.begin(), m_peaks.end(), [&ip, badPeaks](const LeanElasticPeak &pk) {
+  std::erase_if(m_peaks, [&ip, badPeaks](const LeanElasticPeak &pk) {
     (void)pk;
     ip++;
     return std::any_of(badPeaks.cbegin(), badPeaks.cend(), [ip](int badPeak) { return badPeak == ip; });
   });
-  m_peaks.erase(it, m_peaks.end());
 }
 
 //---------------------------------------------------------------------------------------------
@@ -697,7 +697,7 @@ ITableWorkspace *LeanElasticPeaksWorkspace::doCloneColumns(const std::vector<std
 namespace Mantid::Kernel {
 
 template <>
-DLLExport Mantid::DataObjects::LeanElasticPeaksWorkspace_sptr
+MANTID_DATAOBJECTS_DLL Mantid::DataObjects::LeanElasticPeaksWorkspace_sptr
 IPropertyManager::getValue<Mantid::DataObjects::LeanElasticPeaksWorkspace_sptr>(const std::string &name) const {
   auto *prop = dynamic_cast<PropertyWithValue<Mantid::DataObjects::LeanElasticPeaksWorkspace_sptr> *>(
       getPointerToProperty(name));
@@ -711,7 +711,7 @@ IPropertyManager::getValue<Mantid::DataObjects::LeanElasticPeaksWorkspace_sptr>(
 }
 
 template <>
-DLLExport Mantid::DataObjects::LeanElasticPeaksWorkspace_const_sptr
+MANTID_DATAOBJECTS_DLL Mantid::DataObjects::LeanElasticPeaksWorkspace_const_sptr
 IPropertyManager::getValue<Mantid::DataObjects::LeanElasticPeaksWorkspace_const_sptr>(const std::string &name) const {
   if (const auto *prop = dynamic_cast<PropertyWithValue<Mantid::DataObjects::LeanElasticPeaksWorkspace_sptr> *>(
           getPointerToProperty(name))) {

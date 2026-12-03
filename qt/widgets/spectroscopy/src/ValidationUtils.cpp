@@ -30,9 +30,7 @@ bool groupingStrInRange(std::string const &customString, std::size_t const &spec
   // Split the custom string by its delimiters
   boost::split(groupingStrings, customString, boost::is_any_of(" ,-+:"));
   // Remove empty strings
-  groupingStrings.erase(std::remove_if(groupingStrings.begin(), groupingStrings.end(),
-                                       [](std::string const &str) { return str.empty(); }),
-                        groupingStrings.end());
+  std::erase_if(groupingStrings, [](std::string const &str) { return str.empty(); });
   // Transform strings to size_t's
   std::transform(groupingStrings.cbegin(), groupingStrings.cend(), std::back_inserter(groupingNumbers),
                  [](std::string const &str) { return std::stoull(str); });
@@ -54,7 +52,7 @@ std::optional<std::string> validateGroupingProperties(std::unique_ptr<Mantid::AP
     return groupingStrInRange(customString, spectraMin, spectraMax)
                ? std::nullopt
                : std::optional<std::string>("Please supply a custom grouping within the correct range.");
-  } else if (groupingType == "Groups") {
+  } else if (groupingType == "Groups" || groupingType == "ThetaGroups") {
     auto const numberOfSpectra = spectraMax - spectraMin + 1;
     auto const numberOfGroups = std::stoull(properties->getPropertyValue("NGroups"));
     if (numberOfGroups > numberOfSpectra) {

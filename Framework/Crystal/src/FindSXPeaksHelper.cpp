@@ -6,7 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidCrystal/FindSXPeaksHelper.h"
 #include "MantidAPI/Progress.h"
-#include "MantidGeometry/Instrument/DetectorGroup.h"
+#include "MantidGeometry/IDetector.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/FloatingPointComparison.h"
 #include "MantidKernel/Logger.h"
@@ -88,7 +88,7 @@ SXPeak::SXPeak(double t, double phi, double intensity, const std::vector<int> &s
   if (m_LTotal < 0) {
     throw std::invalid_argument("SXPeak: Cannot have detector distance < 0");
   }
-  m_detId = spectrumInfo.detector(m_wsIndex).getID();
+  m_detId = spectrumInfo.firstDetectorID(m_wsIndex);
   m_nPixels = 1;
 
   Mantid::Kernel::Units::TOF tof;
@@ -311,13 +311,9 @@ void PeakFindingStrategy::filterPeaksForMinBins(std::vector<std::unique_ptr<Peak
     return;
   }
 
-  for (auto inputIt = inputPeakList.begin(); inputIt != inputPeakList.end();) {
-    if (static_cast<int>((*inputIt)->getNumberOfPointsInPeak()) < m_minNBinsPerPeak) {
-      inputIt = inputPeakList.erase(inputIt);
-    } else {
-      ++inputIt;
-    }
-  }
+  std::erase_if(inputPeakList, [this](const auto &peak) {
+    return static_cast<int>(peak->getNumberOfPointsInPeak()) < m_minNBinsPerPeak;
+  });
 }
 
 BoundsIterator PeakFindingStrategy::getBounds(const HistogramData::HistogramX &x) const {
@@ -332,29 +328,13 @@ BoundsIterator PeakFindingStrategy::getBounds(const HistogramData::HistogramX &x
 }
 
 /**
- * Calculates the average phi value if the workspace contains
- * multiple detectors per spectrum, or returns the value
- * of phi if it is a single detector to spectrum mapping.
+ * Calculates phi for the workspace index. If the spectrum contains
+ * multiple detectors, phi of their average position is used.
  * @param workspaceIndex :: The index to return the phi value of
- * @return :: The averaged or exact value of phi
+ * @return :: The value of phi in the range [0, 2pi)
  */
 double PeakFindingStrategy::calculatePhi(size_t workspaceIndex) const {
-  double phi;
-
-  // Get the detectors for the workspace index
-  const auto &spectrumDefinition = m_spectrumInfo.spectrumDefinition(workspaceIndex);
-  const auto numberOfDetectors = spectrumDefinition.size();
-  const auto &det = m_spectrumInfo.detector(workspaceIndex);
-  if (numberOfDetectors == 1) {
-    phi = det.getPhi();
-  } else {
-    // Have to average the value for phi
-    auto detectorGroup = dynamic_cast<const Mantid::Geometry::DetectorGroup *>(&det);
-    if (!detectorGroup) {
-      throw std::runtime_error("Could not cast to detector group");
-    }
-    phi = detectorGroup->getPhi();
-  }
+  double phi = m_spectrumInfo.phi(workspaceIndex);
 
   if (phi < 0) {
     phi += 2.0 * M_PI;
@@ -670,16 +650,11 @@ void SimpleReduceStrategy::reducePeaksFromNumberOfSpectras(std::vector<SXPeak> &
     return;
   }
 
-  for (auto peakIt = inputPeaks.begin(); peakIt != inputPeaks.end();) {
-    if (((m_minNSpectraPerPeak != EMPTY_INT()) &&
-         (static_cast<int>((*peakIt).getPeakSpectras().size()) < m_minNSpectraPerPeak)) ||
-        ((m_maxNSpectraPerPeak != EMPTY_INT()) &&
-         (static_cast<int>((*peakIt).getPeakSpectras().size()) > m_maxNSpectraPerPeak))) {
-      peakIt = inputPeaks.erase(peakIt);
-    } else {
-      ++peakIt;
-    }
-  }
+  std::erase_if(inputPeaks, [this](const auto &peak) {
+    const auto numSpectra = static_cast<int>(peak.getPeakSpectras().size());
+    return ((m_minNSpectraPerPeak != EMPTY_INT()) && (numSpectra < m_minNSpectraPerPeak)) ||
+           ((m_maxNSpectraPerPeak != EMPTY_INT()) && (numSpectra > m_maxNSpectraPerPeak));
+  });
 }
 
 FindMaxReduceStrategy::FindMaxReduceStrategy(const CompareStrategy *compareStrategy)

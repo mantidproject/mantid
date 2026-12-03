@@ -11,10 +11,15 @@
 #include "MantidKernel/Logger.h"
 #include "MantidKernel/Material.h"
 #include "MantidKernel/V2D.h"
+#include "MantidKernel/WarningSuppressions.h"
 
 #include <numeric>
 
 namespace Mantid::Geometry {
+// The implementation of the deprecated DetectorGroup must not warn about itself
+GNU_DIAG_OFF("deprecated-declarations")
+MSVC_DIAG_OFF(4996)
+
 namespace {
 // static logger
 Kernel::Logger g_log("DetectorGroup");
@@ -252,16 +257,6 @@ std::set<std::string> DetectorGroup::getParameterNames(bool recursive) const {
 }
 
 /**
- * Get the names of the parameters for this component and it's parents.
- * @returns A map of strings giving the parameter names and the component they
- * are from, warning this contains shared pointers keeping transient objects
- * alive, do not keep longer than needed
- */
-std::map<std::string, ComponentID> DetectorGroup::getParameterNamesByComponent() const {
-  return std::map<std::string, ComponentID>();
-}
-
-/**
  * Get a string representation of a parameter
  * @param pname :: The name of the parameter
  * @param recursive :: If true the search will walk up through the parent
@@ -443,4 +438,6 @@ size_t DetectorGroup::registerContents(class ComponentVisitor & /*component*/) c
                            "instrument. On-the-fly only.");
 }
 
+MSVC_DIAG_ON(4996)
+GNU_DIAG_ON("deprecated-declarations")
 } // namespace Mantid::Geometry

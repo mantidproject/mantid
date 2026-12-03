@@ -61,12 +61,10 @@ private:
  * @param monitorSpectra: a collection of monitor spectrum numbers
  */
 template <typename T>
-void DLLExport populateDataBlockCompositeWithContainer(DataBlockComposite &dataBlockComposite, T &indexContainer,
-                                                       int64_t nArray, size_t numberOfPeriods, size_t numberOfChannels,
-                                                       std::vector<specnum_t> monitorSpectra) {
-  auto isMonitor = [&monitorSpectra](specnum_t index) {
-    return std::find(std::begin(monitorSpectra), std::end(monitorSpectra), index) != std::end(monitorSpectra);
-  };
+void populateDataBlockCompositeWithContainer(DataBlockComposite &dataBlockComposite, T &indexContainer, int64_t nArray,
+                                             size_t numberOfPeriods, size_t numberOfChannels,
+                                             std::vector<specnum_t> monitorSpectra) {
+  auto isMonitor = [&monitorSpectra](specnum_t index) { return std::ranges::contains(monitorSpectra, index); };
 
   // Handles the case when an element is a monitor. It needs to crate a data
   // block

@@ -18,11 +18,11 @@
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/Component.h"
-#include "MantidGeometry/Instrument/DetectorGroup.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
+#include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
-#include "MantidGeometry/muParser_Silent.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/IPropertyManager.h"
 #include "MantidKernel/Logger.h"
@@ -31,6 +31,7 @@
 #include "MantidKernel/Strings.h"
 #include "MantidKernel/UnitFactory.h"
 #include "MantidKernel/UsageService.h"
+#include <muParser.h>
 
 #include <boost/lexical_cast.hpp>
 
@@ -73,9 +74,7 @@ struct TieNode {
   std::vector<size_t> right;
   // This tie must be applied before the other if the RHS of the other
   // contains this (left) parameter.
-  bool operator<(TieNode const &other) const {
-    return std::find(other.right.begin(), other.right.end(), left) != other.right.end();
-  }
+  bool operator<(TieNode const &other) const { return std::ranges::contains(other.right, left); }
 };
 const std::vector<std::string> EXCLUDEUSAGE = {"CompositeFunction"};
 } // namespace
@@ -83,7 +82,7 @@ const std::vector<std::string> EXCLUDEUSAGE = {"CompositeFunction"};
 /**
  * Constructor
  */
-IFunction ::IFunction() : m_isParallel(false), m_handler(nullptr), m_chiSquared(0.0) {}
+IFunction::IFunction() : m_isParallel(false), m_handler(nullptr), m_chiSquared(0.0) {}
 
 /**
  * Destructor
@@ -97,7 +96,7 @@ void IFunction::registerFunctionUsage(bool internal) {
   if (!Kernel::UsageService::Instance().isEnabled()) {
     return;
   }
-  if (std::find(EXCLUDEUSAGE.cbegin(), EXCLUDEUSAGE.cend(), name()) == EXCLUDEUSAGE.cend() && !m_isRegistered) {
+  if (!std::ranges::contains(EXCLUDEUSAGE, name()) && !m_isRegistered) {
     m_isRegistered = true;
     Kernel::UsageService::Instance().registerFeatureUsage(Kernel::FeatureType::Function, name(), internal);
   }
@@ -742,7 +741,7 @@ std::string IFunction::Attribute::asString() const {
     return asQuotedString();
 
   try {
-    return boost::get<std::string>(m_data);
+    return std::get<std::string>(m_data);
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -757,7 +756,7 @@ std::string IFunction::Attribute::asQuotedString() const {
   std::string attr;
 
   try {
-    attr = boost::get<std::string>(m_data);
+    attr = std::get<std::string>(m_data);
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -783,7 +782,7 @@ std::string IFunction::Attribute::asUnquotedString() const {
   std::string attr;
 
   try {
-    attr = boost::get<std::string>(m_data);
+    attr = std::get<std::string>(m_data);
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -805,7 +804,7 @@ std::string IFunction::Attribute::asUnquotedString() const {
  */
 int IFunction::Attribute::asInt() const {
   try {
-    return boost::get<int>(m_data);
+    return std::get<int>(m_data);
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -818,7 +817,7 @@ int IFunction::Attribute::asInt() const {
  */
 double IFunction::Attribute::asDouble() const {
   try {
-    return boost::get<double>(m_data);
+    return std::get<double>(m_data);
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -831,7 +830,7 @@ double IFunction::Attribute::asDouble() const {
  */
 bool IFunction::Attribute::asBool() const {
   try {
-    return boost::get<bool>(m_data);
+    return std::get<bool>(m_data);
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -844,7 +843,7 @@ bool IFunction::Attribute::asBool() const {
  */
 std::vector<double> IFunction::Attribute::asVector() const {
   try {
-    return boost::get<std::vector<double>>(m_data);
+    return std::get<std::vector<double>>(m_data);
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -860,7 +859,7 @@ void IFunction::Attribute::setString(const std::string &str) {
   evaluateValidator(str);
 
   try {
-    boost::get<std::string>(m_data) = str;
+    std::get<std::string>(m_data) = str;
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -876,7 +875,7 @@ void IFunction::Attribute::setDouble(const double &d) {
   evaluateValidator(d);
 
   try {
-    boost::get<double>(m_data) = d;
+    std::get<double>(m_data) = d;
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -892,7 +891,7 @@ void IFunction::Attribute::setInt(const int &i) {
   evaluateValidator(i);
 
   try {
-    boost::get<int>(m_data) = i;
+    std::get<int>(m_data) = i;
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -908,7 +907,7 @@ void IFunction::Attribute::setBool(const bool &b) {
   evaluateValidator(b);
 
   try {
-    boost::get<bool>(m_data) = b;
+    std::get<bool>(m_data) = b;
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
                              " attribute "
@@ -925,7 +924,7 @@ void IFunction::Attribute::setVector(const std::vector<double> &v) {
   evaluateValidator(v);
 
   try {
-    auto &data = boost::get<std::vector<double>>(m_data);
+    auto &data = std::get<std::vector<double>>(m_data);
     data.assign(v.begin(), v.end());
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() +
@@ -937,7 +936,7 @@ void IFunction::Attribute::setVector(const std::vector<double> &v) {
 /// Check if a string attribute is empty
 bool IFunction::Attribute::isEmpty() const {
   try {
-    return boost::get<std::string>(m_data).empty();
+    return std::get<std::string>(m_data).empty();
   } catch (...) {
     throw std::runtime_error("Trying to access a " + type() + " attribute as string");
   }
@@ -1061,7 +1060,7 @@ void IFunction::Attribute::setValidator(const Kernel::IValidator_sptr &validator
 /**
  *  Evaluates the validator associated with this attribute.
  */
-void IFunction::Attribute::evaluateValidator() const { boost::apply_visitor(AttributeValidatorVisitor(this), m_data); }
+void IFunction::Attribute::evaluateValidator() const { std::visit(AttributeValidatorVisitor(this), m_data); }
 
 /// Value of i-th active parameter. Override this method to make fitted
 /// parameters different from the declared
@@ -1178,11 +1177,8 @@ void IFunction::setStepSizeMethod(const StepSizeMethod method) { m_stepSizeMetho
  * @param startX :: The lower bin index
  * @param endX :: The upper bin index
  */
-void IFunction::setMatrixWorkspace(std::shared_ptr<const API::MatrixWorkspace> workspace, size_t wi, double startX,
-                                   double endX) {
-  UNUSED_ARG(startX);
-  UNUSED_ARG(endX);
-
+void IFunction::setMatrixWorkspace(std::shared_ptr<const API::MatrixWorkspace> workspace, size_t wi,
+                                   [[maybe_unused]] double startX, [[maybe_unused]] double endX) {
   if (!workspace)
     return; // unset the workspace
 
@@ -1190,50 +1186,19 @@ void IFunction::setMatrixWorkspace(std::shared_ptr<const API::MatrixWorkspace> w
 
     // check if parameter are specified in instrument definition file
 
-    const auto &paramMap = workspace->constInstrumentParameters();
-
-    Geometry::IDetector const *detectorPtr = nullptr;
-    size_t numDetectors = workspace->getSpectrum(wi).getDetectorIDs().size();
-    if (numDetectors > 1) {
-      // Note JZ oct 2011 - I'm not sure why the code uses the first detector
-      // and not the group. Ask Roman.
-      // Use the first detector ID that is actually present in the instrument;
-      // a spectrum may reference detector IDs that are absent from the
-      // instrument definition, in which case getDetector() throws.
-      const auto &detectorInfo = workspace->detectorInfo();
-      const auto &specDef = workspace->spectrumInfo().spectrumDefinition(wi);
-      for (size_t k = 0; k < specDef.size(); ++k) {
-        try {
-          // detector() throws NotFoundError if the ID is absent from the instrument
-          detectorPtr = &detectorInfo.detector(specDef[k].first);
-          break;
-        } catch (const Kernel::Exception::NotFoundError &) {
-          // This detector is not present in the instrument; try the next one
-        }
-      }
-      if (!detectorPtr) {
-        g_log.information() << "MatrixWorkspace has not been set for index: " << std::to_string(wi)
-                            << " as none of the detector ids can be found on the instrument\n";
-        return;
-      }
-    } else {
-      // Get the detector (single) at this workspace index
-      const auto &spectrumInfo = workspace->spectrumInfo();
-      if (!spectrumInfo.hasDetectors(wi)) {
-        g_log.information() << "MatrixWorkspace has not been set for index: " << std::to_string(wi)
-                            << " as no detector ids can be found for this workspace on the instrument\n";
-        return;
-      }
-      try {
-        detectorPtr = &spectrumInfo.detector(wi);
-      } catch (const Kernel::Exception::NotFoundError &) {
-        // hasDetectors() does not validate IDs against the instrument;
-        // the detector ID exists in the spectrum but not in the instrument.
-        g_log.information() << "MatrixWorkspace has not been set for index: " << std::to_string(wi)
-                            << " as the detector id for this workspace can't be found on the instrument\n";
-        return;
-      }
+    // Note JZ oct 2011 - I'm not sure why the code uses the first detector
+    // and not the group. Ask Roman.
+    // Note RB oct 2026 - Roman was not asked. And now, he never will be.
+    const auto &specDef = workspace->spectrumInfo().spectrumDefinition(wi);
+    if (specDef.size() == 0) {
+      g_log.information() << "MatrixWorkspace has not been set for index: " << std::to_string(wi)
+                          << " as no detector ids can be found for this workspace on the instrument\n";
+      return;
     }
+    // Detector indices in ComponentInfo match those in the SpectrumDefinition
+    const auto &componentInfo = workspace->componentInfo();
+    const auto &paramInfo = *(componentInfo.sharedParameterInfo());
+    const auto detIndex = specDef[0].first;
 
     for (size_t i = 0; i < nParams(); i++) {
       if (!isExplicitlySet(i)) {
@@ -1241,10 +1206,10 @@ void IFunction::setMatrixWorkspace(std::shared_ptr<const API::MatrixWorkspace> w
         // parameter with the same short name (e.g. Bk2BkExpConvPV:Gamma and IkedaCarpenterPV:Gamma).
         // The plain getRecursive() short-circuits on the first match and would pick the wrong one.
         Geometry::Parameter_sptr param =
-            paramMap.getRecursiveFittingParameter(detectorPtr, parameterName(i), this->name());
+            paramInfo.getRecursiveFittingParameter(componentInfo, detIndex, parameterName(i), this->name());
         if (!param) {
           // Fall back for IDFs that omit the function prefix (no embedded function name to match).
-          param = paramMap.getRecursive(detectorPtr, parameterName(i), "fitting");
+          param = paramInfo.getRecursive(componentInfo, detIndex, parameterName(i), "fitting");
         }
         if (param != Geometry::Parameter_sptr()) {
           // get FitParameter
@@ -1448,7 +1413,7 @@ void IFunction::convertValue(std::vector<double> &values, Kernel::Unit_sptr &out
 size_t IFunction::nAttributes() const { return m_attrs.size(); }
 
 /// Check if attribute named exists
-bool IFunction::hasAttribute(const std::string &name) const { return m_attrs.find(name) != m_attrs.end(); }
+bool IFunction::hasAttribute(const std::string &name) const { return m_attrs.contains(name); }
 
 /**
  * Overload for const char* values.
@@ -1555,7 +1520,7 @@ void IFunction::declareAttribute(const std::string &name, const API::IFunction::
  * @param name :: The name of the attribute
  */
 void IFunction::checkAttributeName(const std::string &name) {
-  if (m_attrs.find(name) != m_attrs.end()) {
+  if (m_attrs.contains(name)) {
     std::ostringstream msg;
     msg << "Attribute (" << name << ") already exists.";
     throw std::invalid_argument(msg.str());

@@ -494,7 +494,7 @@ private:
   }
 
   bool findValue(const PropertyAllowedValues &container, const std::string &value) {
-    return std::find(container.begin(), container.end(), value) != container.end();
+    return std::ranges::contains(container, value);
   }
 };
 

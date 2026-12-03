@@ -16,6 +16,7 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidKernel/EmptyValues.h"
 #include "MantidKernel/InstrumentInfo.h"
+#include "MantidKernel/Logger.h"
 #include "MantidKernel/StringTokenizer.h"
 #include "MantidKernel/TimeROI.h"
 #include "MantidKernel/TimeSeriesProperty.h"
@@ -29,6 +30,7 @@
 #include <boost/lexical_cast.hpp>
 #include <boost/scope_exit.hpp>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -379,8 +381,7 @@ void WidgetAutoSaver::endGroup() { m_settings.endGroup(); }
  */
 bool isNumber(const QString &qstring) {
   bool isNumber = false;
-  auto value = qstring.toDouble(&isNumber);
-  UNUSED_ARG(value);
+  std::ignore = qstring.toDouble(&isNumber);
   return isNumber;
 }
 
@@ -408,7 +409,7 @@ std::string getRunLabel(const std::vector<Workspace_sptr> &wsList) {
   if (wsList.empty())
     throw std::invalid_argument("Unable to run on an empty list");
 
-  const std::string instrument = firstPeriod(wsList.front())->getInstrument()->getName();
+  const std::string instrument = firstPeriod(wsList.front())->getInstrumentName();
 
   // Extract the run numbers
   std::vector<int> runNumbers;
@@ -884,8 +885,8 @@ bool isReloadGroupingNecessary(const std::shared_ptr<Mantid::API::Workspace> &cu
   const auto currentData = firstPeriod(currentWorkspace);
 
   // Check if instrument has changed
-  const auto loadedInstrument = loadedData->getInstrument()->getName();
-  const auto currentInstrument = currentData->getInstrument()->getName();
+  const auto loadedInstrument = loadedData->getInstrumentName();
+  const auto currentInstrument = currentData->getInstrumentName();
   if (loadedInstrument != currentInstrument) {
     reloadNecessary = true;
   }
@@ -951,7 +952,7 @@ Muon::DatasetParams parseWorkspaceName(const std::string &wsName) {
     versionString = tokenizer[4];
   }
   // Remove the # from the version string
-  versionString.erase(std::remove(versionString.begin(), versionString.end(), '#'), versionString.end());
+  std::erase(versionString, '#');
 
   try {
     params.version = boost::lexical_cast<size_t>(versionString);
@@ -1090,9 +1091,9 @@ QMap<int, QColor> getWorkspaceColors(const std::vector<Workspace_sptr> &workspac
     if (const auto group = std::dynamic_pointer_cast<WorkspaceGroup>(ws)) {
       for (size_t i = 0; i < group->size(); ++i) {
         const auto &wsInGroup = group->getItem(i);
-        if (wsInGroup->getName().find("_Parameters") != std::string::npos) {
+        if (wsInGroup->getName().contains("_Parameters")) {
           params = getKeysFromTable(std::dynamic_pointer_cast<ITableWorkspace>(wsInGroup));
-        } else if (wsInGroup->getName().find("_Workspace") != std::string::npos) {
+        } else if (wsInGroup->getName().contains("_Workspace")) {
           ++nRuns;
         }
       }

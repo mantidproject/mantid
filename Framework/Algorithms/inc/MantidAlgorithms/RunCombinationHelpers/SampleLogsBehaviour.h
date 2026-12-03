@@ -8,8 +8,13 @@
 
 #include "MantidAPI/MatrixWorkspace_fwd.h"
 #include "MantidAlgorithms/DllConfig.h"
-#include "MantidKernel/Logger.h"
-#include "MantidKernel/Property.h"
+#include "MantidKernel/Logger_fwd.h"
+#include "MantidKernel/Property_fwd.h"
+
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace Mantid {
 namespace Algorithms {

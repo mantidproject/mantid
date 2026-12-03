@@ -36,7 +36,7 @@ namespace Kernel {
 /** Constructor
  *  @param name :: The name to assign to the property
  *  @param defaultValue :: Is stored initial default value of the property
- *  @param validator :: The validator to use for this property
+ *  @param validator :: The validator to use for this property. If empty, a NullValidator is used
  *  @param direction :: Whether this is a Direction::Input, Direction::Output
  * or Direction::InOut (Input & Output) property
  */
@@ -44,7 +44,8 @@ template <typename TYPE>
 PropertyWithValue<TYPE>::PropertyWithValue(std::string name, TYPE defaultValue, IValidator_sptr validator,
                                            unsigned int direction)
     : Property(std::move(name), typeid(TYPE), direction), m_value(defaultValue),
-      m_initialValue(std::move(defaultValue)), m_validator(std::move(validator)) {}
+      m_initialValue(std::move(defaultValue)),
+      m_validator(validator ? std::move(validator) : std::make_shared<NullValidator>()) {}
 
 /** Constructor
  *  @param name :: The name to assign to the property
@@ -67,18 +68,16 @@ PropertyWithValue<TYPE>::PropertyWithValue(std::string name, TYPE defaultValue, 
  * other definitions.
  *  @param defaultValueStr :: The numerical values you wish to assign to the
  * property
- *  @param validator :: The validator to use for this property
+ *  @param validator :: The validator to use for this property. If empty, a NullValidator is used
  *  @param direction :: Whether this is a Direction::Input, Direction::Output
  * or Direction::InOut (Input & Output) property
  */
 template <typename TYPE>
-PropertyWithValue<TYPE>::PropertyWithValue(const std::string &name, const TYPE &defaultValue,
+PropertyWithValue<TYPE>::PropertyWithValue(const std::string &name, [[maybe_unused]] const TYPE &defaultValue,
                                            const std::string &defaultValueStr, IValidator_sptr validator,
                                            unsigned int direction)
     : Property(name, typeid(TYPE), direction), m_value(extractToValueVector<TYPE>(defaultValueStr)),
-      m_initialValue(m_value), m_validator(std::move(validator)) {
-  UNUSED_ARG(defaultValue);
-}
+      m_initialValue(m_value), m_validator(validator ? std::move(validator) : std::make_shared<NullValidator>()) {}
 
 /**Copy constructor
  *  Note the default value of the copied object is the initial value of
@@ -95,12 +94,24 @@ template <typename TYPE> PropertyWithValue<TYPE> *PropertyWithValue<TYPE>::clone
   return new PropertyWithValue<TYPE>(*this);
 }
 
-template <typename TYPE> void PropertyWithValue<TYPE>::saveProperty(Nexus::File * /*file*/) {
-  // AppleClang 7.3 and later gives a -Winfinite-recursion warning if I call the
-  // base class method. The function is small enough that reimplementing it
-  // isn't a big deal.
-  throw std::invalid_argument("PropertyWithValue::saveProperty - Cannot save '" + this->name() + "', property type " +
-                              typeid(TYPE).name() + " not implemented.");
+template <typename TYPE> void PropertyWithValue<TYPE>::saveProperty(Nexus::File *file) {
+  if constexpr (std::is_same_v<TYPE, float> || std::is_same_v<TYPE, double> || std::is_same_v<TYPE, int32_t> ||
+                std::is_same_v<TYPE, uint32_t> || std::is_same_v<TYPE, int64_t> || std::is_same_v<TYPE, uint64_t> ||
+                std::is_same_v<TYPE, long> || std::is_same_v<TYPE, std::string> ||
+                std::is_same_v<TYPE, std::vector<double>> || std::is_same_v<TYPE, std::vector<int32_t>>) {
+    file->makeGroup(this->name(), "NXlog", true);
+    file->writeData("value", m_value);
+    file->openData("value");
+    file->putAttr("units", this->units());
+    file->closeData();
+    file->closeGroup();
+  } else {
+    // AppleClang 7.3 and later gives a -Winfinite-recursion warning if I call the
+    // base class method. The function is small enough that reimplementing it
+    // isn't a big deal.
+    throw std::invalid_argument("PropertyWithValue::saveProperty - Cannot save '" + this->name() + "', property type " +
+                                typeid(TYPE).name() + " not implemented.");
+  }
 }
 
 /** Get the value of the property as a string
@@ -387,8 +398,7 @@ std::string PropertyWithValue<TYPE>::setTypedValue(const U &value, const std::tr
  */
 template <typename TYPE>
 template <typename U>
-std::string PropertyWithValue<TYPE>::setTypedValue(const U &value, const std::false_type &) {
-  UNUSED_ARG(value);
+std::string PropertyWithValue<TYPE>::setTypedValue([[maybe_unused]] const U &value, const std::false_type &) {
   return "Attempt to assign object of type DataItem to property (" + name() + ") of incorrect type";
 }
 

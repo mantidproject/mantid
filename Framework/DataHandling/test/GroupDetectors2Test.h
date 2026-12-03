@@ -22,7 +22,6 @@
 #include "MantidDataHandling/MaskDetectors.h"
 #include "MantidDataObjects/ScanningWorkspaceBuilder.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
-#include "MantidGeometry/Instrument/DetectorGroup.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidIndexing/IndexInfo.h"
@@ -119,7 +118,7 @@ public:
     const auto &spectrumInfo = outputWS->spectrumInfo();
     TS_ASSERT(spectrumInfo.hasDetectors(0));
     TS_ASSERT(!spectrumInfo.hasUniqueDetector(0));
-    TS_ASSERT_THROWS_ANYTHING(spectrumInfo.detector(1));
+    TS_ASSERT_EQUALS(spectrumInfo.size(), 1);
   }
 
   void testIndexList() {
@@ -151,7 +150,7 @@ public:
 
     const auto &spectrumInfo = outputWS->spectrumInfo();
     TS_ASSERT(spectrumInfo.hasDetectors(0));
-    TS_ASSERT_THROWS_ANYTHING(spectrumInfo.detector(1));
+    TS_ASSERT_EQUALS(spectrumInfo.size(), 1);
   }
 
   void testGroupingPattern() {
@@ -184,7 +183,7 @@ public:
 
     const auto &spectrumInfo = outputWS->spectrumInfo();
     TS_ASSERT(spectrumInfo.hasDetectors(0));
-    TS_ASSERT_THROWS_ANYTHING(spectrumInfo.detector(1));
+    TS_ASSERT_EQUALS(spectrumInfo.size(), 1);
     AnalysisDataService::Instance().remove(output);
   }
 
@@ -218,7 +217,7 @@ public:
 
     const auto &spectrumInfo = outputWS->spectrumInfo();
     TS_ASSERT(spectrumInfo.hasDetectors(0));
-    TS_ASSERT_THROWS_ANYTHING(spectrumInfo.detector(1));
+    TS_ASSERT_EQUALS(spectrumInfo.size(), 1);
   }
 
   void testGroupingPatternOffsetSpectra() {
@@ -251,7 +250,7 @@ public:
 
     const auto &spectrumInfo = outputWS->spectrumInfo();
     TS_ASSERT(spectrumInfo.hasDetectors(0));
-    TS_ASSERT_THROWS_ANYTHING(spectrumInfo.detector(1));
+    TS_ASSERT_EQUALS(spectrumInfo.size(), 1);
   }
 
   void testDetectorList() {
@@ -280,7 +279,7 @@ public:
 
     const auto &spectrumInfo = outputWS->spectrumInfo();
     TS_ASSERT(spectrumInfo.hasDetectors(0));
-    TS_ASSERT_THROWS_ANYTHING(spectrumInfo.detector(1));
+    TS_ASSERT_EQUALS(spectrumInfo.size(), 1);
   }
 
   void testFileList() {
@@ -840,7 +839,7 @@ public:
 
     const auto &spectrumInfo = output->spectrumInfo();
     const auto &spectrumInfoGrp = outputGrp->spectrumInfo();
-    TS_ASSERT_EQUALS(spectrumInfo.detector(0).getID(), spectrumInfoGrp.detector(0).getID());
+    TS_ASSERT_EQUALS(spectrumInfo.firstDetectorID(0), spectrumInfoGrp.firstDetectorID(0));
 
     AnalysisDataService::Instance().remove(nxsWSname);
     AnalysisDataService::Instance().remove(groupWSName);
@@ -945,7 +944,7 @@ public:
 
     const auto &spectrumInfo = outputWS->spectrumInfo();
     TS_ASSERT(spectrumInfo.hasDetectors(0));
-    TS_ASSERT_THROWS_ANYTHING(spectrumInfo.detector(1));
+    TS_ASSERT_EQUALS(spectrumInfo.size(), 1);
   }
 
   void test_GroupingPattern_event_workspace_without_SpectraAxis_works() {

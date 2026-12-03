@@ -135,8 +135,7 @@ void Property::setRemember(bool remember) { m_remember = remember; }
  * @param maxLength :: The Max length of the returned string
  * @param collapseLists :: Whether to collapse 1,2,3 into 1-3
  */
-std::string Property::valueAsPrettyStr(const size_t maxLength, const bool collapseLists) const {
-  UNUSED_ARG(collapseLists);
+std::string Property::valueAsPrettyStr(const size_t maxLength, [[maybe_unused]] const bool collapseLists) const {
   return Strings::shorten(value(), maxLength);
 }
 
@@ -343,7 +342,7 @@ std::string getUnmangledTypeName(const std::type_info &type) {
   N6Mantid6Kernel16EnumeratedStringINS_12_GLOBAL__N_111BinningModeEXadL_ZNS2_L16binningModeNamesEEEXadL_ZNS0_12_GLOBAL__N_114compareStringsEEEEE
   we assume it is a EnumeratedStringProperty and return a "string" for it */
   string type_name = type.name();
-  if (type_name.find("Mantid") != std::string::npos && type_name.find("EnumeratedString") != std::string::npos) {
+  if (type_name.contains("Mantid") && type_name.contains("EnumeratedString")) {
     return "string";
   }
   return type.name();

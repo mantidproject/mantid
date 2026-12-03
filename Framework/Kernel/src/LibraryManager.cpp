@@ -98,9 +98,7 @@ bool LibraryManagerImpl::shouldBeLoaded(const std::string &filename, const std::
  * @param filename The filename of the library, i.e no directory
  * @return True if the library has been seen before
  */
-bool LibraryManagerImpl::isLoaded(const std::string &filename) const {
-  return m_openedLibs.find(filename) != m_openedLibs.cend();
-}
+bool LibraryManagerImpl::isLoaded(const std::string &filename) const { return m_openedLibs.contains(filename); }
 
 /**
  * Returns true if the name contains one of the strings given in the
@@ -114,7 +112,7 @@ bool LibraryManagerImpl::isLoaded(const std::string &filename) const {
  */
 bool LibraryManagerImpl::isExcluded(const std::string &filename, const std::vector<std::string> &excludes) const {
   return std::any_of(excludes.cbegin(), excludes.cend(),
-                     [&filename](const auto exclude) { return filename.find(exclude) != std::string::npos; });
+                     [&filename](const auto exclude) { return filename.contains(exclude); });
 }
 
 /**

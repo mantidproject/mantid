@@ -5,18 +5,17 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ParameterMap.h"
-#include "MantidGeometry/IDetector.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
+#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
-#include "MantidKernel/Cache.h"
 #include "MantidKernel/Logger.h"
 #include "MantidKernel/MultiThreaded.h"
 #include "MantidNexus/NexusFile.h"
-#include <boost/algorithm/string.hpp>
 #include <cstring>
 #include <numeric>
 
@@ -31,6 +30,15 @@ using Kernel::Quat;
 using Kernel::V3D;
 
 namespace {
+/// The root of the unparametrized tree a component belongs to
+const IComponent *baseRoot(const IComponent &comp) {
+  const IComponent *root = comp.getBaseComponent();
+  while (auto const parent = root->getBareParent()) {
+    root = parent;
+  }
+  return root;
+}
+
 // names of common parameter types
 const std::string POS_PARAM_NAME = "pos";
 const std::string POSX_PARAM_NAME = "x";
@@ -54,6 +62,13 @@ const std::string SCALE_PARAM_NAME = "sca";
 // static logger reference
 Kernel::Logger g_log("ParameterMap");
 
+/// A detached map has no index domain for a component index to refer to
+void checkIsAttached(bool const attached) {
+  if (!attached)
+    throw std::logic_error("ParameterMap: cannot add a parameter by component index before the map is attached to "
+                           "an instrument");
+}
+
 void checkIsNotMaskingParameter(const std::string &name) {
   if (name == std::string("masked"))
     throw std::runtime_error("Masking data (\"masked\") cannot be stored in "
@@ -63,21 +78,88 @@ void checkIsNotMaskingParameter(const std::string &name) {
 /**
  * Default constructor
  */
-ParameterMap::ParameterMap()
-    : m_cacheLocMap(std::make_unique<Kernel::Cache<const ComponentID, Kernel::V3D>>()),
-      m_cacheRotMap(std::make_unique<Kernel::Cache<const ComponentID, Kernel::Quat>>()) {}
+ParameterMap::ParameterMap() : m_parameterInfo(std::make_shared<ParameterInfo>()) {}
 
 ParameterMap::ParameterMap(const ParameterMap &other)
-    : m_parameterFileNames(other.m_parameterFileNames), m_map(other.m_map),
-      m_cacheLocMap(std::make_unique<Kernel::Cache<const ComponentID, Kernel::V3D>>(*other.m_cacheLocMap)),
-      m_cacheRotMap(std::make_unique<Kernel::Cache<const ComponentID, Kernel::Quat>>(*other.m_cacheRotMap)),
+    // The store is deep-copied, not shared: a copied ParameterMap is an independent map, and
+    // sharing would make a write through either one visible to the other.
+    : m_parameterFileNames(other.m_parameterFileNames),
+      m_parameterInfo(std::make_shared<ParameterInfo>(*other.m_parameterInfo)), m_domain(other.m_domain),
       m_instrument(other.m_instrument) {
-  if (m_instrument)
-    std::tie(m_componentInfo, m_detectorInfo) = m_instrument->makeBeamline(*this, &other);
+  // Deliberately does NOT rebuild the beamline. That is now ExperimentInfo's job, via rebuildBeamlineFrom()
+}
+
+void ParameterMap::rebuildBeamlineFrom(const ParameterMap &source) {
+  if (!m_instrument) {
+    return;
+  }
+  auto [newComponentInfo, newDetectorInfo] = m_instrument->makeBeamline(*this, &source);
+  m_componentInfo = std::move(newComponentInfo);
+  m_detectorInfo = std::move(newDetectorInfo);
+  // Deliberately does NOT adopt m_componentInfo's store here, unlike setInstrument().
+  // This map was copy-constructed and therefore already holds its own deep copy of the parameters
+  // The metadata is read-only and refers to nothing in the source map, so it can be shared rather
+  // than rebuilt, which would walk the physical instrument again on every workspace copy.
+  if (source.m_instrumentMetadata) {
+    m_instrumentMetadata = source.m_instrumentMetadata;
+  } else {
+    buildInstrumentMetadata();
+  }
 }
 
 // Defined as default in source for forward declaration with std::unique_ptr.
 ParameterMap::~ParameterMap() = default;
+
+//--------------------------------------------------------------------------------------------
+// Component pointer <-> component index translation
+//--------------------------------------------------------------------------------------------
+
+size_t ParameterMap::indexOf(const IComponent *comp) const {
+  // A detached map has no instrument, so no component's root matches it
+  return comp && baseRoot(*comp) == m_domain ? comp->index() : ComponentInfo::invalidIndex;
+}
+
+size_t ParameterMap::indexForWrite(const IComponent *comp) {
+  size_t result = indexOf(comp);
+  if (comp && result == ComponentInfo::invalidIndex) {
+    if (!m_domain) {
+      throw std::logic_error("ParameterMap: cannot add a parameter to component '" + comp->getFullName() +
+                             "' before the map is attached to an instrument");
+    }
+    throw std::invalid_argument("ParameterMap: cannot add a parameter to component '" + comp->getFullName() +
+                                "', which is not part of the instrument this map belongs to");
+  }
+  return result;
+}
+
+std::string ParameterMap::componentName(const size_t index) const { return componentInfo().name(index); }
+
+std::string ParameterMap::componentFullName(const size_t index) const { return componentInfo().fullName(index); }
+
+std::vector<ParameterMap::Entry> ParameterMap::entries() const {
+  std::vector<Entry> result;
+  result.reserve(m_parameterInfo->size());
+  for (auto const &[index, parameters] : *m_parameterInfo) {
+    for (auto const &[parameterName, parameter] : parameters) {
+      static_cast<void>(parameterName);
+      result.emplace_back(index, parameter);
+    }
+  }
+  return result;
+}
+
+//--------------------------------------------------------------------------------------------
+
+std::shared_ptr<ParameterInfo> ParameterMap::rekey(const Instrument &domain) {
+  if (&domain == m_domain) {
+    return m_parameterInfo;
+  }
+  // Start afresh in this instrument's index domain, so that this map and the ComponentInfo built alongside it
+  // share one set of parameters from here on
+  m_parameterInfo = std::make_shared<ParameterInfo>();
+  m_domain = &domain;
+  return m_parameterInfo;
+}
 
 /**
  * Return string to be inserted into the parameter map
@@ -140,11 +222,11 @@ bool ParameterMap::operator==(const ParameterMap &rhs) const { return diff(rhs, 
  *  or empty string if no description found.
  */
 const std::string ParameterMap::getDescription(const std::string &compName, const std::string &name) const {
-  pmap_cit it;
   std::string result;
-  for (it = m_map.begin(); it != m_map.end(); ++it) {
-    if (compName == it->first->getName()) {
-      std::shared_ptr<Parameter> param = get(it->first, name);
+  for (auto const &[index, parameters] : *m_parameterInfo) {
+    static_cast<void>(parameters);
+    if (compName == componentName(index)) {
+      std::shared_ptr<Parameter> const param = m_parameterInfo->get(index, name);
       if (param) {
         result = param->getDescription();
         if (!result.empty())
@@ -162,11 +244,11 @@ const std::string ParameterMap::getDescription(const std::string &compName, cons
  *  or empty string if no description found.
  */
 const std::string ParameterMap::getShortDescription(const std::string &compName, const std::string &name) const {
-  pmap_cit it;
   std::string result;
-  for (it = m_map.begin(); it != m_map.end(); ++it) {
-    if (compName == it->first->getName()) {
-      std::shared_ptr<Parameter> param = get(it->first, name);
+  for (auto const &[index, parameters] : *m_parameterInfo) {
+    static_cast<void>(parameters);
+    if (compName == componentName(index)) {
+      std::shared_ptr<Parameter> const param = m_parameterInfo->get(index, name);
       if (param) {
         result = param->getShortDescription();
         if (!result.empty())
@@ -227,16 +309,21 @@ const std::string ParameterMap::diff(const ParameterMap &rhs, const bool &firstD
   }
 
   // The map is unordered and the key is only valid at runtime. The
-  // asString method turns the ComponentIDs to full-qualified name identifiers
+  // asString method turns the components to full-qualified name identifiers
   // so we will use the same approach to compare them
 
   std::unordered_multimap<std::string, Parameter_sptr> thisMap, rhsMap;
-  for (auto &mappair : this->m_map) {
-    thisMap.emplace(mappair.first->getFullName(), mappair.second);
-  }
-  for (auto &mappair : rhs.m_map) {
-    rhsMap.emplace(mappair.first->getFullName(), mappair.second);
-  }
+  auto const byFullName = [](ParameterMap const &map, std::unordered_multimap<std::string, Parameter_sptr> &result) {
+    for (auto const &[index, parameters] : *map.m_parameterInfo) {
+      auto const fullName = map.componentFullName(index);
+      for (auto const &[parameterName, parameter] : parameters) {
+        static_cast<void>(parameterName);
+        result.emplace(fullName, parameter);
+      }
+    }
+  };
+  byFullName(*this, thisMap);
+  byFullName(rhs, rhsMap);
 
   std::stringstream strOutput;
   for (auto thisIt = thisMap.cbegin(); thisIt != thisMap.cend(); ++thisIt) {
@@ -298,17 +385,8 @@ const std::string ParameterMap::diff(const ParameterMap &rhs, const bool &firstD
  */
 void ParameterMap::clearParametersByName(const std::string &name) {
   checkIsNotMaskingParameter(name);
-  // Key is component ID so have to search through whole lot
-  for (auto itr = m_map.begin(); itr != m_map.end();) {
-    if (itr->second->name() == name) {
-      PARALLEL_CRITICAL(unsafe_erase) { itr = m_map.unsafe_erase(itr); }
-    } else {
-      ++itr;
-    }
-  }
-  // Check if the caches need invalidating
-  if (name == pos() || name == rot())
-    clearPositionSensitiveCaches();
+  // The erase is guarded at whole operation granularity rather than per element.
+  PARALLEL_CRITICAL(unsafe_erase) { m_parameterInfo->clearParametersByName(name); }
 }
 
 /**
@@ -318,20 +396,9 @@ void ParameterMap::clearParametersByName(const std::string &name) {
  */
 void ParameterMap::clearParametersByName(const std::string &name, const IComponent *comp) {
   checkIsNotMaskingParameter(name);
-  if (!m_map.empty()) {
-    const ComponentID id = comp->getComponentID();
-    auto itrs = m_map.equal_range(id);
-    for (auto it = itrs.first; it != itrs.second;) {
-      if (it->second->name() == name) {
-        PARALLEL_CRITICAL(unsafe_erase) { it = m_map.unsafe_erase(it); }
-      } else {
-        ++it;
-      }
-    }
-
-    // Check if the caches need invalidating
-    if (name == pos() || name == rot())
-      clearPositionSensitiveCaches();
+  const size_t index = indexOf(comp);
+  if (index != ComponentInfo::invalidIndex) {
+    PARALLEL_CRITICAL(unsafe_erase) { m_parameterInfo->clearParametersByName(index, name); }
   }
 }
 
@@ -361,34 +428,31 @@ void ParameterMap::add(const std::string &type, const IComponent *comp, const st
  */
 void ParameterMap::add(const IComponent *comp, const std::shared_ptr<Parameter> &par,
                        const std::string *const pDescription) {
-  if (!par)
+  // indexForWrite() allocates an index for a component this map has not seen before; everything
+  // else is the index-addressed overload's job.
+  add(indexForWrite(comp), par, pDescription);
+}
+
+void ParameterMap::add(const size_t componentIndex, const std::shared_ptr<Parameter> &par,
+                       const std::string *const pDescription) {
+  checkIsAttached(m_domain != nullptr);
+  if (!par || componentIndex == ComponentInfo::invalidIndex)
     return;
   checkIsNotMaskingParameter(par->name());
   if (pDescription)
     par->setDescription(*pDescription);
 
-  auto existing_par = positionOf(comp, par->name().c_str(), "");
-  // As this is only an add method it should really throw if it already
-  // exists.
-  // However, this is old behavior and many things rely on this actually be
-  // an
-  // add/replace-style function
-  if (existing_par != m_map.end()) {
-    std::atomic_store(&(existing_par->second), par);
-  } else {
-// When using Clang & Linux, TBB 4.4 doesn't detect C++11 features.
-// https://software.intel.com/en-us/forums/intel-threading-building-blocks/topic/641658
-#if defined(__clang__) && !defined(__APPLE__)
-#define CLANG_ON_LINUX true
-#else
-#define CLANG_ON_LINUX false
-#endif
-#if TBB_VERSION_MAJOR >= 4 && TBB_VERSION_MINOR >= 4 && !CLANG_ON_LINUX
-    m_map.emplace(comp->getComponentID(), par);
-#else
-    m_map.insert(std::make_pair(comp->getComponentID(), par));
-#endif
-  }
+  // As this is only an add method it should really throw if it already exists. However, this
+  // is old behavior and many things rely on this actually being an add/replace-style function
+  // -- ParameterInfo::add() implements exactly that, including the case-insensitive name match.
+  m_parameterInfo->add(componentIndex, par);
+}
+
+void ParameterMap::add(const std::string &type, const size_t componentIndex, const std::string &name,
+                       const std::string &value, const std::string *const pDescription, const std::string &pVisible) {
+  auto param = ParameterFactory::create(type, name, pVisible);
+  param->fromString(value);
+  add(componentIndex, param, pDescription);
 }
 
 /** Add a fitting parameter, deduplicating by (name, fittingFunction) instead of name alone.
@@ -408,7 +472,16 @@ void ParameterMap::add(const IComponent *comp, const std::shared_ptr<Parameter> 
 void ParameterMap::addFittingParameter(const IComponent *comp, const std::string &name,
                                        const std::string &fittingFunction, const std::string &value,
                                        const std::string *const pDescription, const std::string &pVisible) {
+  addFittingParameter(indexForWrite(comp), name, fittingFunction, value, pDescription, pVisible);
+}
+
+void ParameterMap::addFittingParameter(const size_t componentIndex, const std::string &name,
+                                       const std::string &fittingFunction, const std::string &value,
+                                       const std::string *const pDescription, const std::string &pVisible) {
+  checkIsAttached(m_domain != nullptr);
   checkIsNotMaskingParameter(name);
+  if (componentIndex == ComponentInfo::invalidIndex)
+    return;
   auto param = ParameterFactory::create("fitting", name, pVisible);
   param->fromString(value);
   if (pDescription)
@@ -416,35 +489,10 @@ void ParameterMap::addFittingParameter(const IComponent *comp, const std::string
 
   // Look for an existing fitting parameter on this component with the same name AND the same
   // embedded function; only that one should be replaced.
-  if (!m_map.empty()) {
-    const ComponentID id = comp->getComponentID();
-    auto it_found = m_map.find(id);
-    if (it_found != m_map.end()) {
-      auto itrs = m_map.equal_range(id);
-      for (auto itr = itrs.first; itr != itrs.second; ++itr) {
-        const auto &existing = itr->second;
-        if (existing->type() == "fitting" && strcasecmp(existing->nameAsCString(), name.c_str()) == 0) {
-          try {
-            if (existing->value<FitParameter>().getFunction() == fittingFunction) {
-              g_log.debug() << "addFittingParameter: [replace] matched existing (name='" << name << "', function='"
-                            << fittingFunction << "') on component '" << comp->getName() << "'; overwriting in place\n";
-              std::atomic_store(&(itr->second), param);
-              return;
-            }
-          } catch (...) {
-            // Not a FitParameter value despite the type tag
-            g_log.debug() << "addFittingParameter: [skip-match] existing 'fitting' entry (name='" << name
-                          << "') on component '" << comp->getName()
-                          << "' did not hold a FitParameter value; ignoring it and continuing search\n";
-          }
-        }
-      }
-    }
-  }
-
-  g_log.debug() << "addFittingParameter: [insert] no existing match for (name='" << name << "', function='"
-                << fittingFunction << "') on component '" << comp->getName() << "'; adding new entry\n";
-  m_map.insert({comp->getComponentID(), param});
+  // ParameterInfo applies that rule and reports which of the two happened.
+  const bool replaced = m_parameterInfo->addFittingParameter(componentIndex, param, fittingFunction);
+  g_log.debug() << "addFittingParameter: [" << (replaced ? "replace" : "insert") << "] (name='" << name
+                << "', function='" << fittingFunction << "') on component index " << componentIndex << '\n';
 }
 
 /** Create or adjust "pos" parameter for a component
@@ -487,8 +535,6 @@ void ParameterMap::addPositionCoordinate(const IComponent *comp, const std::stri
     return;
   }
 
-  // clear the position cache
-  clearPositionSensitiveCaches();
   // finally add or update "pos" parameter
   addV3D(comp, pos(), position, pDescription);
 }
@@ -539,9 +585,6 @@ void ParameterMap::addRotationParam(const IComponent *comp, const std::string &n
     g_log.warning() << "addRotationParam() called with unrecognized coordinate symbol: " << name;
     return;
   }
-
-  // clear the position cache
-  clearPositionSensitiveCaches();
 
   // finally add or update "pos" parameter
   addQuat(comp, rot(), quat, pDescription);
@@ -643,18 +686,9 @@ void ParameterMap::forceUnsafeSetMasked(const IComponent *comp, bool value) {
   auto typedParam = std::dynamic_pointer_cast<ParameterType<bool>>(param);
   typedParam->setValue(value);
 
-// When using Clang & Linux, TBB 4.4 doesn't detect C++11 features.
-// https://software.intel.com/en-us/forums/intel-threading-building-blocks/topic/641658
-#if defined(__clang__) && !defined(__APPLE__)
-#define CLANG_ON_LINUX true
-#else
-#define CLANG_ON_LINUX false
-#endif
-#if TBB_VERSION_MAJOR >= 4 && TBB_VERSION_MINOR >= 4 && !CLANG_ON_LINUX
-  m_map.emplace(comp->getComponentID(), param);
-#else
-  m_map.insert(std::make_pair(comp->getComponentID(), param));
-#endif
+  // insert() rather than add(): "masked" is rejected by checkIsNotMaskingParameter() on every
+  // normal path, so this bypasses the add/replace lookup exactly as the raw insert did before.
+  m_parameterInfo->insert(indexForWrite(comp), param);
 }
 
 /**
@@ -682,7 +716,6 @@ void ParameterMap::addString(const IComponent *comp, const std::string &name, co
 void ParameterMap::addV3D(const IComponent *comp, const std::string &name, const std::string &value,
                           const std::string *const pDescription) {
   add(pV3D(), comp, name, value, pDescription);
-  clearPositionSensitiveCaches();
 }
 
 /**
@@ -696,7 +729,6 @@ void ParameterMap::addV3D(const IComponent *comp, const std::string &name, const
 void ParameterMap::addV3D(const IComponent *comp, const std::string &name, const V3D &value,
                           const std::string *const pDescription) {
   add(pV3D(), comp, name, value, pDescription);
-  clearPositionSensitiveCaches();
 }
 
 /**
@@ -710,7 +742,6 @@ void ParameterMap::addV3D(const IComponent *comp, const std::string &name, const
 void ParameterMap::addQuat(const IComponent *comp, const std::string &name, const Quat &value,
                            const std::string *const pDescription) {
   add(pQuat(), comp, name, value, pDescription);
-  clearPositionSensitiveCaches();
 }
 
 /**
@@ -734,18 +765,8 @@ bool ParameterMap::contains(const IComponent *comp, const std::string &name, con
  */
 bool ParameterMap::contains(const IComponent *comp, const char *name, const char *type) const {
   checkIsNotMaskingParameter(name);
-  if (m_map.empty())
-    return false;
-  const ComponentID id = comp->getComponentID();
-  std::pair<pmap_cit, pmap_cit> components = m_map.equal_range(id);
-  bool anytype = (strlen(type) == 0);
-  for (auto itr = components.first; itr != components.second; ++itr) {
-    const auto &param = itr->second;
-    if (strcasecmp(param->nameAsCString(), name) == 0 && (anytype || param->type() == type)) {
-      return true;
-    }
-  }
-  return false;
+  const size_t index = indexOf(comp);
+  return index != ComponentInfo::invalidIndex && m_parameterInfo->contains(index, name, type);
 }
 
 /**
@@ -755,21 +776,18 @@ bool ParameterMap::contains(const IComponent *comp, const char *name, const char
  */
 bool ParameterMap::contains(const IComponent *comp, const Parameter &parameter) const {
   checkIsNotMaskingParameter(parameter.name());
-  if (m_map.empty() || !comp)
+  const size_t index = indexOf(comp);
+  if (index == ComponentInfo::invalidIndex)
     return false;
 
-  const ComponentID id = comp->getComponentID();
-  auto it_found = m_map.find(id);
-  if (it_found != m_map.end()) {
-    auto itrs = m_map.equal_range(id);
-    for (auto itr = itrs.first; itr != itrs.second; ++itr) {
-      const Parameter_sptr &param = itr->second;
-      if (*param == parameter)
-        return true;
-    }
-    return false;
-  } else
-    return false;
+  // Compares whole Parameter objects (name, type and value), not just the name, so every
+  // parameter on the component has to be examined rather than looked up by name.
+  for (auto const &[storedName, param] : m_parameterInfo->parameters(index)) {
+    static_cast<void>(storedName);
+    if (param && *param == parameter)
+      return true;
+  }
+  return false;
 }
 
 /** Return a named parameter of a given type
@@ -791,72 +809,8 @@ Parameter_sptr ParameterMap::get(const IComponent *comp, const std::string &name
  */
 std::shared_ptr<Parameter> ParameterMap::get(const IComponent *comp, const char *name, const char *type) const {
   checkIsNotMaskingParameter(name);
-  Parameter_sptr result;
-  if (!comp)
-    return result;
-
-  auto itr = positionOf(comp, name, type);
-  if (itr != m_map.end())
-    result = std::atomic_load(&itr->second);
-  return result;
-}
-
-/** Return an iterator pointing to a named parameter of a given type.
- * @param comp :: Component to which parameter is related
- * @param name :: Parameter name
- * @param type :: An optional type string. If empty, any type is returned
- * @returns The iterator parameter of the given type if it exists or a NULL
- * shared pointer if not
- */
-component_map_it ParameterMap::positionOf(const IComponent *comp, const char *name, const char *type) {
-  auto result = m_map.end();
-  if (!comp)
-    return result;
-  const bool anytype = (strlen(type) == 0);
-  if (!m_map.empty()) {
-    const ComponentID id = comp->getComponentID();
-    auto it_found = m_map.find(id);
-    if (it_found != m_map.end()) {
-      auto itrs = m_map.equal_range(id);
-      for (auto itr = itrs.first; itr != itrs.second; ++itr) {
-        const auto &param = itr->second;
-        if (strcasecmp(param->nameAsCString(), name) == 0 && (anytype || param->type() == type)) {
-          result = itr;
-          break;
-        }
-      }
-    }
-  }
-  return result;
-}
-
-/** Return a const iterator pointing to a named parameter of a given type.
- * @param comp :: Component to which parameter is related
- * @param name :: Parameter name
- * @param type :: An optional type string. If empty, any type is returned
- * @returns The iterator parameter of the given type if it exists or a NULL
- * shared pointer if not
- */
-component_map_cit ParameterMap::positionOf(const IComponent *comp, const char *name, const char *type) const {
-  auto result = m_map.end();
-  if (!comp)
-    return result;
-  const bool anytype = (strlen(type) == 0);
-  if (!m_map.empty()) {
-    const ComponentID id = comp->getComponentID();
-    auto it_found = m_map.find(id);
-    if (it_found != m_map.end()) {
-      auto itrs = m_map.equal_range(id);
-      for (auto itr = itrs.first; itr != itrs.second; ++itr) {
-        const auto &param = itr->second;
-        if (strcasecmp(param->nameAsCString(), name) == 0 && (anytype || param->type() == type)) {
-          result = itr;
-          break;
-        }
-      }
-    }
-  }
-  return result;
+  const size_t index = indexOf(comp);
+  return index == ComponentInfo::invalidIndex ? Parameter_sptr() : m_parameterInfo->get(index, name, type);
 }
 
 /** Look for a parameter in the given component by the type of the parameter.
@@ -865,22 +819,8 @@ component_map_cit ParameterMap::positionOf(const IComponent *comp, const char *n
  * @returns The typed parameter if it exists or a NULL shared pointer if not
  */
 Parameter_sptr ParameterMap::getByType(const IComponent *comp, const std::string &type) const {
-  Parameter_sptr result;
-  if (!m_map.empty()) {
-    const ComponentID id = comp->getComponentID();
-    auto it_found = m_map.find(id);
-    if (it_found != m_map.end() && it_found->first) {
-      auto itrs = m_map.equal_range(id);
-      for (auto itr = itrs.first; itr != itrs.second; ++itr) {
-        const auto &param = itr->second;
-        if (strcasecmp(param->type().c_str(), type.c_str()) == 0) {
-          result = std::atomic_load(&param);
-          break;
-        }
-      } // found->firdst
-    } // it_found != m_map.end()
-  } //! m_map.empty()
-  return result;
+  const size_t index = indexOf(comp);
+  return index == ComponentInfo::invalidIndex ? Parameter_sptr() : m_parameterInfo->getByType(index, type);
 }
 
 /** Looks recursively upwards in the component tree for the first instance of a
@@ -955,7 +895,7 @@ Parameter_sptr ParameterMap::getRecursive(const IComponent *comp, const char *na
 Parameter_sptr ParameterMap::getRecursiveFittingParameter(const IComponent *comp, const std::string &name,
                                                           const std::string &fittingFunction) const {
   checkIsNotMaskingParameter(name);
-  if (!comp || m_map.empty())
+  if (!comp || m_parameterInfo->empty())
     return Parameter_sptr();
 
   // Walk up the component tree using a raw pointer. Wrapping the externally-owned
@@ -964,16 +904,14 @@ Parameter_sptr ParameterMap::getRecursiveFittingParameter(const IComponent *comp
   const IComponent *current = comp;
   std::shared_ptr<const IComponent> parent;
   while (current != nullptr) {
-    const ComponentID id = current->getComponentID();
-    auto it_found = m_map.find(id);
-    if (it_found != m_map.end()) {
-      auto itrs = m_map.equal_range(id);
-      for (auto itr = itrs.first; itr != itrs.second; ++itr) {
-        const auto &param = itr->second;
+    const size_t index = indexOf(current);
+    if (index != ComponentInfo::invalidIndex) {
+      for (auto const &[storedName, param] : m_parameterInfo->parameters(index)) {
+        static_cast<void>(storedName);
         if (param->type() == "fitting" && strcasecmp(param->nameAsCString(), name.c_str()) == 0) {
           try {
             if (param->value<FitParameter>().getFunction() == fittingFunction) {
-              return std::atomic_load(&itr->second);
+              return param;
             }
           } catch (...) {
             // Not a FitParameter value despite the type tag, keep looking.
@@ -1013,19 +951,8 @@ std::string ParameterMap::getString(const IComponent *comp, const std::string &n
  * @returns A set of names of parameters for the given component
  */
 std::set<std::string> ParameterMap::names(const IComponent *comp) const {
-  std::set<std::string> paramNames;
-  const ComponentID id = comp->getComponentID();
-  auto it_found = m_map.find(id);
-  if (it_found == m_map.end()) {
-    return paramNames;
-  }
-
-  auto itrs = m_map.equal_range(id);
-  for (auto it = itrs.first; it != itrs.second; ++it) {
-    paramNames.insert(it->second->name());
-  }
-
-  return paramNames;
+  const size_t index = indexOf(comp);
+  return index == ComponentInfo::invalidIndex ? std::set<std::string>() : m_parameterInfo->names(index);
 }
 
 /**
@@ -1035,61 +962,45 @@ std::set<std::string> ParameterMap::names(const IComponent *comp) const {
  * @returns A string containing the contents of the parameter map.
  */
 std::string ParameterMap::asString() const {
+  if (m_parameterInfo->empty()) {
+    return std::string();
+  }
+  return asString(entries(), componentInfo(), detectorInfo());
+}
+
+/**
+ * Return the asString() representation of the given parameters.
+ * @param entries :: The parameters, by component index
+ * @param componentInfo :: The ComponentInfo the component indices refer to
+ * @param detectorInfo :: The DetectorInfo that goes with it
+ * @returns A string containing the parameters.
+ */
+std::string ParameterMap::asString(const std::vector<Entry> &entries, const ComponentInfo &componentInfo,
+                                   const DetectorInfo &detectorInfo) {
   std::stringstream out;
-  for (const auto &mappair : m_map) {
-    const std::shared_ptr<Parameter> &p = mappair.second;
-    if (p && mappair.first) {
-      const auto *comp = dynamic_cast<const IComponent *>(mappair.first);
-      const auto *det = dynamic_cast<const IDetector *>(comp);
-      if (det) {
-        out << "detID:" << det->getID();
-      } else if (comp) {
-        out << comp->getFullName(); // Use full path name to ensure unambiguous
-                                    // naming
-      }
-      const auto paramVisible = "visible:" + std::string(p->visible() == 1 ? "true" : "false");
-      out << ';' << p->type() << ';' << p->name() << ';' << p->asString() << ';' << paramVisible << '|';
+  for (auto const &[index, p] : entries) {
+    if (p) {
+      // Identify the component: a detector by its ID, anything else by its full path name, which
+      // is unambiguous
+      const std::string component = componentInfo.isDetector(index)
+                                        ? "detID:" + std::to_string(detectorInfo.detectorIDs()[index])
+                                        : componentInfo.fullName(index);
+      out << asStringEntry(component, *p);
     }
   }
   return out.str();
 }
 
 /**
- * Clears the location, rotation & bounding box caches
+ * Return the asString() representation of one parameter.
+ * @param component :: The component, as "detID:id-value" for a detector or its full name otherwise
+ * @param parameter :: The parameter
+ * @returns The entry, including its terminating '|'
  */
-void ParameterMap::clearPositionSensitiveCaches() {
-  m_cacheLocMap->clear();
-  m_cacheRotMap->clear();
-}
-
-/// Sets a cached location on the location cache
-/// @param comp :: The Component to set the location of
-/// @param location :: The location
-void ParameterMap::setCachedLocation(const IComponent *comp, const V3D &location) const {
-  m_cacheLocMap->setCache(comp->getComponentID(), location);
-}
-
-/// Attempts to retrieve a location from the location cache
-/// @param comp :: The Component to find the location of
-/// @param location :: If the location is found it's value will be set here
-/// @returns true if the location is in the map, otherwise false
-bool ParameterMap::getCachedLocation(const IComponent *comp, V3D &location) const {
-  return m_cacheLocMap->getCache(comp->getComponentID(), location);
-}
-
-/// Sets a cached rotation on the rotation cache
-/// @param comp :: The Component to set the rotation of
-/// @param rotation :: The rotation as a quaternion
-void ParameterMap::setCachedRotation(const IComponent *comp, const Quat &rotation) const {
-  m_cacheRotMap->setCache(comp->getComponentID(), rotation);
-}
-
-/// Attempts to retrieve a rotation from the rotation cache
-/// @param comp :: The Component to find the rotation of
-/// @param rotation :: If the rotation is found it's value will be set here
-/// @returns true if the rotation is in the map, otherwise false
-bool ParameterMap::getCachedRotation(const IComponent *comp, Quat &rotation) const {
-  return m_cacheRotMap->getCache(comp->getComponentID(), rotation);
+std::string ParameterMap::asStringEntry(const std::string &component, const Parameter &parameter) {
+  const auto paramVisible = "visible:" + std::string(parameter.visible() == 1 ? "true" : "false");
+  return component + ';' + parameter.type() + ';' + parameter.name() + ';' + parameter.asString() + ';' + paramVisible +
+         '|';
 }
 
 /**
@@ -1102,24 +1013,22 @@ bool ParameterMap::getCachedRotation(const IComponent *comp, Quat &rotation) con
 void ParameterMap::copyFromParameterMap(const IComponent *oldComp, const IComponent *newComp,
                                         const ParameterMap *oldPMap) {
 
-  auto oldParameterNames = oldPMap->names(oldComp);
+  auto const oldParameterNames = oldPMap->names(oldComp);
+  const size_t newIndex = indexForWrite(newComp);
   for (const auto &oldParameterName : oldParameterNames) {
-    Parameter_sptr thisParameter = oldPMap->get(oldComp, oldParameterName);
-// Insert the fetched parameter in the m_map
-#if TBB_VERSION_MAJOR >= 4 && TBB_VERSION_MINOR >= 4 && !CLANG_ON_LINUX
-    m_map.emplace(newComp->getComponentID(), std::move(thisParameter));
-#else
-    m_map.insert(std::make_pair(newComp->getComponentID(), std::move(thisParameter)));
-#endif
+    // insert() rather than add(), matching the raw insert this replaced: names() has already
+    // deduplicated, so no add/replace lookup is wanted here.
+    m_parameterInfo->insert(newIndex, oldPMap->get(oldComp, oldParameterName));
   }
 }
 
 //--------------------------------------------------------------------------------------------
-/** Save the object to an open NeXus file.
+/** Save a parameter map to an open NeXus file.
  * @param file :: open NeXus file
  * @param group :: name of the group to create
+ * @param contents :: the parameter map, as given by asString()
  */
-void ParameterMap::saveNexus(Nexus::File *file, const std::string &group) const {
+void ParameterMap::saveNexus(Nexus::File *file, const std::string &group, const std::string &contents) {
   file->makeGroup(group, "NXnote", true);
   file->putAttr("version", 1);
   file->writeData("author", "");
@@ -1131,8 +1040,7 @@ void ParameterMap::saveNexus(Nexus::File *file, const std::string &group) const 
                                  "|comp-name;param-type;param-name;param-value|"
                                  " for other components.");
   file->writeData("type", "text/plain");
-  std::string s = this->asString();
-  file->writeData("data", s);
+  file->writeData("data", contents);
   file->closeGroup();
 }
 
@@ -1203,11 +1111,12 @@ Geometry::ComponentInfo &ParameterMap::mutableComponentInfo() {
   return *m_componentInfo;
 }
 
-/// Only for use by Detector. Returns a detector index for a detector ID.
-size_t ParameterMap::detectorIndex(const detid_t detID) const { return m_instrument->detectorIndex(detID); }
-
-size_t ParameterMap::componentIndex(const ComponentID componentId) const {
-  return m_componentInfo->indexOf(componentId);
+/// Only for use by ExperimentInfo. Returns a reference to the InstrumentMetadata.
+const Geometry::InstrumentMetadata &ParameterMap::instrumentMetadata() const {
+  if (!m_instrumentMetadata) {
+    throw std::runtime_error("Cannot return reference to NULL InstrumentMetadata");
+  }
+  return *m_instrumentMetadata;
 }
 
 /// Only for use by Instrument. Sets the pointer to the owning instrument.
@@ -1217,6 +1126,7 @@ void ParameterMap::setInstrument(const Instrument *instrument) {
   if (!instrument) {
     m_componentInfo = nullptr;
     m_detectorInfo = nullptr;
+    m_instrumentMetadata = nullptr;
     return;
   }
   if (m_instrument)
@@ -1226,49 +1136,67 @@ void ParameterMap::setInstrument(const Instrument *instrument) {
     throw std::logic_error("ParameterMap::setInstrument must be called with "
                            "base instrument, not a parametrized instrument");
   m_instrument = instrument;
-  if (m_map.empty()) {
-    std::tie(m_componentInfo, m_detectorInfo) = m_instrument->makeBeamlineNew(*this);
-  } else {
-    std::tie(m_componentInfo, m_detectorInfo) = m_instrument->makeBeamline(*this);
+  // Assigned one at a time rather than through std::tie: the members are shared_ptr while
+  // makeBeamline returns unique_ptr, and the conversion is clearer spelled out.
+  auto [newComponentInfo, newDetectorInfo] = m_instrument->makeBeamline(*this);
+  m_componentInfo = std::move(newComponentInfo);
+  m_detectorInfo = std::move(newDetectorInfo);
+  // makeBeamline() called rekey() while building the beamline, so this map and the new
+  // ComponentInfo now share one store. Re-point at it to be certain of that.
+  if (m_componentInfo) {
+    m_parameterInfo = m_componentInfo->sharedParameterInfo();
+    seedLogfileParameters();
   }
+  buildInstrumentMetadata();
+}
+
+/// Copies the instrument definition's logfile parameters into this map's store, by component index.
+/// Only a newly attached map is seeded; a copied map already carries its source's logfile parameters,
+/// including any added since from a parameter file.
+void ParameterMap::seedLogfileParameters() {
+  for (auto const &[key, parameter] : m_instrument->getLogfileCache()) {
+    auto const index = indexOf(key.second);
+    if (index != ComponentInfo::invalidIndex) {
+      m_parameterInfo->addLogfileParameter(index, key.first, parameter);
+    }
+  }
+}
+
+/// Builds m_instrumentMetadata from m_instrument. Requires m_instrument to be set.
+void ParameterMap::buildInstrumentMetadata() {
+  std::shared_ptr<const ComponentInfo> physicalComponentInfo;
+  std::shared_ptr<const DetectorInfo> physicalDetectorInfo;
+  if (const auto &basePhysicalInstrument = m_instrument->getPhysicalInstrument()) {
+    // This map's parameters are keyed by the neutronic instrument's components, so none apply to the
+    // physical one and it is walked unparametrized.
+    InstrumentVisitor visitor(basePhysicalInstrument);
+    visitor.walkInstrument();
+    std::tie(physicalComponentInfo, physicalDetectorInfo) = visitor.makeWrappers();
+  }
+  m_instrumentMetadata = std::make_shared<InstrumentMetadata>(
+      m_instrument->getValidFromDate(), m_instrument->getValidToDate(), m_instrument->getFilename(),
+      m_instrument->getXmlText(), m_instrument->getDefaultView(), m_instrument->getDefaultAxis(), physicalComponentInfo,
+      physicalDetectorInfo);
 }
 
 /** Return memory used by the parameter map, in bytes.
  * @return bytes used.
  */
 size_t ParameterMap::getMemorySize() const {
-  // m_map: tbb::concurrent_unordered_multimap<ComponentID, shared_ptr<Parameter>>
-  // Each node: key + value + ~2 pointers for chaining and bucket slot
-  const size_t n = m_map.size();
-  const size_t mapMem = n * (sizeof(pmap::value_type) + 2 * sizeof(void *));
-  // Count the heap-allocated Parameter objects the shared_ptrs point to.
-  // ParameterMap is a friend of Parameter so private string members are accessible.
-  size_t parameterObjectsMem = 0;
-  for (const auto &entry : m_map) {
-    const auto &param = entry.second;
-    if (param) {
-      parameterObjectsMem += sizeof(Parameter);
-      parameterObjectsMem += param->m_name.capacity();
-      parameterObjectsMem += param->m_type.capacity();
-      parameterObjectsMem += param->m_str_value.capacity();
-      parameterObjectsMem += param->m_description.capacity();
-    }
-  }
+  // The parameters themselves, including the Parameter objects on the heap. Note that the
+  // store may be shared with the owning ComponentInfo, which reports it too, so summing this
+  // with ComponentInfo::getMemorySize() double-counts it.
+  const size_t mapMem = m_parameterInfo->getMemorySize();
   // m_parameterFileNames: vector of strings; sizeof(*this) covers the vector object, count the heap buffer
   const size_t fileNamesMem = m_parameterFileNames.size() * sizeof(std::string) +
                               std::accumulate(m_parameterFileNames.cbegin(), m_parameterFileNames.cend(), size_t{0},
                                               [](size_t acc, const auto &s) { return acc + s.capacity(); });
-  // m_cacheLocMap and m_cacheRotMap: count the heap Cache objects; the internal std::map entries are not
-  // counted because Kernel::Cache::size() is non-const and cannot be called here.
-  const size_t cacheLocMem = m_cacheLocMap ? sizeof(*m_cacheLocMap) : 0;
-  const size_t cacheRotMem = m_cacheRotMap ? sizeof(*m_cacheRotMap) : 0;
   // m_detectorInfo and m_componentInfo: owned by ParameterMap for parametrized instruments
   const size_t detectorInfoMem = m_detectorInfo ? m_detectorInfo->getMemorySize() : 0;
   const size_t componentInfoMem = m_componentInfo ? m_componentInfo->getMemorySize() : 0;
   // m_instrument is a non-owning raw pointer to the base Instrument; its memory is counted in
   // Instrument::getMemorySize() and excluded here to avoid double-counting.
-  return sizeof(*this) + mapMem + parameterObjectsMem + fileNamesMem + cacheLocMem + cacheRotMem + detectorInfoMem +
-         componentInfoMem;
+  return sizeof(*this) + mapMem + fileNamesMem + detectorInfoMem + componentInfoMem;
 }
 
 } // namespace Mantid::Geometry

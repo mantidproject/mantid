@@ -9,6 +9,7 @@
 #include "MantidAPI/FileFinder.h"
 #include "MantidAPI/IMDHistoWorkspace.h"
 #include "MantidAPI/MatrixWorkspace.h"
+#include "MantidDataObjects/DllConfig.h"
 #include "MantidDataObjects/MDBoxFlatTree.h"
 #include "MantidDataObjects/MDEvent.h"
 #include "MantidKernel/ConfigService.h"
@@ -122,7 +123,7 @@ bool BoxControllerNeXusIO::openFile(const std::string &fileName, const std::stri
 
   std::lock_guard<std::mutex> _lock(m_fileMutex);
   m_ReadOnly = true;
-  if (mode.find('w') != std::string::npos || mode.find('W') != std::string::npos) {
+  if (mode.contains('w') || mode.contains('W')) {
     m_ReadOnly = false;
   }
 
@@ -148,7 +149,7 @@ bool BoxControllerNeXusIO::openFile(const std::string &fileName, const std::stri
   // we are in MD workspace Class  group now
   std::map<std::string, std::string> groupEntries;
   m_File->getEntries(groupEntries);
-  if (groupEntries.find(g_EventGroupName) != groupEntries.end()) // yes, open it
+  if (groupEntries.contains(g_EventGroupName)) // yes, open it
     OpenAndCheckEventGroup();
   else // create and open it
     CreateEventGroup();
@@ -226,7 +227,7 @@ void BoxControllerNeXusIO::prepareNxSToWrite_CurVersion() {
   std::string EventData("event_data");
   std::map<std::string, std::string> groupEntries;
   m_File->getEntries(groupEntries);
-  if (groupEntries.find(EventData) != groupEntries.end()) // yes, open it
+  if (groupEntries.contains(EventData)) // yes, open it
   {
     prepareNxSdata_CurVersion();
   } else // no, create it
@@ -302,7 +303,7 @@ void BoxControllerNeXusIO::getDiskBufferFileData() {
 
   std::map<std::string, std::string> groupEntries;
   m_File->getEntries(groupEntries);
-  if (groupEntries.find(g_DBDataName) != groupEntries.end()) // data exist, open it
+  if (groupEntries.contains(g_DBDataName)) // data exist, open it
   {
     // Read the free space blocks in from the existing file
     m_File->readData(g_DBDataName, freeSpaceBlocks);
@@ -414,7 +415,7 @@ void BoxControllerNeXusIO::adjustEventDataBlock(std::vector<FloatOrDouble> &Bloc
                                                 const std::string &accessMode) const {
   // check the validity of accessMode
   const std::vector<std::string> validAccessModes{"READ", "WRITE"};
-  if (std::find(validAccessModes.begin(), validAccessModes.end(), accessMode) == validAccessModes.end())
+  if (!std::ranges::contains(validAccessModes, accessMode))
     throw std::runtime_error("Unknown access mode");
 
   switch (m_EventDataVersion) {
@@ -491,10 +492,10 @@ void BoxControllerNeXusIO::adjustEventDataBlock(std::vector<FloatOrDouble> &Bloc
 }
 
 // explicit instantiations
-template DLLExport void BoxControllerNeXusIO::adjustEventDataBlock<float>(std::vector<float> &Block,
-                                                                          const std::string &accessMode) const;
-template DLLExport void BoxControllerNeXusIO::adjustEventDataBlock<double>(std::vector<double> &Block,
-                                                                           const std::string &accessMode) const;
+template MANTID_DATAOBJECTS_DLL void
+BoxControllerNeXusIO::adjustEventDataBlock<float>(std::vector<float> &Block, const std::string &accessMode) const;
+template MANTID_DATAOBJECTS_DLL void
+BoxControllerNeXusIO::adjustEventDataBlock<double>(std::vector<double> &Block, const std::string &accessMode) const;
 
 template <typename Type>
 void BoxControllerNeXusIO::loadGenericBlock(std::vector<Type> &Block, const uint64_t blockPosition,

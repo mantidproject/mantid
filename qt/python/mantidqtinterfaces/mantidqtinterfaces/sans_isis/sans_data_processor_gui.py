@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-# Mantid Repository : https://github.com/mantidproject/mantid
 #
 # Copyright &copy; 2018 ISIS Rutherford Appleton Laboratory UKRI,
 #   NScD Oak Ridge National Laboratory, European Spallation Source,
@@ -1123,6 +1122,14 @@ class SANSDataProcessorGui(QMainWindow, Ui_SansDataProcessorWindow):
     @use_optimizations.setter
     def use_optimizations(self, value):
         self.use_optimizations_checkbox.setChecked(value)
+
+    @property
+    def clean_up_ads(self):
+        return self.clean_up_ads_checkbox.isChecked()
+
+    @clean_up_ads.setter
+    def clean_up_ads(self, value):
+        self.clean_up_ads_checkbox.setChecked(value)
 
     @property
     def output_mode(self):

@@ -20,6 +20,7 @@
 #include "MantidDataObjects/PeaksWorkspace.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidKernel/BoundedValidator.h"
 #include "MantidKernel/EnabledWhenProperty.h"
@@ -705,7 +706,14 @@ void SCDCalibratePanels2::optimizeBanks(IPeaksWorkspace_sptr pws, const IPeaksWo
     //-- step 4: update the instrument with optimization results
     std::string bn = bankname;
     std::ostringstream calilog;
-    if (pws->getInstrument()->getName().compare("CORELLI") == 0) {
+    // On CORELLI the panel sits one level deeper: bankNN is an empty grouping
+    // node (at the origin, identity rotation) whose sixteenpack child carries
+    // the actual position and orientation. The objective function perturbs
+    // bankNN/sixteenpack (see SCDCalibratePanels2ObjFunc::setPeakWorkspace),
+    // so the same component must be adjusted here for the applied correction
+    // to match the fitted one. Rotating bankNN instead would rotate the panel
+    // about the sample position rather than about its own centre.
+    if (pws->getInstrumentName().compare("CORELLI") == 0) {
       bn.append("/sixteenpack");
     }
     // update instrument for output
@@ -1209,7 +1217,7 @@ void SCDCalibratePanels2::saveXmlFile(const std::string &FileName,
 
   // configure root node
   parafile.put("<xmlattr>.instrument", instrument->getName());
-  parafile.put("<xmlattr>.valid-from", instrument->getValidFromDate().toISO8601String());
+  parafile.put("<xmlattr>.valid-from", pmap.instrumentMetadata().validFromDate().toISO8601String());
 
   // get L1 info for source
   ptree src;

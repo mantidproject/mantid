@@ -28,7 +28,7 @@ using namespace Mantid::Geometry;
 namespace {
 Mantid::Kernel::Logger g_log("CreateGroupingWorkspace");
 
-void removeSpacesFromString(std::string &str) { str.erase(std::remove_if(str.begin(), str.end(), isspace), str.end()); }
+void removeSpacesFromString(std::string &str) { std::erase_if(str, isspace); }
 
 /** Adds the elements of the second vector onto the end of the first vector.
  *
@@ -50,9 +50,7 @@ void extendVectorBy(std::vector<std::string> &vec, const std::vector<std::string
 std::vector<std::string> splitStringBy(const std::string &str, const std::string &delimiter) {
   std::vector<std::string> subStrings;
   boost::split(subStrings, str, boost::is_any_of(delimiter));
-  subStrings.erase(std::remove_if(subStrings.begin(), subStrings.end(),
-                                  [](const std::string &subString) { return subString.empty(); }),
-                   subStrings.cend());
+  std::erase_if(subStrings, [](const std::string &subString) { return subString.empty(); });
   return subStrings;
 }
 
@@ -62,9 +60,7 @@ std::vector<std::string> splitStringBy(const std::string &str, const std::string
  * @param separator The separator to search for.
  * @returns :: True if the string contains the specified separator.
  */
-bool hasSeparator(const std::string &str, const std::string &separator) {
-  return str.find(separator) != std::string::npos;
-}
+bool hasSeparator(const std::string &str, const std::string &separator) { return str.contains(separator); }
 
 /** Returns a vector of detector IDs (in string format) contained within the
  * lower and upper limits of a range.
@@ -420,7 +416,7 @@ std::map<detid_t, int> makeGroupingByNumGroups(const std::string &compName, int 
                                                const Instrument_const_sptr &inst, Progress &prog) {
   std::map<detid_t, int> detIDtoGroup;
 
-  // Get detectors for given instument component
+  // Get detectors for given instrument component
   std::vector<IDetector_const_sptr> detectors;
   inst->getDetectorsInBank(detectors, compName);
   size_t numDetectors = detectors.size();

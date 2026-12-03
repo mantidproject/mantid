@@ -6,6 +6,12 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 
 #include "JobsViewUpdater.h"
+#include "Common/GroupHelper.h"
+#include "MantidAPI/AnalysisDataService.h"
+#include "MantidAPI/MatrixWorkspace.h"
+#include "MantidAPI/Run.h"
+
+#include <algorithm>
 
 namespace MantidQt::CustomInterfaces::ISISReflectometry {
 
@@ -40,6 +46,8 @@ std::optional<size_t> incrementIndex(const Row &row) {
   return lookupIndex.has_value() ? std::optional<size_t>(lookupIndex.value() + 1) : std::nullopt;
 }
 
+} // namespace
+
 std::vector<MantidQt::MantidWidgets::Batch::Cell> cellsFromRow(Row const &row, std::optional<int> precision) {
   auto lookupIndex = incrementIndex(row);
   return std::vector<MantidQt::MantidWidgets::Batch::Cell>(
@@ -52,9 +60,42 @@ std::vector<MantidQt::MantidWidgets::Batch::Cell> cellsFromRow(Row const &row, s
        qRangeCellOrDefault(row.qRange(), row.qRangeOutput(), &RangeInQ::step, precision),
        MantidQt::MantidWidgets::Batch::Cell(optionalToString(row.scaleFactor(), precision)),
        MantidQt::MantidWidgets::Batch::Cell(MantidWidgets::optionsToString(row.reductionOptions())),
-       MantidQt::MantidWidgets::Batch::Cell(optionalToString(lookupIndex, precision))});
+       MantidQt::MantidWidgets::Batch::Cell(optionalToString(lookupIndex, precision)),
+       adjustedAngleCell(row, precision),
+       MantidWidgets::Batch::Cell(optionalToString(row.nominalSpecularPixel(), precision)),
+       MantidWidgets::Batch::Cell(optionalToString(row.actualSpecularPixel(), precision))});
 }
-} // namespace
+
+MantidWidgets::Batch::Cell adjustedAngleCell(Row const &row, std::optional<int> precision) {
+  auto cell = MantidWidgets::Batch::Cell("");
+  cell.setOutput();
+  cell.disableEditing();
+
+  auto const &names = row.reducedWorkspaceNames();
+  auto const &iVsQBinnedNames = names.iVsQBinned();
+  auto const &iVsQNames = names.iVsQ();
+  auto const &iVsLambdaNames = names.iVsLambda();
+
+  if (iVsQBinnedNames.empty() || iVsQNames.empty() || iVsLambdaNames.empty())
+    return cell;
+
+  for (auto const &name : {iVsQBinnedNames[0], iVsQNames[0], iVsLambdaNames[0]}) {
+    auto &ads = Mantid::API::AnalysisDataService::Instance();
+    if (!ads.doesExist(name))
+      continue;
+    auto const members = getMembers(ads.retrieve(name));
+    auto const member = std::find_if(members.cbegin(), members.cend(), [](auto const &workspace) {
+      return workspace && workspace->run().hasProperty("reflectometry_adjusted_theta");
+    });
+    if (member != members.cend()) {
+      cell.setContentText(
+          valueToString((*member)->run().getPropertyAsSingleValue("reflectometry_adjusted_theta"), precision));
+      return cell;
+    }
+  }
+
+  return cell;
+}
 
 void JobsViewUpdater::groupAppended(int groupIndex, Group const &group) {
   m_view.appendChildRowOf(MantidQt::MantidWidgets::Batch::RowLocation(), cellsFromGroup(group, m_view.deadCell()));

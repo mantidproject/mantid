@@ -72,6 +72,13 @@ public:
     do_test_eval_vector(SinCos, 10, -M_PI, M_PI, x, sizeof(x) / sizeof(double));
   }
 
+  void testEvalVector_wrong_p_size_throws() {
+    ChebfunBase base(10, -M_PI, M_PI);
+    const std::vector<double> x{0.0, 1.0};
+    const std::vector<double> p(base.size() - 1, 1.0);
+    TS_ASSERT_THROWS(base.evalVector(x, p), const std::invalid_argument &);
+  }
+
   void test_bestFit_Sin() { do_test_bestFit(Sin, -M_PI, M_PI, 20); }
 
   void test_bestFit_Cos() { do_test_bestFit(Cos, -M_PI, M_PI, 21); }

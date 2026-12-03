@@ -8,10 +8,10 @@
 
 #include "../../../ISISReflectometry/GUI/Batch/RowPreprocessingAlgorithm.h"
 #include "../../../ISISReflectometry/Reduction/IBatch.h"
-#include "../../../ISISReflectometry/Reduction/Instrument.h"
 #include "../../../ISISReflectometry/Reduction/PreviewRow.h"
-#include "../../../ISISReflectometry/TestHelpers/ModelCreationHelper.h"
 #include "MantidAPI/AlgorithmRuntimeProps.h"
+#include "MantidAPI/WorkspaceFactory.h"
+#include "MantidAPI/WorkspaceGroup.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidQtWidgets/Common/BatchAlgorithmRunner.h"
 #include "MockBatch.h"
@@ -23,7 +23,6 @@ using namespace ::testing;
 
 using namespace MantidQt::CustomInterfaces::ISISReflectometry;
 using namespace MantidQt::CustomInterfaces::ISISReflectometry::PreprocessRow;
-using namespace MantidQt::CustomInterfaces::ISISReflectometry::ModelCreationHelper;
 using MantidQt::API::IConfiguredAlgorithm;
 
 class RowPreprocessingAlgorithmTest : public CxxTest::TestSuite {
@@ -55,9 +54,6 @@ public:
     auto row = PreviewRow(inputRuns);
     auto mockAlg = std::make_shared<StubbedPreProcess>();
 
-    auto instrument = makeEmptyInstrument();
-    EXPECT_CALL(batch, instrument()).WillOnce(ReturnRef(instrument));
-
     auto configuredAlg = createConfiguredAlgorithm(batch, row, mockAlg);
     TS_ASSERT_EQUALS(configuredAlg->algorithm(), mockAlg);
     Mantid::API::AlgorithmRuntimeProps expectedProps;
@@ -69,24 +65,6 @@ public:
       return setProps.existsProperty(name) &&
              expectedProps.getPropertyValue(name) == expectedProps.getPropertyValue(name);
     }))
-
-    TS_ASSERT(Mock::VerifyAndClearExpectations(&batch));
-  }
-
-  void test_calibration_properties_forwarded() {
-    auto batch = MockBatch();
-    auto row = PreviewRow(std::vector<std::string>{"12345"});
-    auto mockAlg = std::make_shared<StubbedPreProcess>();
-
-    auto instrument = makeInstrument();
-    EXPECT_CALL(batch, instrument()).WillOnce(ReturnRef(instrument));
-
-    auto configuredAlg = createConfiguredAlgorithm(batch, row, mockAlg);
-    TS_ASSERT_EQUALS(configuredAlg->algorithm(), mockAlg);
-
-    const auto &setProps = configuredAlg->getAlgorithmRuntimeProps();
-    TS_ASSERT(setProps.existsProperty("CalibrationFile"));
-    TS_ASSERT_EQUALS(setProps.getPropertyValue("CalibrationFile"), instrument.calibrationFilePath());
 
     TS_ASSERT(Mock::VerifyAndClearExpectations(&batch));
   }
@@ -103,5 +81,57 @@ public:
     updateRowOnAlgorithmComplete(mockAlg, row);
 
     TS_ASSERT_EQUALS(row.getLoadedWs(), mockWs);
+  }
+
+  void test_row_is_updated_with_workspace_group_on_algorithm_complete() {
+    auto mockAlg = std::make_shared<StubbedPreProcess>();
+    auto group = std::make_shared<Mantid::API::WorkspaceGroup>();
+    group->addWorkspace(WorkspaceCreationHelper::create2DWorkspace(1, 1));
+    Mantid::API::Workspace_sptr output = group;
+    mockAlg->addOutputWorkspace(output);
+    auto row = PreviewRow({});
+
+    updateRowOnAlgorithmComplete(mockAlg, row);
+
+    TS_ASSERT_EQUALS(row.getLoadedWs(), group);
+  }
+
+  void test_empty_workspace_group_output_is_rejected() {
+    auto mockAlg = std::make_shared<StubbedPreProcess>();
+    Mantid::API::Workspace_sptr output = std::make_shared<Mantid::API::WorkspaceGroup>();
+    mockAlg->addOutputWorkspace(output);
+    auto row = PreviewRow({});
+
+    TS_ASSERT_THROWS_EQUALS(updateRowOnAlgorithmComplete(mockAlg, row), std::runtime_error const &e,
+                            std::string(e.what()),
+                            "Unsupported workspace type; expected MatrixWorkspace or WorkspaceGroup of "
+                            "MatrixWorkspaces");
+  }
+
+  void test_workspace_group_with_non_matrix_member_is_rejected() {
+    auto mockAlg = std::make_shared<StubbedPreProcess>();
+    auto group = std::make_shared<Mantid::API::WorkspaceGroup>();
+    group->addWorkspace(WorkspaceCreationHelper::create2DWorkspace(1, 1));
+    group->addWorkspace(Mantid::API::WorkspaceFactory::Instance().createTable());
+    Mantid::API::Workspace_sptr output = group;
+    mockAlg->addOutputWorkspace(output);
+    auto row = PreviewRow({});
+
+    TS_ASSERT_THROWS_EQUALS(updateRowOnAlgorithmComplete(mockAlg, row), std::runtime_error const &e,
+                            std::string(e.what()),
+                            "Unsupported workspace type; expected MatrixWorkspace or WorkspaceGroup of "
+                            "MatrixWorkspaces");
+  }
+
+  void test_non_matrix_workspace_output_is_rejected() {
+    auto mockAlg = std::make_shared<StubbedPreProcess>();
+    Mantid::API::Workspace_sptr output = Mantid::API::WorkspaceFactory::Instance().createTable();
+    mockAlg->addOutputWorkspace(output);
+    auto row = PreviewRow({});
+
+    TS_ASSERT_THROWS_EQUALS(updateRowOnAlgorithmComplete(mockAlg, row), std::runtime_error const &e,
+                            std::string(e.what()),
+                            "Unsupported workspace type; expected MatrixWorkspace or WorkspaceGroup of "
+                            "MatrixWorkspaces");
   }
 };

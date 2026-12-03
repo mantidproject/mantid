@@ -16,6 +16,7 @@
 #include "MantidTypes/Core/DateAndTime.h"
 
 #include <map>
+#include <mutex>
 #include <queue>
 #include <stdexcept>
 #include <string>
@@ -31,12 +32,14 @@ namespace Geometry {
 class ComponentInfo;
 class DetectorInfo;
 class XMLInstrumentParameter;
+class Parameter;
+struct BeamlineRef;
 class ParameterMap;
 class ReferenceFrame;
 class InstrumentVisitor;
 /// Convenience typedef
 using InstrumentParameterCache =
-    std::map<std::pair<std::string, const IComponent *>, std::shared_ptr<XMLInstrumentParameter>>;
+    std::map<std::pair<std::string, const IComponent *>, std::shared_ptr<const XMLInstrumentParameter>>;
 
 /**
 Base Instrument Class.
@@ -70,9 +73,6 @@ public:
   const IDetector *getBaseDetector(const detid_t &detector_id) const;
   bool isMonitor(const detid_t &detector_id) const;
   bool isMonitor(const std::set<detid_t> &detector_ids) const;
-
-  /// Returns a pointer to the geometrical object for the given set of IDs
-  IDetector_const_sptr getDetectorG(const std::set<detid_t> &det_ids) const;
 
   /// Returns a list of Detectors for the given detectors ids
   std::vector<IDetector_const_sptr> getDetectors(const std::vector<detid_t> &det_ids) const;
@@ -141,6 +141,7 @@ public:
   /// Get information about the units used for parameters described in the IDF
   /// and associated parameter files
   std::map<std::string, std::string> &getLogfileUnit() { return m_logfileUnit; }
+  const std::map<std::string, std::string> &getLogfileUnit() const { return m_logfileUnit; }
 
   /// Get the default type of the instrument view. The possible values are:
   /// 3D, CYLINDRICAL_X, CYLINDRICAL_Y, CYLINDRICAL_Z, SPHERICAL_X, SPHERICAL_Y,
@@ -197,6 +198,8 @@ public:
   /// Set reference Frame
   void setReferenceFrame(std::shared_ptr<ReferenceFrame> frame);
   /// Get refernce Frame
+  [[deprecated("Instrument::getReferenceFrame is deprecated in Mantid 7.1."
+               "Either use ExperimentInfo::getReferenceFrame or ComponentInfo::referenceFrame.")]]
   std::shared_ptr<const ReferenceFrame> getReferenceFrame() const;
 
   /// To determine whether the instrument contains elements of some type
@@ -213,14 +216,16 @@ public:
 
   bool isMonitorViaIndex(const size_t index) const;
   size_t detectorIndex(const detid_t detID) const;
-  std::shared_ptr<ParameterMap> makeLegacyParameterMap() const;
+  /// The parameters in their legacy form, by component index, as ParameterMap::Entry
+  std::vector<std::pair<size_t, std::shared_ptr<Parameter>>> legacyParameters() const;
 
   bool isEmptyInstrument() const;
 
   void parseTreeAndCacheBeamline();
   std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
   makeBeamline(ParameterMap &pmap, const ParameterMap *source = nullptr) const;
-  std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeBeamlineNew(ParameterMap &pmap) const;
+  std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeBaseBeamline() const;
+  static std::unique_ptr<Instrument> fromBeamline(BeamlineRef const &beamline);
 
   /// Get the footprint in memory in bytes.
   size_t getMemorySize() const;
@@ -268,6 +273,10 @@ private:
 
   std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
   makeWrappers(ParameterMap &pmap, const ComponentInfo &componentInfo, const DetectorInfo &detectorInfo) const;
+  std::pair<std::shared_ptr<const ComponentInfo>, std::shared_ptr<const DetectorInfo>> cachedBeamline() const;
+  void resetBeamlineCache();
+  static std::unique_ptr<Instrument> treeFromBeamline(ComponentInfo const &componentInfo,
+                                                      DetectorInfo const &detectorInfo);
 
   /// @brief Tuple which holds detector-IDs and pointers to detector components, and monitor flags.
   /// This is the type of the elements in the detector cache vector.
@@ -376,11 +385,12 @@ private:
   /// Pointer to the reference frame object.
   std::shared_ptr<ReferenceFrame> m_referenceFrame;
 
-  /// Pointer to the DetectorInfo object. May be NULL.
-  std::shared_ptr<const DetectorInfo> m_detectorInfo{nullptr};
-
-  /// Pointer to the ComponentInfo object. May be NULL.
-  std::shared_ptr<const ComponentInfo> m_componentInfo{nullptr};
+  /// The cached base beamline that every ComponentInfo and DetectorInfo of this instrument is cloned from, so that they
+  /// share its structure. Built on first use if parseTreeAndCacheBeamline() was not called. NULL for a parametrized
+  /// instrument.
+  mutable std::shared_ptr<const DetectorInfo> m_detectorInfo{nullptr};
+  mutable std::shared_ptr<const ComponentInfo> m_componentInfo{nullptr};
+  mutable std::mutex m_beamlineMutex;
 
   /// Flag - is this the physical rather than neutronic instrument
   bool m_isPhysicalInstrument{false};

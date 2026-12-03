@@ -20,8 +20,6 @@
 #include "MantidKernel/Strings.h"
 #include "MantidNexusGeometry/NexusGeometryParser.h"
 
-#include <boost/algorithm/string.hpp>
-
 namespace Mantid::DataHandling {
 
 DECLARE_ALGORITHM(LoadInstrument)
@@ -265,7 +263,7 @@ void LoadInstrument::runLoadParameterFile(const std::shared_ptr<API::MatrixWorks
   const auto pathSep = idfFilename.find_last_of("/\\");
   const std::string idfDir = (pathSep != std::string::npos) ? idfFilename.substr(0, pathSep) : "";
 
-  const std::string instName = ws->getInstrument()->getName();
+  const std::string instName = ws->getInstrumentName();
   std::string runDate = ws->getAvailableWorkspaceStartDate();
   // When the workspace has no run date (e.g. LoadEmptyInstrument), fall back to
   // the IDF's own valid-from date so that a specific versioned IDF selects its

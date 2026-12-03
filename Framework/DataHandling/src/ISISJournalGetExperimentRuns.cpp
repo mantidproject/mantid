@@ -95,7 +95,7 @@ std::string getDefaultInstrument(std::vector<std::string> const &instruments) {
     return std::string();
 
   auto instrument = ConfigService::Instance().getInstrument().name();
-  if (std::find(instruments.cbegin(), instruments.cend(), instrument) == instruments.cend()) {
+  if (!std::ranges::contains(instruments, instrument)) {
     instrument = instruments.front();
   }
   return instrument;

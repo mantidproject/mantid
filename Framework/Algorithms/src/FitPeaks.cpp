@@ -38,7 +38,6 @@
 #include "MantidKernel/VectorHelper.h"
 
 #include "MantidAPI/Column.h"
-#include "boost/algorithm/string.hpp"
 #include "boost/algorithm/string/trim.hpp"
 #include <cmath>
 #include <limits>
@@ -579,8 +578,7 @@ std::map<std::string, std::string> FitPeaks::validateInputs() {
     // it is acceptable to be missing parameters
     const bool failed = std::any_of(suppliedParameterNames.cbegin(), suppliedParameterNames.cend(),
                                     [&functionParameterNames](const auto &parName) {
-                                      return std::find(functionParameterNames.begin(), functionParameterNames.end(),
-                                                       parName) == functionParameterNames.end();
+                                      return !std::ranges::contains(functionParameterNames, parName);
                                     });
     if (failed) {
       std::string msg = "Specified invalid parameter for peak function";
@@ -1304,21 +1302,15 @@ void FitPeaks::fitSpectrumPeaks(size_t wi, const std::vector<double> &expected_p
     try {
       if (wi > 0 && samePeakCrossSpectrum) {
         size_t lastGoodWi = lastGoodPeakSpectra[peak_index];
-        std::shared_ptr<const Geometry::Detector> pdetector =
-            std::dynamic_pointer_cast<const Geometry::Detector>(m_inputMatrixWS->getDetector(lastGoodWi));
-        std::shared_ptr<const Geometry::Detector> cdetector =
-            std::dynamic_pointer_cast<const Geometry::Detector>(m_inputMatrixWS->getDetector(wi));
-
-        // If they do have detector ID
-        if (pdetector && cdetector) {
-          auto prev_id = pdetector->getID();
-          auto curr_id = cdetector->getID();
+        auto const &specInfo = m_inputMatrixWS->spectrumInfo();
+        if (specInfo.hasUniqueDetector(wi) && specInfo.hasUniqueDetector(lastGoodWi)) {
+          auto const prev_id = specInfo.firstDetectorID(lastGoodWi);
+          auto const curr_id = specInfo.firstDetectorID(wi);
           if (prev_id + 1 != curr_id)
             samePeakCrossSpectrum = false;
         } else {
           samePeakCrossSpectrum = false;
         }
-
       } else {
         // first spectrum in the workspace: no peak's fitting result to copy
         // from
@@ -1768,8 +1760,7 @@ bool estimateBackgroundParameters(const Histogram &histogram, const std::pair<si
  * @return :: flag whether the specified peak profile observable
  */
 bool FitPeaks::isObservablePeakProfile(const std::string &peakprofile) {
-  return (std::find(supported_peak_profiles.begin(), supported_peak_profiles.end(), peakprofile) !=
-          supported_peak_profiles.end());
+  return (std::ranges::contains(supported_peak_profiles, peakprofile));
 }
 
 //----------------------------------------------------------------------------------------------
@@ -1867,12 +1858,7 @@ double FitPeaks::fitIndividualPeak(size_t wi, const API::IAlgorithm_sptr &fitter
  * GSL tolerance-limited stopping conditions are also treated as converged.
  */
 bool FitPeaks::fitStatusIsConverged(const std::string &fitStatus, const bool strict) {
-  if (fitStatus == API::MinimizerStatus::SUCCESS)
-    return true;
-  if (strict)
-    return false;
-  return fitStatus == API::MinimizerStatus::CHANGES_IN_FUNCTION_TOO_SMALL ||
-         fitStatus == API::MinimizerStatus::CHANGES_IN_PARAMETER_TOO_SMALL;
+  return API::MinimizerStatus::isConverged(fitStatus, strict);
 }
 
 //----------------------------------------------------------------------------------------------

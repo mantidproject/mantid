@@ -55,6 +55,7 @@ public:
   void setDiagnosticsOption(bool enable) override;
 
   std::vector<LookupRow::ValueArray> getLookupTable() const override;
+  void setInstrumentColumnsVisible(std::string const &instrumentName) override;
   void setLookupTable(std::vector<LookupRow::ValueArray> rows) override;
   void showLookupRowAsInvalid(int row, int column) override;
   void showLookupRowAsValid(int row) override;
@@ -142,7 +143,7 @@ public:
 public slots:
   /// Adds another row to the per-angle options table
   void onRestoreDefaultsRequested();
-  void onSummationTypeChanged(int reductionTypeIndex);
+  void onSummationTypeChanged();
   void onNewLookupRowRequested();
   void onRemoveLookupRowRequested();
   void onSettingsChanged();

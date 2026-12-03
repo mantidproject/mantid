@@ -16,11 +16,10 @@
 #include "MantidGeometry/Crystal/IPeak.h"
 #include "MantidKernel/ListValidator.h"
 #include "MantidKernel/Property.h"
+#include "MantidKernel/Unit.h"
 #include "MantidKernel/VisibleWhenProperty.h"
 
 #include <algorithm>
-#include <boost/algorithm/string.hpp>
-#include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/split.hpp>
 #include <utility>
 

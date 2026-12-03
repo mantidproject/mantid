@@ -32,7 +32,7 @@ public:
 
   /// Algorithm's version for identification
   int version() const override { return 1; };
-  const std::vector<std::string> seeAlso() const override { return {"CentroidPeaksMD", "PeakIntegration"}; }
+  const std::vector<std::string> seeAlso() const override { return {"CentroidPeaksMD"}; }
   /// Algorithm's category for identification
   const std::string category() const override { return "Crystal\\Peaks"; }
 
@@ -46,7 +46,6 @@ private:
   int findPixelID(const std::string &bankName, int col, int row);
   void removeEdgePeaks(Mantid::DataObjects::PeaksWorkspace &peakWS);
   void sizeBanks(const std::string &bankName, int &nCols, int &nRows);
-  Geometry::Instrument_const_sptr m_inst;
 
   /// Input 2D Workspace
   API::MatrixWorkspace_sptr m_inWS;

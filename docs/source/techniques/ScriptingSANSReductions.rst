@@ -110,7 +110,7 @@ TransmissionSample
 
 .. code-block :: python
 
-    TransmissionSample(sample, direct, relaod=True, period_t, period_d)
+    TransmissionSample(sample, direct, reload=True, period_t, period_d)
 
 Specifies the runs that will be used to calculate the transmission fraction for the sample run.
 ``sample`` contains transmission monitor counts data for the sample when the sample is present,
@@ -140,6 +140,20 @@ TransmissionCan
 
 Specify the transmission and direct beam runs that will be used for the analysis of the can run.
 The runs are loaded and with transmission :ref:`IDF <InstrumentDefinitionFile>`, if applicable, when Python encounters this command.
+
+SetSampleThickness
+^^^^^^^^^^^^^^^^^^
+
+.. code-block :: python
+
+    SetSampleThickness(thickness)
+
+Sets the sample thickness in mm, overriding the value stored in the sample data file and any thickness set in the user file.
+Use this to correct a sample thickness that was recorded incorrectly in the data file.
+The thickness must be a positive number, otherwise a ``ValueError`` is raised.
+It is used to calculate the sample volume for absolute scaling, so it only affects the reduced intensity
+for ``Disc`` and ``FlatPlate`` samples; the volume of a ``Cylinder`` sample does not depend on its thickness.
+The value applies to all subsequent reductions until ``Clean()`` is called.
 
 SetMonitorSpectrum
 ^^^^^^^^^^^^^^^^^^^
@@ -193,7 +207,7 @@ WavRangeReduction
 
     WavRangeReduction(wav_start=None, wav_end=None, full_trans_wav=None, name_suffix=None,
                       combineDet=None, saveAlgs=None, save_as_zero_error_free=False, output_name=None,
-                      output_mode=OutputMode.PUBLISH_TO_ADS, use_reduction_mode_as_suffix=False)
+                      output_mode=OutputMode.PUBLISH_TO_ADS, use_reduction_mode_as_suffix=False, output_diagnostic_names=False)
 
 Assuming the mask file contains the correct analysis details one can proceed to calculate :math:`I(Q)` using the
 ``WavRangeReduction()`` function, which can be executed with no arguments.
@@ -220,7 +234,10 @@ Several optional parameters can control different aspects of the reduction
   with ``from sans.common.enums import OutputMode``.
   If this parameter is omitted, the default behaviour will be to publish the output to the ADS and save it in a file if there is a ``saveAlgs``.
 - ``use_reduction_mode_as_suffix``: If ``True``, appends second suffix to output name based on reduction mode.
+- ``output_diagnostic_names``: If ``True``, this command will make the reduction output a second parameter containing a list of non-reduced workspace names in the ADS. Mainly to be used as part of :ref:`BatchReduce <SANSScriptingBatchReduce>` to delete
+  unneeded or unwanted workspaces at the end of a batch reduction.
 
+.. _SANSScriptingBatchReduce:
 
 BatchReduce
 ^^^^^^^^^^^
@@ -229,7 +246,7 @@ BatchReduce
 
     BatchReduce(filename, plotresults=False, saveAlgs=None,
                 centreit=False, combineDet=None, save_as_zero_error_Free=False,
-                output_mode=OutputMode.PUBLISH_TO_ADS)
+                output_mode=OutputMode.PUBLISH_TO_ADS, clean_up_ads=False)
 
 This parses a list of files to analyse from a batch file, then it calls :ref:`WavRangeReduction <SANSScriptingWavRangeReduction>` to perform each reduction.
 The filename is a mandatory parameter:
@@ -243,7 +260,8 @@ Optional parameters:
     - ``centreit``: Do centre finding (False by default).
     - ``combineDet``: Same as :ref:`WavRangeReduction <SANSScriptingWavRangeReduction>`.
     - ``save_as_zero_error_free``: Same as :ref:`WavRangeReduction <SANSScriptingWavRangeReduction>`.
-    - ``output_mode``: Same as :ref:`WavRangeReduction <SANSScriptingWavRangeReduction>`..
+    - ``output_mode``: Same as :ref:`WavRangeReduction <SANSScriptingWavRangeReduction>`.
+    - ``clean_up_ads``: At the end of a batch processing, removes all non-reduced (optimization, raw and transmission) workspaces from the ADS.
 
 Function returns a dictionary with some values from the reduction (scale and shift as of now).
 

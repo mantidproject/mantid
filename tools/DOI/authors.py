@@ -243,7 +243,7 @@ _translations = {
     "Ciara Nightingale": "Nightingale, Ciara",
     "ciaranightingale": "Nightingale, Ciara",
     "Danny Hindson": "Hindson, Danny",
-    "DannyHindson": "Hindson, Dannny",
+    "DannyHindson": "Hindson, Danny",
     "Fahima-Islam": "Islam, Fahima",
     "giovannidisiena": "Di Siena, Giovanni",
     "Giovanni Di Siena": "Di Siena, Giovanni",
@@ -362,6 +362,7 @@ _translations = {
     "Ian Gibbs": "Gibbs, Ian",
     "Victoria-Hawkins": "Hawkins, Victoria",
     "Mark Abraham": "Abraham, Mark",
+    "shervin86": "Nourbakhsh, Shervin",
 }
 
 # Used to ensure a Git author does not appear in any of the DOIs.  This is NOT

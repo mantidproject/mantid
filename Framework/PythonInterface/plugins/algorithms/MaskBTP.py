@@ -112,7 +112,7 @@ class MaskBTP(mantid.api.PythonAlgorithm):
         return "Transforms\\Masking;Inelastic\\Utility"
 
     def seeAlso(self):
-        return ["MaskDetectors", "MaskInstrument"]
+        return ["MaskDetectors"]
 
     def name(self):
         """Mantid required"""
@@ -157,7 +157,7 @@ class MaskBTP(mantid.api.PythonAlgorithm):
             IDF = mantid.api.ExperimentInfo.getInstrumentFilename(self.instname)
             ws = mantid.simpleapi.LoadEmptyInstrument(Filename=IDF, OutputWorkspace=self.instname + "MaskBTP")
             deleteWS = True  # if there is going to be an issue with the instrument provided
-        self.instname = ws.getInstrumentName()  # update the instrument name
+        self.instname = ws.getInstrumentName().strip()  # update the instrument name
 
         # only check against valid instrument if components isn't set
         checkInstrument = self.getProperty("Components").isDefault
@@ -171,7 +171,7 @@ class MaskBTP(mantid.api.PythonAlgorithm):
         components = self.getProperty("components").value
         if not components:
             components = self.getProperty("Bank").value
-            validFrom = str(ws.getInstrument().getValidFromDate())
+            validFrom = str(ws.instrumentValidFromDate())
             if len(components) == 0:
                 if self.instname == "EQ-SANS" and "1900-" in validFrom:  # numbering convention changed in 2019
                     components = numpy.arange(1, 2)

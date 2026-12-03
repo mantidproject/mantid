@@ -11,11 +11,15 @@
 //-----------------------------------------------------------------------------
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/Matrix.h"
-#include "MantidKernel/NullValidator.h"
 #include "MantidKernel/PropertyWithValue.h"
 
 namespace Mantid {
 namespace Kernel {
+
+// Instantiated and exported by PropertyWithValue.cpp
+MANTID_KERNEL_EXTERN_TEMPLATE(PropertyWithValue<Matrix<float>>);
+MANTID_KERNEL_EXTERN_TEMPLATE(PropertyWithValue<Matrix<double>>);
+MANTID_KERNEL_EXTERN_TEMPLATE(PropertyWithValue<Matrix<int>>);
 
 template <class TYPE = double> class MatrixProperty : public PropertyWithValue<Matrix<TYPE>> {
   /// Typedef the held type
@@ -23,7 +27,7 @@ template <class TYPE = double> class MatrixProperty : public PropertyWithValue<M
 
 public:
   /// Constructor
-  MatrixProperty(const std::string &propName, const IValidator_sptr &validator = IValidator_sptr(new NullValidator),
+  MatrixProperty(const std::string &propName, const IValidator_sptr &validator = nullptr,
                  unsigned int direction = Direction::Input);
   /// Copy constructor
   MatrixProperty(const MatrixProperty &rhs);

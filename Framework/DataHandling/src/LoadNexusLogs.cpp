@@ -17,7 +17,7 @@
 #include <Poco/DateTimeFormatter.h>
 #include <Poco/DateTimeParser.h>
 #include <Poco/Glob.h>
-#include <boost/scoped_array.hpp>
+#include <memory>
 
 #include <algorithm>
 #include <locale>
@@ -226,7 +226,7 @@ std::unique_ptr<Kernel::Property> createTimeSeries(Nexus::File &file, const std:
       const std::size_t total_length =
           std::accumulate(info.dims.cbegin(), info.dims.cend(), std::size_t(1),
                           [](std::size_t acc, int64_t x) { return acc * static_cast<std::size_t>(x); });
-      boost::scoped_array<char> val_array(new char[total_length + 1]);
+      std::unique_ptr<char[]> val_array(new char[total_length + 1]);
       file.getData(val_array.get());
       file.closeData();
       values = std::string(val_array.get(), total_length);
@@ -595,7 +595,7 @@ void LoadNexusLogs::exec() {
       std::string units;
       file.getAttr("units", units);
       double charge = values.front();
-      if (units.find("picoCoulomb") != std::string::npos) {
+      if (units.contains("picoCoulomb")) {
         charge *= 1.e-06 / 3600.;
       }
       workspace->mutableRun().setProtonCharge(charge);
@@ -771,8 +771,7 @@ void LoadNexusLogs::loadLogs(Nexus::File &file, const std::string &absolute_entr
                        [](const auto &block) { return std::make_unique<Poco::Glob>(block); });
       }
 
-      for (auto it = itPrefixBegin;
-           it != logsSet.end() && it->compare(0, absolute_entry_name.size(), absolute_entry_name) == 0; ++it) {
+      for (auto it = itPrefixBegin; it != logsSet.end() && it->starts_with(absolute_entry_name); ++it) {
         // must be third level entry
         if (std::count(it->begin(), it->end(), '/') == 3) {
           if (has_block_list) {
@@ -935,7 +934,7 @@ void LoadNexusLogs::loadSELog(Nexus::File &file, const std::string &absolute_ent
       file.openData("value");
       Nexus::Info info = file.getInfo();
       if (info.type == NXnumtype::FLOAT32) {
-        boost::scoped_array<float> value(new float[info.dims[0]]);
+        std::unique_ptr<float[]> value(new float[info.dims[0]]);
         file.getData(value.get());
         file.closeData();
         logValue = std::make_unique<Kernel::PropertyWithValue<double>>(propName, static_cast<double>(value[0]), true);

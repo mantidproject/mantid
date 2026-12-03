@@ -15,6 +15,7 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 
 #include "MantidAPI/FrameworkManager.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 
 using Mantid::HistogramData::Histogram;
 
@@ -92,14 +93,13 @@ public:
     auto &pmap = inputWS->instrumentParameters();
     const std::string parname("factor");
 
+    auto &componentInfo = inputWS->mutableComponentInfo();
     const auto &spectrumInfo = inputWS->spectrumInfo();
-    const auto &det1 = spectrumInfo.detector(0);
     const double det1Factor(5);
-    pmap.addDouble(det1.getComponentID(), parname, det1Factor);
+    componentInfo.addDouble(spectrumInfo.firstDetectorIndex(0), parname, det1Factor);
 
-    const auto &det2 = spectrumInfo.detector(1);
     const double det2Factor(-10);
-    pmap.addDouble(det2.getComponentID(), parname, det2Factor);
+    componentInfo.addDouble(spectrumInfo.firstDetectorIndex(1), parname, det2Factor);
 
     const double instFactor(100);
     auto inst = inputWS->getInstrument();
@@ -135,14 +135,13 @@ public:
     auto &pmap = inputWS->instrumentParameters();
     const std::string parname("factor");
 
+    auto &componentInfo = inputWS->mutableComponentInfo();
     const auto &spectrumInfo = inputWS->spectrumInfo();
-    const auto &det1 = spectrumInfo.detector(0);
     const double det1Factor(5);
-    pmap.addDouble(det1.getComponentID(), parname, det1Factor);
+    componentInfo.addDouble(spectrumInfo.firstDetectorIndex(0), parname, det1Factor);
 
-    const auto &det2 = spectrumInfo.detector(1);
     const double det2Factor(-10);
-    pmap.addDouble(det2.getComponentID(), parname, det2Factor);
+    componentInfo.addDouble(spectrumInfo.firstDetectorIndex(1), parname, det2Factor);
 
     const double instFactor(100);
     auto inst = inputWS->getInstrument();

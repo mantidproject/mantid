@@ -187,19 +187,19 @@ double coneSolidAngle(const V3D &observer, const Mantid::Kernel::V3D &centre, co
   }
 
   // Top section
-  V3D top_centre = V3D(0.0, 0.0, height) + centre;
+  V3D top_centre = V3D(0.0, 0.0, height);
   transform.rotate(top_centre);
   top_centre += centre;
 
   for (int sl = 0; sl < Cone::g_NSLICES; ++sl) {
     int vertex = sl;
-    V3D pt2 = V3D(r0 * cos_table[vertex], r0 * sin_table[vertex], height);
+    V3D pt2 = V3D(r0 * cos_table[vertex], r0 * sin_table[vertex], z0);
 
     if (sl < Mantid::Geometry::Cone::g_NSLICES - 1)
       vertex = sl + 1;
     else
       vertex = 0;
-    V3D pt3 = V3D(r0 * cos_table[vertex], r0 * sin_table[vertex], height);
+    V3D pt3 = V3D(r0 * cos_table[vertex], r0 * sin_table[vertex], z0);
 
     // Rotate them to the correct axis orientation
     transform.rotate(pt2);
@@ -438,6 +438,7 @@ CSGObject &CSGObject::operator=(const CSGObject &A) {
     m_shapeXML = A.m_shapeXML;
     m_id = A.m_id;
     m_material = std::make_unique<Material>(A.material());
+    m_appliedRotation = A.m_appliedRotation;
 
     if (m_topRule)
       createSurfaceList();
@@ -608,7 +609,7 @@ int CSGObject::procPair(std::string &lineStr, std::map<int, std::unique_ptr<Rule
 
   // plus 1 to skip 'R'
   if (Rstart == lineStr.size() || !Mantid::Kernel::Strings::convert(lineStr.c_str() + Rstart + 1, Ra) ||
-      ruleMap.find(Ra) == ruleMap.end())
+      !ruleMap.contains(Ra))
     return 0;
 
   for (Rend = Rstart + 1; Rend < lineStr.size() && lineStr[Rend] != 'R'; Rend++) {
@@ -616,7 +617,7 @@ int CSGObject::procPair(std::string &lineStr, std::map<int, std::unique_ptr<Rule
       type = 1; // make union
   }
   if (Rend == lineStr.size() || !Mantid::Kernel::Strings::convert(lineStr.c_str() + Rend + 1, Rb) ||
-      ruleMap.find(Rb) == ruleMap.end()) {
+      !ruleMap.contains(Rb)) {
     // No second rule but we did find the first one
     compUnit = Ra;
     return 0;
@@ -786,7 +787,7 @@ int CSGObject::createSurfaceList(const int outFlag) {
   // Remove duplicates without reordering
   std::unordered_set<const Surface *> uniqueSurfacePtrs;
 
-  auto newEnd = std::remove_if(m_surList.begin(), m_surList.end(), [&uniqueSurfacePtrs](const Surface *sPtr) {
+  std::erase_if(m_surList, [&uniqueSurfacePtrs](const Surface *sPtr) {
     if (uniqueSurfacePtrs.find(sPtr) != std::end(uniqueSurfacePtrs)) {
       return true;
     } else {
@@ -794,7 +795,6 @@ int CSGObject::createSurfaceList(const int outFlag) {
       return false;
     };
   });
-  m_surList.erase(newEnd, m_surList.end());
 
   if (outFlag) {
 
@@ -1349,7 +1349,9 @@ double CSGObject::triangulatedSolidAngle(const SolidAngleParams &params) const {
                               params.cylinderSlices());
     break;
   case detail::ShapeInfo::GeometryShape::CONE:
-    return coneSolidAngle(observer, geometry_vectors[0], geometry_vectors[1], radius, height);
+    // coneSolidAngle builds the cone from the centre of its base towards the tip
+    return coneSolidAngle(observer, geometry_vectors[0] - geometry_vectors[1] * height, geometry_vectors[1], radius,
+                          height);
     break;
   default:
     if (nTri == 0) // Fall back to raytracing if there are no triangles
@@ -1513,6 +1515,8 @@ double CSGObject::volume() const {
     return M_PI * radius * radius * height;
   case detail::ShapeInfo::GeometryShape::HOLLOWCYLINDER:
     return M_PI * height * (radius * radius - innerRadius * innerRadius);
+  case detail::ShapeInfo::GeometryShape::CONE:
+    return M_PI * radius * radius * height / 3.0;
   default:
     // Fall back to Monte Carlo method.
     return monteCarloVolume();
@@ -1793,6 +1797,7 @@ void CSGObject::calcBoundingBoxByGeometry() {
       maxZ = std::max(maxZ, vector.Z());
     }
   } break;
+  case detail::ShapeInfo::GeometryShape::HOLLOWCYLINDER: // bounded by its outer surface, as a cylinder is
   case detail::ShapeInfo::GeometryShape::CYLINDER: {
     // Center-point of base and normalized axis based on IDF XML
     const auto &base = vectors[0];
@@ -1818,8 +1823,8 @@ void CSGObject::calcBoundingBoxByGeometry() {
 
   case detail::ShapeInfo::GeometryShape::CONE: {
     const auto &tip = vectors[0];      // Tip-point of cone
-    const auto &axis = vectors[1];     // Normalized axis
-    auto base = tip + (axis * height); // Center of base
+    const auto &axis = vectors[1];     // Normalized axis, pointing from the base to the tip as in the XML
+    auto base = tip - (axis * height); // Center of base
 
     // How much of the radius must be considered for each axis
     // (If this ever becomes a performance issue, you could use just the radius

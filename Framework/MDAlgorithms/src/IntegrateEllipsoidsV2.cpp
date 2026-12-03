@@ -445,8 +445,7 @@ void IntegrateEllipsoidsV2::exec() {
 
         std::pair<double, double> backi;
         integrator.setRadius(m_satellitePeakRadius);
-        if (!shareBackground || (satellitePeaks.size() > 0 &&
-                                 std::find(satellitePeaks.begin(), satellitePeaks.end(), i) != satellitePeaks.end())) {
+        if (!shareBackground || (satellitePeaks.size() > 0 && std::ranges::contains(satellitePeaks, i))) {
           // check if this satellite peak did NOT have a bragg peak, then we want to integrate it normally
           shape =
               integrator.ellipseIntegrateEvents(E1Vec, peak_q, specify_size, adaptiveRadius, adaptiveBack_inner_radius,
@@ -538,10 +537,9 @@ void IntegrateEllipsoidsV2::calculateE1(const Geometry::DetectorInfo &detectorIn
     if (detectorInfo.isMonitor(i))
       continue; // skip monitor
     if (!detectorInfo.isMasked(i))
-      continue; // edge is masked so don't check if not masked
-    const auto &det = detectorInfo.detector(i);
-    double tt1 = det.getTwoTheta(V3D(0, 0, 0), V3D(0, 0, 1)); // two theta
-    double ph1 = det.getPhi();                                // phi
+      continue;                                                        // edge is masked so don't check if not masked
+    double tt1 = detectorInfo.twoTheta(i, V3D(0, 0, 0), V3D(0, 0, 1)); // two theta
+    double ph1 = detectorInfo.phi(i);                                  // phi
     V3D E1 = V3D(-std::sin(tt1) * std::cos(ph1), -std::sin(tt1) * std::sin(ph1),
                  1. - std::cos(tt1)); // end of trajectory
     E1 = E1 * (1. / E1.norm());       // normalize

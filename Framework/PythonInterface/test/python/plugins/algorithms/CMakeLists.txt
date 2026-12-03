@@ -62,6 +62,7 @@ set(TEST_PY_FILES
     FindGlobalBMatrixTest.py
     FindMultipleUMatricesTest.py
     FindSXPeaksConvolveTest.py
+    FindUBFromConventionalCellTest.py
     FindUBFromScatteringPlaneTest.py
     FitIncidentSpectrumTest.py
     FractionalIndexingTest.py
@@ -78,6 +79,7 @@ set(TEST_PY_FILES
     HB3APredictPeaksTest.py
     HFIRCalculateGoniometerTest.py
     HFIRSANS2WavelengthTest.py
+    HFIRSCDSubtractBackgroundTest.py
     IndexPeaksTest.py
     IndirectTransmissionTest.py
     IndexSatellitePeaksTest.py
@@ -124,8 +126,10 @@ set(TEST_PY_FILES
     RefineSingleCrystalGoniometerTest.py
     ReorientUnitCellTest.py
     PoldiAutoCorrelation6Test.py
+    PoldiCalibrationUtilsTest.py
     ReflectometryReductionOneLiveDataTest.py
     ReflectometrySliceEventWorkspaceTest.py
+    ReflectometrySliceEventWorkspaceV2Test.py
     RetrieveRunInfoTest.py
     SNSPowderReductionTest.py
     SANSWideAngleCorrectionTest.py

@@ -427,7 +427,7 @@ int StructuredDetector::maxDetectorID() {
 std::shared_ptr<const IComponent> StructuredDetector::getComponentByName(const std::string &cname, int nlevels) const {
   // exact matches
   if (cname == this->getName())
-    return std::shared_ptr<const IComponent>(this);
+    return std::shared_ptr<const IComponent>(this, NoDeleting());
 
   // cache the detector's name as all the other names are longer
   // The extra ( is because all children of this have that as the next character
@@ -436,7 +436,7 @@ std::shared_ptr<const IComponent> StructuredDetector::getComponentByName(const s
 
   // check that the searched for name starts with the detector's
   // name as they are generated
-  if (cname.substr(0, MEMBER_NAME.length()) != MEMBER_NAME) {
+  if (!cname.starts_with(MEMBER_NAME)) {
     return std::shared_ptr<const IComponent>();
   } else {
     return CompAssembly::getComponentByName(cname, nlevels);
@@ -482,7 +482,7 @@ int StructuredDetector::getPointInObject(V3D & /*point*/) const {
  * @param assemblyBox :: A BoundingBox object that will be overwritten
  */
 void StructuredDetector::getBoundingBox(BoundingBox &assemblyBox) const {
-  if (hasComponentInfo()) {
+  if (m_map && hasComponentInfo()) {
     assemblyBox = m_map->componentInfo().boundingBox(index(), &assemblyBox);
     return;
   }

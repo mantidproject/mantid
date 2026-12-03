@@ -56,7 +56,6 @@ using Mantid::Types::Core::DateAndTime;
 
 // from boost
 #include <boost/algorithm/string.hpp>
-#include <boost/foreach.hpp>
 #include <boost/regex.hpp>
 
 #include <json/json.h>
@@ -532,7 +531,7 @@ std::vector<std::string> ScriptRepositoryImpl::listFiles() {
 
     // is this entry a child of the last directory?
     if (!last_directory.empty()) {
-      if (entry_path.find(last_directory) == std::string::npos) {
+      if (!entry_path.contains(last_directory)) {
         // no, this entry is not a child of the last directory
         // restart the status
         acc_status = Mantid::API::BOTH_UNCHANGED;
@@ -615,14 +614,14 @@ void ScriptRepositoryImpl::download_directory(const std::string &directory_path)
     // when it first find the directory, it will list all the
     // childrens of this directory, and them,
     // it will list other things, so we can, break the loop
-    if (entry.first.find(directory_path) != 0) {
+    if (!entry.first.starts_with(directory_path)) {
       if (found)
         break; // for the sake of performance
       else
         continue;
     }
     found = true;
-    if (entry.first != directory_path && entry.first.find(directory_path_with_slash) != 0) {
+    if (entry.first != directory_path && !entry.first.starts_with(directory_path_with_slash)) {
       // it is not a children of this entry, just similar. Example:
       // TofConverter/README
       // TofConverter.py
@@ -725,7 +724,7 @@ void ScriptRepositoryImpl::download_file(const std::string &file_path, Repositor
     const char *python_sc_option = "pythonscripts.directories";
     ConfigServiceImpl &config = ConfigService::Instance();
     std::string python_dir = config.getString(python_sc_option);
-    if (python_dir.find(dir_path) == std::string::npos) {
+    if (!python_dir.contains(dir_path)) {
       // this means that the directory is not inside the
       // pythonscripts.directories
       // add to the repository
@@ -891,7 +890,7 @@ int ScriptRepositoryImpl::setAutoUpdate(const std::string &input_path, bool opti
     // for every entry, it takes the path and RepositoryEntry
     std::string entryPath = it->first;
     const RepositoryEntry &entry = it->second;
-    if (entryPath.compare(0, path.size(), path) == 0 && entry.status != REMOTE_ONLY && entry.status != LOCAL_ONLY)
+    if (entryPath.starts_with(path) && entry.status != REMOTE_ONLY && entry.status != LOCAL_ONLY)
       filesToUpdate.emplace_back(entryPath);
   }
 
@@ -951,7 +950,7 @@ void ScriptRepositoryImpl::doDownloadFile(const std::string &url_file, const std
   if (path.empty())
     path = "/";
   std::string given_path;
-  if (path.find("/scriptrepository") != std::string::npos)
+  if (path.contains("/scriptrepository"))
     given_path = std::string(path.begin() + 18,
                              path.end()); // remove the "/scriptrepository/" from the path
   else

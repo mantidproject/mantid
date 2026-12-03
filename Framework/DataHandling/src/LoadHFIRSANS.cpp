@@ -138,7 +138,7 @@ void LoadHFIRSANS::exec() {
   // ugly hack for Biosans wing detector:
   // it tests if there is metadata tagged with the wing detector
   // if so, puts the detector in the right angle
-  if (m_metadata.find("Motor_Positions/det_west_wing_rot") != m_metadata.end()) {
+  if (m_metadata.contains("Motor_Positions/det_west_wing_rot")) {
     rotateDetector();
   }
   moveDetector();
@@ -174,7 +174,7 @@ void LoadHFIRSANS::setInputFileAsHandler() {
  */
 void LoadHFIRSANS::setSansSpiceXmlFormatVersion() {
 
-  if (m_metadata.find("Header/sans_spice_xml_format_version") != m_metadata.end()) {
+  if (m_metadata.contains("Header/sans_spice_xml_format_version")) {
     m_sansSpiceXmlFormatVersion = boost::lexical_cast<double>(m_metadata["Header/sans_spice_xml_format_version"]);
   }
   g_log.debug() << "Sans_spice_xml_format_version == " << m_sansSpiceXmlFormatVersion << "\n";
@@ -266,7 +266,7 @@ std::vector<int> LoadHFIRSANS::readData(const std::string &dataXpath) {
     // Some old files had a: //Data/DetectorWing with dimensions:
     // 16 x 256 = 4096. This must be ignored as it is not in the IDF
     // The real wing detector is larger than that
-    if (detectorXpath.find("DetectorWing") != std::string::npos && dims.first * dims.second <= 4096)
+    if (detectorXpath.contains("DetectorWing") && dims.first * dims.second <= 4096)
       break;
 
     totalDataSize += dims.first * dims.second;
@@ -533,11 +533,11 @@ void LoadHFIRSANS::setDetectorDistance() {
     // SDD is as input
     g_log.debug() << "Getting the SampleDetectorDistance = " << m_sampleDetectorDistance
                   << " from the Algorithm input property.\n";
-  } else if (m_metadata.find("Motor_Positions/sdd") != m_metadata.end()) {
+  } else if (m_metadata.contains("Motor_Positions/sdd")) {
     // Newest version: SDD as a specific tag
     m_sampleDetectorDistance = boost::lexical_cast<double>(m_metadata["Motor_Positions/sdd"]);
     m_sampleDetectorDistance *= 1000.0;
-  } else if (m_metadata.find("Motor_Positions/sample_det_dist") != m_metadata.end()) {
+  } else if (m_metadata.contains("Motor_Positions/sample_det_dist")) {
     // Old Format
     auto sampleDetectorDistancePartial = boost::lexical_cast<double>(m_metadata["Motor_Positions/sample_det_dist"]);
     sampleDetectorDistancePartial *= 1000.0;

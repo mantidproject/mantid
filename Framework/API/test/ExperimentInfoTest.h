@@ -12,9 +12,10 @@
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
-#include "MantidGeometry/Instrument/DetectorGroup.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
+#include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument/XMLInstrumentParameter.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/DateAndTime.h"
@@ -77,9 +78,71 @@ public:
     TS_ASSERT_EQUALS(inst2->getName(), "MyTestInst");
 
     // But the base instrument does!
-    std::shared_ptr<const Instrument> inst3 = inst2->baseInstrument();
-    TS_ASSERT_EQUALS(inst3.get(), inst1.get());
-    TS_ASSERT_EQUALS(inst3->getName(), "MyTestInst");
+    const auto &baseComponentInfo = ws.baseComponentInfo();
+    TS_ASSERT(baseComponentInfo.hasSameBase(*inst1->makeBaseBeamline().first));
+    TS_ASSERT_EQUALS(baseComponentInfo.name(baseComponentInfo.root()), "MyTestInst");
+  }
+
+  void test_GetInstrumentMetadata() {
+    ExperimentInfo ws;
+    auto inst1 = std::make_shared<Instrument>();
+    inst1->setName("MyTestInst");
+    inst1->setFilename("/some/path/MyTestInst_Definition.xml");
+    inst1->setXmlText("<instrument/>");
+    const DateAndTime validFrom("2020-01-01T00:00:00");
+    inst1->setValidFromDate(validFrom);
+    inst1->setDefaultView("3D");
+    inst1->setDefaultViewAxis("Z-");
+    ws.setInstrument(inst1);
+
+    const auto &metadata = ws.instrumentMetadata();
+    TS_ASSERT_EQUALS(metadata.filename(), "/some/path/MyTestInst_Definition.xml");
+    TS_ASSERT_EQUALS(metadata.xmlText(), "<instrument/>");
+    TS_ASSERT_EQUALS(metadata.validFromDate(), validFrom);
+    TS_ASSERT_EQUALS(metadata.defaultView(), "3D");
+    TS_ASSERT_EQUALS(metadata.defaultAxis(), "Z-");
+    TSM_ASSERT("No physical instrument was set", !metadata.hasPhysicalInstrument());
+    TS_ASSERT_THROWS(metadata.physicalComponentInfo(), const std::runtime_error &);
+    TS_ASSERT_THROWS(metadata.physicalDetectorInfo(), const std::runtime_error &);
+  }
+
+  void test_GetInstrumentMetadata_physicalInstrument() {
+    ExperimentInfo ws;
+    auto inst1 = std::make_shared<Instrument>();
+    inst1->setName("MyTestInst");
+    auto physInst = std::make_unique<Instrument>();
+    physInst->setName("MyPhysicalInst");
+    inst1->setPhysicalInstrument(std::move(physInst));
+    ws.setInstrument(inst1);
+
+    const auto &metadata = ws.instrumentMetadata();
+    TSM_ASSERT("Physical instrument should be present", metadata.hasPhysicalInstrument());
+    const auto &physicalComponentInfo = metadata.physicalComponentInfo();
+    TS_ASSERT_EQUALS(physicalComponentInfo.name(physicalComponentInfo.root()), "MyPhysicalInst");
+    TS_ASSERT_EQUALS(metadata.physicalDetectorInfo().size(), 0);
+  }
+
+  void test_GetInstrumentMetadata_physicalInstrument_leaves_neutronic_parameters_intact() {
+    ExperimentInfo ws;
+    auto inst1 = std::make_shared<Instrument>();
+    inst1->setName("MyTestInst");
+    auto physInst = std::make_unique<Instrument>();
+    physInst->setName("MyPhysicalInst");
+    inst1->setPhysicalInstrument(std::move(physInst));
+    ws.setInstrument(inst1);
+    auto &pmap = ws.instrumentParameters();
+    pmap.addDouble(inst1->getComponentID(), "neutronicParam", 1.5);
+
+    // Building the physical wrappers must not have rekeyed the workspace's own map
+    // into the physical instrument's index domain
+    const auto &componentInfo = ws.componentInfo();
+    TS_ASSERT(ws.instrumentMetadata().hasPhysicalInstrument());
+    TS_ASSERT_EQUALS(componentInfo.parameters(componentInfo.root()).count("neutronicParam"), 1);
+    TS_ASSERT_EQUALS(pmap.getDouble("MyTestInst", "neutronicParam"), std::vector<double>{1.5});
+
+    // A copy shares the read-only metadata of its source
+    ExperimentInfo copy(ws);
+    TS_ASSERT_EQUALS(&copy.instrumentMetadata(), &ws.instrumentMetadata());
   }
 
   void test_GetSetSample() {
@@ -183,7 +246,7 @@ public:
     TS_ASSERT_DELTA(ws2.sample().getOrientedLattice().b(), 2.0, 1e-4);
     TS_ASSERT_DELTA(ws2.sample().getOrientedLattice().c(), 3.0, 1e-4);
     TS_ASSERT_DELTA(ws2.run().getProtonCharge(), 1.234, 0.001);
-    TS_ASSERT_EQUALS(ws2.getInstrument()->getName(), "MyTestInst");
+    TS_ASSERT_EQUALS(ws2.getInstrumentName(), "MyTestInst");
 
     // Changing stuff in the original workspace...
     ws.mutableSample().setName("test1");
@@ -225,6 +288,147 @@ public:
     ExperimentInfo *ws2 = ws.cloneExperimentInfo();
     do_compare_ExperimentInfo(ws, *ws2);
     delete ws2;
+  }
+
+  /** Copy-on-write of the instrument geometry.
+   *
+   * A clone must be able to move its detectors without disturbing the original.
+   *
+   * The existing clone tests above use a bare Instrument with no detectors, so none of them
+   * exercise this. */
+  void test_clone_does_not_share_detector_positions_with_original() {
+    ExperimentInfo original;
+    original.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
+
+    constexpr size_t detectorIndex = 0;
+    const auto positionBefore = original.detectorInfo().position(detectorIndex);
+
+    const std::unique_ptr<ExperimentInfo> clone(original.cloneExperimentInfo());
+    TS_ASSERT_EQUALS(clone->detectorInfo().position(detectorIndex), positionBefore);
+
+    const V3D movedTo = positionBefore + V3D(1.0, 2.0, 3.0);
+    clone->mutableDetectorInfo().setPosition(detectorIndex, movedTo);
+
+    TS_ASSERT_EQUALS(clone->detectorInfo().position(detectorIndex), movedTo);
+    TS_ASSERT_EQUALS(original.detectorInfo().position(detectorIndex), positionBefore);
+  }
+
+  /// As above, but through ComponentInfo and for a non-detector component.
+  void test_clone_does_not_share_component_positions_with_original() {
+    ExperimentInfo original;
+    original.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
+
+    const size_t sampleIndex = original.componentInfo().sample();
+    const auto positionBefore = original.componentInfo().position(sampleIndex);
+
+    const std::unique_ptr<ExperimentInfo> clone(original.cloneExperimentInfo());
+    const V3D movedTo = positionBefore + V3D(0.0, 0.0, 0.5);
+    clone->mutableComponentInfo().setPosition(sampleIndex, movedTo);
+
+    TS_ASSERT_EQUALS(clone->componentInfo().position(sampleIndex), movedTo);
+    TS_ASSERT_EQUALS(original.componentInfo().position(sampleIndex), positionBefore);
+  }
+
+  void test_componentInfo_has_the_instruments_reference_frame() {
+    auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto frame = std::make_shared<ReferenceFrame>(X, Y, Left, "source");
+    instrument->setReferenceFrame(frame);
+    ExperimentInfo expInfo;
+    expInfo.setInstrument(instrument);
+
+    TS_ASSERT_EQUALS(expInfo.getReferenceFrame(), frame);
+    TS_ASSERT_EQUALS(expInfo.baseComponentInfo().referenceFrame(), frame);
+    // and of a clone, which copies the parametrized instrument
+    std::unique_ptr<ExperimentInfo> const clone(expInfo.cloneExperimentInfo());
+    TS_ASSERT_EQUALS(clone->getReferenceFrame(), frame);
+  }
+
+  void test_baseComponentInfo_matches_componentInfo_before_any_move() {
+    ExperimentInfo expInfo;
+    expInfo.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
+
+    auto const &componentInfo = expInfo.componentInfo();
+    auto const &baseComponentInfo = expInfo.baseComponentInfo();
+    TS_ASSERT_EQUALS(baseComponentInfo.size(), componentInfo.size());
+    for (size_t index = 0; index < componentInfo.size(); ++index) {
+      TS_ASSERT_EQUALS(baseComponentInfo.name(index), componentInfo.name(index));
+      TS_ASSERT_EQUALS(baseComponentInfo.position(index), componentInfo.position(index));
+      TS_ASSERT_EQUALS(baseComponentInfo.rotation(index), componentInfo.rotation(index));
+    }
+  }
+
+  void test_workspaces_of_one_instrument_share_its_base() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    ExperimentInfo first;
+    first.setInstrument(instrument);
+    ExperimentInfo second;
+    second.setInstrument(instrument);
+    ExperimentInfo other;
+    other.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
+
+    TS_ASSERT(first.componentInfo().hasSameBase(second.componentInfo()));
+    TS_ASSERT(first.componentInfo().hasSameBase(first.baseComponentInfo()));
+    TS_ASSERT(!first.componentInfo().hasSameBase(other.componentInfo()));
+  }
+
+  void test_baseComponentInfo_is_unaffected_by_moves_and_rotations() {
+    ExperimentInfo expInfo;
+    expInfo.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
+    size_t const sampleIndex = expInfo.componentInfo().sample();
+    constexpr size_t detectorIndex = 0;
+    V3D const samplePositionBefore = expInfo.componentInfo().position(sampleIndex);
+    V3D const detectorPositionBefore = expInfo.componentInfo().position(detectorIndex);
+    auto const detectorRotationBefore = expInfo.componentInfo().rotation(detectorIndex);
+    // build the base before moving, to check that it is not shared with the parametrized ComponentInfo
+    TS_ASSERT_EQUALS(expInfo.baseComponentInfo().position(sampleIndex), samplePositionBefore);
+
+    V3D const sampleMovedTo = samplePositionBefore + V3D(0.0, 0.0, 0.5);
+    expInfo.mutableComponentInfo().setPosition(sampleIndex, sampleMovedTo);
+    expInfo.mutableDetectorInfo().setPosition(detectorIndex, detectorPositionBefore + V3D(1.0, 2.0, 3.0));
+    expInfo.mutableComponentInfo().setRotation(detectorIndex, Quat(90.0, V3D(0.0, 1.0, 0.0)));
+
+    TS_ASSERT_EQUALS(expInfo.componentInfo().position(sampleIndex), sampleMovedTo);
+    auto const &baseComponentInfo = expInfo.baseComponentInfo();
+    TS_ASSERT_EQUALS(baseComponentInfo.position(sampleIndex), samplePositionBefore);
+    TS_ASSERT_EQUALS(baseComponentInfo.position(detectorIndex), detectorPositionBefore);
+    TS_ASSERT_EQUALS(baseComponentInfo.rotation(detectorIndex), detectorRotationBefore);
+  }
+
+  void test_baseComponentInfo_follows_setInstrument() {
+    ExperimentInfo expInfo;
+    expInfo.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
+    size_t const sizeOneBank = expInfo.baseComponentInfo().size();
+
+    expInfo.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(2));
+    TS_ASSERT_EQUALS(expInfo.baseComponentInfo().size(), expInfo.componentInfo().size());
+    TS_ASSERT_DIFFERS(expInfo.baseComponentInfo().size(), sizeOneBank);
+  }
+
+  void test_baseComponentInfo_of_clone_ignores_moves_made_before_cloning() {
+    ExperimentInfo original;
+    original.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
+    size_t const sampleIndex = original.componentInfo().sample();
+    V3D const samplePositionBefore = original.componentInfo().position(sampleIndex);
+    original.mutableComponentInfo().setPosition(sampleIndex, samplePositionBefore + V3D(0.0, 0.0, 0.5));
+
+    std::unique_ptr<ExperimentInfo> const clone(original.cloneExperimentInfo());
+    TS_ASSERT_EQUALS(clone->baseComponentInfo().position(sampleIndex), samplePositionBefore);
+    TS_ASSERT_EQUALS(original.baseComponentInfo().position(sampleIndex), samplePositionBefore);
+  }
+
+  /// The parameter store must be copied too, not shared, or a parameter added to the clone
+  /// would appear on the original.
+  void test_clone_does_not_share_parameters_with_original() {
+    ExperimentInfo original;
+    original.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
+    const auto component = original.getInstrument()->getComponentByName("bank1");
+    TS_ASSERT(component);
+
+    const std::unique_ptr<ExperimentInfo> clone(original.cloneExperimentInfo());
+    clone->instrumentParameters().addDouble(component.get(), "only_on_the_clone", 1.0);
+
+    TS_ASSERT(clone->instrumentParameters().contains(component.get(), "only_on_the_clone"));
+    TS_ASSERT(!original.instrumentParameters().contains(component.get(), "only_on_the_clone"));
   }
 
   void test_clone_then_copy() {
@@ -346,9 +550,8 @@ public:
     addInstrumentWithParameter(*exptInfo, "a", "b");
 
     const auto &spectrumInfo = exptInfo->spectrumInfo();
-    const auto *detGroup = dynamic_cast<const Geometry::DetectorGroup *>(&spectrumInfo.detector(0));
-    TS_ASSERT(!detGroup);
-    TS_ASSERT_EQUALS(spectrumInfo.detector(0).getID(), 1);
+    TS_ASSERT(spectrumInfo.hasUniqueDetector(0));
+    TS_ASSERT_EQUALS(spectrumInfo.firstDetectorID(0), 1);
   }
 
   void test_nexus() {
@@ -370,8 +573,8 @@ public:
     th.reopenFile();
     TS_ASSERT_THROWS_NOTHING(ws2.loadExperimentInfoNexus(filename, th.file.get(), parameterStr));
     Instrument_const_sptr inst = ws2.getInstrument();
-    TS_ASSERT_EQUALS(inst->getName(), "GEM");
-    TS_ASSERT(inst->getFilename().find("GEM_Definition.xml", 0) != std::string::npos);
+    TS_ASSERT_EQUALS(ws2.getInstrumentName(), "GEM");
+    TS_ASSERT(inst->getFilename().contains("GEM_Definition.xml"));
     TS_ASSERT_EQUALS(parameterStr, "");
   }
 
@@ -393,8 +596,7 @@ public:
     std::string parameterStr;
     th.reopenFile();
     TS_ASSERT_THROWS_NOTHING(ws2.loadExperimentInfoNexus(filename, th.file.get(), parameterStr));
-    Instrument_const_sptr inst = ws2.getInstrument();
-    TS_ASSERT_EQUALS(inst->getName(), "");
+    TS_ASSERT_EQUALS(ws2.getInstrumentName(), "");
     TS_ASSERT_EQUALS(parameterStr, "");
   }
 
@@ -450,9 +652,8 @@ public:
     // Load the Nexus IDF info
     std::string params;
     TS_ASSERT_THROWS_NOTHING(ei.loadInstrumentInfoNexus(testFile, &nxFile, params));
-    Instrument_const_sptr inst = ei.getInstrument();
-    TS_ASSERT_EQUALS(inst->getName(), "LOQ"); // Check instrument name
-    TS_ASSERT_EQUALS(params.size(), 613);     // Check size of parameter string
+    TS_ASSERT_EQUALS(ei.getInstrumentName(), "LOQ"); // Check instrument name
+    TS_ASSERT_EQUALS(params.size(), 613);            // Check size of parameter string
   }
 
   void test_nexus_parameters() {
@@ -565,7 +766,7 @@ public:
     // Test the single bank
     auto bank = inst->getComponentByName("bank1");
     auto bankID = bank->getComponentID();
-    auto allBankDetectorIndexes = compInfo.detectorsInSubtree(compInfo.indexOf(bankID));
+    auto allBankDetectorIndexes = compInfo.detectorsInSubtree(bankID->index());
 
     TSM_ASSERT_EQUALS("Should have all detectors under this bank", allBankDetectorIndexes.size(),
                       detInfo.size()); //
@@ -573,7 +774,7 @@ public:
     // Test one of the bank rows
     auto bankRowID =
         std::dynamic_pointer_cast<const Mantid::Geometry::ICompAssembly>(bank)->getChild(0)->getComponentID();
-    auto allRowDetectorIndexes = compInfo.detectorsInSubtree(compInfo.indexOf(bankRowID));
+    auto allRowDetectorIndexes = compInfo.detectorsInSubtree(bankRowID->index());
 
     TSM_ASSERT_EQUALS("Should have all detectors under this row", allRowDetectorIndexes.size(),
                       10); //
@@ -587,13 +788,11 @@ public:
     ExperimentInfo expInfo;
     expInfo.setInstrument(inst);
     const auto &compInfo = expInfo.componentInfo();
-    const auto &detInfo = expInfo.detectorInfo();
     // Test one of the detectors
     const auto targetDetectorIndex = 0;
-    const auto detCompId = detInfo.detector(targetDetectorIndex).getComponentID();
     TSM_ASSERT_EQUALS("Detector should report the detector index of itself",
-                      compInfo.detectorsInSubtree(compInfo.indexOf(detCompId)).size(), 1);
-    TS_ASSERT_EQUALS(compInfo.detectorsInSubtree(compInfo.indexOf(detCompId))[0], targetDetectorIndex);
+                      compInfo.detectorsInSubtree(targetDetectorIndex).size(), 1);
+    TS_ASSERT_EQUALS(compInfo.detectorsInSubtree(targetDetectorIndex)[0], targetDetectorIndex);
 
     size_t detectorIndex = 0; // interchangeable as either component or detector index
     TSM_ASSERT_EQUALS("Gurantee violated of detectorindex == componentIndex",
@@ -616,11 +815,11 @@ public:
     // Test non-detector, non-assembly components
     auto sampleId = inst->getComponentByName("sample")->getComponentID();
     TSM_ASSERT_EQUALS("Sample should not report any nested detector indexes",
-                      compInfo.detectorsInSubtree(compInfo.indexOf(sampleId)).size(), 0);
+                      compInfo.detectorsInSubtree(sampleId->index()).size(), 0);
 
     auto sourceId = inst->getComponentByName("source")->getComponentID();
     TSM_ASSERT_EQUALS("Source should not report any nested detector indexes",
-                      compInfo.detectorsInSubtree(compInfo.indexOf(sourceId)).size(), 0);
+                      compInfo.detectorsInSubtree(sourceId->index()).size(), 0);
   }
 
   void test_component_info_source_sample_l1() {
@@ -651,14 +850,14 @@ public:
 
     // Test non-detector, non-assembly components
     auto sampleId = inst->getComponentByName("sample")->getComponentID();
-    TS_ASSERT_EQUALS(compInfo.componentsInSubtree(compInfo.indexOf(sampleId)).size(), 1);
+    TS_ASSERT_EQUALS(compInfo.componentsInSubtree(sampleId->index()).size(), 1);
 
     auto sourceId = inst->getComponentByName("source")->getComponentID();
-    TS_ASSERT_EQUALS(compInfo.componentsInSubtree(compInfo.indexOf(sourceId)).size(), 1);
+    TS_ASSERT_EQUALS(compInfo.componentsInSubtree(sourceId->index()).size(), 1);
 
     auto bankId = inst->getComponentByName("bank1")->getComponentID();
     TSM_ASSERT_EQUALS("Bank should yield entire sub-tree of component indices",
-                      compInfo.componentsInSubtree(compInfo.indexOf(bankId)).size(), (nPixels * nPixels) + nPixels + 1);
+                      compInfo.componentsInSubtree(bankId->index()).size(), (nPixels * nPixels) + nPixels + 1);
 
     auto instrumentId = inst->getComponentID();
     size_t nComponents = nPixels * nPixels;
@@ -668,9 +867,9 @@ public:
     nComponents += 1;       // sample
     nComponents += 1;       // self
     TSM_ASSERT_EQUALS("Instrument should yield entire tree of component indices",
-                      compInfo.componentsInSubtree(compInfo.indexOf(instrumentId)).size(), nComponents);
+                      compInfo.componentsInSubtree(instrumentId->index()).size(), nComponents);
 
-    TS_ASSERT_EQUALS(compInfo.indexOf(inst->getComponentID()), compInfo.parent(compInfo.indexOf(bankId)));
+    TS_ASSERT_EQUALS(inst->index(), compInfo.parent(bankId->index()));
   }
 
   void test_readParameterMap_semicolons_in_value() {
@@ -712,8 +911,6 @@ public:
     // collide in the IDF cache; the fix function-qualifies the cache key, while the runtime
     // ParameterMap still stores entries under the short name "Gamma".
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    ExperimentInfo expt;
-    expt.setInstrument(inst);
 
     const auto comp = inst->getChild(0).get();
     auto makeXMLParam = [&](const std::string &fittingFunction, const std::string &value) {
@@ -730,10 +927,12 @@ public:
     };
 
     // Insert into the cache under function-qualified keys, mirroring what InstrumentDefinitionParser
-    // now does.
+    // now does. The parser fills the cache before the instrument is given to any workspace.
     auto &cache = inst->getLogfileCache();
     cache.insert({{"Bk2BkExpConvPV:Gamma", comp}, makeXMLParam("Bk2BkExpConvPV", "1.5")});
     cache.insert({{"IkedaCarpenterPV:Gamma", comp}, makeXMLParam("IkedaCarpenterPV", "2.5")});
+    ExperimentInfo expt;
+    expt.setInstrument(inst);
 
     expt.populateInstrumentParameters();
 
@@ -758,6 +957,64 @@ public:
     TS_ASSERT(fp.getFunction() == "Bk2BkExpConvPV" || fp.getFunction() == "IkedaCarpenterPV");
   }
 
+  void test_logfile_parameters_are_taken_from_the_instrument_by_component_index() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    inst->getLogfileCache().insert({{"a-double", comp}, makeLogfileParameter("a-double", "1.5", comp)});
+    ExperimentInfo expt;
+    expt.setInstrument(inst);
+
+    const auto &componentInfo = expt.componentInfo();
+    const auto compIndex = comp->index();
+    const auto &logfileParameters = componentInfo.logfileParameters();
+    TS_ASSERT_EQUALS(logfileParameters.size(), 1);
+    TS_ASSERT_EQUALS(logfileParameters.begin()->first, std::make_pair(compIndex, std::string("a-double")));
+
+    expt.populateInstrumentParameters();
+    TS_ASSERT_EQUALS(componentInfo.getNumberParameter(compIndex, "a-double", false).at(0), 1.5);
+  }
+
+  void test_logfile_parameters_added_to_one_workspace_are_not_seen_by_another_sharing_its_instrument() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    ExperimentInfo withParameter;
+    withParameter.setInstrument(inst);
+    ExperimentInfo without;
+    without.setInstrument(inst);
+    const auto compIndex = comp->index();
+
+    withParameter.mutableComponentInfo().addLogfileParameter(compIndex, "a-double",
+                                                             makeLogfileParameter("a-double", "1.5", comp));
+    withParameter.populateInstrumentParameters();
+    without.populateInstrumentParameters();
+
+    TS_ASSERT(withParameter.componentInfo().hasParameter(compIndex, "a-double", false));
+    TS_ASSERT(!without.componentInfo().hasParameter(compIndex, "a-double", false));
+    TS_ASSERT(without.componentInfo().logfileParameters().empty());
+    // The instrument itself is untouched, so a workspace given it later does not see the parameter either.
+    TS_ASSERT(inst->getLogfileCache().empty());
+  }
+
+  void test_logfile_parameters_are_copied_with_the_workspace() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    ExperimentInfo original;
+    original.setInstrument(inst);
+    const auto compIndex = comp->index();
+    original.mutableComponentInfo().addLogfileParameter(compIndex, "a-double",
+                                                        makeLogfileParameter("a-double", "1.5", comp));
+
+    auto const copy = original.cloneExperimentInfo();
+    TS_ASSERT_EQUALS(copy->componentInfo().logfileParameters().size(), 1);
+    copy->populateInstrumentParameters();
+    TS_ASSERT_EQUALS(copy->componentInfo().getNumberParameter(compIndex, "a-double", false).at(0), 1.5);
+
+    // ...and independently: adding to the copy does not add to the original.
+    copy->mutableComponentInfo().addLogfileParameter(compIndex, "another-double",
+                                                     makeLogfileParameter("another-double", "2.5", comp));
+    TS_ASSERT_EQUALS(original.componentInfo().logfileParameters().size(), 1);
+  }
+
   void test_getInstrumentName_NoInstrument() {
     ExperimentInfo expInfo;
     auto inst = expInfo.getInstrument();
@@ -776,6 +1033,17 @@ public:
   }
 
 private:
+  /// A double-valued logfile parameter with a fixed value, as the instrument definition parser makes them.
+  static std::shared_ptr<XMLInstrumentParameter> makeLogfileParameter(const std::string &name, const std::string &value,
+                                                                      const IComponent *comp) {
+    std::string penaltyFactor;
+    return std::make_shared<XMLInstrumentParameter>(
+        /*logfileID*/ "", value, std::make_shared<Mantid::Kernel::Interpolation>(), /*formula*/ "", /*formulaUnit*/ "",
+        /*resultUnit*/ "", name, /*type*/ "double", /*tie*/ "", std::vector<std::string>(2, ""), penaltyFactor,
+        /*fitFunc*/ "", /*extractSingleValueAs*/ "", /*eq*/ "", comp, /*angleConvertConst*/ 1.0, /*description*/ "",
+        /*visible*/ "true");
+  }
+
   void addInstrumentWithParameter(ExperimentInfo &expt, const std::string &name, const std::string &value) {
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
     expt.setInstrument(inst);

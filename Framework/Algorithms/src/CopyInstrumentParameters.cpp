@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidAlgorithms/CopyInstrumentParameters.h"
 #include "MantidAPI/MatrixWorkspace.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 
@@ -46,59 +47,34 @@ void CopyInstrumentParameters::exec() {
   this->checkProperties();
 
   if (m_different_instrument_sp) {
-    Instrument_const_sptr inst1 = m_givingWorkspace->getInstrument();
-    Instrument_const_sptr inst2 = m_receivingWorkspace->getInstrument();
-    auto Name1 = inst1->getName();
-    auto Name2 = inst2->getName();
+    auto Name1 = m_givingWorkspace->getInstrumentName();
+    auto Name2 = m_receivingWorkspace->getInstrumentName();
+    const auto &componentInfoGiv = m_givingWorkspace->componentInfo();
+    const auto &detectorInfoGiv = m_givingWorkspace->detectorInfo();
 
-    Geometry::ParameterMap targMap;
-
-    // Get legacy ParameterMap, i.e., including masking, positions, rotations
-    // stored in map (instead of DetectorInfo).
-    const auto &givParams = inst1->makeLegacyParameterMap();
-    for (const auto &item : *givParams) {
-      IComponent *oldComponent = item.first;
-
-      const Geometry::IComponent *targComp = nullptr;
-
-      auto *pOldDet = dynamic_cast<IDetector *>(oldComponent);
-      if (pOldDet) {
-        detid_t detID = pOldDet->getID();
-        targComp = inst2->getBaseDetector(detID);
-        if (!targComp) {
-          g_log.warning() << "Target instrument does not have detector with ID " << detID << '\n';
-          continue;
-        }
+    // The legacy parameters (including masking, positions and rotations), written as
+    // ParameterMap::asString() writes them but naming components in the receiving instrument.
+    // readParameterMap() warns about and skips any component the receiving instrument lacks.
+    std::string targParams;
+    for (const auto &[index, param] : m_givingWorkspace->getInstrument()->legacyParameters()) {
+      std::string targComponent;
+      if (componentInfoGiv.isDetector(index)) {
+        targComponent = "detID:" + std::to_string(detectorInfoGiv.detectorIDs()[index]);
       } else {
-        std::string source_name = oldComponent->getFullName();
-        size_t nameStart = source_name.find(Name1);
-        std::string targ_name = source_name.replace(nameStart, nameStart + Name1.size(), Name2);
-        // existingComponents.
-        auto spTargComp = inst2->getComponentByName(targ_name);
-        if (!spTargComp) {
-          g_log.warning() << "Target instrument does not have component with full name: " << targ_name << '\n';
-          continue;
-        }
-        targComp = spTargComp->getBaseComponent();
+        targComponent = componentInfoGiv.fullName(index);
+        targComponent.replace(targComponent.find(Name1), Name1.size(), Name2);
       }
-
-      // create shared pointer to independent copy of original parameter. Would
-      // be easy and nice to have cow_pointer instead of shared_ptr in the
-      // parameter map.
-      auto param = Parameter_sptr(item.second->clone());
-      // add new parameter to the maps for existing target component
-      targMap.add(targComp, param);
+      targParams += ParameterMap::asStringEntry(targComponent, *param);
     }
 
-    // Clear old parameters. We also want to clear fields stored in DetectorInfo
-    // (masking, positions, rotations). By setting the base instrument (which
-    // does not include a ParameterMap or DetectorInfo) we make use of the
-    // mechanism in ExperimentInfo that builds a clean DetectorInfo from the
-    // instrument being set.
-    m_receivingWorkspace->setInstrument(inst2->baseInstrument());
+    // Clear old parameters, and the fields stored in DetectorInfo and ComponentInfo (masking, positions, rotations),
+    // returning the receiving instrument to its base geometry before the copied parameters are applied.
+    auto clear = createChildAlgorithm("ClearInstrumentParameters");
+    clear->setProperty("Workspace", m_receivingWorkspace);
+    clear->executeAsChildAlg();
     // ExperimentInfo::readParameterMap deals with extracting legacy information
     // from ParameterMap.
-    m_receivingWorkspace->readParameterMap(targMap.asString());
+    m_receivingWorkspace->readParameterMap(targParams);
   } else {
     // Same base instrument, copying the instrument is equivalent to copying the
     // parameters in the ParameterMap and the DetectorInfo.
@@ -106,27 +82,13 @@ void CopyInstrumentParameters::exec() {
   }
 }
 
-/** Retrieves the properties and checks that they have valid values.
- *  @throw std::invalid_argument If either workspace has no instrument or the
- * instruments have different base instruments.
+/** Checks whether the two workspaces have the same base instrument, recording the result in
+ * m_different_instrument_sp.
  */
 void CopyInstrumentParameters::checkProperties() {
 
-  // Check that both workspaces have an instrument
-  Instrument_const_sptr inst = m_givingWorkspace->getInstrument();
-  if (!inst) {
-    throw std::invalid_argument("Input workspace has no instrument");
-  }
-  Instrument_const_sptr inst2 = m_receivingWorkspace->getInstrument();
-  if (!inst2) {
-    throw std::invalid_argument("Output workspace has no instrument");
-  }
-
-  Instrument_const_sptr baseInstGiv = inst->baseInstrument();
-  Instrument_const_sptr baseInstRec = inst2->baseInstrument();
-
-  // Check that both workspaces have the same instrument name
-  if (baseInstRec != baseInstGiv) {
+  // Workspaces of the same base instrument clone their ComponentInfo from the same cached base
+  if (!m_givingWorkspace->componentInfo().hasSameBase(m_receivingWorkspace->componentInfo())) {
     m_different_instrument_sp = true;
     g_log.warning() << "The base instrument in the output workspace is not the "
                        "same as the base instrument in the input workspace.\n";

@@ -71,7 +71,7 @@ public:
       if (units == "minutes") {
         using std::placeholders::_1;
         std::transform(times(), times() + times.dim0(), times(), std::bind(std::multiplies<double>(), _1, 60));
-      } else if (!units.empty() && units.substr(0, 6) != "second") {
+      } else if (!units.empty() && !units.starts_with("second")) {
         return nullptr;
       }
       return parseTimeSeries(logName, times, start_time);
@@ -82,7 +82,7 @@ public:
       std::string units = times.attributes("units");
       if (units == "minutes") {
         std::for_each(times(), times() + times.dim0(), [](float &val) { val *= 60.0f; });
-      } else if (!units.empty() && units.substr(0, 6) != "second") {
+      } else if (!units.empty() && !units.starts_with("second")) {
         return nullptr;
       }
       return parseTimeSeries(logName, times, start_time);
@@ -149,7 +149,7 @@ private:
       }
       return logv;
     } else if (vinfo.type == Mantid::LegacyNexus::NXnumtype::FLOAT64) {
-      if (logName.find("running") != std::string::npos || logName.find("period ") != std::string::npos) {
+      if (logName.contains("running") || logName.contains("period ")) {
         auto logv = new Mantid::Kernel::TimeSeriesProperty<bool>(logName);
         Mantid::LegacyNexus::NXDouble value(*this, "value");
         value.openLocal();
@@ -456,10 +456,7 @@ Histogram LoadMuonNexus2::loadData(const BinEdges &edges, const Mantid::LegacyNe
  *   @param period :: The period of this workspace
  */
 void LoadMuonNexus2::loadLogs(const API::MatrixWorkspace_sptr &ws, const Mantid::LegacyNexus::NXEntry &entry,
-                              int period) {
-  // Avoid compiler warning
-  UNUSED_ARG(period);
-
+                              [[maybe_unused]] int period) {
   std::string start_time = entry.getString("start_time");
 
   std::string sampleName = entry.getString("sample/name");

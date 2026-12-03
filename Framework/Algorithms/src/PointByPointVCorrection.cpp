@@ -112,7 +112,6 @@ void PointByPointVCorrection::exec() {
     double error2_factor = (error2_factor1 / factor1 / factor1 + error2_factor2);
 
     // Calculate the normalized Y values
-    using std::placeholders::_1;
     // NOTE: Previously, we had been using std::transform with
     // std::bind(std::multiplies<double>(), _1,factor)
     //       here, but that seemed to have strange effects in Windows Debug
@@ -148,7 +147,7 @@ void PointByPointVCorrection::exec() {
 void PointByPointVCorrection::check_validity(API::MatrixWorkspace_const_sptr &w1, API::MatrixWorkspace_const_sptr &w2,
                                              API::MatrixWorkspace_sptr &out) {
   // First check that the instrument matches for both input workspaces
-  if (w1->getInstrument()->getName() != w2->getInstrument()->getName()) {
+  if (w1->getInstrumentName() != w2->getInstrumentName()) {
     g_log.error("The input workspaces have different instrument definitions");
     throw std::runtime_error("The input workspaces have different instrument definitions");
   }

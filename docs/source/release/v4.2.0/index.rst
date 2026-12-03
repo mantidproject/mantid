@@ -19,7 +19,7 @@ We are proud to announce version 4.2.0 of Mantid.
 | *Interfaces, interfaces, interfaces*! Hard to say but Easy to use!
 | One of the major changes for this release is the new Direct :ref:`ALF View <ALFView-ref>` GUI for aligning samples on the ALF Instrument. There have also been serious developments in the :doc:`Indirect <indirect_geometry>` Interfaces:
 | The Analysis and Bayes Interfaces have been introduced to Mantid Workbench and all interfaces will accept lists to plot multiple spectra.
-| Generally usuability has been improved, such as the cleaner :doc:`ISIS SANS <sans>` Interface and the multiple improvements in Workbench. The Script Repository has even been added into :doc:`Workbench <mantidworkbench>`!
+| Generally usability has been improved, such as the cleaner :doc:`ISIS SANS <sans>` Interface and the multiple improvements in Workbench. The Script Repository has even been added into :doc:`Workbench <mantidworkbench>`!
 
 These are just a few of the many improvements in this release, so please take a
 look at the release notes, which are filled with details of the
@@ -42,7 +42,7 @@ Citation
 
 Please cite any usage of Mantid as follows:
 
-- *Mantid 4.2.0: Manipulation and Analysis Toolkit for Instrument Data.; Mantid Project*. `doi: 10.5286/SOFTWARE/MANTID4.2 <http://dx.doi.org/10.5286/SOFTWARE/MANTID4.2>`_
+- *Mantid 4.2.0: Manipulation and Analysis Toolkit for Instrument Data.; Mantid Project*. `doi: 10.5286/SOFTWARE/MANTID4.2 <https://doi.org/10.5286/SOFTWARE/MANTID4.2>`_
 
 - Arnold, O. et al. *Mantid-Data Analysis and Visualization Package for Neutron Scattering and mu-SR Experiments.* Nuclear Instruments
   and Methods in Physics Research Section A: Accelerators, Spectrometers, Detectors and Associated Equipment 764 (2014): 156-166

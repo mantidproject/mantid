@@ -23,6 +23,7 @@
 #include "MantidKernel/ProgressBase.h"
 #include "MantidKernel/Strings.h"
 #include "MantidKernel/UnitFactory.h"
+#include "MantidKernel/WarningSuppressions.h"
 #include "MantidTypes/Core/DateAndTime.h"
 #include "MantidTypes/Core/DateAndTimeHelpers.h"
 
@@ -65,7 +66,7 @@ Kernel::Logger g_log("InstrumentDefinitionParser");
 InstrumentDefinitionParser::InstrumentDefinitionParser()
     : m_xmlFile(std::make_shared<NullIDFObject>()), m_cacheFile(std::make_shared<NullIDFObject>()), m_pDoc(nullptr),
       m_hasParameterElement_beenSet(false), m_haveDefaultFacing(false), m_deltaOffsets(false), m_angleConvertConst(1.0),
-      m_indirectPositions(false), m_cachingOption(NoneApplied) {
+      m_indirectPositions(false), m_mixedNeutronicPositions(false), m_cachingOption(NoneApplied) {
   initialise("", "", "", "");
 }
 //----------------------------------------------------------------------------------------------
@@ -79,7 +80,7 @@ InstrumentDefinitionParser::InstrumentDefinitionParser(const std::string &filena
                                                        const std::string &xmlText)
     : m_xmlFile(std::make_shared<NullIDFObject>()), m_cacheFile(std::make_shared<NullIDFObject>()), m_pDoc(nullptr),
       m_hasParameterElement_beenSet(false), m_haveDefaultFacing(false), m_deltaOffsets(false), m_angleConvertConst(1.0),
-      m_indirectPositions(false), m_cachingOption(NoneApplied) {
+      m_indirectPositions(false), m_mixedNeutronicPositions(false), m_cachingOption(NoneApplied) {
   initialise(filename, instName, xmlText, "");
 }
 
@@ -96,7 +97,7 @@ InstrumentDefinitionParser::InstrumentDefinitionParser(const IDFObject_const_spt
                                                        const std::string &instName, const std::string &xmlText)
     : m_xmlFile(std::make_shared<NullIDFObject>()), m_cacheFile(std::make_shared<NullIDFObject>()), m_pDoc(nullptr),
       m_hasParameterElement_beenSet(false), m_haveDefaultFacing(false), m_deltaOffsets(false), m_angleConvertConst(1.0),
-      m_indirectPositions(false), m_cachingOption(NoneApplied) {
+      m_indirectPositions(false), m_mixedNeutronicPositions(false), m_cachingOption(NoneApplied) {
   initialise(xmlFile->getFileFullPathStr(), instName, xmlText, expectedCacheFile->getFileFullPathStr());
 
   m_cacheFile = expectedCacheFile;
@@ -122,7 +123,7 @@ void InstrumentDefinitionParser::initialise(const std::string &filename, const s
 
   // do quick check for side-by-side-view-location string, if it doesn't exist we can skip checking every element,
   // thereby speeding up processing
-  m_sideBySideViewLocation_exists = xmlText.find("side-by-side-view-location") != std::string::npos;
+  m_sideBySideViewLocation_exists = xmlText.contains("side-by-side-view-location");
 
   // Create our new instrument
   // We don't want the instrument name taken out of the XML file itself, it
@@ -200,7 +201,7 @@ Poco::AutoPtr<Poco::XML::Document> InstrumentDefinitionParser::getDocument() {
  */
 void InstrumentDefinitionParser::throwIfTypeNameNotUnique(const std::string &filename,
                                                           const std::string &typeName) const {
-  if (getTypeElement.find(typeName) != getTypeElement.end()) {
+  if (getTypeElement.contains(typeName)) {
     g_log.error(std::string("XML file: ")
                     .append(filename)
                     .append("contains more than one type element named ")
@@ -477,7 +478,7 @@ void InstrumentDefinitionParser::adjustTypesContainingCombineComponentsElement(S
     getTypeElement[typeName] = pTypeElem;
 
     InstrumentDefinitionParser helper;
-    helper.adjust(pTypeElem, isTypeAssembly, getTypeElement);
+    helper.adjust(pTypeElem, getTypeElement);
 
     isTypeAssembly[typeName] = false;
 
@@ -1009,6 +1010,15 @@ void InstrumentDefinitionParser::readDefaults(Poco::XML::Element *defaults) {
   // Any neutronic position tags will be ignored if this tag is missing
   if (defaults->getChildElement("indirect-neutronic-positions"))
     m_indirectPositions = true;
+
+  // Check if the IDF requests mixed-mode neutronic positions.
+  // When set, detectors without <neutronic> tags retain their physical
+  // positions instead of being removed from the instrument. This also
+  // implies indirect neutronic positions are enabled.
+  if (defaults->getChildElement("indirect-neutronic-positions-mixed")) {
+    m_indirectPositions = true;
+    m_mixedNeutronicPositions = true;
+  }
 
   /*
   Try to extract the reference frame information.
@@ -1617,7 +1627,7 @@ void InstrumentDefinitionParser::createStructuredDetector(Geometry::ICompAssembl
   }
 
   V3D zVector(0, 0, 1); // Z aligned beam
-  bool isZBeam = m_instrument->getReferenceFrame()->isVectorPointingAlongBeam(zVector);
+  ALLOW_DEPRECATED(bool isZBeam = m_instrument->getReferenceFrame()->isVectorPointingAlongBeam(zVector));
   // Now, initialize all the pixels in the bank
   bank->initialize(xpixels, ypixels, std::move(xValues), std::move(yValues), isZBeam, idstart, idfillbyfirst_y,
                    idstepbyrow, idstep);
@@ -2071,7 +2081,7 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
   // parameter, see
   // defintion of m_hasParameterElement for more info
   if (m_hasParameterElement_beenSet)
-    if (m_hasParameterElement.end() == std::find(m_hasParameterElement.begin(), m_hasParameterElement.end(), pElem))
+    if (!std::ranges::contains(m_hasParameterElement, pElem))
       return;
 
   Poco::AutoPtr<NodeList> pNL_comp = pElem->childNodes(); // here get all child nodes
@@ -2396,11 +2406,26 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
 void InstrumentDefinitionParser::setComponentLinks(std::shared_ptr<Geometry::Instrument> &instrument,
                                                    Poco::XML::Element *pRootElem, Kernel::ProgressBase *progress,
                                                    const std::string &requestedDate) {
+  setComponentLinks(instrument, pRootElem, instrument->getLogfileCache(), progress, requestedDate);
+}
+
+/** Apply parameters that may be specified in \<component-link\> XML elements, collecting them into a
+ *  given cache rather than into the instrument's own.
+ *
+ *  @param instrument :: Instrument
+ *  @param pRootElem ::  Associated Poco::XML element that may contain \<component-link\> elements
+ *  @param logfileCache :: Cache to add the parameters to, keyed by base component
+ *  @param progress :: Optional progress object for reporting progress to an algorithm
+ *  @param requestedDate :: Optional Date against which to check the validity of an IPF parameter
+ */
+void InstrumentDefinitionParser::setComponentLinks(const std::shared_ptr<const Geometry::Instrument> &instrument,
+                                                   Poco::XML::Element *pRootElem,
+                                                   InstrumentParameterCache &logfileCache,
+                                                   Kernel::ProgressBase *progress, const std::string &requestedDate) {
   // check if any logfile cache units set. As of this writing the only unit to
   // check is if "angle=radian"
-  std::map<std::string, std::string> &units = instrument->getLogfileUnit();
-  std::map<std::string, std::string>::iterator unit_it;
-  unit_it = units.find("angle");
+  const auto &units = instrument->getLogfileUnit();
+  const auto unit_it = units.find("angle");
   if (unit_it != units.end())
     if (unit_it->second == "radian")
       m_angleConvertConst = 180.0 / M_PI;
@@ -2460,7 +2485,7 @@ void InstrumentDefinitionParser::setComponentLinks(std::shared_ptr<Geometry::Ins
         }
       } else {
         // No detector id given, fall back to using the name
-        if (name.find('/', 0) == std::string::npos) { // Simple name, look for all components of that name.
+        if (!name.contains('/')) { // Simple name, look for all components of that name.
           sharedIComp = instrument->getAllComponentsWithName(name);
         } else { // Pathname given. Assume it is unique.
           std::shared_ptr<const Geometry::IComponent> shared = instrument->getComponentByName(name);
@@ -2473,9 +2498,9 @@ void InstrumentDefinitionParser::setComponentLinks(std::shared_ptr<Geometry::Ins
             std::dynamic_pointer_cast<const Geometry::Component>(ptr);
         if (sharedComp) { // Not empty Component
           if (sharedComp->isParametrized()) {
-            setLogfile(sharedComp->base(), curElem, instrument->getLogfileCache(), requestedDate);
+            setLogfile(sharedComp->base(), curElem, logfileCache, requestedDate);
           } else {
-            setLogfile(ptr.get(), curElem, instrument->getLogfileCache(), requestedDate);
+            setLogfile(ptr.get(), curElem, logfileCache, requestedDate);
           }
         }
       }
@@ -2487,20 +2512,36 @@ void InstrumentDefinitionParser::setComponentLinks(std::shared_ptr<Geometry::Ins
 /**
 Apply the cache.
 @param cacheToApply : Cache file object to use the geometries.
+@return true if the cache was read and applied, false if the cache file could
+not be read. An unreadable cache file is deleted so that it is recreated from
+the instrument definition.
 */
-void InstrumentDefinitionParser::applyCache(const IDFObject_const_sptr &cacheToApply) {
+bool InstrumentDefinitionParser::applyCache(const IDFObject_const_sptr &cacheToApply) {
   const std::string cacheFullPath = cacheToApply->getFileFullPathStr();
   g_log.information("Loading geometry cache from " + cacheFullPath);
   // create a vtk reader
+  std::shared_ptr<Mantid::Geometry::vtkGeometryCacheReader> reader;
+  try {
+    reader = std::make_shared<Mantid::Geometry::vtkGeometryCacheReader>(cacheFullPath);
+  } catch (const std::exception &e) {
+    g_log.warning() << "Unable to read geometry cache " << cacheFullPath << ": " << e.what()
+                    << "\nThe cache file will be deleted and recreated.\n";
+    std::error_code removeError;
+    std::filesystem::remove(cacheFullPath, removeError);
+    if (removeError) {
+      g_log.warning() << "Unable to delete the invalid geometry cache " << cacheFullPath << ": "
+                      << removeError.message() << "\n";
+    }
+    return false;
+  }
   std::map<std::string, std::shared_ptr<Geometry::IObject>>::iterator objItr;
-  std::shared_ptr<Mantid::Geometry::vtkGeometryCacheReader> reader(
-      new Mantid::Geometry::vtkGeometryCacheReader(cacheFullPath));
   for (objItr = mapTypeNameToShape.begin(); objItr != mapTypeNameToShape.end(); ++objItr) {
     // caching only applies to CSGObject
     if (auto csgObj = std::dynamic_pointer_cast<CSGObject>(((*objItr).second))) {
       csgObj->setVtkGeometryCacheReader(reader);
     }
   }
+  return true;
 }
 
 /**
@@ -2563,11 +2604,11 @@ InstrumentDefinitionParser::CachingOption InstrumentDefinitionParser::setupGeome
       std::filesystem::path(ConfigService::Instance().getTempDir()) / (this->getMangledName() + ".vtp");
   IDFObject_const_sptr fallBackCache = std::make_shared<const IDFObject>(fallBackPath.string());
   CachingOption cachingOption = NoneApplied;
-  if (m_cacheFile->exists()) {
-    applyCache(m_cacheFile);
+  // An existing cache file that cannot be read is deleted by applyCache, so
+  // that it is regenerated below from the instrument definition.
+  if (m_cacheFile->exists() && applyCache(m_cacheFile)) {
     cachingOption = ReadGeomCache;
-  } else if (fallBackCache->exists()) {
-    applyCache(fallBackCache);
+  } else if (fallBackCache->exists() && applyCache(fallBackCache)) {
     cachingOption = ReadFallBack;
   } else {
     cachingOption = writeAndApplyCache(m_cacheFile, fallBackCache);
@@ -2612,10 +2653,14 @@ void InstrumentDefinitionParser::createNeutronicInstrument() {
       }
     } else // We have a null Element*, which signals a detector with no neutronic position
     {
-      // This should only happen for detectors
-      auto *det = dynamic_cast<Detector *>(component.first);
-      if (det)
-        m_instrument->removeDetector(det);
+      // In mixed mode a detector with no neutronic tag keeps its physical position, so an IDF
+      // can give neutronic positions for the analysed detectors alone while diffraction,
+      // graphite and monitor detectors stay where they are. Otherwise it is removed.
+      if (!m_mixedNeutronicPositions) {
+        auto *det = dynamic_cast<Detector *>(component.first);
+        if (det)
+          m_instrument->removeDetector(det);
+      }
     }
   }
 }
@@ -2629,17 +2674,14 @@ void InstrumentDefinitionParser::createNeutronicInstrument() {
  * can be extended).
  *
  *  @param pElem ::  Poco::XML \<type\> element that we want to adjust
- *  @param isTypeAssembly [in] :: tell whether any other type, but the special
- * one treated here, is assembly or not
  *  @param getTypeElement [in] :: contain pointers to all types but the onces
  * treated here
  *
  *  @throw InstrumentDefinitionError Thrown if issues with the content of XML
  * instrument file
  */
-void InstrumentDefinitionParser::adjust(Poco::XML::Element *pElem, const std::map<std::string, bool> &isTypeAssembly,
+void InstrumentDefinitionParser::adjust(Poco::XML::Element *pElem,
                                         std::map<std::string, Poco::XML::Element *> &getTypeElement) {
-  UNUSED_ARG(isTypeAssembly)
   // check if pElem is an element with tag name 'type'
   if (pElem->tagName() != "type")
     throw Exception::InstrumentDefinitionError("Argument to function adjust() "
@@ -2696,7 +2738,7 @@ void InstrumentDefinitionParser::adjust(Poco::XML::Element *pElem, const std::ma
     // note these names are required to be unique for the purpose of
     // constructing the <algebra>
     std::string locationElementName = pLoc->getAttribute("name");
-    if (std::find(allLocationName.begin(), allLocationName.end(), locationElementName) == allLocationName.end())
+    if (!std::ranges::contains(allLocationName, locationElementName))
       allLocationName.emplace_back(locationElementName);
     else
       throw Exception::InstrumentDefinitionError(
@@ -2922,7 +2964,7 @@ InstrumentDefinitionParser::convertLocationsElement(const Poco::XML::Element *pE
   for (const auto &rangeAttr : rangeAttrs) {
     std::string endAttr = rangeAttr + "-end";
     if (pElem->hasAttribute(endAttr)) {
-      if (attrValues.find(rangeAttr) == attrValues.end()) {
+      if (!attrValues.contains(rangeAttr)) {
         throw Exception::InstrumentDefinitionError("*-end attribute without corresponding * attribute.");
       }
 
@@ -2950,7 +2992,7 @@ InstrumentDefinitionParser::convertLocationsElement(const Poco::XML::Element *pE
       pLoc->setAttribute(attrValue.first, boost::lexical_cast<std::string>(attrValue.second));
 
       // If attribute has a step, increase the value by the step
-      if (rangeAttrSteps.find(attrValue.first) != rangeAttrSteps.end()) {
+      if (rangeAttrSteps.contains(attrValue.first)) {
         attrValue.second += rangeAttrSteps[attrValue.first];
       }
     }

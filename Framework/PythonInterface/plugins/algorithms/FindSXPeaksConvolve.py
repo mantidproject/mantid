@@ -21,6 +21,7 @@ from mantid.kernel import (
     logger,
     StringListValidator,
 )
+from mantid.geometry import ComponentType
 import numpy as np
 from scipy.ndimage import label, maximum_position, binary_closing, sum_labels, uniform_filter1d, uniform_filter
 from scipy.signal import convolve
@@ -149,13 +150,23 @@ class FindSXPeaksConvolve(DataProcessorAlgorithm):
         peaks = self.exec_child_alg("CreatePeaksWorkspace", InstrumentWorkspace=ws, NumberOfPeaks=0, OutputWorkspace="_peaks")
 
         array_converter = InstrumentArrayConverter(ws)
-        banks = ws.getInstrument().findRectDetectors()
-        prog_reporter = Progress(self, start=0.0, end=1.0, nreports=len(banks))
-        for bank in banks:
-            prog_reporter.report(f"Searching in {bank.getName()}")
+        component_info = ws.componentInfo()
+        detector_info = ws.detectorInfo()
+        # detectors occupy the first component indices, so only the components after them can be banks
+        bank_indices = [
+            index
+            for index in range(detector_info.size(), component_info.size())
+            if component_info.componentType(index) == ComponentType.Rectangular
+        ]
+        prog_reporter = Progress(self, start=0.0, end=1.0, nreports=len(bank_indices))
+        for bank_index in bank_indices:
+            bank_name = component_info.name(bank_index)
+            prog_reporter.report(f"Searching in {bank_name}")
             # add a dummy peak at center of detector (used in PeakData to get data arrays) - will be deleted after
             irow_to_del = peaks.getNumberPeaks()
-            detid = bank[bank.xpixels() // 2][bank.ypixels() // 2].getID()
+            npixels_x = component_info.pixelGridNX(bank_index)
+            npixels_y = component_info.pixelGridNY(bank_index)
+            detid = detector_info.detid(component_info.detectorIndexAtXYZ(bank_index, npixels_x // 2, npixels_y // 2, 0))
             ispec = ws.getIndicesFromDetectorIDs([detid])[0]
             xspec = ws.x(ispec)
             icen = len(xspec) // 2
@@ -171,7 +182,7 @@ class FindSXPeaksConvolve(DataProcessorAlgorithm):
                 nbins = self.getProperty("NBins").value
 
             # get data in detector coords
-            peak_data = array_converter.get_peak_data(dummy_pk, detid, bank.getName(), bank.xpixels(), bank.ypixels(), 1, 1)
+            peak_data = array_converter.get_peak_data(dummy_pk, detid, bank_name, npixels_x, npixels_y, 1, 1)
             _, y, esq, _ = peak_data.get_data_arrays()  # 3d arrays [rows x cols x tof]
             if peak_finding_strategy == "IOverSigma":
                 threshold = self.getProperty("ThresholdIoverSigma").value
@@ -246,7 +257,7 @@ class FindSXPeaksConvolve(DataProcessorAlgorithm):
             self.exec_child_alg("DeleteTableRows", TableWorkspace=peaks, Rows=[irow_to_del])
 
             # report number of peaks found
-            logger.notice(f"Found {peaks.getNumberPeaks() - irow_to_del} peaks in {bank.getName()}")
+            logger.notice(f"Found {peaks.getNumberPeaks() - irow_to_del} peaks in {bank_name}")
 
         # assign output
         self.setProperty("PeaksWorkspace", peaks)

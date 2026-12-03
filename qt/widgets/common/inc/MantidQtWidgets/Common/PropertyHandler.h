@@ -6,8 +6,8 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
-#include "DllOption.h"
 #include "MantidAPI/IFunction.h"
+#include "MantidQtWidgets/Common/DllOption.h"
 
 /* Forward declarations */
 namespace Mantid {
@@ -220,6 +220,9 @@ private:
   int m_ci;                     //< approximate index in the workspace at the peak centre
   // mutable FunctionCurve* m_curve;//< the curve to plot the handled function
   mutable bool m_hasPlot;
+
+  /// QtProperties to PropertyHandler map for faster lookup
+  QMap<QtProperty *, PropertyHandler *> m_paramToPropertyHandlerMap;
 
   /// Sync function parameter value with the manager
   void updateParameter(QtProperty *prop);

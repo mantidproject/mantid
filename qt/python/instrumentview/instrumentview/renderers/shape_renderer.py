@@ -17,11 +17,14 @@ A cell-to-detector index map is maintained so that VTK cell-picking on the
 surface can be translated back to a logical detector index.
 """
 
+import weakref
+
 import numpy as np
 import pyvista as pv
 from pyvistaqt import BackgroundPlotter
 from scipy.spatial.transform import Rotation
 from typing import Callable, Optional
+from vtkmodules.vtkFiltersHybrid import vtkPolyDataSilhouette
 from vtkmodules.vtkRenderingCore import vtkCellPicker
 
 from instrumentview.Projections.Projection import Projection
@@ -33,6 +36,7 @@ from mantid.kernel import logger
 
 _AXIS_PARALLEL_TOLERANCE = 1e-12  # minimum norm to treat a vector as non-degenerate
 _CROSS_PRODUCT_TOLERANCE = 1e-6  # minimum cross-product norm before falling back to alternative axis
+_MIN_FACE_AREA_FRACTION = 0.01  # cuboid faces smaller than this fraction of the largest are never drawn as its quad
 
 
 class ShapeRenderer(InstrumentRenderer):
@@ -45,6 +49,15 @@ class ShapeRenderer(InstrumentRenderer):
 
     _MASKED_COLOUR = (0.25, 0.25, 0.25)
     _DEFAULT_PICKING_TOLERANCE = 0.0001
+    _PICKED_OUTLINE_WIDTH = 3
+    _PICKED_MARKER_POINT_SIZE = 8
+    # Above this many picked cells the exact outline is replaced by one marker
+    # point per picked detector.  The silhouette is recomputed whenever the
+    # camera moves, so this bounds a per-frame cost, not just a per-selection
+    # one: roughly 3.5 ms per camera move at this cap, rising to 50 ms at ten
+    # times it, which is the difference between a smooth rotate and a stuttering
+    # one.  The fallback is linear and costs about 9 ms at this same cap.
+    _MAX_OUTLINE_CELLS = 50000
 
     def __init__(self, workspace, use_optimised_shapes: bool = True):
         super().__init__()
@@ -64,11 +77,25 @@ class ShapeRenderer(InstrumentRenderer):
         # Built during ``build_detector_mesh``:
         self._cell_to_detector: np.ndarray | None = None  # (total_cells,) → detector idx
         self._faces_per_detector: np.ndarray | None = None  # (N,)
-        # Reference to the most recently built detector surface mesh
-        self._detector_mesh_ref: pv.PolyData | None = None
         # Sorted detector-ID arrays for O(M log N) lookup in _resolve_detector_indices
         self._sorted_det_ids: np.ndarray | None = None  # sorted detector IDs
         self._sorted_det_info_indices: np.ndarray | None = None  # detectorInfo index for each sorted ID
+        # Picked-detector marker: the silhouette filter feeding the outline
+        # actor, and the second actor that draws the marker-point fallback.
+        self._picked_silhouette: vtkPolyDataSilhouette | None = None
+        self._picked_marker_actor = None
+        # How far to lift the outline towards the camera, sized from whichever
+        # shapes are picked, plus the camera that decides which way that is and
+        # the observer that keeps the two in step.
+        self._shape_depths: dict[int, float] = {}
+        self._outline_push: float = 0.0
+        self._outline_push_camera = None
+        self._outline_push_observer: tuple | None = None
+        # The detector each entry of the mesh was built from, so a picked cell
+        # can be traced back to the shape it belongs to.  Left unset by the
+        # side-by-side renderer, where the outline needs no lift because the
+        # detectors are laid out flat with nothing in front of them.
+        self._mesh_det_indices: np.ndarray | None = None
 
     # -----------------------------------------------------------------
     # Pre-computation: fetch shape meshes and detector transforms once
@@ -82,6 +109,13 @@ class ShapeRenderer(InstrumentRenderer):
         comp_info = self._workspace.componentInfo()
         det_info = self._workspace.detectorInfo()
         n_det = det_info.size()
+
+        # Detector transforms come first: which face of a cuboid to draw depends
+        # on how the detectors sharing it sit relative to the sample.
+        all_rotations = np.asarray(det_info.allRotations())
+        self._det_rotations = Rotation.from_quat(all_rotations).as_matrix()
+        self._det_scales = det_info.allScaleFactors()
+        self._all_positions_3d = det_info.allPositions()
 
         shape_cache: dict[int, tuple[np.ndarray, np.ndarray, int]] = {}
         # 0 is reserved for the fallback shape (no valid shape).
@@ -116,7 +150,10 @@ class ShapeRenderer(InstrumentRenderer):
                                 shape_obj, shape_type, si, _extract_quad_from_cylinder_shapeinfo
                             )
                         elif shape_type == GeometryShape.CUBOID:
-                            shape_cache[key] = self._extract_optimised_shape(shape_obj, shape_type, si, _extract_quad_from_cuboid_shapeinfo)
+                            directions = self._cuboid_view_directions(det_indices)
+                            shape_cache[key] = self._extract_optimised_shape(
+                                shape_obj, shape_type, si, lambda shape_info: _extract_quad_from_cuboid_shapeinfo(shape_info, directions)
+                            )
                         else:
                             shape_cache[key] = self._shape_from_raw_mesh(shape_obj)
                 except Exception:
@@ -130,10 +167,7 @@ class ShapeRenderer(InstrumentRenderer):
 
         self._shape_cache = shape_cache
         self._det_shape_keys = det_shape_keys
-        all_rotations = np.asarray(det_info.allRotations())
-        self._det_rotations = Rotation.from_quat(all_rotations).as_matrix()
-        self._det_scales = det_info.allScaleFactors()
-        self._all_positions_3d = det_info.allPositions()
+        self._shape_depths = _shape_depths(shape_cache)
         self._beam_axis = get_beam_axis(self._workspace)
 
         # Build sorted lookup for _resolve_detector_indices — avoids a Python
@@ -159,6 +193,19 @@ class ShapeRenderer(InstrumentRenderer):
             return quad[0], quad[1], 4
         return self._shape_from_raw_mesh(shape)
 
+    def _cuboid_view_directions(self, det_indices: np.ndarray) -> np.ndarray | None:
+        """Directions, in each detector's own frame, that the cuboid shared by *det_indices* is seen from.
+
+        From the detectors towards the sample, as the sample-centred projections see them.
+        """
+        comp_info = self._workspace.componentInfo()
+        if not comp_info.hasSample():
+            return None
+        to_sample = np.asarray(comp_info.samplePosition()) - self._all_positions_3d[det_indices]
+        to_sample /= np.maximum(np.linalg.norm(to_sample, axis=1), _AXIS_PARALLEL_TOLERANCE)[:, np.newaxis]
+        # A detector's rotation R takes its own frame to the world, so R^T takes world directions back.
+        return np.einsum("nij,ni->nj", self._det_rotations[det_indices], to_sample)
+
     def _shape_from_raw_mesh(self, shape_obj) -> tuple[np.ndarray, np.ndarray, int]:
         """Convert the mesh from ``shapeObj.getMesh()`` to
         deduplicated vertices and faces, plus the face size (3 for triangles).
@@ -167,7 +214,7 @@ class ShapeRenderer(InstrumentRenderer):
         if raw_mesh.size == 0:
             return _make_fallback_shape()
         verts, faces = _triangles_to_verts_faces(raw_mesh)
-        return verts, faces, 3
+        return verts, _orient_faces_consistently(verts, faces), 3
 
     # -----------------------------------------------------------------
     # Build meshes
@@ -190,23 +237,10 @@ class ShapeRenderer(InstrumentRenderer):
             projection=model.active_projection,
             flip_beam=flip_beam,
         )
+        self._mesh_det_indices = indices
         self._cell_to_detector = c2d
         self._faces_per_detector = fpd
-        self._detector_mesh_ref = mesh
         return mesh
-
-    def build_pickable_mesh(self, positions: np.ndarray, flip_beam: bool) -> pv.PolyData:
-        """Return a copy of the detector shape mesh for picking and highlighting.
-
-        Cell-based picking on this mesh lets the user click anywhere on
-        a detector's surface to select it, using ``_cell_to_detector``
-        to map the picked cell back to a detector index.
-        """
-        if self._detector_mesh_ref is not None and self._detector_mesh_ref.number_of_cells > 0:
-            return self._detector_mesh_ref.copy(deep=True)
-        if flip_beam:
-            positions = reflect_points_in_axis(positions, axis=self._beam_axis)
-        return pv.PolyData(positions)
 
     def build_masked_mesh(self, positions: np.ndarray, flip_beam: bool, model) -> pv.PolyData:
         if len(positions) == 0:
@@ -233,7 +267,7 @@ class ShapeRenderer(InstrumentRenderer):
         )
         plotter.add_mesh(
             mesh,
-            pickable=False,
+            pickable=True,
             scalars=scalars,
             show_edges=False,
             scalar_bar_args=scalar_bar_args,
@@ -242,25 +276,6 @@ class ShapeRenderer(InstrumentRenderer):
 
         if plotter.off_screen:
             return
-
-    def add_pickable_mesh_to_plotter(self, plotter: BackgroundPlotter, mesh: pv.PolyData, scalars) -> None:
-        if mesh.number_of_cells == 0:
-            return
-
-        actor = plotter.add_mesh(
-            mesh,
-            scalars=scalars,
-            opacity=[0.0, 0.3],
-            clim=[0, 1],
-            show_scalar_bar=False,
-            pickable=True,
-            cmap="Oranges",
-            show_edges=False,
-        )
-        # Polygon offset so highlight renders in front of the detector surface
-        mapper = actor.mapper
-        mapper.SetResolveCoincidentTopologyToPolygonOffset()
-        mapper.SetResolveCoincidentTopologyPolygonOffsetParameters(-1, -1)
 
     def add_masked_mesh_to_plotter(self, plotter: BackgroundPlotter, mesh: pv.PolyData) -> None:
         if mesh.number_of_cells == 0:
@@ -271,6 +286,231 @@ class ShapeRenderer(InstrumentRenderer):
             pickable=False,
             show_edges=False,
         )
+
+    def _add_picked_highlight_actor(self, plotter: BackgroundPlotter, mesh: pv.PolyData):
+        """Add the actors that mark the picked detectors and return the outline one.
+
+        The line width is in screen pixels, so the outline stays visible even
+        when each detector covers barely one pixel, and it leaves the detector's
+        counts colour showing through in the middle.
+
+        The outline is the picked shapes' *silhouette* — the boundary of what
+        the camera can see of them — rather than their edges.  Edges are only
+        right for a flat shape.  A "Raw Shapes" cuboid is a closed solid with
+        twelve of them, half behind the detector, which draws a wireframe box
+        floating over the instrument; a raw cylinder has none at all along its
+        length, only the two cap rims, which read as a ring lying across the
+        tube rather than an outline around it.  The silhouette is the shape's
+        real outline in every case, and it still reduces to the four border
+        edges of the single quad the faster shape modes build, so one marker
+        serves all of them.
+
+        ``vtkPolyDataSilhouette`` is left in the pipeline rather than evaluated
+        once because the silhouette depends on the camera and so changes as the
+        view is rotated.  It re-runs only when the camera or the selection
+        actually changes, and ``_MAX_OUTLINE_CELLS`` bounds what it re-runs on.
+        """
+        camera = plotter.renderer.GetActiveCamera()
+        silhouette = vtkPolyDataSilhouette()
+        silhouette.SetInputData(mesh)
+        silhouette.SetCamera(camera)
+        # Border edges catch the flat quads, whose whole boundary is silhouette.
+        # Feature edges are off: they are the crease lines *within* a shape, and
+        # switching them on brings back exactly the wireframe-box look.
+        silhouette.SetBorderEdges(True)
+        silhouette.SetEnableFeatureAngle(False)
+        self._picked_silhouette = silhouette
+
+        outline_actor = plotter.add_mesh(
+            mesh,
+            color=self._PICKED_HIGHLIGHT_COLOUR,
+            line_width=self._PICKED_OUTLINE_WIDTH,
+            render_lines_as_tubes=True,
+            lighting=False,
+            pickable=False,
+            show_scalar_bar=False,
+            render=False,
+        )
+        outline_actor.mapper.SetInputConnection(silhouette.GetOutputPort())
+        # The outline traces the detector surface exactly, so it needs the same
+        # polygon offset treatment as the pickable mesh to avoid z-fighting.
+        outline_actor.mapper.SetResolveCoincidentTopologyToPolygonOffset()
+        outline_actor.mapper.SetResolveCoincidentTopologyLineOffsetParameters(-4, -4)
+
+        # A second actor for the marker-point fallback used on selections too
+        # large to outline (see ``_build_picked_highlight_mesh``).  It reads the
+        # same mesh, so only one of the two is ever visible; it cannot share the
+        # outline's actor because that one renders the silhouette filter's
+        # output, and a cloud of marker points has no silhouette.
+        self._picked_marker_actor = plotter.add_points(
+            mesh,
+            color=self._PICKED_HIGHLIGHT_COLOUR,
+            point_size=self._PICKED_MARKER_POINT_SIZE,
+            render_points_as_spheres=True,
+            lighting=False,
+            pickable=False,
+            show_scalar_bar=False,
+            render=False,
+        )
+        # The marker points sit on the detector surface, hence the point offset.
+        self._picked_marker_actor.mapper.SetResolveCoincidentTopologyToPolygonOffset()
+        self._picked_marker_actor.mapper.SetResolveCoincidentTopologyPointOffsetParameter(-4)
+        self._picked_marker_actor.SetVisibility(False)
+
+        self._outline_push_camera = camera
+        self._watch_camera_for_outline_push(camera)
+        self._push_outline_towards_camera(outline_actor)
+        return outline_actor
+
+    def _picked_depth(self, picked_detectors: np.ndarray) -> float:
+        """How deep, at most, the picked detectors are — across their corners, in metres.
+
+        Sized from the shapes actually picked rather than from the instrument's
+        largest, so that one outsized shape somewhere in the instrument does not
+        set the lift for every detector in it.
+        """
+        if self._mesh_det_indices is None or self._det_shape_keys is None or not self._shape_depths:
+            return 0.0
+        det_indices = np.unique(self._mesh_det_indices[picked_detectors])
+        keys = np.unique(self._det_shape_keys[det_indices])
+        depth = max(self._shape_depths.get(int(key), 0.0) for key in keys)
+        scale = float(np.max(np.abs(self._det_scales[det_indices]))) if self._det_scales is not None else 1.0
+        return depth * scale
+
+    def _push_outline_towards_camera(self, actor=None) -> None:
+        """Lift the outline clear of the detectors packed around the picked ones.
+
+        A solid's silhouette runs through that solid's full depth, so most of it
+        is level with, or behind, the detectors sitting flush against its sides.
+        Left where it is, a picked detector in the middle of a bank arrives as
+        two stray lines along its top edge rather than an outline: the rest is
+        inside the neighbours.  A polygon offset cannot reach that far — it is
+        measured in depth-buffer units, and the distance to cover here is a
+        detector's depth in metres, which is a different number at every zoom.
+
+        The distance is one detector across, taken from the shapes that were
+        picked, so it is only ever deep enough to clear that detector's own
+        neighbours.  A detector that really is behind another bank stays hidden,
+        as it should.
+        """
+        actor = actor if actor is not None else self._picked_highlight_actor
+        if actor is None or self._outline_push_camera is None or self._outline_push <= 0.0:
+            return
+        # Towards the camera is the reverse of the direction it looks in.
+        direction = np.asarray(self._outline_push_camera.GetDirectionOfProjection(), dtype=np.float64)
+        actor.SetPosition(*(-self._outline_push * direction))
+
+    def _watch_camera_for_outline_push(self, camera) -> None:
+        """Keep the push pointing at the camera as the view is rotated.
+
+        The push is a translation in world space, so which way it goes has to be
+        recomputed whenever the view direction changes; the silhouette itself
+        follows the camera on its own.  Any previous observer is dropped first:
+        this runs again on every plotter rebuild while the camera outlives the
+        actors, so they would otherwise pile up on it.
+
+        The observer holds only a weak reference back, and retires itself once
+        that goes.  A renderer is replaced wholesale when the workspace changes,
+        and it owns a rotation matrix and a position per detector — tens of
+        megabytes on a large instrument — which an observing camera would
+        otherwise keep alive for as long as the view is open.
+        """
+        if self._outline_push_observer is not None:
+            previous_camera, previous_tag = self._outline_push_observer
+            previous_camera.RemoveObserver(previous_tag)
+
+        renderer = weakref.ref(self)
+        observer: dict = {}
+
+        def on_camera_modified(watched_camera, _event):
+            live_renderer = renderer()
+            if live_renderer is None:
+                watched_camera.RemoveObserver(observer["tag"])
+                return
+            live_renderer._push_outline_towards_camera()
+
+        observer["tag"] = camera.AddObserver("ModifiedEvent", on_camera_modified)
+        self._outline_push_observer = (camera, observer["tag"])
+
+    def _show_picked_highlight(self, highlight: pv.PolyData) -> None:
+        """Show *highlight* on whichever of the two marker actors suits it.
+
+        Both read the persistent highlight mesh, so the choice is only which one
+        is visible.  ``_build_picked_highlight_mesh`` returns surface cells to
+        silhouette, or vertices for the marker-point fallback, and the mesh
+        itself is therefore what says which of the two this is.
+        """
+        self._picked_highlight_mesh.copy_from(highlight)
+        marker_points = highlight.n_verts > 0
+        self._picked_highlight_actor.SetVisibility(not marker_points)
+        if self._picked_marker_actor is not None:
+            self._picked_marker_actor.SetVisibility(marker_points)
+        # The actor can be built before the shapes are, in which case there was
+        # no detector depth to push by at the time.
+        self._push_outline_towards_camera()
+
+    def _hide_picked_highlight(self) -> None:
+        super()._hide_picked_highlight()
+        if self._picked_marker_actor is not None:
+            self._picked_marker_actor.SetVisibility(False)
+
+    def _build_picked_highlight_mesh(self, mesh: pv.PolyData, visibility: np.ndarray) -> pv.PolyData | None:
+        """Return the picked detectors' surface, or None if there is nothing to draw.
+
+        The surface is what gets silhouetted; ``_add_picked_highlight_actor``
+        turns it into the outline actually drawn.  Each detector carries its own
+        copy of its template vertices, so neighbouring detectors do not share
+        points and every detector is outlined individually rather than the
+        selection being outlined as one region.
+
+        Past ``_MAX_OUTLINE_CELLS`` the outline is replaced by marker points
+        rather than dropped: a whole-bank selection is not necessarily obvious
+        on screen, and leaving it unmarked would mean the marker silently
+        disappearing at the point the selection got big enough to need it.
+        """
+        c2d = self._cell_to_detector
+        if c2d is None or mesh.number_of_cells == 0 or len(c2d) != mesh.number_of_cells:
+            return None
+        if c2d.size == 0 or int(c2d.max()) >= len(visibility):
+            return None
+
+        picked_cells = visibility[c2d] != 0
+        n_picked = int(np.count_nonzero(picked_cells))
+        if n_picked == 0:
+            return None
+
+        self._outline_push = self._picked_depth(c2d[picked_cells])
+        if n_picked > self._MAX_OUTLINE_CELLS:
+            return self._build_picked_marker_points(mesh, picked_cells, c2d)
+
+        # remove_cells keeps the result a PolyData, which the silhouette needs.
+        picked_surface = mesh.remove_cells(~picked_cells, inplace=False)
+        if picked_surface.number_of_cells == 0:
+            return None
+        # Drop the inherited counts/visibility arrays so the outline is drawn as a solid colour.
+        picked_surface.clear_data()
+        return picked_surface
+
+    def _build_picked_marker_points(self, mesh: pv.PolyData, picked_cells: np.ndarray, c2d: np.ndarray) -> pv.PolyData | None:
+        """Return one marker point at the centre of each picked detector.
+
+        Used for selections too large to outline.  Marking each picked detector
+        individually — rather than, say, drawing a box round the whole
+        selection or outlining a sample of it — keeps the marker truthful about
+        which detectors are picked, which matters most exactly when the
+        selection is too large to take in at a glance.
+
+        The work is linear in the cell count: one pass for the cell centres and
+        a grouped mean over them.
+        """
+        centres = mesh.cell_centers().points
+        detectors = c2d[picked_cells]
+        cells_per_detector = np.bincount(detectors)
+        picked_detectors = np.flatnonzero(cells_per_detector)
+        if picked_detectors.size == 0:
+            return None
+        totals = np.stack([np.bincount(detectors, weights=centres[picked_cells, axis]) for axis in range(3)], axis=1)
+        return pv.PolyData(totals[picked_detectors] / cells_per_detector[picked_detectors, None])
 
     def get_callback_tied_to_detector_index(
         self, plotter: BackgroundPlotter, callback: Callable[[int], None], hover: bool = False
@@ -308,13 +548,6 @@ class ShapeRenderer(InstrumentRenderer):
         else:
             # Fallback: try assigning directly
             mesh.cell_data[label] = counts
-
-    def set_pickable_scalars(self, mesh: pv.PolyData, visibility: np.ndarray, label: str) -> None:
-        if self._cell_to_detector is not None and len(visibility) > 0:
-            mesh.cell_data[label] = visibility[self._cell_to_detector]
-        else:
-            # No shape mesh available — fall back to point data
-            mesh.point_data[label] = visibility
 
     def _resolve_detector_indices(self, detector_ids: np.ndarray) -> np.ndarray:
         """Return indices into ``self._all_positions_3d`` for the detectors
@@ -450,12 +683,11 @@ class ShapeRenderer(InstrumentRenderer):
 
                 projected_vertices = projection.project_points(tiled.reshape(-1, 3), apply_x_correction=False).reshape(n_group, n_verts, 2)
 
+                # Keep each detector polygon contiguous at the periodic seam
+                # by wrapping vertices near the projected detector center.
                 u_period = projection.u_period
-                if np.isfinite(u_period) and abs(u_period) > 0.0:
-                    # Keep each detector polygon contiguous at the periodic seam
-                    # by wrapping vertices near the projected detector center.
-                    centre_x = detector_positions[group_indices, 0][:, np.newaxis]
-                    projected_vertices[:, :, 0] += np.round((centre_x - projected_vertices[:, :, 0]) / u_period) * u_period
+                centre_x = detector_positions[group_indices, 0][:, np.newaxis]
+                projected_vertices[:, :, 0] += np.round((centre_x - projected_vertices[:, :, 0]) / u_period) * u_period
 
                 tiled[:, :, :2] = projected_vertices
 
@@ -527,6 +759,50 @@ def _triangles_to_verts_faces(raw_mesh: np.ndarray) -> tuple[np.ndarray, np.ndar
     return unique_verts, faces
 
 
+def _shape_depths(shape_cache: dict) -> dict[int, float]:
+    """The across-corner size of each cached shape, in metres.
+
+    This is how far the picked outline is lifted towards the camera to clear the
+    detectors packed around it — see ``_push_outline_towards_camera``.  A whole
+    detector is what that takes rather than half of one: a solid's silhouette
+    runs from the front of it to the back, and the neighbours it has to clear
+    start at the front, so the lift has to cover the round trip.  Measuring
+    across the corners makes that hold whichever way the detector is turned.
+
+    Kept per shape rather than reduced to one number for the instrument, because
+    instruments carry the odd outsized shape — a monitor, say — and sizing every
+    detector's lift by that would push most outlines far further than they need.
+    """
+    return {key: float(np.linalg.norm(np.ptp(verts, axis=0))) if len(verts) else 0.0 for key, (verts, _, _) in shape_cache.items()}
+
+
+def _orient_faces_consistently(verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Return *faces* rewound so that neighbouring triangles agree on which side is out.
+
+    ``CSGObject.getMesh()`` makes no promise about winding — for a cuboid only
+    half the triangles come back facing outwards.  The shaded render does not
+    care, but the picked-detector silhouette does: it takes an edge to be part
+    of the outline when the two triangles either side of it face opposite ways,
+    so under mixed winding a solid reports its interior edges as outline too and
+    the marker draws a wireframe box over the detector.
+
+    Only agreement matters here, not which way round the triangles end up
+    facing: flipping a whole shape leaves every edge classified the same way.
+
+    Falls back to the original winding if the filter alters the geometry, which
+    would invalidate the vertex indices the caller tiles per detector.
+    """
+    vtk_faces = np.hstack([np.full((len(faces), 1), 3, dtype=np.int64), faces])
+    oriented = pv.PolyData(verts, vtk_faces).compute_normals(
+        cell_normals=True, point_normals=False, consistent_normals=True, auto_orient_normals=False
+    )
+    if oriented.number_of_points != len(verts) or oriented.number_of_cells != len(faces):
+        return faces
+    if not np.allclose(oriented.points, verts):
+        return faces
+    return oriented.faces.reshape(-1, 4)[:, 1:].astype(np.int64)
+
+
 def _make_fallback_shape() -> tuple[np.ndarray, np.ndarray, int]:
     """A tiny tetrahedron used when a detector has no valid shape."""
     s = 0.002
@@ -540,7 +816,7 @@ def _make_fallback_shape() -> tuple[np.ndarray, np.ndarray, int]:
         dtype=np.float64,
     )
     faces = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]], dtype=np.int64)
-    return verts, faces, 3
+    return verts, _orient_faces_consistently(verts, faces), 3
 
 
 def _extract_quad_from_cylinder_shapeinfo(si: ShapeInfo) -> tuple[np.ndarray, np.ndarray] | None:
@@ -605,46 +881,43 @@ def _extract_quad_from_cylinder_shapeinfo(si: ShapeInfo) -> tuple[np.ndarray, np
     return quad_verts, quad_faces
 
 
-def _extract_quad_from_cuboid_shapeinfo(si) -> tuple[np.ndarray, np.ndarray] | None:
+def _extract_quad_from_cuboid_shapeinfo(si, view_directions: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray] | None:
     """Extract a compact 4-vertex, 1-quad-face representation from cuboid ShapeInfo.
 
-    Places four corners in the local XY plane (the detector face plane) at the
-    mid-depth Z coordinate, derived directly from the ShapeInfo corner points
-    rather than from a triangulated mesh.
-
-    The Mantid cuboid convention stores corners as:
-    ``leftFrontBottom`` (x_min, y_min, z_front),
-    ``leftFrontTop`` (x_min, y_max, z_front),
-    ``leftBackBottom`` (x_min, y_min, z_back),
-    ``rightFrontBottom`` (x_max, y_min, z_front).
+    The quad is the face with the largest projected area seen along
+    *view_directions* (unit vectors in the shape's frame, averaged over), or the
+    largest face without them, placed half-way through the cuboid.  Instrument
+    definitions point a cuboid's edges along any local axes, so the face is not
+    assumed to lie in the XY plane.  Faces under ``_MIN_FACE_AREA_FRACTION`` of
+    the largest are never chosen, so a vanishingly thin side is not drawn.
 
     Returns ``None`` when the corners have insufficient extent to form a valid quad.
     """
     try:
         cg = si.cuboidGeometry()
-        lfb = cg["leftFrontBottom"]
-        lft = cg["leftFrontTop"]
-        lbb = cg["leftBackBottom"]
-        rfb = cg["rightFrontBottom"]
+        corner, *ends = (
+            np.array([cg[name].X(), cg[name].Y(), cg[name].Z()], dtype=np.float64)
+            for name in ("leftFrontBottom", "rightFrontBottom", "leftFrontTop", "leftBackBottom")
+        )
     except Exception:
         return None
 
-    x_min, x_max = lfb.X(), rfb.X()
-    y_min, y_max = lfb.Y(), lft.Y()
-    z_front, z_back = lfb.Z(), lbb.Z()
-
-    if abs(x_max - x_min) < _AXIS_PARALLEL_TOLERANCE and abs(y_max - y_min) < _AXIS_PARALLEL_TOLERANCE:
+    # Width, height and depth edges; each face is (edge, next edge, edge across it) in that cyclic order.
+    edges = [end - corner for end in ends]
+    faces = [(edges[i], edges[(i + 1) % 3], edges[(i + 2) % 3]) for i in range(3)]
+    normals = np.array([np.cross(first, second) for first, second, _ in faces])
+    areas = np.linalg.norm(normals, axis=1)
+    if areas.max() < _AXIS_PARALLEL_TOLERANCE**2:
         return None
 
-    mid_z = (z_front + z_back) * 0.5
-    quad_verts = np.array(
-        [
-            [x_min, y_min, mid_z],
-            [x_max, y_min, mid_z],
-            [x_max, y_max, mid_z],
-            [x_min, y_max, mid_z],
-        ],
-        dtype=np.float64,
-    )
+    scores = areas.copy()
+    if view_directions is not None and len(view_directions):
+        # |direction . normal| is the face's area times |cos| of the angle it is seen at.
+        scores = np.mean(np.abs(view_directions @ normals.T), axis=0)
+    scores[areas < _MIN_FACE_AREA_FRACTION * areas.max()] = -1.0
+    first, second, across = faces[int(np.argmax(scores))]
+
+    start = corner + 0.5 * across
+    quad_verts = np.array([start, start + first, start + first + second, start + second], dtype=np.float64)
     quad_faces = np.array([[0, 1, 2, 3]], dtype=np.int64)
     return quad_verts, quad_faces

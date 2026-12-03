@@ -13,8 +13,8 @@
 namespace Mantid::Geometry {
 
 /// Generates an instance of SymmetryElementIdentity.
-SymmetryElement_sptr SymmetryElementIdentityGenerator::generateElement(const SymmetryOperation &operation) const {
-  UNUSED_ARG(operation);
+SymmetryElement_sptr
+SymmetryElementIdentityGenerator::generateElement([[maybe_unused]] const SymmetryOperation &operation) const {
 
   return std::make_shared<SymmetryElementIdentity>();
 }
@@ -325,7 +325,7 @@ SymmetryElement_sptr SymmetryElementFactoryImpl::createSymElement(const Symmetry
 
 /// Checks whether a generator with that class name is already subscribed.
 bool SymmetryElementFactoryImpl::isSubscribed(const std::string &generatorClassName) const {
-  return (std::find(m_generatorNames.begin(), m_generatorNames.end(), generatorClassName) != m_generatorNames.end());
+  return (std::ranges::contains(m_generatorNames, generatorClassName));
 }
 
 /// Subscribes a generator and stores its class name for later checks.

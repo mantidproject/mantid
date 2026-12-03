@@ -18,6 +18,7 @@ def defaults = [
   publishToAnaconda : publishPackages,
   publishToGithub   : publishPackages,
   packageSuffix     : 'Unstable',
+  buildStandalone   : true,
   anacondaLabel     : 'unstable',
   // The github tag is usually only specified for release candidates.
   // If it's left blank a nightly tag is generated.
@@ -60,6 +61,8 @@ switch(gitBranch) {
     defaults.publishToAnaconda = true
     defaults.anacondaChannelChoices = ['mantid-ornl', 'mantid-test']
     buildMantiddocs = false
+    // Self-extracting (standalone) packages are not needed for ornl-next.
+    defaults.buildStandalone = (gitBranch != 'ornl-next')
     break
 }
 
@@ -78,6 +81,8 @@ pipeline {
            description: 'Choose a platform to build & test the developer configuration.')
     choice(name: 'BUILD_PACKAGE', choices: defaults.platformChoices,
            description: 'Choose a platform to build just this standalone package')
+    booleanParam(name: 'BUILD_STANDALONE', defaultValue: defaults.buildStandalone,
+                 description: 'If true, build the self-extracting standalone package(s) selected by BUILD_PACKAGE')
     string(name: 'PACKAGE_SUFFIX', defaultValue: defaults.packageSuffix,
            description: 'A string to append to the standalone package name')
     booleanParam(name: 'PUBLISH_TO_ANACONDA', defaultValue: defaults.publishToAnaconda,
@@ -118,6 +123,10 @@ pipeline {
             // Verify that the channel has an associated token.
             // This will throw an error and exit the pipeline if no token exists in the map.
             anacondaChannelToCredId(params.ANACONDA_CHANNEL.trim())
+          }
+
+          if(params.PUBLISH_TO_GITHUB && !params.BUILD_STANDALONE) {
+            error("Publishing to GitHub requires the standalone packages. Enable BUILD_STANDALONE or disable PUBLISH_TO_GITHUB.")
           }
         }
       }
@@ -241,9 +250,9 @@ pipeline {
               deleteDir()
             }
             checkoutSource("${GIT_SHA}")
-            // Build the base set of packages (ones not required for mantidworkbench)
-            // in parallel
-            package_conda('linux-64', 'base')
+            // Build the conda packages for this platform. The mantidworkbench
+            // noarch package is built on Linux only.
+            package_conda('linux-64')
             archive_conda_packages('linux-64')
             archive_conda_packages('noarch')
           }
@@ -274,9 +283,9 @@ pipeline {
               deleteDir()
             }
             checkoutSource("${GIT_SHA}")
-            // Build the base set of packages (ones not required for mantidworkbench)
-            // in parallel
-            package_conda('win-64', 'base')
+            // Build the conda packages for this platform. The mantidworkbench
+            // noarch package is built on Linux only.
+            package_conda('win-64')
             archive_conda_packages('win-64')
           }
           post {
@@ -306,9 +315,9 @@ pipeline {
               deleteDir()
             }
             checkoutSource("${GIT_SHA}")
-            // Build the base set of packages (ones not required for mantidworkbench)
-            // in parallel
-            package_conda('osx-arm64', 'base')
+            // Build the conda packages for this platform. The mantidworkbench
+            // noarch package is built on Linux only.
+            package_conda('osx-arm64')
             archive_conda_packages('osx-arm64')
           }
           post {
@@ -319,7 +328,7 @@ pipeline {
         }
       }
     }
-    stage('Package workbench') {
+    stage('Package standalone matrix') {
       matrix {
         axes {
           axis {
@@ -328,13 +337,16 @@ pipeline {
           }
         }
         stages {
-          stage('package workbench') {
+          stage('Package standalone') {
             when {
               beforeAgent true
               beforeOptions true
-              anyOf {
+              allOf {
+                expression { params.BUILD_STANDALONE }
+                anyOf {
                   expression { params.BUILD_PACKAGE == "${PLATFORM}" }
                   expression { params.BUILD_PACKAGE == 'all' }
+                }
               }
             }
             agent { label "${PLATFORM}" }
@@ -349,7 +361,7 @@ pipeline {
                 deleteDir()
               }
               checkoutSource("${GIT_SHA}")
-              // Copy base packages to build workbench
+              // Copy conda packages required to build standalone packages
               copyArtifacts filter: "**/conda-bld/noarch/*.conda, **/conda-bld/${PLATFORM}/*.conda",
                 fingerprintArtifacts: true,
                 projectName: '${JOB_NAME}',
@@ -357,15 +369,8 @@ pipeline {
                 target: './',
                 flatten: false
 
-              package_conda("${PLATFORM}", "workbench")
-              archive_conda_packages("${PLATFORM}")
               package_standalone("${PLATFORM}")
               archive_standalone_package("${PLATFORM}")
-            }
-            post {
-              always {
-                archive_env_logs("${PLATFORM}")
-              }
             }
           }
         }
@@ -585,32 +590,33 @@ def publish_test_reports() {
   junit "${CHECKOUT_DIR}/build/Testing/SystemTests/scripts/TEST-*.xml"
 }
 
-def package_conda(platform, base_or_workbench) {
+def package_conda(platform) {
   def packagescript_path = "${CISCRIPT_DIR}/package-conda"
   if(platform.startsWith('win')) {
     def workspace_unix_style = toUnixStylePath("${WORKSPACE}")
     bat "\"${WIN_BASH}\" -ex -c \"${packagescript_path}\
-      ${workspace_unix_style} ${package_conda_options(platform, base_or_workbench)}\""
+      ${workspace_unix_style} ${package_conda_options(platform)}\""
   } else {
     sh "${packagescript_path}\
-      ${WORKSPACE} ${package_conda_options(platform, base_or_workbench)}"
+      ${WORKSPACE} ${package_conda_options(platform)}"
   }
 }
 
-def package_conda_options(platform, base_or_workbench) {
-  def package_flags = ""
-  if(base_or_workbench == 'base') {
-    def docs_flags = ""
-    if(platform.startsWith('linux') && buildMantiddocs) {
-      docs_flags = "--build-docs"
-    }
-    package_flags = "--build-mantid-developer --build-mantid --build-qt ${docs_flags}"
+def package_conda_options(platform) {
+  def docs_flags = ""
+
+  if(platform.startsWith('linux') && buildMantiddocs) {
+    docs_flags = "--build-docs"
   }
-  else if(base_or_workbench == 'workbench') {
+
+  def package_flags = "--build-mantid-developer --build-mantid --build-qt ${docs_flags}"
+
+  // Build mantidworkbench noarch package on Linux only.
+  if(platform.startsWith('linux')) {
     if(buildMantiddocs) {
-      package_flags = "--build-workbench"
+      package_flags += " --build-workbench"
     } else {
-      package_flags = "--build-workbench-without-docs"
+      package_flags += " --build-workbench-without-docs"
     }
   }
 
@@ -674,13 +680,10 @@ def prerelease_option() {
 }
 
 def archive_conda_packages(platform) {
-  // Only archive the mantiddocs package if it was built.
-  if(platform != 'noarch' || buildMantiddocs) {
-    archiveArtifacts artifacts: "**/conda-bld/${platform}/*.conda",
-      allowEmptyArchive: false,
-      fingerprint: true,
-      onlyIfSuccessful: true
-  }
+  archiveArtifacts artifacts: "**/conda-bld/${platform}/*.conda",
+    allowEmptyArchive: false,
+    fingerprint: true,
+    onlyIfSuccessful: true
 }
 
 def archive_standalone_package(platform) {

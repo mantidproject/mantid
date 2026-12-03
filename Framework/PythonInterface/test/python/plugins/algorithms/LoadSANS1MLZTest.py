@@ -54,12 +54,11 @@ class LoadSANSMLZTest(unittest.TestCase):
         self.assertEqual(0.0, run.getProperty("scaling").value)
         self.assertEqual(0.0, run.getProperty("transmission").value)
 
-        det = ws.getDetector(0)
-        self.assertAlmostEqual(25.9118, -ws.detectorSignedTwoTheta(det) * 180 / np.pi, 4)
+        self.assertAlmostEqual(25.9118, -ws.spectrumInfo().signedTwoTheta(0) * 180 / np.pi, 4)
 
-        instrument = ws.getInstrument()
-        self.assertEqual(8.0, instrument.getNumberParameter("x-pixel-size")[0])
-        self.assertEqual(8.0, instrument.getNumberParameter("y-pixel-size")[0])
+        component_info = ws.componentInfo()
+        self.assertEqual(8.0, component_info.getNumberParameter("x-pixel-size")[0])
+        self.assertEqual(8.0, component_info.getNumberParameter("y-pixel-size")[0])
         run_algorithm("DeleteWorkspace", Workspace=output_ws_name)
 
     def test_LoadInvalidData001(self):

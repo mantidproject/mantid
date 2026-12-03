@@ -76,7 +76,7 @@ void SaveIsawDetCal::exec() {
   // We cannot assume the peaks have bank type detector modules, so we have a
   // string to check this
   std::string bankPart = "bank";
-  if (inst->getName() == "WISH")
+  if (ws->getInstrumentName() == "WISH")
     bankPart = "WISHpanel";
 
   std::set<int> uniqueBanks;
@@ -155,21 +155,25 @@ void SaveIsawDetCal::exec() {
 
     std::string bankName = mess.str();
     // Retrieve it
-    std::shared_ptr<const IComponent> det = inst->getComponentByName(bankName);
-    if (inst->getName() == "CORELLI") // for Corelli with sixteenpack under bank
-    {
-      const size_t bankIndex = componentInfo.indexOfAny(bankName);
+    size_t bankIndex = ComponentInfo::invalidIndex;
+    try {
+      bankIndex = componentInfo.indexOfAny(bankName);
+    } catch (const std::invalid_argument &) {
+      // No such bank
+    }
+    if (bankIndex != ComponentInfo::invalidIndex && ws->getInstrumentName() == "CORELLI") {
+      // for Corelli with sixteenpack under bank
       const auto children = componentInfo.children(bankIndex);
       if (!children.empty()) {
-        det = IComponent_const_sptr(componentInfo.componentID(children[0]), NoDeleting());
+        bankIndex = children[0];
       }
     }
-    if (det) {
+    if (bankIndex != ComponentInfo::invalidIndex) {
       // Center of the detector
-      V3D center = det->getPos();
+      V3D center = componentInfo.position(bankIndex);
 
       // Distance to center of detector
-      double detd = (center - inst->getSample()->getPos()).norm();
+      double detd = (center - componentInfo.samplePosition()).norm();
       int NCOLS, NROWS;
       double xsize, ysize;
       sizeBanks(bankName, NCOLS, NROWS, xsize, ysize, componentInfo);
@@ -211,8 +215,8 @@ void SaveIsawDetCal::exec() {
 V3D SaveIsawDetCal::findPixelPos(const std::string &bankName, int col, int row, const ComponentInfo &componentInfo) {
   std::shared_ptr<const IComponent> parent = inst->getComponentByName(bankName);
   if (parent->type() == "RectangularDetector") {
-    std::shared_ptr<const RectangularDetector> RDet = std::dynamic_pointer_cast<const RectangularDetector>(parent);
-    return RDet->getPosAtXY(col, row);
+    const size_t bankIndex = parent->index();
+    return componentInfo.position(componentInfo.detectorIndexAtXYZ(bankIndex, col, row, 0));
   } else {
     const size_t parentIndex = componentInfo.indexOfAny(bankName);
     auto children = componentInfo.children(parentIndex);
@@ -234,12 +238,12 @@ void SaveIsawDetCal::sizeBanks(const std::string &bankName, int &NCOLS, int &NRO
     return;
   std::shared_ptr<const IComponent> parent = inst->getComponentByName(bankName);
   if (parent->type() == "RectangularDetector") {
-    std::shared_ptr<const RectangularDetector> RDet = std::dynamic_pointer_cast<const RectangularDetector>(parent);
+    const auto grid = componentInfo.pixelGridComponent(parent->index());
 
-    NCOLS = RDet->xpixels();
-    NROWS = RDet->ypixels();
-    xsize = RDet->xsize();
-    ysize = RDet->ysize();
+    NCOLS = grid.nX;
+    NROWS = grid.nY;
+    xsize = grid.nX * grid.xStep;
+    ysize = grid.nY * grid.yStep;
   } else {
     const size_t parentIndex = componentInfo.indexOfAny(bankName);
     auto children = componentInfo.children(parentIndex);
@@ -249,12 +253,10 @@ void SaveIsawDetCal::sizeBanks(const std::string &bankName, int &NCOLS, int &NRO
     const auto grandchildren = componentInfo.children(children[0]);
     NROWS = static_cast<int>(grandchildren.size());
     NCOLS = static_cast<int>(children.size());
-    const auto &first = componentInfo.componentID(children[0]);
-    const auto &last = componentInfo.componentID(children[NCOLS - 1]);
-    xsize = first->getDistance(*last);
-    const auto &firstGrand = componentInfo.componentID(grandchildren[0]);
-    const auto &lastGrand = componentInfo.componentID(grandchildren[NROWS - 1]);
-    ysize = firstGrand->getDistance(*lastGrand);
+    // NOTE: measure via ComponentInfo::position(), not by dereferencing componentID(). The latter yields the *base*
+    //       component, whose getDistance() ignores the ParameterMap and so reports uncalibrated IDF geometry.
+    xsize = componentInfo.position(children[0]).distance(componentInfo.position(children[NCOLS - 1]));
+    ysize = componentInfo.position(grandchildren[0]).distance(componentInfo.position(grandchildren[NROWS - 1]));
   }
 }
 } // namespace Mantid::DataHandling

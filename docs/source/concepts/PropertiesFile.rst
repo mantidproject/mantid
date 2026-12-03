@@ -45,6 +45,10 @@ General properties
 |                                  | ``Log`` causes a log message at error level.     |                        |
 |                                  | ``Raise`` causes a ``RuntimError``.              |                        |
 +----------------------------------+--------------------------------------------------+------------------------+
+| ``algorithms.memorycheck``       | Whether algorithms such as Rebin and BinMD check | ``On`` or ``Off``      |
+|                                  | that their output fits in memory before they     |                        |
+|                                  | run.                                             |                        |
++----------------------------------+--------------------------------------------------+------------------------+
 | ``curvefitting.guiExclude``      | A semicolon separated list of function names     | ``ExpDecay;Gaussian;`` |
 |                                  | that should be hidden in Mantid.                 |                        |
 +----------------------------------+--------------------------------------------------+------------------------+
@@ -177,10 +181,16 @@ Information on how to customize the logging system can be found in the
 |                                                 | python and is visible in jupyter notebooks.       |                                     |
 |                                                 | ``PythonLoggingChannel`` sends messages to a      |                                     |
 |                                                 | logger called ``'Mantid'`` from the ``logging``   |                                     |
-|                                                 | framework of Python's standard library.           |                                     |
+|                                                 | framework of Python's standard library using a    |                                     |
+|                                                 | bounded asynchronous queue.                       |                                     |
 +-------------------------------------------------+---------------------------------------------------+-------------------------------------+
 | ``logging.formatters.f1.pattern``               | The format of the log messages.                   | ``[%H:%M:%S][%q] %s %U:%u - %t``    |
 |                                                 | The default is ``%s-[%p] %t``.                    |                                     |
++-------------------------------------------------+---------------------------------------------------+-------------------------------------+
+| ``logging.python.queueSize``                    | The maximum number of messages                    | ``10000``                           |
+|                                                 | ``PythonLoggingChannel`` holds while waiting for  |                                     |
+|                                                 | Python. Further messages are dropped and counted. |                                     |
+|                                                 | ``0`` means unlimited. The default is ``10000``.  |                                     |
 +-------------------------------------------------+---------------------------------------------------+-------------------------------------+
 
 The logging priority levels for the file logging and console logging can also be adjusted in python using the command:
@@ -193,6 +203,9 @@ The logging priority levels for the file logging and console logging can also be
   ConfigService.setLogLevel(2, True)
   # Set the log to information and do not log that it was changed
   ConfigService.setLogLevel("information", True)
+
+To forward Mantid's log messages to Python's ``logging`` framework from a script, use
+:ref:`log_to_python <mantid.utils.logging>`.
 
 More details on logging can be found in the :ref:`developer docs <mantid-dev:Logging>` .
 
@@ -226,6 +239,12 @@ Mantid Graphical User Interface Properties
 +----------------------------------------------------+----------------------------------------------------+-----------------+
 | ``InstrumentView.FlipBeam``                        |Value of the "Flip Beam" option in the Instrument   | ``Yes``, ``No`` |
 |                                                    |View                                                |                 |
++----------------------------------------------------+----------------------------------------------------+-----------------+
+| ``InstrumentView.Rotate180``                       |Value of the "Rotate 180" option in the Instrument  | ``Yes``, ``No`` |
+|                                                    |View                                                |                 |
++----------------------------------------------------+----------------------------------------------------+-----------------+
+| ``InstrumentView.UOffset``                         |Value of the "Rotate" option in the Instrument View,| ``0`` - ``360`` |
+|                                                    |in degrees                                          |                 |
 +----------------------------------------------------+----------------------------------------------------+-----------------+
 | ``MantidOptions.InvisibleWorkspaces``              |Do not show 'invisible' workspaces                  | ``0``, ``1``    |
 +----------------------------------------------------+----------------------------------------------------+-----------------+
@@ -285,6 +304,13 @@ Network Properties
 +-----------------------------------------------+-------------------------------------------------------+---------------------------------+
 | ``usagereports.enabled``                      | Enable usage reporting                                | ``1``                           |
 +-----------------------------------------------+-------------------------------------------------------+---------------------------------+
+| ``CheckMantidVersion.NotifyUpdateOnStartup``  | Prompt to update MantidWorkbench on startup.          | ``0``, ``1``, ``On``, ``True``, |
+|                                               | This is enabled by default and can be turned off by   |  ``true``                       |
+|                                               | unticking the check box "Prompt to update Mantid      |                                 |
+|                                               | Workbench on startup" in the General Settings of      |                                 |
+|                                               | the workbench or by toggling the                      |                                 |
+|                                               | "Don't show this again" checkbox at the startup       |                                 |
++-----------------------------------------------+-------------------------------------------------------+---------------------------------+
 
 
 ScriptRepository Properties
@@ -334,6 +360,8 @@ Plotting Settings
 +=====================================+==================================================================+======================+
 |``plots.ShowTitle``                  |Whether to show titles on plots                                   | ``On``, ``Off``      |
 +-------------------------------------+------------------------------------------------------------------+----------------------+
+|``plots.titleFontSize``              |The default font size for the plot title                          |``12.0``              |
++-------------------------------------+------------------------------------------------------------------+----------------------+
 |``plots.ShowLegend``                 |Whether to show legend on plots                                   | ``On``, ``Off``      |
 +-------------------------------------+------------------------------------------------------------------+----------------------+
 |``plots.font``                       |The default font for labels and titles on plots.                  |``Helvetica``         |
@@ -351,6 +379,8 @@ Plotting Settings
 |``plots.y_max``                      |The default maximum y range                                       |``1000``              |
 +-------------------------------------+------------------------------------------------------------------+----------------------+
 |``plots.axesLineWidth``              |The default width of the lines that make the axes                 |``1``                 |
++-------------------------------------+------------------------------------------------------------------+----------------------+
+|``plots.axesLabelFontSize``          |The default font size for axis labels                             |``10.0``              |
 +-------------------------------------+------------------------------------------------------------------+----------------------+
 |``plots.enableGrid``                 |The default y scale on 1d plots                                   |``Linear``, ``Log``   |
 +-------------------------------------+------------------------------------------------------------------+----------------------+
@@ -388,6 +418,8 @@ Plotting Settings
 |``plots.ticks.minor.direction``      |The default direction of the minor ticks                          |``In``, ``Out``,      |
 |                                     |                                                                  |``InOut``             |
 +-------------------------------------+------------------------------------------------------------------+----------------------+
+|``plots.ticks.labelSize``            |The default font size for tick labels                             |``10.0``              |
++-------------------------------------+------------------------------------------------------------------+----------------------+
 |``plots.line.Style``                 |Default Line style on 1d plots                                    |``solid``, ``dashed`` |
 +-------------------------------------+------------------------------------------------------------------+----------------------+
 |``plots.line.DrawStyle``             |Default Draw style on 1d plots                                    |``default``, ``steps``|
@@ -424,14 +456,6 @@ Plotting Settings
 |``plots.images.ColorBarScale``       |Default colorbar scale for image plots                            |``Linear``            |
 +-------------------------------------+------------------------------------------------------------------+----------------------+
 
-ISIS SANS Interface Settings
-****************************
-
-+----------------------------------------+------------------------------------------------------------------+---------------------+
-|Property                                |Description                                                       |Example value        |
-+========================================+==================================================================+=====================+
-|``sans.deprecated_command_interface``   |Whether allow usage of old SANS ISIS Command Interface            | ``On``, ``Off``     |
-+----------------------------------------+------------------------------------------------------------------+---------------------+
 
 Algorithm Profiling Settings
 ****************************
@@ -450,6 +474,16 @@ See :doc:`algorithm profiling <mantid-dev:AlgorithmProfiler>` for more details o
 |``performancelog.write``         |Enable or disable writing the performance log. Write is disabled  | ``On``, ``True``, ``1``,  |
 |                                 |by default.                                                       | ``Off``, ``False``, ``0`` |
 +---------------------------------+------------------------------------------------------------------+---------------------------+
+
+
+ISIS Journal Settings
+*********************
+
++------------------------------+------------------------------------+--------------------------------------------+
+|Property                      |Description                         |Example value                               |
++==============================+====================================+============================================+
+|``isisjournal.url_prefix``    |URL prefix of the ISIS journal      | ``http://data.isis.rl.ac.uk/journals/ndx`` |
++------------------------------+------------------------------------+--------------------------------------------+
 
 
 Getting access to Mantid properties

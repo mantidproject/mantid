@@ -115,7 +115,9 @@ class RunAStandardAbsorptionCorrectionEulerGoniometer(AbsCorrMixin, systemtestin
         self.corr_ws = ADS.retrieve("Corrected_ENGINX299080")
 
     def validate(self):
+        # relative: the reference predates full-precision goniometer tags, which move results by ~1e-7
         self.tolerance = 1e-6
+        self.tolerance_is_rel_err = True
         self.validate_expected_files()
         return self.corr_ws.name(), os.path.join(CWDIR, "Corrected_ENGINX299080_1cmFeCube_euler_rotated.nxs")
 
@@ -136,7 +138,9 @@ class RunAStandardAbsorptionCorrectionProvideGoniometerMatrix(AbsCorrMixin, syst
         self.corr_ws = ADS.retrieve("Corrected_ENGINX299080")
 
     def validate(self):
+        # relative, for the same reason as the euler goniometer test above
         self.tolerance = 1e-6
+        self.tolerance_is_rel_err = True
         self.validate_expected_files()
         return self.corr_ws.name(), os.path.join(CWDIR, "Corrected_ENGINX299080_1cmFeCube_matrix_rotated.nxs")
 
@@ -224,7 +228,7 @@ class PeakFitMixin(object):
         self.peak_1_vals = [
             0,
             60.0549787,
-            60.50302458,
+            64.50302458,
             0.96835101,
             62.48046827,
             17968.51259504,

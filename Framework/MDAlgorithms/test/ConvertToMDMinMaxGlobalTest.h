@@ -16,6 +16,7 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidMDAlgorithms/ConvertToMDMinMaxGlobal.h"
@@ -62,12 +63,11 @@ Mantid::API::MatrixWorkspace_sptr MakeWorkspace(double xmin, double dx, bool del
 
   ws->setInstrument(testInst);
 
-  auto &pmap = ws->instrumentParameters();
+  auto &componentInfo = ws->mutableComponentInfo();
   const auto &specInfo = ws->spectrumInfo();
   if (Ef > 0) {
     for (int i = 0; i < nHist; i++) {
-      const auto &det = specInfo.detector(i);
-      pmap.addDouble(&det, "Efixed", Ef);
+      componentInfo.addDouble(specInfo.firstDetectorIndex(i), "Efixed", Ef);
     }
   }
 

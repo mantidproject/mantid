@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidAlgorithms/MonteCarloAbsorption.h"
 #include "MantidAPI/InstrumentValidator.h"
+#include "MantidAPI/LabFrameSample.h"
 #include "MantidAPI/Run.h"
 #include "MantidAPI/Sample.h"
 #include "MantidAPI/SpectrumInfo.h"
@@ -17,6 +18,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument/SampleEnvironment.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -289,11 +291,14 @@ MatrixWorkspace_uptr MonteCarloAbsorption::doSimulation(const MatrixWorkspace &i
   MatrixWorkspace &simulationWS = useSparseInstrument ? *sparseWS : *outputWS;
   const MatrixWorkspace &instrumentWS = useSparseInstrument ? simulationWS : inputWS;
   // Cache information about the workspace that will be used repeatedly
-  auto instrument = instrumentWS.getInstrument();
   const auto nhists = static_cast<int64_t>(instrumentWS.getNumberHistograms());
 
   EFixedProvider efixed(instrumentWS);
-  auto beamProfile = BeamProfileFactory::createBeamProfile(*instrument, inputWS.sample());
+
+  // The gauge volume, beam and detectors are in the lab frame, so everything below uses this copy.
+  auto labFrameSample = API::labFrameSample(inputWS);
+
+  auto beamProfile = BeamProfileFactory::createBeamProfile(instrumentWS.componentInfo(), labFrameSample);
 
   // Configure progress
   Progress prog(this, 0.0, 1.0, nhists);
@@ -322,7 +327,7 @@ MatrixWorkspace_uptr MonteCarloAbsorption::doSimulation(const MatrixWorkspace &i
   }
 
   std::shared_ptr<IMCInteractionVolume> interactionVolume =
-      MCInteractionVolume::create(inputWS.sample(), maxScatterPtAttempts, pointsIn, gaugeVolume);
+      MCInteractionVolume::create(labFrameSample, maxScatterPtAttempts, pointsIn, gaugeVolume);
 
   Geometry::IObject_sptr gv = interactionVolume->getGaugeVolume();
 
@@ -345,7 +350,8 @@ MatrixWorkspace_uptr MonteCarloAbsorption::doSimulation(const MatrixWorkspace &i
     }
     // Per spectrum values
     const auto &detPos = spectrumInfo.position(i);
-    const double lambdaFixed = toWavelength(efixed.value(spectrumInfo.detector(i).getID()));
+    const auto detID = spectrumInfo.firstDetectorID(i);
+    const double lambdaFixed = toWavelength(efixed.value(detID));
     MersenneTwister rng(seed + int(i));
 
     const auto lambdas = simulationWS.points(i);
@@ -366,7 +372,7 @@ MatrixWorkspace_uptr MonteCarloAbsorption::doSimulation(const MatrixWorkspace &i
         j = nbins - lambdaStepSize - 1;
       }
     }
-    MCInteractionStatistics detStatistics(spectrumInfo.detector(i).getID(), inputWS.sample());
+    MCInteractionStatistics detStatistics(detID, labFrameSample);
 
     strategy->calculate(rng, detPos, packedLambdas, lambdaFixed, packedAttFactors, packedAttFactorErrors,
                         detStatistics);
@@ -421,7 +427,7 @@ MatrixWorkspace_uptr MonteCarloAbsorption::createOutputWorkspace(const MatrixWor
 void MonteCarloAbsorption::interpolateFromSparse(MatrixWorkspace &targetWS, const SparseWorkspace &sparseWS,
                                                  const Mantid::Algorithms::InterpolationOption &interpOpt) {
   const auto &spectrumInfo = targetWS.spectrumInfo();
-  const auto refFrame = targetWS.getInstrument()->getReferenceFrame();
+  const auto refFrame = targetWS.getReferenceFrame();
   PARALLEL_FOR_IF(Kernel::threadSafe(targetWS, sparseWS))
   for (int64_t i = 0; i < static_cast<decltype(i)>(spectrumInfo.size()); ++i) {
     PARALLEL_START_INTERRUPT_REGION

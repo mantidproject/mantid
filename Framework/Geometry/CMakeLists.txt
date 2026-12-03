@@ -44,6 +44,7 @@ set(SRC_FILES
     src/Crystal/V3R.cpp
     src/IObjComponent.cpp
     src/Instrument.cpp
+    src/Instrument/BeamlineBuilder.cpp
     src/Instrument/CompAssembly.cpp
     src/Instrument/Component.cpp
     src/Instrument/ComponentHelper.cpp
@@ -60,12 +61,15 @@ set(SRC_FILES
     src/Instrument/GridDetectorPixel.cpp
     src/Instrument/IDFObject.cpp
     src/Instrument/InstrumentDefinitionParser.cpp
+    src/Instrument/InstrumentMetadata.cpp
     src/Instrument/InstrumentVisitor.cpp
     src/Instrument/ObjCompAssembly.cpp
     src/Instrument/ObjComponent.cpp
     src/Instrument/ParComponentFactory.cpp
     src/Instrument/Parameter.cpp
+    src/Instrument/ParameterInfo.cpp
     src/Instrument/ParameterMap.cpp
+    src/Instrument/PositionAndRotationAccumulator.cpp
     src/Instrument/RectangularDetector.cpp
     src/Instrument/ReferenceFrame.cpp
     src/Instrument/SampleEnvironment.cpp
@@ -110,6 +114,7 @@ set(SRC_FILES
     src/Objects/RuleItems.cpp
     src/Objects/Rules.cpp
     src/Objects/ShapeFactory.cpp
+    src/Objects/ShapeRotation.cpp
     src/Objects/Track.cpp
     src/RandomPoint.cpp
     src/Rasterize.cpp
@@ -187,6 +192,8 @@ set(INC_FILES
     inc/MantidGeometry/IDetector_fwd.h
     inc/MantidGeometry/IObjComponent.h
     inc/MantidGeometry/Instrument.h
+    inc/MantidGeometry/Instrument/BeamlineBuilder.h
+    inc/MantidGeometry/Instrument/BeamlineRef.h
     inc/MantidGeometry/Instrument/CompAssembly.h
     inc/MantidGeometry/Instrument/Component.h
     inc/MantidGeometry/Instrument/ComponentHelper.h
@@ -208,13 +215,16 @@ set(INC_FILES
     inc/MantidGeometry/Instrument/IDFObject.h
     inc/MantidGeometry/Instrument/InfoIteratorBase.h
     inc/MantidGeometry/Instrument/InstrumentDefinitionParser.h
+    inc/MantidGeometry/Instrument/InstrumentMetadata.h
     inc/MantidGeometry/Instrument/InstrumentVisitor.h
     inc/MantidGeometry/Instrument/ObjCompAssembly.h
     inc/MantidGeometry/Instrument/ObjComponent.h
     inc/MantidGeometry/Instrument/ParComponentFactory.h
     inc/MantidGeometry/Instrument/Parameter.h
     inc/MantidGeometry/Instrument/ParameterFactory.h
+    inc/MantidGeometry/Instrument/ParameterInfo.h
     inc/MantidGeometry/Instrument/ParameterMap.h
+    inc/MantidGeometry/Instrument/PositionAndRotationAccumulator.h
     inc/MantidGeometry/Instrument/RectangularDetector.h
     inc/MantidGeometry/Instrument/ReferenceFrame.h
     inc/MantidGeometry/Instrument/SampleEnvironment.h
@@ -266,6 +276,7 @@ set(INC_FILES
     inc/MantidGeometry/Objects/MeshObjectCommon.h
     inc/MantidGeometry/Objects/Rules.h
     inc/MantidGeometry/Objects/ShapeFactory.h
+    inc/MantidGeometry/Objects/ShapeRotation.h
     inc/MantidGeometry/Objects/Track.h
     inc/MantidGeometry/RandomPoint.h
     inc/MantidGeometry/Rasterize.h
@@ -294,6 +305,7 @@ set(TEST_FILES
     AcompTest.h
     AlgebraTest.h
     BasicHKLFiltersTest.h
+    BeamlineBuilderTest.h
     BnIdTest.h
     BoundingBoxTest.h
     BraggScattererFactoryTest.h
@@ -337,6 +349,7 @@ set(TEST_FILES
     IMDDimensionTest.h
     IndexingUtilsTest.h
     InstrumentDefinitionParserTest.h
+    InstrumentMetadataTest.h
     InstrumentRayTracerTest.h
     InstrumentTest.h
     InstrumentVisitorTest.h
@@ -369,6 +382,7 @@ set(TEST_FILES
     ParInstrumentTest.h
     ParObjCompAssemblyTest.h
     ParObjComponentTest.h
+    ParameterInfoTest.h
     ParameterMapTest.h
     ParametrizedComponentTest.h
     PeakTransformHKLTest.h
@@ -403,6 +417,7 @@ set(TEST_FILES
     ScalarUtilsTest.h
     ShapeFactoryTest.h
     ShapeInfoTest.h
+    ShapeRotationTest.h
     SpaceGroupFactoryTest.h
     SpaceGroupTest.h
     SphereTest.h
@@ -459,7 +474,6 @@ target_precompile_headers(
   <MantidKernel/Logger.h>
   <MantidKernel/Matrix.h>
   <MantidKernel/Quat.h>
-  <MantidKernel/System.h>
   <MantidKernel/V2D.h>
   <MantidKernel/V3D.h>
   <cfloat>
@@ -482,7 +496,7 @@ target_include_directories(
 )
 
 # Set the name of the generated library
-set_target_properties(Geometry PROPERTIES OUTPUT_NAME MantidGeometry COMPILE_DEFINITIONS IN_MANTID_GEOMETRY)
+set_target_properties(Geometry PROPERTIES OUTPUT_NAME MantidGeometry)
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
   set_target_properties(Geometry PROPERTIES INSTALL_RPATH "@loader_path/../MacOS;@loader_path/../Frameworks")

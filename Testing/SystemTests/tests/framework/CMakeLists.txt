@@ -57,6 +57,7 @@ set(SYSTEST_NAMES
     FilteredLoadvsLoadThenFilter.py
     FilterEventsWithHighFirstIndexSplitter.py
     FindSatellitePeaksTest.py
+    FindUBFromConventionalCellTest.py
     FittingDocumentationTest.py
     FlatPlatePaalmanPingsCorrectionTest.py
     GenerateLogbookTest.py
@@ -67,6 +68,7 @@ set(SYSTEST_NAMES
     HFIRBackgroundAPIv2.py
     HFIREffAPIv2.py
     HFIRReductionAPIv2.py
+    HFIRSCDSubtractBackgroundTest.py
     HFIRTestsAPIv2.py
     HFIRTransAPIv2.py
     HYSPECReductionTest.py
@@ -133,6 +135,7 @@ set(SYSTEST_NAMES
     # LRReductionWithReferenceTest  # Skipped due to missing import.
     LRScalingFactorsTest.py
     MagnetismReflectometryReductionTest.py
+    MaskBTPTest.py
     MaxEntTest.py
     MDNormBackgroundHYSPECTest.py
     MDNormCORELLITest.py

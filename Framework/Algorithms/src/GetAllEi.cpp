@@ -181,7 +181,8 @@ void GetAllEi::exec() {
   // operation loses parameters map.
   m_chopper = pInstrument->getComponentByName("chopper-position");
   if (!m_chopper)
-    throw std::runtime_error("Instrument " + pInstrument->getName() + " does not have 'chopper-position' component");
+    throw std::runtime_error("Instrument " + inputWS->getInstrumentName() +
+                             " does not have 'chopper-position' component");
 
   auto phase = m_chopper->getNumberParameter("initial_phase");
 
@@ -213,8 +214,8 @@ void GetAllEi::exec() {
   auto monitorWS = buildWorkspaceToFit(inputWS, det1WSIndex);
 
   // recalculate delay time from chopper position to monitor position
-  const auto &detector1 = inputWS->spectrumInfo().detector(det1WSIndex);
-  double mon1Distance = detector1.getDistance(*moderator);
+  auto const &spectrumInfo = inputWS->spectrumInfo();
+  double const mon1Distance = spectrumInfo.meanDistance(det1WSIndex, spectrumInfo.sourcePosition());
   double TOF0 = mon1Distance / velocity;
 
   //--->> below is reserved until full chopper's implementation is available;

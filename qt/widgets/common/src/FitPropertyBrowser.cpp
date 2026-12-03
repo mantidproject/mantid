@@ -709,9 +709,11 @@ PropertyHandler *FitPropertyBrowser::getHandler() const {
   return static_cast<PropertyHandler *>(m_compositeFunction->getHandler());
 }
 
-PropertyHandler *FitPropertyBrowser::addFunction(const std::string &fnName) {
+PropertyHandler *FitPropertyBrowser::addFunction(const std::string &fnName, bool notify /*= true*/) {
   PropertyHandler *h = getHandler()->addFunction(fnName);
-  emit functionChanged();
+  if (notify) {
+    emit functionChanged();
+  }
   return h;
 }
 
@@ -2763,6 +2765,7 @@ void FitPropertyBrowser::findPeaks(const std::unique_ptr<FindPeakStrategyGeneric
   try {
     findPeakStrategy->execute();
     clear();
+    m_browser->setUpdatesEnabled(false);
     for (size_t i = 0; i < findPeakStrategy->peakNumber(); ++i) {
       if (findPeakStrategy->getPeakCentre(i) < startX() || findPeakStrategy->getPeakCentre(i) > endX()) {
         continue;
@@ -2771,7 +2774,10 @@ void FitPropertyBrowser::findPeaks(const std::unique_ptr<FindPeakStrategyGeneric
         break;
       }
     }
+    m_browser->setUpdatesEnabled(true);
+    emit functionChanged();
   } catch (...) {
+    m_browser->setUpdatesEnabled(true);
     QApplication::restoreOverrideCursor();
     throw;
   }
@@ -3275,9 +3281,14 @@ void FitPropertyBrowser::addAllowedSpectra(const QString &wsName, const QList<in
 
 void FitPropertyBrowser::removeWorkspaceAndSpectra(const std::string &wsName) {
   removeWorkspace(wsName);
-  // remove spectra
+  // remove spectra. The find must be checked before it is erased: erasing end() is undefined
+  // behaviour, and a caller removing a workspace this browser was never told about - or removing the
+  // same one twice - reaches here with no entry to erase.
   QString qWsName = QString::fromStdString(wsName);
-  m_allowedSpectra.erase(m_allowedSpectra.find(qWsName));
+  auto const spectra = m_allowedSpectra.find(qWsName);
+  if (spectra != m_allowedSpectra.end()) {
+    m_allowedSpectra.erase(spectra);
+  }
 }
 
 void FitPropertyBrowser::addAllowedTableWorkspace(const QString &wsName) {
@@ -3313,7 +3324,7 @@ bool FitPropertyBrowser::createAndAddFunction(const Mantid::API::MatrixWorkspace
     f->setCentre(findPeakStrategy->getPeakCentre(peakIndex));
     f->setFwhm(findPeakStrategy->getPeakWidth(peakIndex));
     f->setHeight(findPeakStrategy->getPeakHeight(peakIndex));
-    addFunction(f->asString());
+    addFunction(f->asString(), false);
   }
   return validFn;
 }

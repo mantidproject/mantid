@@ -16,11 +16,12 @@
 #include "MantidKernel/Timer.h"
 #include "MantidKernel/Unit.h"
 #include "MantidKernel/VectorHelper.h"
+#include "MantidKernel/WarningSuppressions.h"
 
 #include <cxxtest/TestSuite.h>
 
-#include <boost/scoped_ptr.hpp>
 #include <cmath>
+#include <memory>
 
 using namespace Mantid;
 using namespace Mantid::API;
@@ -55,9 +56,8 @@ private:
    * @param eventsPerPulse : number of events
    * @param eventType : one of enum EventType {TOF, WEIGHTED, WEIGHTED_NOTIME}
    */
-  EventList generateEvents(const DateAndTime &startTime, double pulsePeriod, size_t nPulses, size_t eventsPerPulse,
-                           EventType eventType = EventType::TOF) {
-    UNUSED_ARG(eventsPerPulse);
+  EventList generateEvents(const DateAndTime &startTime, double pulsePeriod, size_t nPulses,
+                           [[maybe_unused]] size_t eventsPerPulse, EventType eventType = EventType::TOF) {
     static constexpr int64_t nanosecInsec{1000000000};
     static constexpr double microsecInsec{1000000.0};
     int64_t pulsePeriodInNanosec = static_cast<int64_t>(pulsePeriod * nanosecInsec);
@@ -467,8 +467,8 @@ public:
         // Put a single big bin with all events
         lhs.setSharedX(one_big_bin());
         // But the total neutrons is 0.0! They've been cancelled out :)
-        boost::scoped_ptr<MantidVec> Y(lhs.makeDataY());
-        boost::scoped_ptr<MantidVec> E(lhs.makeDataE());
+        std::unique_ptr<MantidVec> Y(lhs.makeDataY());
+        std::unique_ptr<MantidVec> E(lhs.makeDataE());
         TS_ASSERT_DELTA((*Y)[0], 0.0, 1e-6);
         TS_ASSERT_DELTA((*E)[0], sqrt((double)lhs.getNumberEvents()), 1e-6);
       }
@@ -494,8 +494,8 @@ public:
       // Put a single big bin with all events
       lhs.setSharedX(one_big_bin());
       // But the total neutrons is 0.0! They've been cancelled out :)
-      boost::scoped_ptr<MantidVec> Y(lhs.makeDataY());
-      boost::scoped_ptr<MantidVec> E(lhs.makeDataE());
+      std::unique_ptr<MantidVec> Y(lhs.makeDataY());
+      std::unique_ptr<MantidVec> E(lhs.makeDataE());
       TS_ASSERT_DELTA((*Y)[0], 0.0, 1e-6);
       TS_ASSERT_DELTA((*E)[0], sqrt((double)lhs.getNumberEvents()), 1e-6);
     }
@@ -904,7 +904,13 @@ public:
     el = EventList();
     MantidVec inVec(10, 1.0);
     el.mutableX() = inVec;
+    // This test exists to cover the deprecated accessor itself, so the warning is suppressed
+    // rather than migrated to x().
+    GNU_DIAG_OFF("deprecated-declarations")
+    MSVC_DIAG_OFF(4996)
     const MantidVec &vec = el.dataX();
+    MSVC_DIAG_ON(4996)
+    GNU_DIAG_ON("deprecated-declarations")
     TS_ASSERT_EQUALS(vec, inVec);
   }
 
@@ -929,14 +935,14 @@ public:
     const EventList el2(el);
 
     // Getting data before setting X returns empty vector
-    boost::scoped_ptr<MantidVec> Y2(el2.makeDataY());
+    std::unique_ptr<MantidVec> Y2(el2.makeDataY());
     TS_ASSERT_EQUALS(Y2->size(), 0);
 
     // Now do set up an X axis.
     this->test_setX();
     const EventList el3(el);
     auto const &X = el3.x();
-    boost::scoped_ptr<MantidVec> Y3(el3.makeDataY());
+    std::unique_ptr<MantidVec> Y3(el3.makeDataY());
     // Histogram is 0, since I cleared all the events
     for (std::size_t i = 0; i < X.size() - 1; i++) {
       TS_ASSERT_EQUALS((*Y3)[i], 0);
@@ -949,7 +955,7 @@ public:
     // Now give it some fake data, with NUMEVENTS events in it.
     this->fake_data();
     const EventList el4(el);
-    boost::scoped_ptr<MantidVec> Y(el4.makeDataY());
+    std::unique_ptr<MantidVec> Y(el4.makeDataY());
     TS_ASSERT_EQUALS(Y->size(), 0);
   }
 
@@ -963,8 +969,8 @@ public:
       const EventList el3(el); // need to copy to a const method in order to
                                // access the data directly.
       auto const &X = el3.x();
-      boost::scoped_ptr<MantidVec> Y(el3.makeDataY());
-      boost::scoped_ptr<MantidVec> E(el3.makeDataE());
+      std::unique_ptr<MantidVec> Y(el3.makeDataY());
+      std::unique_ptr<MantidVec> E(el3.makeDataE());
       TS_ASSERT_EQUALS(Y->size(), X.size() - 1);
       // The data was created so that there should be exactly 2 events per bin
       // The last bin entry will be 0 since we use it as the top boundary of
@@ -1152,8 +1158,8 @@ public:
     const EventList el3(el); // need to copy to a const method in order to
                              // access the data directly.
     auto const &X = el3.x();
-    boost::scoped_ptr<MantidVec> Y(el3.makeDataY());
-    boost::scoped_ptr<MantidVec> E(el3.makeDataE());
+    std::unique_ptr<MantidVec> Y(el3.makeDataY());
+    std::unique_ptr<MantidVec> E(el3.makeDataE());
     TS_ASSERT_EQUALS(Y->size(), X.size() - 1);
     for (std::size_t i = 0; i < Y->size(); i++) {
       // 5 events, each with a weight of 3.2
@@ -1172,8 +1178,8 @@ public:
     const EventList el3(el); // need to copy to a const method in order to
                              // access the data directly.
     auto const &X = el3.x();
-    boost::scoped_ptr<MantidVec> Y(el3.makeDataY());
-    boost::scoped_ptr<MantidVec> E(el3.makeDataE());
+    std::unique_ptr<MantidVec> Y(el3.makeDataY());
+    std::unique_ptr<MantidVec> E(el3.makeDataE());
     TS_ASSERT_EQUALS(Y->size(), X.size() - 1);
     // The data was created so that there should be exactly 2 events per bin
     // The last bin entry will be 0 since we use it as the top boundary of i-1.
@@ -1199,7 +1205,7 @@ public:
     const EventList el3(el); // need to copy to a const method in order to
                              // access the data directly.
     auto const &X = el3.x();
-    boost::scoped_ptr<MantidVec> Y(el3.makeDataY());
+    std::unique_ptr<MantidVec> Y(el3.makeDataY());
     TS_ASSERT_EQUALS(Y->size(), X.size() - 1);
 
     // The data was created so that there should be exactly 2 events per bin.
@@ -1220,7 +1226,7 @@ public:
     const EventList el3(el); // need to copy to a const method in order to
                              // access the data directly.
     auto const &X = el3.x();
-    boost::scoped_ptr<MantidVec> Y(el3.makeDataY());
+    std::unique_ptr<MantidVec> Y(el3.makeDataY());
     TS_ASSERT_EQUALS(Y->size(), X.size() - 1);
     for (std::size_t i = 0; i < Y->size(); i++) {
       TS_ASSERT_EQUALS((*Y)[i], 4.0);
@@ -1232,7 +1238,7 @@ public:
     this->test_setX();
     const EventList el3(el);
     auto const &X = el3.x();
-    boost::scoped_ptr<MantidVec> Y(el3.makeDataY());
+    std::unique_ptr<MantidVec> Y(el3.makeDataY());
     TS_ASSERT_EQUALS(Y->size(), X.size() - 1);
     for (std::size_t i = 0; i < X.size() - 1; i++) {
       // No data was generated above 10 ms.

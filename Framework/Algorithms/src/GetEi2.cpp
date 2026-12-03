@@ -13,12 +13,12 @@
 #include "MantidAPI/WorkspaceUnitValidator.h"
 #include "MantidGeometry/IDetector_fwd.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/DetectorGroup.h"
-#include "MantidGeometry/muParser_Silent.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/BoundedValidator.h"
 #include "MantidKernel/CompositeValidator.h"
 #include "MantidKernel/PhysicalConstants.h"
 #include "MantidKernel/VectorHelper.h"
+#include <muParser.h>
 
 #include <algorithm>
 #include <boost/lexical_cast.hpp>
@@ -150,17 +150,17 @@ double GetEi2::calculateEi(const double initial_guess) {
   const specnum_t monitor2_spec = getProperty("Monitor2Spec");
   specnum_t mon1 = monitor1_spec, mon2 = monitor2_spec;
 
-  const ParameterMap &pmap = m_input_ws->constInstrumentParameters();
-  Instrument_const_sptr instrument = m_input_ws->getInstrument();
+  const auto &componentInfo = m_input_ws->componentInfo();
+  // Searched from the instrument's first component, so that parameters on it or on the instrument are found
+  const auto firstComponent = componentInfo.children(componentInfo.root()).front();
 
   // If we have a t0 formula, calculate t0 and return the initial guess
-  Parameter_sptr par = pmap.getRecursive(instrument->getChild(0).get(), "t0_formula");
-  if (par) {
-    std::string formula = par->asString();
+  if (componentInfo.hasParameter(firstComponent, "t0_formula")) {
+    std::string formula = componentInfo.getParameterAsString(firstComponent, "t0_formula");
     std::stringstream guess;
     guess << initial_guess;
 
-    while (formula.find("incidentEnergy") != std::string::npos) {
+    while (formula.contains("incidentEnergy")) {
       // check if more than one 'value' in m_eq
       size_t found = formula.find("incidentEnergy");
       formula.replace(found, 14, guess.str());
@@ -180,17 +180,11 @@ double GetEi2::calculateEi(const double initial_guess) {
     }
   }
 
-  if (mon1 == EMPTY_INT()) {
-    par = pmap.getRecursive(instrument->getChild(0).get(), "ei-mon1-spec");
-    if (par) {
-      mon1 = boost::lexical_cast<specnum_t>(par->asString());
-    }
+  if (mon1 == EMPTY_INT() && componentInfo.hasParameter(firstComponent, "ei-mon1-spec")) {
+    mon1 = boost::lexical_cast<specnum_t>(componentInfo.getParameterAsString(firstComponent, "ei-mon1-spec"));
   }
-  if (mon2 == EMPTY_INT()) {
-    par = pmap.getRecursive(instrument->getChild(0).get(), "ei-mon2-spec");
-    if (par) {
-      mon2 = boost::lexical_cast<specnum_t>(par->asString());
-    }
+  if (mon2 == EMPTY_INT() && componentInfo.hasParameter(firstComponent, "ei-mon2-spec")) {
+    mon2 = boost::lexical_cast<specnum_t>(componentInfo.getParameterAsString(firstComponent, "ei-mon2-spec"));
   }
   if ((mon1 == EMPTY_INT()) || (mon2 == EMPTY_INT())) {
     throw std::invalid_argument("Could not determine spectrum number to use. Try to set it explicitly");
@@ -266,25 +260,20 @@ double GetEi2::calculateEi(const double initial_guess) {
  * passed
  *  @param ws_index :: The workspace index of the detector
  *  @param spectrumInfo :: A spectrum info object for the input workspace
- *  @return The distance between the source and the given detector (or
- * DetectorGroup)
+ *  @return The mean distance between the source and the detector(s) of the spectrum
  *  @throw runtime_error if there is a problem
  */
 double GetEi2::getDistanceFromSource(size_t ws_index, const SpectrumInfo &spectrumInfo) const {
   g_log.debug() << "Computing distance between spectrum at index '" << ws_index << "' and the source\n";
 
-  const auto &detector = spectrumInfo.detector(ws_index);
-  const IComponent_const_sptr source = m_input_ws->getInstrument()->getSource();
   if (!spectrumInfo.hasDetectors(ws_index)) {
     std::ostringstream msg;
     msg << "A detector for monitor at workspace index " << ws_index << " cannot be found. ";
     throw std::runtime_error(msg.str());
   }
-  if (g_log.is(Logger::Priority::PRIO_DEBUG)) {
-    g_log.debug() << "Detector position = " << spectrumInfo.position(ws_index)
-                  << ", Source position = " << source->getPos() << "\n";
-  }
-  const double dist = detector.getDistance(*source);
+  g_log.debug() << "Detector position = " << spectrumInfo.position(ws_index)
+                << ", Source position = " << spectrumInfo.sourcePosition() << "\n";
+  double const dist = spectrumInfo.meanDistance(ws_index, spectrumInfo.sourcePosition());
   g_log.debug() << "Distance = " << dist << " metres\n";
   return dist;
 }

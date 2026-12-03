@@ -15,6 +15,7 @@
 #include "MantidAPI/IAlgorithm.h"
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidAPI/Workspace.h"
+#include "MantidAPI/WorkspaceGroup.h"
 #include "MantidKernel/Logger.h"
 
 using namespace MantidQt::CustomInterfaces::ISISReflectometry;
@@ -70,6 +71,8 @@ void updateRowProperties(AlgorithmRuntimeProps &properties, Row const &row) {
   AlgorithmProperties::update("ThetaIn", row.theta(), properties);
   AlgorithmProperties::update("ScaleFactor", row.scaleFactor(), properties);
   AlgorithmProperties::updateFromMap(properties, row.reductionOptions());
+  AlgorithmProperties::update("NominalSpecularPixelSpectrumNo", row.nominalSpecularPixel(), properties);
+  AlgorithmProperties::update("ActualSpecularPixelSpectrumNo", row.actualSpecularPixel(), properties);
 }
 
 void updateTransmissionStitchProperties(AlgorithmRuntimeProps &properties, TransmissionStitchOptions const &options) {
@@ -150,6 +153,8 @@ void updateLookupRowProperties(AlgorithmRuntimeProps &properties, LookupRow cons
   AlgorithmProperties::update("BackgroundProcessingInstructions", lookupRow.backgroundProcessingInstructions(),
                               properties);
   AlgorithmProperties::update("ROIDetectorIDs", lookupRow.roiDetectorIDs(), properties);
+  AlgorithmProperties::update("NominalSpecularPixelSpectrumNo", lookupRow.nominalSpecularPixel(), properties);
+  AlgorithmProperties::update("ActualSpecularPixelSpectrumNo", lookupRow.actualSpecularPixel(), properties);
 }
 
 void updateWavelengthRangeProperties(AlgorithmRuntimeProps &properties,
@@ -190,12 +195,13 @@ void updatePreviewInstrumentProperties(AlgorithmRuntimeProps &properties, Instru
 void updateInstrumentProperties(AlgorithmRuntimeProps &properties, Instrument const &instrument) {
   updatePreviewInstrumentProperties(properties, instrument);
   AlgorithmProperties::update("CalibrationFile", instrument.calibrationFilePath(), properties);
+  AlgorithmProperties::update("NominalSpecularPixelSpectrumNo", instrument.specularPixel(), properties);
 }
 
-class UpdateEventPropertiesVisitor : public boost::static_visitor<> {
+class UpdateEventPropertiesVisitor {
 public:
   explicit UpdateEventPropertiesVisitor(AlgorithmRuntimeProps &properties) : m_properties(properties) {}
-  void operator()(boost::blank const &) const {
+  void operator()(std::monostate const &) const {
     // No slicing specified so there is nothing to do
   }
   void operator()(InvalidSlicing const &) const {
@@ -231,7 +237,7 @@ private:
 };
 
 void updateEventProperties(AlgorithmRuntimeProps &properties, Slicing const &slicing) {
-  boost::apply_visitor(UpdateEventPropertiesVisitor(properties), slicing);
+  std::visit(UpdateEventPropertiesVisitor(properties), slicing);
 }
 
 std::optional<double> getDouble(const IAlgorithm_sptr &algorithm, std::string const &property) {
@@ -239,22 +245,24 @@ std::optional<double> getDouble(const IAlgorithm_sptr &algorithm, std::string co
   return result;
 }
 
-MatrixWorkspace_sptr getMatrixWorkspaceOutput(const IAlgorithm_sptr &algorithm, std::string const &property) {
-  Workspace_sptr outputWs = algorithm->getProperty(property);
-  auto matrixOutputWs = std::dynamic_pointer_cast<Mantid::API::MatrixWorkspace>(outputWs);
-  if (!matrixOutputWs) {
-    throw std::runtime_error("Expected output property " + property + " to be a MatrixWorkspace.");
-  }
-  return matrixOutputWs;
-}
-
 void updateRowFromOutputProperties(const IAlgorithm_sptr &algorithm, Item &item) {
   auto &row = dynamic_cast<Row &>(item);
 
-  auto const iVsLam = AlgorithmProperties::getOutputWorkspace(algorithm, "OutputWorkspaceWavelength");
-  auto const iVsQ = AlgorithmProperties::getOutputWorkspace(algorithm, "OutputWorkspace");
-  auto const iVsQBin = AlgorithmProperties::getOutputWorkspace(algorithm, "OutputWorkspaceBinned");
-  row.setOutputNames(std::vector<std::string>{iVsLam, iVsQ, iVsQBin});
+  std::vector<std::string> iVsLams;
+  std::vector<std::string> iVsQs;
+  std::vector<std::string> iVsQBins;
+
+  if (algorithm->getProperty("UsingMultiOutputs")) {
+    iVsLams = AlgorithmProperties::getMultipleOutputWorkspaces(algorithm, "OutputWorkspacesWavelength");
+    iVsQs = AlgorithmProperties::getMultipleOutputWorkspaces(algorithm, "OutputWorkspaces");
+    iVsQBins = AlgorithmProperties::getMultipleOutputWorkspaces(algorithm, "OutputWorkspacesBinned");
+  } else {
+    iVsLams = {AlgorithmProperties::getOutputWorkspace(algorithm, "OutputWorkspaceWavelength")};
+    iVsQs = {AlgorithmProperties::getOutputWorkspace(algorithm, "OutputWorkspace")};
+    iVsQBins = {AlgorithmProperties::getOutputWorkspace(algorithm, "OutputWorkspaceBinned")};
+  }
+
+  row.setOutputNames(std::vector<std::vector<std::string>>{iVsLams, iVsQs, iVsQBins});
 
   auto qRange = RangeInQ(getDouble(algorithm, "MomentumTransferMin"), getDouble(algorithm, "MomentumTransferStep"),
                          getDouble(algorithm, "MomentumTransferMax"));
@@ -361,12 +369,15 @@ std::unique_ptr<Mantid::API::IAlgorithmRuntimeProps> createAlgorithmRuntimeProps
   updateProcessingInstructionsProperties(*properties, previewRow);
 
   properties->setProperty("HideInputWorkspaces", true);
+  if (std::dynamic_pointer_cast<WorkspaceGroup>(previewRow.getLoadedWs())) {
+    properties->setProperty("GroupTOFWorkspaces", false);
+  }
   return properties;
 }
 
 void updateRowOnAlgorithmComplete(const IAlgorithm_sptr &algorithm, Item &item) {
   auto &row = dynamic_cast<PreviewRow &>(item);
-  auto outputWs = getMatrixWorkspaceOutput(algorithm, "OutputWorkspaceBinned");
+  Workspace_sptr outputWs = algorithm->getProperty("OutputWorkspaceBinned");
   row.setReducedWs(outputWs);
 }
 } // namespace MantidQt::CustomInterfaces::ISISReflectometry::Reduction

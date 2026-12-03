@@ -11,6 +11,8 @@
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
@@ -58,26 +60,21 @@ SparseWorkspace::SparseWorkspace(const API::MatrixWorkspace &modelWS, const size
   initialize(numSpectra, h);
 
   // Build a quite standard and somewhat complete instrument.
-  auto instrument = std::make_shared<Geometry::Instrument>("MC_simulation_instrument");
-  const auto refFrame = modelWS.getInstrument()->getReferenceFrame();
+  Geometry::BeamlineBuilder builder;
+  auto const root = builder.addAssembly(Geometry::BeamlineBuilder::noParent, "MC_simulation_instrument");
+  const auto refFrame = modelWS.getReferenceFrame();
 
-  instrument->setReferenceFrame(std::make_shared<Geometry::ReferenceFrame>(*refFrame));
+  builder.setReferenceFrame(std::make_shared<Geometry::ReferenceFrame>(*refFrame));
   // The sparse instrument is build around origin.
   constexpr Kernel::V3D samplePos{0.0, 0.0, 0.0};
-  auto sample = std::make_unique<Geometry::Component>("sample", instrument.get());
-  sample->setPos(samplePos);
-  instrument->add(sample.get());
-  instrument->markAsSamplePos(sample.release());
+  builder.setSample(builder.addComponent(root, "sample", samplePos));
   // Add source behind the sample.
   const Kernel::V3D sourcePos = [&]() {
     Kernel::V3D p;
     p[refFrame->pointingAlongBeam()] = -2.0 * R;
     return p;
   }();
-  auto source = std::make_unique<Geometry::ObjComponent>("source", nullptr, instrument.get());
-  source->setPos(sourcePos);
-  instrument->add(source.get());
-  instrument->markAsSource(source.release());
+  builder.setSource(builder.addObjComponent(root, "source", sourcePos, Kernel::Quat(), nullptr));
 
   auto detShape = makeCubeShape();
   for (size_t col = 0; col < columns; ++col) {
@@ -88,7 +85,6 @@ SparseWorkspace::SparseWorkspace(const API::MatrixWorkspace &modelWS, const size
       const auto detID = static_cast<int>(index);
       std::ostringstream detName;
       detName << "det-" << detID;
-      auto det = std::make_unique<Geometry::Detector>(detName.str(), detID, detShape, instrument.get());
       const Kernel::V3D pos = [&]() {
         Kernel::V3D p;
         p[refFrame->pointingHorizontal()] = R * std::sin(lon) * std::cos(lat);
@@ -96,32 +92,30 @@ SparseWorkspace::SparseWorkspace(const API::MatrixWorkspace &modelWS, const size
         p[refFrame->pointingAlongBeam()] = R * std::cos(lon) * std::cos(lat);
         return p;
       }();
-      det->setPos(pos);
       getSpectrum(index).setDetectorID(detID);
-      instrument->add(det.get());
-      instrument->markAsDetector(det.release());
+      builder.addDetector(root, detName.str(), detID, pos, Kernel::Quat(), detShape);
     }
   }
-  setInstrument(instrument);
+  setInstrument(Geometry::Instrument::fromBeamline(builder.build()));
 
   // Copy things needed for the simulation from the model workspace.
-  auto &paramMap = instrumentParameters();
-  auto parametrizedInstrument = getInstrument();
+  auto &componentInfo = mutableComponentInfo();
+  const auto &modelComponentInfo = modelWS.componentInfo();
   // Copy beam parameters.
-  const auto modelSource = modelWS.getInstrument()->getSource();
-  const auto parametrizedSource = parametrizedInstrument->getSource();
-  const auto beamShapeParam = modelSource->getParameterAsString("beam-shape");
+  const auto modelSource = modelComponentInfo.source();
+  const auto sourceIndex = componentInfo.source();
+  const auto beamShapeParam = modelComponentInfo.getParameterAsString(modelSource, "beam-shape");
   if (!beamShapeParam.empty())
-    paramMap.add("string", parametrizedSource.get(), "beam-shape", beamShapeParam);
-  const auto beamWidthParam = modelSource->getNumberParameter("beam-width");
-  const auto beamHeightParam = modelSource->getNumberParameter("beam-height");
+    componentInfo.addString(sourceIndex, "beam-shape", beamShapeParam);
+  const auto beamWidthParam = modelComponentInfo.getNumberParameter(modelSource, "beam-width");
+  const auto beamHeightParam = modelComponentInfo.getNumberParameter(modelSource, "beam-height");
   if (beamWidthParam.size() == 1 && beamHeightParam.size() == 1) {
-    paramMap.add("double", parametrizedSource.get(), "beam-width", beamWidthParam[0]);
-    paramMap.add("double", parametrizedSource.get(), "beam-height", beamHeightParam[0]);
+    componentInfo.addDouble(sourceIndex, "beam-width", beamWidthParam[0]);
+    componentInfo.addDouble(sourceIndex, "beam-height", beamHeightParam[0]);
   }
-  const auto beamRadiusParam = modelSource->getNumberParameter("beam-radius");
+  const auto beamRadiusParam = modelComponentInfo.getNumberParameter(modelSource, "beam-radius");
   if (beamRadiusParam.size() == 1) {
-    paramMap.add("double", parametrizedSource.get(), "beam-radius", beamRadiusParam[0]);
+    componentInfo.addDouble(sourceIndex, "beam-radius", beamRadiusParam[0]);
   }
   // Add information about EFixed in a proper place.
   const auto eMode = modelWS.getEMode();

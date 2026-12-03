@@ -7,6 +7,7 @@
 #include "MantidAPI/AlgorithmProperties.h"
 #include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/IAlgorithm.h"
+#include "MantidAPI/IFunction.h"
 
 namespace Mantid::API::AlgorithmProperties {
 
@@ -66,6 +67,11 @@ void updateFromMap(IAlgorithmRuntimeProps &properties, std::map<std::string, std
 std::string getOutputWorkspace(const IAlgorithm_sptr &algorithm, std::string const &property) {
   auto const workspaceName = algorithm->getPropertyValue(property);
   return workspaceName;
+}
+
+std::vector<std::string> getMultipleOutputWorkspaces(const IAlgorithm_sptr &algorithm, std::string const &property) {
+  std::vector<std::string> workspaceNames = algorithm->getProperty(property);
+  return workspaceNames;
 }
 
 } // namespace Mantid::API::AlgorithmProperties

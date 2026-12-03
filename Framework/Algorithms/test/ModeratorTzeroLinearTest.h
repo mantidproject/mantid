@@ -11,6 +11,7 @@
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidAlgorithms/ModeratorTzeroLinear.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/UnitFactory.h"
 
@@ -32,10 +33,10 @@ void addToInstrument(const MatrixWorkspace_sptr &testWS, const bool &add_deltaE_
                               // peak in the analyzers
   if (add_deltaE_mode) {
     testWS->instrumentParameters().addString(testWS->getInstrument()->getComponentID(), "deltaE-mode", "indirect");
-    auto &pmap = testWS->instrumentParameters();
+    auto &componentInfo = testWS->mutableComponentInfo();
     const auto &spectrumInfo = testWS->spectrumInfo();
     for (size_t ihist = 0; ihist < testWS->getNumberHistograms(); ++ihist) {
-      pmap.addDouble(&spectrumInfo.detector(ihist), "Efixed", evalue);
+      componentInfo.addDouble(spectrumInfo.firstDetectorIndex(ihist), "Efixed", evalue);
     }
   }
   if (add_t0_formula) {

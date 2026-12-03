@@ -10,7 +10,9 @@
 // Includes
 //----------------------------------------------------------------------
 #include "MantidAPI/HistoWorkspace.h"
+#include "MantidDataObjects/DllConfig.h"
 #include "MantidDataObjects/Histogram1D.h"
+#include "MantidKernel/PropertyWithValue.h"
 
 namespace Mantid {
 
@@ -44,10 +46,7 @@ public:
   /// Returns the size of each block of data returned by the dataX accessors
   std::size_t blocksize() const override { return 1; }
   /// Returns the number of bins for a given histogram index.
-  std::size_t getNumberBins(const std::size_t &index) const override {
-    UNUSED_ARG(index);
-    return 1;
-  }
+  std::size_t getNumberBins([[maybe_unused]] const std::size_t &index) const override { return 1; }
   /// Returns the maximum number of bins in a workspace.
   std::size_t getMaxNumberBins() const override { return 1; }
 
@@ -88,6 +87,10 @@ using WorkspaceSingleValue_const_sptr = std::shared_ptr<const WorkspaceSingleVal
 
 } // namespace DataObjects
 } // namespace Mantid
+
+// Instantiated and exported by DataObjects/src/PropertyWithValue.cpp
+MANTID_DATAOBJECTS_EXTERN_TEMPLATE(
+    Mantid::Kernel::PropertyWithValue<std::shared_ptr<Mantid::DataObjects::WorkspaceSingleValue>>);
 
 #ifndef DataObjects_EXPORTS
 #include "MantidAPI/WorkspaceProperty.h"

@@ -12,11 +12,11 @@
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/muParser_Silent.h"
 #include "MantidKernel/CompositeValidator.h"
 #include "MantidKernel/MandatoryValidator.h"
 #include "MantidKernel/PhysicalConstants.h"
 #include "MantidKernel/TimeSeriesProperty.h"
+#include <muParser.h>
 
 #include <boost/algorithm/string/classification.hpp>
 #include <boost/algorithm/string/split.hpp>
@@ -61,7 +61,7 @@ std::map<std::string, std::string> CorelliCrossCorrelate::validateInputs() {
   }
 
   // This algorithm will only work for CORELLI, check for CORELLI.
-  if (inputWS->getInstrument()->getName() != "CORELLI")
+  if (inputWS->getInstrumentName() != "CORELLI")
     errors["InputWorkspace"] = "This Algorithm will only work for Corelli.";
 
   // Must include the correlation-chopper in the IDF.

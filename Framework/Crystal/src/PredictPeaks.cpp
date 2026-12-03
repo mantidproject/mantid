@@ -27,6 +27,7 @@
 #include "MantidKernel/EnabledWhenProperty.h"
 #include "MantidKernel/FloatingPointComparison.h"
 #include "MantidKernel/ListValidator.h"
+#include "MantidKernel/WarningSuppressions.h"
 
 #include <fstream>
 using Mantid::Kernel::EnabledWhenProperty;
@@ -293,7 +294,7 @@ void PredictPeaks::exec() {
   prog.setNotifyStep(0.01);
 
   if (usingInstrument)
-    m_detectorCacheSearch = std::make_unique<DetectorSearcher>(m_inst, m_pw->detectorInfo());
+    m_detectorCacheSearch = std::make_unique<DetectorSearcher>(m_pw->componentInfo(), m_pw->detectorInfo());
 
   if (!usingInstrument) {
     for (auto const &possibleHKL : possibleHKLs) {
@@ -583,12 +584,11 @@ void PredictPeaks::calculateQAndAddToOutput(const V3D &hkl, const DblMatrix &ori
   }
 
   const auto &detInfo = m_pw->detectorInfo();
-  const auto &det = detInfo.detector(index);
   std::unique_ptr<Peak> peak;
 
   if (hitDetector) {
     // peak hit a detector to add it to the list
-    peak = std::make_unique<Peak>(m_inst, det.getID(), wl);
+    peak = std::make_unique<Peak>(m_inst, detInfo.detid(index), wl);
     if (!peak->getDetector()) {
       return;
     }
@@ -681,7 +681,7 @@ std::tuple<V3D, double> PredictPeaks::getPeakParametersFromQ(const V3D &q) const
 /** Cache the reference frame and beam direction using the instrument
  */
 void PredictPeaks::setReferenceFrameAndBeamDirection() {
-  m_refFrame = m_inst->getReferenceFrame();
+  ALLOW_DEPRECATED(m_refFrame = m_inst->getReferenceFrame());
   m_refBeamDir = m_refFrame->vecPointingAlongBeam();
 }
 

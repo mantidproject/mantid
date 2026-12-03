@@ -54,12 +54,13 @@ private slots:
   void onCutPressed(bool);
   void onPastePressed(bool);
   void onFilterChanged(QString const &);
-  void onInstrumentChanged(int index);
+  void onInstrumentChanged();
   void onPlotSelectedPressed(bool);
   void onPlotSelectedStitchedOutputPressed(bool);
   void onFillDownPressed(bool);
 
 private:
+  void setInstrumentColumnsVisible(std::string const &instrumentName);
   void addToolbarActions();
   QAction *addToolbarItem(Action action, std::string const &iconPath, std::string const &description);
   void showAlgorithmPropertyHintsInOptionsColumn();

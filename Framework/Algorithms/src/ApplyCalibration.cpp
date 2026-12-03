@@ -67,7 +67,7 @@ void ApplyCalibration::exec() {
   ColumnVector<int> detectorID = CalTable->getVector("Detector ID");
 
   // Default calibration
-  if (std::find(columnNames.begin(), columnNames.end(), "Detector Position") != columnNames.end()) {
+  if (std::ranges::contains(columnNames, "Detector Position")) {
     auto &detectorInfo = inputWS->mutableDetectorInfo();
     ColumnVector<V3D> detPos = CalTable->getVector("Detector Position");
     // PARALLEL_FOR_NO_WSP_CHECK()
@@ -78,7 +78,7 @@ void ApplyCalibration::exec() {
   }
 
   // Bar scan calibration: pixel Y-coordinate
-  if (std::find(columnNames.begin(), columnNames.end(), "Detector Y Coordinate") != columnNames.end()) {
+  if (std::ranges::contains(columnNames, "Detector Y Coordinate")) {
     // the detectorInfo index of a particular pixel detector is the same as the
     // componentInfo index for the same pixel detector
     auto &detectorInfo = inputWS->mutableDetectorInfo();
@@ -92,7 +92,7 @@ void ApplyCalibration::exec() {
   }
 
   // Apparent tube width calibration along X-coordinate
-  if (std::find(columnNames.begin(), columnNames.end(), "Detector Width") != columnNames.end()) {
+  if (std::ranges::contains(columnNames, "Detector Width")) {
     auto &detectorInfo = inputWS->detectorInfo();
     auto &componentInfo = inputWS->mutableComponentInfo();
     ColumnVector<double> widths = CalTable->getVector("Detector Width");
@@ -106,7 +106,7 @@ void ApplyCalibration::exec() {
   }
 
   // Bar scan calibration: pixel height
-  if (std::find(columnNames.begin(), columnNames.end(), "Detector Height") != columnNames.end()) {
+  if (std::ranges::contains(columnNames, "Detector Height")) {
     // the detectorInfo index of a particular pixel detector is the same as the
     // componentInfo index for the same pixel detector
     auto &detectorInfo = inputWS->mutableDetectorInfo();

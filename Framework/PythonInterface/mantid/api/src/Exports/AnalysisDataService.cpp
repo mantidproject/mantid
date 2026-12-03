@@ -80,8 +80,7 @@ list retrieveGroupPeaksWorkspaces(AnalysisDataServiceImpl const *const self, con
     }
     return true;
   };
-  auto end = std::remove_if(wsSharedPtrs.begin(), wsSharedPtrs.end(), isNotGroupPeakWorkspace);
-  wsSharedPtrs.erase(end, wsSharedPtrs.end());
+  std::erase_if(wsSharedPtrs, isNotGroupPeakWorkspace);
 
   std::vector<WeakPtr> wsWeakPtrs;
   wsWeakPtrs.reserve(wsSharedPtrs.size());

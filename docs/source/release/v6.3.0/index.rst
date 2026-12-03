@@ -16,7 +16,7 @@ Summary
 
 We are proud to announce version 6.3.0 of Mantid.
 
-Much of this version provides improvements for users, building on exisiting algorithms and GUIs.
+Much of this version provides improvements for users, building on existing algorithms and GUIs.
 Plotting has also seen a number of updates and users will benefit from improved documentation too.
 
 In addition to many improvements we are delighted to announce some new features including:
@@ -82,7 +82,7 @@ Citation
 
 Please cite any usage of Mantid as follows:
 
-- *Mantid 6.3.0: Manipulation and Analysis Toolkit for Instrument Data.; Mantid Project*. `doi: 10.5286/SOFTWARE/MANTID6.3 <https://dx.doi.org/10.5286/SOFTWARE/MANTID6.3>`_
+- *Mantid 6.3.0: Manipulation and Analysis Toolkit for Instrument Data.; Mantid Project*. `doi: 10.5286/SOFTWARE/MANTID6.3 <https://doi.org/10.5286/SOFTWARE/MANTID6.3>`_
 
 - Arnold, O. et al. *Mantid-Data Analysis and Visualization Package for Neutron Scattering and mu-SR Experiments.* Nuclear Instruments
   and Methods in Physics Research Section A: Accelerators, Spectrometers, Detectors and Associated Equipment 764 (2014): 156-166

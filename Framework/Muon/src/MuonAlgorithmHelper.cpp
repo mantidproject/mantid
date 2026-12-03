@@ -61,7 +61,7 @@ std::string getRunLabel(const std::vector<Workspace_sptr> &wsList) {
   if (wsList.empty())
     throw std::invalid_argument("Unable to run on an empty list");
 
-  const std::string instrument = firstPeriod(wsList.front())->getInstrument()->getName();
+  const std::string instrument = firstPeriod(wsList.front())->getInstrumentName();
 
   // Extract the run numbers
   std::vector<int> runNumbers;
@@ -339,7 +339,7 @@ bool checkGroupDetectorsInWorkspace(const Grouping &grouping, const Workspace_sp
 // Checks that all of the entries of a vector are contained in a set, returns
 // true/false
 bool checkItemsInSet(const std::vector<int> &items, const std::set<int> &set) {
-  return std::all_of(items.cbegin(), items.cend(), [&set](const auto item) { return set.find(item) != set.cend(); });
+  return std::all_of(items.cbegin(), items.cend(), [&set](const auto item) { return set.contains(item); });
 }
 
 /**
@@ -380,7 +380,7 @@ Muon::DatasetParams parseWorkspaceName(const std::string &wsName) {
     versionString = tokenizer[4];
   }
   // Remove the # from the version string
-  versionString.erase(std::remove(versionString.begin(), versionString.end(), '#'), versionString.end());
+  std::erase(versionString, '#');
 
   try {
     params.version = boost::lexical_cast<size_t>(versionString);

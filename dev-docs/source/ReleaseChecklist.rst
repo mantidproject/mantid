@@ -83,7 +83,7 @@ management, and other people at their sponsoring facility.
 1 week before Code Freeze
 #########################
 
-*  Before the code freeze is in place the PM and Technical Steering Committee (TSC)
+*  Before the code freeze is in place the Technical Working Group (TWG)
    need to agree the maintenance tasks for the next release period.
 
 Code Freeze
@@ -162,29 +162,27 @@ Beta Testing Begins
 
   * ``git pull`` on ``release-next``.
   * Create a new branch using the `Mantid Git Workflow guidance <https://developer.mantidproject.org/GitWorkflow.html#new-branches>`__.
-  * Navigate to your Mantid 'build' directory and open ``command-prompt.bat``.
-  * In the new command prompt, navigate to the `release_editor.py script <https://github.com/mantidproject/mantid/blob/main/tools/ReleaseNotes/release_editor.py>`__ and run, parsing the correct version number. The script copies all of the separate release notes under the correct heading of their upper level file, e.g. ``framework.rst``, and moves the original release notes into a 'Used' directory. The Git token is needed to query the git api for the pull request which added each release note.
+  * Create a `new fine-grained GitHub personal access token <https://github.com/settings/personal-access-tokens/new>`__. You don't need to change any settings, just generate the token.
+  * In a command prompt or terminal, navigate to the `release_editor.py script <https://github.com/mantidproject/mantid/blob/main/tools/ReleaseNotes/release_editor.py>`__ and run it, passing the correct version number (see example below).
+    The script copies all of the separate release notes under the correct heading of their upper level file, e.g. ``framework.rst``, and moves the original release notes into a 'Used' directory.
+    The Git token is needed to query the git api for the pull request. A link to the pull request is automatically added to each release note.
 
     .. code-block:: bash
 
       python release_editor.py --release 6.5.0 --git_token <your_git_token_here>
 
-  * Check the script has run correctly by checking all individual rst files have been moved into their respective 'used' directories. You could use the `unused_release_note_finder.py script <https://github.com/mantidproject/mantid/blob/main/tools/ReleaseNotes/unused_release_note_finder.py>`__ for this (explained further bellow).
+  * Check the script has run correctly by checking all individual rst files have been moved into their respective 'used' directories. You could use the `unused_release_note_finder.py script <https://github.com/mantidproject/mantid/blob/main/tools/ReleaseNotes/unused_release_note_finder.py>`__ for this (explained further below).
   * Look over the files to make sure they look roughly correct then submit a PR to be merged into ``release-next``.
 
 * Initial changes:
 
-  * For each file which needs changes, create a new branch (example name ``6.5_workbench_release_notes``) and work on changes to then be merged back into ``release-next``.
+  * For each file that needs changes, create a new branch (example name ``6.5_workbench_release_notes``) and work on changes to be merged into ``release-next``.
+  * Check that all the pull request links are present and correct.
 
 * Incoming release notes:
 
-  * As the release sprint goes on, new release note files will be created (existing outside of the 'Used' directories). The text from these will need to be copped into the main release note pages (``diffraction.rst``, ``mantidworkbench.rst`` etc.) and the file itself moved to it's corresponding 'Used' directory.
-  * It is best to wait until several of these have built up before making a new branch / pr.
-  * To help with finding the new release notes, use the `unused_release_note_finder.py script <https://github.com/mantidproject/mantid/blob/main/tools/ReleaseNotes/unused_release_note_finder.py>`__ which will print the location of release notes not within a 'Used' directory.
-
-    .. code-block:: bash
-
-      python unused_release_note_finder.py --release 6.5.0
+  * After amalgamation, any new changes merged into the release branch must have their release notes added directly to the correct release notes page by the author of the pull request.
+    The usual ``<pr-number>.rst`` convention used during normal development must not be used. New release notes must also be edited to integrate them with the existing content.
 
 * Images:
 
@@ -203,7 +201,7 @@ Just before release
 
   * Check for uncollected release notes using the `unused_release_note_finder.py script <https://github.com/mantidproject/mantid/blob/main/tools/ReleaseNotes/unused_release_note_finder.py>`__.
   * Check ``main`` for any release notes that have been merged into the wrong branch.
-  * Remove any unused headings which have not already been removed from the release notes.
+  * Remove any unused headings that have not already been removed from the release notes.
   * Remove all the "Used" release note files and their sub-structure.
 
 .. _release-manager-checklist:
@@ -231,7 +229,7 @@ all of the Local Project Managers.
 
 * Check that all people with release roles are added to the *\#release-roles*
   Slack channel and others are removed.
-* Post on the *\#annoucements* slack channel reminding developers of the impending
+* Post on the *\#announcements* slack channel reminding developers of the impending
   release and stating that they have only 5 days left before the feature freeze.
 * Hold the release showcase meeting described above.
 
@@ -242,7 +240,7 @@ Feature Freeze Begins
 * Create a `project board <https://github.com/orgs/mantidproject/projects/>`__ to
   track the issues for the release
 * After the message that the release branch has been created, post on the
-  *\#annoucements* slack channel that only critical work should be merged to
+  *\#announcements* slack channel that only critical work should be merged to
   that branch. You can use an adapted version of the
   following announcement:
 
@@ -435,7 +433,7 @@ Code Freeze
   <https://builds.mantidproject.org/view/All/job/open-release-testing/>`__. This will
   set the value of the Jenkins global property ``BRANCH_TO_PUBLISH`` to ``release-next``,
   which will re-enable package publishing for the ``release-next`` nightly pipeline.
-* Set the value of the `github actions variable <https://github.com/mantidproject/mantid/settings/variables/actions>`__ ``BRANCH_TO_PUBLISH`` to ``release-next``. This will set the target branch used by `github workflow <https://github.com/mantidproject/mantid/blob/main/.github/workflows/update-pixi-lockfile.yml>`__ for updating pixi lock file. And the same variable is also used to `determine the milestone <https://github.com/mantidproject/mantid/blob/main/.github/workflows/add-milestone.yml>`__ for pull requests without an assigned milestone.
+* Set the value of the `github actions variable <https://github.com/mantidproject/mantid/settings/variables/actions>`__ ``BRANCH_TO_PUBLISH`` to ``release-next``. This will set the target branch used by `github workflow <https://github.com/mantidproject/mantid/blob/main/.github/workflows/pixi-update.yml>`__ for updating pixi lock file. And the same variable is also used to `determine the milestone <https://github.com/mantidproject/mantid/blob/main/.github/workflows/add-milestone.yml>`__ for pull requests without an assigned milestone.
 * Check the state of all open pull requests for this milestone and decide which
   should be kept for the release, liaise with the Release Manager on this. Move any
   pull requests not targeted for this release out of the milestone, and then change
@@ -487,7 +485,8 @@ have been fixed. Then:
 * Ensure that all changes, including release notes, have been merged into the ``release-next`` branch.
 * Make sure the ``release-next`` branch is fully merged into ``main``. If required, manually run the `GitHub workflow
   <https://github.com/mantidproject/mantid/actions/workflows/automerge.yml/>`__ using the ``release-next`` branch to
-  merge the changes.
+  merge the changes. If needed see the document on :ref:`Fixing a merge conflict between main and a protected branch <FixProtectedBranchMergeConflict>`.
+
 
 **Create the Release Candidates For Smoke Testing**
 
@@ -557,8 +556,8 @@ Anaconda channel.
 *  Publish the GitHub release. This will publish the tag required to generate the DOI.
 *  Remove the smoke testing release from the GitHub releases page (the one tagged with ``vX.Y.ZrcN``).
 *  Change the labels for the release candidates on our `Anaconda site <https://anaconda.org/mantid/mantid/files>`__
-   from ``draft-vX.Y.Z`` to ``main``. You may need to ask a member of the ISIS core or DevOps team to do this.
-*  Remove the smoke testing release candidates from our Anaconda channel (those with the ``vX.Y.ZrcN`` label).
+   from ``draft-vX.Y.Z`` to ``main``. You may need to ask a member of the ISIS core or DevOps team to do this. This needs to be done for the packages ``mantid``, ``mantidqt``, ``mantidworkbench`` and ``mantiddocs``.
+*  For the same conda packages remove the smoke testing release candidates from our Anaconda channel (those with the ``vX.Y.ZrcN`` label).
 *  Update the `download page <https://download.mantidproject.org>`__ by running the `Update latest release links
    <https://github.com/mantidproject/www/actions/workflows/update-latest-release.yml>`__ workflow in the
    `mantidproject/www repository <https://github.com/mantidproject/www>`__.
@@ -606,11 +605,22 @@ This action runs on a push to the ``main`` branch of the repository.
 
 To do this:
 
-* On a clone of the mantid repository, check out the commit tagged as the relevant release number: ``git checkout tags/<vX.Y.Z> -b <new branch name>``.
-* On this branch, build the ``docs-html`` target (this target is produced by ``CMake``).
+* Fetch the docs from the mantiddocs package, make sure that it is the up to date version
+
+.. code-block:: bash
+
+    mamba create -n mantiddocs -c mantid mantiddocs
+    mamba activate mantiddocs
+
+
 * Clone the repository: https://github.com/mantidproject/docs-versioned.
 * Remaining on the ``main`` branch, create a directory for the relevant release in the form ``vX.Y.Z``.
-* Copy the built documentation into this new directory. The built documentation will be in your mantid build directory at ``<build directory>/docs/html``.
+* Copy the documentation from the ``mantiddocs`` environment to the versioned directory, e.g.
+
+.. code-block:: bash
+
+    cp -a ${CONDA_PREFIX}/share/doc/html/* v7.0.0/
+
 * Stage the newly created directory and commit it to your branch.
 * After double-checking that these instructions have been followed correctly, push your branch to the main repository to deploy.
 

@@ -11,6 +11,9 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Objects/InstrumentRayTracer.h"
 #include <cxxtest/TestSuite.h>
 #include <memory>
@@ -61,17 +64,17 @@ public:
     // Directly in Z+ = towards the detector center
     V3D testDir(0.0, 0.0, 1.0);
     for (size_t i = 0; i < 100; i++) {
-      InstrumentRayTracer tracker(m_inst);
+      auto const [compInfo, detInfo] = InstrumentVisitor::makeWrappers(*m_inst);
+      InstrumentRayTracer tracker(*compInfo, *detInfo);
       tracker.traceFromSample(testDir);
       Links results = tracker.getResults();
       TS_ASSERT_EQUALS(results.size(), 2);
-      // showResults(results, m_inst);
+      // showResults(results, *compInfo);
     }
   }
 
   void test_TOPAZ() {
     bool verbose = false;
-    Instrument_const_sptr inst = topazWS->getInstrument();
     // Directly in Z+ = towards the detector center
     for (int azimuth = 0; azimuth < 360; azimuth += 3)
       for (int elev = -89; elev < 89; elev += 3) {
@@ -81,21 +84,20 @@ public:
         if (verbose)
           std::cout << testDir << " : ";
         // Track it
-        InstrumentRayTracer tracker(inst);
+        InstrumentRayTracer tracker(topazWS->componentInfo(), topazWS->detectorInfo());
         tracker.traceFromSample(testDir);
         Links results = tracker.getResults();
 
         if (verbose)
-          showResults(results, inst);
+          showResults(results, topazWS->componentInfo());
       }
   }
 
 private:
-  void showResults(Links &results, const Instrument_const_sptr &inst) {
+  void showResults(Links &results, ComponentInfo const &componentInfo) {
     Links::const_iterator resultItr = results.begin();
     for (; resultItr != results.end(); ++resultItr) {
-      IComponent_const_sptr component = inst->getComponentByID(resultItr->componentID);
-      std::cout << component->getName() << ", ";
+      std::cout << componentInfo.name(resultItr->componentIndex) << ", ";
     }
     std::cout << "\n";
   }

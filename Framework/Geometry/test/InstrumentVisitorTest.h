@@ -17,6 +17,7 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/StructuredDetector.h"
 #include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidKernel/V3D.h"
 #include <algorithm>
@@ -29,6 +30,12 @@ using namespace ComponentCreationHelper;
 using Mantid::detid_t;
 
 namespace {
+/// A map attached to the instrument, as a workspace's is
+std::shared_ptr<ParameterMap> attachedMap(std::shared_ptr<const Instrument> const &instrument) {
+  auto pmap = std::make_shared<ParameterMap>();
+  pmap->setInstrument(instrument.get());
+  return pmap;
+}
 
 std::shared_ptr<const Instrument> makeParameterized(std::shared_ptr<const Instrument> baseInstrument) {
   return std::make_shared<const Instrument>(baseInstrument, std::make_shared<ParameterMap>());
@@ -67,10 +74,12 @@ public:
     // Create a very basic instrument to visit
     auto visitee = createMinimalInstrument(V3D(0, 0, 0) /*source pos*/, V3D(10, 0, 0) /*sample pos*/,
                                            V3D(11, 0, 0) /*detector position*/);
-    auto pmap = std::make_shared<ParameterMap>();
-    auto detector = visitee->getDetector(visitee->getDetectorIDs()[0]);
-    pmap->addV3D(detector->getComponentID(), "pos", Mantid::Kernel::V3D{12, 0, 0});
-    pmap->addV3D(visitee->getComponentID(), "pos", Mantid::Kernel::V3D{13, 0, 0});
+    auto const attached = attachedMap(visitee);
+    auto &componentInfo = attached->mutableComponentInfo();
+    componentInfo.addV3D(0, "pos", Mantid::Kernel::V3D{12, 0, 0});
+    componentInfo.addV3D(componentInfo.root(), "pos", Mantid::Kernel::V3D{13, 0, 0});
+    // As for a Peak's instrument, the visitor walks a copy of the map, which has no ComponentInfo of its own
+    auto const pmap = std::make_shared<ParameterMap>(*attached);
 
     TS_ASSERT_EQUALS(pmap->size(), 2);
 
@@ -97,28 +106,27 @@ public:
     const V3D detectorPos(11, 0, 0);
     // Create a very basic instrument to visit
     auto baseInstrument = ComponentCreationHelper::createMinimalInstrument(sourcePos, samplePos, detectorPos);
-    auto paramMap = std::make_shared<Mantid::Geometry::ParameterMap>();
+    auto const attached = attachedMap(baseInstrument);
 
-    TSM_ASSERT_EQUALS("Expect 0 items in the parameter map to start with", paramMap->size(), 0);
-    auto source = baseInstrument->getComponentByName("source");
+    TSM_ASSERT_EQUALS("Expect 0 items in the parameter map to start with", attached->size(), 0);
+    auto &attachedComponentInfo = attached->mutableComponentInfo();
     const V3D newInstrumentPos(-10, 0, 0);
-    paramMap->addV3D(baseInstrument.get(), "pos", newInstrumentPos);
+    attachedComponentInfo.addV3D(attachedComponentInfo.root(), "pos", newInstrumentPos);
     const V3D newSourcePos(-1, 0, 0);
-    paramMap->addV3D(source.get(), "pos", newSourcePos - newInstrumentPos);
+    attachedComponentInfo.addV3D(attachedComponentInfo.source(), "pos", newSourcePos - newInstrumentPos);
+    // As for a Peak's instrument, the visitor walks a copy of the map, which has no ComponentInfo of its own
+    auto const paramMap = std::make_shared<ParameterMap>(*attached);
 
-    // Test the moved things are where we expect them to be an that the
-    // parameter map is populated.
+    // Test the parameter map is populated.
     TSM_ASSERT_EQUALS("Expect 2 items in the parameter map", paramMap->size(), 2);
 
-    paramMap->setInstrument(baseInstrument.get());
+    InstrumentVisitor visitor(std::make_shared<const Instrument>(baseInstrument, paramMap));
+    visitor.walkInstrument();
+    auto const wrappers = visitor.makeWrappers();
 
     TSM_ASSERT_EQUALS("Expect 0 items in the purged parameter map", paramMap->size(), 0);
 
-    auto parInstrument = std::make_shared<Mantid::Geometry::Instrument>(baseInstrument, paramMap);
-    TS_ASSERT_EQUALS(newSourcePos, parInstrument->getComponentByName("source")->getPos());
-    TS_ASSERT_EQUALS(newInstrumentPos, parInstrument->getPos());
-
-    auto &compInfo = paramMap->componentInfo();
+    auto const &compInfo = *std::get<0>(wrappers);
     TSM_ASSERT("Check source position",
                Mantid::Kernel::toVector3d(compInfo.position(1)).isApprox(Mantid::Kernel::toVector3d(newSourcePos)));
     TSM_ASSERT("Check instrument position",
@@ -162,32 +170,16 @@ public:
     // Visit everything
     visitor.walkInstrument();
 
-    std::set<Mantid::Geometry::ComponentID> componentIds(visitor.componentIds()->begin(),
-                                                         visitor.componentIds()->end());
+    TSM_ASSERT_EQUALS("Expect 4 components", visitor.size(), 4);
 
-    auto componentIdToIndexMap = visitor.componentIdToIndexMap();
+    auto const detector = visitee->getComponentByName("point-detector");
+    TSM_ASSERT_EQUALS("Detectors are guaranteed to occupy the lowest component range", detector->index(), 0);
 
-    TSM_ASSERT_EQUALS("Expect 4 component Ids", componentIds.size(), 4);
-    TSM_ASSERT_EQUALS("Expect 4 component Ids in map", componentIdToIndexMap->size(), 4);
-
-    TSM_ASSERT_EQUALS("Should contain the instrument id", 1, componentIds.count(visitee->getComponentID()));
-    TSM_ASSERT_EQUALS("Should contain the sample id", 1,
-                      componentIds.count(visitee->getComponentByName("some-surface-holder")->getComponentID()));
-    TSM_ASSERT_EQUALS("Should contain the source id", 1,
-                      componentIds.count(visitee->getComponentByName("source")->getComponentID()));
-
-    auto detectorComponentId = visitee->getComponentByName("point-detector")->getComponentID();
-    TSM_ASSERT_EQUALS("Should contain the detector id", 1, componentIds.count(detectorComponentId));
-    TSM_ASSERT_EQUALS("Detectors are guaranteed to occupy the lowest component range",
-                      componentIdToIndexMap->at(detectorComponentId), 0);
-
-    std::set<size_t> uniqueIndices;
-    for (auto id : componentIds) {
-      uniqueIndices.insert(componentIdToIndexMap->at(id));
-    }
-    TSM_ASSERT_EQUALS("We should have unique index values in our map", uniqueIndices.size(), componentIds.size());
-    TSM_ASSERT_EQUALS("Indices are out of range", *std::max_element(uniqueIndices.begin(), uniqueIndices.end()),
-                      componentIds.size() - 1);
+    // The walk of an unparametrized instrument gives each component its index
+    std::set<size_t> uniqueIndices{visitee->index(), visitee->getComponentByName("some-surface-holder")->index(),
+                                   visitee->getComponentByName("source")->index(), detector->index()};
+    TSM_ASSERT_EQUALS("We should have unique indices", uniqueIndices.size(), visitor.size());
+    TSM_ASSERT_EQUALS("Indices are out of range", *uniqueIndices.rbegin(), visitor.size() - 1);
   }
 
   void test_visitor_detector_ranges_check() {
@@ -280,6 +272,80 @@ public:
                                                    //  detector
   }
 
+  void test_makeWrappers_of_a_parametrized_instrument_leaves_its_parameter_map_alone() {
+    // As for an indirect-geometry workspace's physical instrument: a second instrument, with its own
+    // components, parametrized with the workspace's map, whose parameters are on the first.
+    auto neutronic = createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 1));
+    auto const physical = std::make_shared<const Instrument>(*neutronic);
+    auto const pmap = attachedMap(neutronic);
+    auto const sample = neutronic->getSample();
+    auto &componentInfo = pmap->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.sample(), "a-double", 1.5);
+    Instrument const parametrizedPhysical(physical, pmap);
+
+    InstrumentVisitor::makeWrappers(parametrizedPhysical);
+
+    TS_ASSERT(pmap->contains(sample.get(), "a-double"));
+    TS_ASSERT_EQUALS(pmap->get(sample.get(), "a-double")->value<double>(), 1.5);
+  }
+
+  void test_makeWrappers_of_a_parametrized_instrument_keeps_its_legacy_position_parameters() {
+    auto instrument = createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 1));
+    auto const pmap = attachedMap(instrument);
+    auto const sample = instrument->getSample();
+    auto &componentInfo = pmap->mutableComponentInfo();
+    componentInfo.addV3D(componentInfo.sample(), ParameterMap::pos(), V3D(0, 0, 0.5));
+    Instrument const parametrized(instrument, pmap);
+
+    auto const wrappers = InstrumentVisitor::makeWrappers(parametrized);
+
+    // The wrappers see the moved sample...
+    TS_ASSERT_EQUALS(std::get<0>(wrappers)->samplePosition(), V3D(0, 0, 0.5));
+    // ...without the visitor removing the parameter from a map it was only lent.
+    TS_ASSERT(pmap->contains(sample.get(), ParameterMap::pos()));
+  }
+
+  void test_visitation_of_structured_detector() {
+    auto instrument = ComponentCreationHelper::createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 1));
+    auto bank = new StructuredDetector("structured_bank");
+    // An irregular 3 x 2 grid: (3 + 1) * (2 + 1) vertices, sheared along x as y increases.
+    std::vector<double> xVertices{0, 1, 2, 3, 0.5, 1.5, 2.5, 3.5, 1, 2, 3, 4};
+    std::vector<double> yVertices{0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2};
+    auto const expectedX = xVertices;
+    auto const expectedY = yVertices;
+    bank->initialize(3, 2, std::move(xVertices), std::move(yVertices), true, 100, true, 10, 2);
+    instrument->add(bank);
+    for (size_t x = 0; x < 3; ++x) {
+      for (size_t y = 0; y < 2; ++y) {
+        instrument->markAsDetector(bank->getAtXY(x, y).get());
+      }
+    }
+
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, nullptr /*parameter map*/);
+    auto const &compInfo = *std::get<0>(wrappers);
+
+    auto const bankIndex = compInfo.indexOfAny("structured_bank");
+    TS_ASSERT_EQUALS(compInfo.componentType(bankIndex), Mantid::Beamline::ComponentType::Structured);
+    TS_ASSERT(compInfo.isStructuredDetector(bankIndex));
+    // A Structured bank is not a grid bank: its pixels have no regular start and step.
+    TS_ASSERT(!compInfo.isGridDetector(bankIndex));
+
+    auto const &grid = compInfo.structuredGridComponent(bankIndex);
+    TS_ASSERT_EQUALS(grid.nX, 3);
+    TS_ASSERT_EQUALS(grid.nY, 2);
+    TS_ASSERT_EQUALS(grid.idStart, bank->idStart());
+    TS_ASSERT_EQUALS(grid.idStep, bank->idStep());
+    TS_ASSERT_EQUALS(grid.idStepByRow, bank->idStepByRow());
+    TS_ASSERT_EQUALS(grid.idFillByFirstY, bank->idFillByFirstY());
+    TS_ASSERT_EQUALS(grid.xVertices, expectedX);
+    TS_ASSERT_EQUALS(grid.yVertices, expectedY);
+
+    // Anything else is not Structured.
+    TS_ASSERT(!compInfo.isStructuredDetector(compInfo.root()));
+    TS_ASSERT_THROWS(compInfo.structuredGridComponent(compInfo.root()), std::runtime_error &);
+    TS_ASSERT_THROWS(compInfo.structuredGridComponent(0), std::runtime_error &);
+  }
+
   void test_visitation_of_non_rectangular_detectors() {
     using Mantid::Beamline::ComponentType;
 
@@ -355,8 +421,12 @@ public:
     TS_ASSERT_EQUALS(componentInfo->indexOfAny("basic_rect"), componentInfo->root());
 
     // Check all names are the same in old instrument and component info
-    for (size_t index = 0; index < componentInfo->size(); ++index) {
-      TS_ASSERT_EQUALS(componentInfo->componentID(index)->getName(), componentInfo->name(index));
+    std::vector<IComponent_const_sptr> components;
+    static_cast<ICompAssembly const &>(*instrument).getChildren(components, true);
+    components.emplace_back(instrument);
+    TS_ASSERT_EQUALS(components.size(), componentInfo->size());
+    for (auto const &component : components) {
+      TS_ASSERT_EQUALS(component->getName(), componentInfo->name(component->index()));
     }
   }
 
@@ -365,19 +435,23 @@ public:
     // Create a very basic instrument to visit
     auto visitee = createMinimalInstrument(V3D(0, 0, 0) /*source pos*/, V3D(10, 0, 0) /*sample pos*/,
                                            V3D(11, 0, 0) /*detector position*/);
-    auto pmap = std::make_shared<ParameterMap>();
-    auto detector = visitee->getDetector(visitee->getDetectorIDs()[0]);
+    auto const attached = attachedMap(visitee);
+    auto &componentInfo = attached->mutableComponentInfo();
     // Add a scale factor for the detector
 
     Mantid::Kernel::V3D detScaling{2, 2, 2};
-    pmap->addV3D(detector->getComponentID(), ParameterMap::scale(), detScaling);
+    componentInfo.addV3D(0, ParameterMap::scale(), detScaling);
     // Add as scale factor for the instrument
     Mantid::Kernel::V3D instrScaling{3, 3, 3};
-    pmap->addV3D(visitee->getComponentID(), ParameterMap::scale(), instrScaling);
+    componentInfo.addV3D(componentInfo.root(), ParameterMap::scale(), instrScaling);
+    // As for a Peak's instrument, the visitor walks a copy of the map, which has no ComponentInfo of its own
+    auto const pmap = std::make_shared<ParameterMap>(*attached);
     // Sanity check inputs
     TS_ASSERT_EQUALS(pmap->size(), 2);
 
-    auto wrappers = InstrumentVisitor::makeWrappers(*visitee, pmap.get());
+    InstrumentVisitor visitor(std::make_shared<const Instrument>(visitee, pmap));
+    visitor.walkInstrument();
+    auto wrappers = visitor.makeWrappers();
 
     TSM_ASSERT_EQUALS("Detectors positions are purged by visitor at present", pmap->size(), 0);
 

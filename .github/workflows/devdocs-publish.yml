@@ -10,6 +10,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   devsite:
     if: ${{ github.repository_owner == 'mantidproject' }}
@@ -20,24 +23,19 @@ jobs:
 
     steps:
       - name: Checkout Mantid source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Detect changes relevant to developer site
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: changes
         with:
           filters: .github/filters.yaml
 
-      - name: Read pixi version
-        id: pixi-version
-        run: echo "version=$(tr -d '[:space:]' < .pixi-version)" >> "$GITHUB_OUTPUT"
-
       - name: Setup pixi
         if: steps.changes.outputs.devsite == 'true'
-        uses: prefix-dev/setup-pixi@v0.10.1
+        uses: ./.github/actions/setup-pixi
         with:
-          pixi-version: v${{ steps.pixi-version.outputs.version }}
-          frozen: true
+          run-install: true
 
       - name: Build dev-docs
         if: steps.changes.outputs.devsite == 'true'
@@ -45,7 +43,7 @@ jobs:
 
       - name: Checkout developer site repository
         if: ${{ steps.changes.outputs.devsite == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: mantidproject/developer
           ref: gh-pages

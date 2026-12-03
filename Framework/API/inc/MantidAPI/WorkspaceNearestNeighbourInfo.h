@@ -8,7 +8,7 @@
 
 #include "MantidAPI/DllConfig.h"
 #include "MantidGeometry/IDTypes.h"
-#include "MantidKernel/V3D.h"
+#include "MantidKernel/V3D_fwd.h"
 
 #include <map>
 #include <memory>
@@ -31,6 +31,8 @@ public:
                                 const int nNeighbours = 8);
   ~WorkspaceNearestNeighbourInfo();
 
+  [[deprecated("WorkspaceNearestNeighbourInfo::getNeighbours(IDetector) has been deprecated in Mantid 7.1. "
+               "Use the faster getNeighbours(spectrumNumber, radius) instead.")]]
   std::map<specnum_t, Kernel::V3D> getNeighbours(const Geometry::IDetector *comp, const double radius = 0.0) const;
   std::map<specnum_t, Kernel::V3D> getNeighbours(specnum_t spec, const double radius) const;
   std::map<specnum_t, Kernel::V3D> getNeighboursExact(specnum_t spec) const;

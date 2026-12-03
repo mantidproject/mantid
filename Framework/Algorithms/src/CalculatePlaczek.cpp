@@ -326,10 +326,10 @@ void CalculatePlaczek::exec() {
       double l1 = specInfo.l1();
       specInfo.getDetectorValues(wavelength, tof, Kernel::DeltaEMode::Elastic, false, specIndex, pmap);
       double l2 = 0., twoTheta = 0.;
-      if (pmap.find(Kernel::UnitParams::l2) != pmap.end()) {
+      if (pmap.contains(Kernel::UnitParams::l2)) {
         l2 = pmap[Kernel::UnitParams::l2];
       }
-      if (pmap.find(Kernel::UnitParams::twoTheta) != pmap.end()) {
+      if (pmap.contains(Kernel::UnitParams::twoTheta)) {
         twoTheta = pmap[Kernel::UnitParams::twoTheta];
       }
       // first order (self scattering) is mandatory, second order is optional

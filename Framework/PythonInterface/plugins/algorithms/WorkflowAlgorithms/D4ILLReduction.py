@@ -15,7 +15,15 @@ from mantid.api import (
     WorkspaceGroup,
     WorkspaceGroupProperty,
 )
-from mantid.kernel import DeltaEModeType, Direction, FloatBoundedValidator, StringListValidator, UnitConversion
+from mantid.kernel import (
+    DeltaEModeType,
+    Direction,
+    FloatBoundedValidator,
+    StringListValidator,
+    UnitConversion,
+    UnitParametersMap,
+    UnitParams,
+)
 from mantid.simpleapi import (
     ConvertAxisByFormula,
     CloneWorkspace,
@@ -128,11 +136,8 @@ class D4ILLReduction(PythonAlgorithm):
         """
         zero_angle_corr = self.getProperty("ZeroPositionAngle").value
         calibration_file = self.getPropertyValue("BankPositionOffsetsFile")
-        n_banks = (
-            mtd[ws][0].getInstrument().getIntParameter("number_banks")[0]
-            if isinstance(mtd[ws], WorkspaceGroup)
-            else mtd[ws].getInstrument().getIntParameter("number_banks")[0]
-        )
+        component_info = mtd[ws][0].componentInfo() if isinstance(mtd[ws], WorkspaceGroup) else mtd[ws].componentInfo()
+        n_banks = component_info.getIntParameter("number_banks")[0]
         bank_shifts = self._get_shifts(calibration_file, zero_angle_corr, n_banks)
         if self.getProperty("DebugMode").value:
             ws_old = ws
@@ -257,7 +262,11 @@ class D4ILLReduction(PythonAlgorithm):
         """
         Ei = mtd[ws].getRun().getLogData("Ei").value
         if self.getProperty("Wavelength").isDefault and Ei != 0:
-            wavelength = UnitConversion.run("Energy", "Wavelength", Ei, 0, 0, 0, DeltaEModeType.Elastic, 0.0)
+            params = UnitParametersMap()
+            params[UnitParams.l2] = 0
+            params[UnitParams.twoTheta] = 0
+            params[UnitParams.efixed] = 0.0
+            wavelength = UnitConversion.run("Energy", "Wavelength", Ei, 0, DeltaEModeType.Elastic, params)
         else:
             wavelength = self.getProperty("Wavelength").value
         ConvertAxisByFormula(

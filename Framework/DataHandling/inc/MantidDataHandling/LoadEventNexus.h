@@ -31,7 +31,6 @@
 
 #include <algorithm>
 #include <boost/lexical_cast.hpp>
-#include <boost/scoped_array.hpp>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -368,7 +367,7 @@ void adjustTimeOfFlightISISLegacy(Nexus::File &file, T localWorkspace, const std
       const std::string &mon = bankNames[i];
       file.openGroup(mon, classType);
       entries = file.getEntries();
-      if (entries.find("event_time_bins") == entries.end()) {
+      if (!entries.contains("event_time_bins")) {
         // bins = entries.find("time_of_flight"); // I think time_of_flight
         // doesn't work here
         // if (bins == entries.end())
@@ -648,7 +647,7 @@ void LoadEventNexus::loadEntryMetadata(const std::string &nexusfilename, T WS, c
           } else { // something special for 2-d array
             const int64_t total_length = std::accumulate(info.dims.begin(), info.dims.end(), static_cast<int64_t>(1),
                                                          std::multiplies<int64_t>());
-            boost::scoped_array<char> val_array(new char[total_length]);
+            std::unique_ptr<char[]> val_array(new char[total_length]);
             file.getData(val_array.get());
             sampleName = std::string(val_array.get(), total_length);
           }

@@ -71,7 +71,7 @@ void TypeRegistry::registerBuiltins() {
 void TypeRegistry::subscribe(const std::type_info &typeObject, PropertyValueHandler *handler) {
   TypeIDMap &typeHandlers = typeRegistry();
   boost::python::type_info typeInfo(typeObject);
-  if (typeHandlers.find(typeInfo) == typeHandlers.end()) {
+  if (!typeHandlers.contains(typeInfo)) {
     typeHandlers.emplace(typeInfo, std::shared_ptr<PropertyValueHandler>(handler));
   } else {
     throw std::invalid_argument(std::string("TypeRegistry::subscribe() - A handler has already "

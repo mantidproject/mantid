@@ -8,6 +8,7 @@
 #include "MantidAlgorithms/MultipleScatteringCorrection.h"
 #include "MantidAPI/HistoWorkspace.h"
 #include "MantidAPI/InstrumentValidator.h"
+#include "MantidAPI/LabFrameSample.h"
 #include "MantidAPI/MatrixWorkspace_fwd.h"
 #include "MantidAPI/Sample.h"
 #include "MantidAPI/SampleValidator.h"
@@ -155,8 +156,7 @@ void MultipleScatteringCorrection::exec() {
     ws_sampleOnly->setDistribution(true); // The output of this is a distribution
     ws_sampleOnly->setYUnitLabel("Multiple Scattering Correction factor");
     //-- Fill the workspace with sample only correction factors
-    const auto &sampleShape = m_inputWS->sample().getShape();
-    calculateSingleComponent(ws_sampleOnly, sampleShape, m_sampleElementSize);
+    calculateSingleComponent(ws_sampleOnly, *API::labFrameSampleShape(*m_inputWS), m_sampleElementSize);
     //-- Package output to workspace group
     const std::string outWSName = getProperty("OutputWorkspace");
     std::vector<std::string> names;
@@ -305,11 +305,10 @@ void MultipleScatteringCorrection::calculateSingleComponent(const API::MatrixWor
     if (spectrumInfo.isMasked(workspaceIndex)) {
       continue;
     }
-    const auto &det = spectrumInfo.detector(workspaceIndex);
 
     // compute L2D
     std::vector<double> L2Ds(numVolumeElements, 0.0);
-    calculateL2Ds(distGraber, det, L2Ds, shape);
+    calculateL2Ds(distGraber, spectrumInfo, workspaceIndex, L2Ds, shape);
 
     const auto wavelengths = m_inputWS->points(workspaceIndex);
     // these need to have the minus sign applied still
@@ -375,7 +374,8 @@ void MultipleScatteringCorrection::calculateSampleAndContainer(const API::Matrix
   const auto &containerMaterial = sample.getEnvironment().getContainer().material();
 
   // get the sample and container shapes
-  const auto &sampleShape = sample.getShape();
+  const auto labFrameSampleShape = API::labFrameSampleShape(*m_inputWS);
+  const auto &sampleShape = *labFrameSampleShape;
   const auto &containerShape = sample.getEnvironment().getContainer();
 
   MultipleScatteringCorrectionDistGraber distGraberSample(sampleShape, m_sampleElementSize);
@@ -484,13 +484,13 @@ void MultipleScatteringCorrection::calculateSampleAndContainer(const API::Matrix
     if (spectrumInfo.isMasked(workspaceIndex)) {
       continue;
     }
-    const auto &det = spectrumInfo.detector(workspaceIndex);
 
     // calculate L2D (2_element -> detector)
     // 1. container
     std::vector<double> L2D_container(numVolumeElements, 0.0);
     std::vector<double> L2D_sample(numVolumeElements, 0.0);
-    calculateL2Ds(distGraberContainer, distGraberSample, det, L2D_container, L2D_sample, containerShape, sampleShape);
+    calculateL2Ds(distGraberContainer, distGraberSample, spectrumInfo, workspaceIndex, L2D_container, L2D_sample,
+                  containerShape, sampleShape);
 
     // prepare material wise linear coefficient
     const auto wavelengths = m_inputWS->points(workspaceIndex);
@@ -747,19 +747,20 @@ void MultipleScatteringCorrection::calculateL12s(const MultipleScatteringCorrect
  * @brief Calculate distance between exiting element to the detector for single component case
  *
  * @param distGraber Pointer of distGraber that helps discretize the shape
- * @param detector Pointer of the detector object (pixel)
+ * @param spectrumInfo Spectrum info of the input workspace
+ * @param index Workspace index of the spectrum
  * @param L2Ds Vector to container the distance from 2nd scattering element to detector within the material
  * @param shape Pointer of the shape object
  */
 void MultipleScatteringCorrection::calculateL2Ds(const MultipleScatteringCorrectionDistGraber &distGraber,
-                                                 const IDetector &detector, std::vector<double> &L2Ds,
-                                                 const Geometry::IObject &shape) const {
-  V3D detectorPos(detector.getPos());
-  if (detector.nDets() > 1) {
+                                                 const API::SpectrumInfo &spectrumInfo, const size_t index,
+                                                 std::vector<double> &L2Ds, const Geometry::IObject &shape) const {
+  V3D detectorPos(spectrumInfo.position(index));
+  if (spectrumInfo.spectrumDefinition(index).size() > 1) {
     // We need to make sure this is right for grouped detectors - should use
     // average theta & phi
-    detectorPos.spherical(detectorPos.norm(), detector.getTwoTheta(V3D(), V3D(0, 0, 1)) * RAD2DEG,
-                          detector.getPhi() * RAD2DEG);
+    detectorPos.spherical(detectorPos.norm(), spectrumInfo.twoTheta(index, V3D(), V3D(0, 0, 1)) * RAD2DEG,
+                          spectrumInfo.phi(index) * RAD2DEG);
   }
 
   // calculate the distance between the detector and the shape (sample or container)
@@ -775,17 +776,17 @@ void MultipleScatteringCorrection::calculateL2Ds(const MultipleScatteringCorrect
 
 void MultipleScatteringCorrection::calculateL2Ds(const MultipleScatteringCorrectionDistGraber &distGraberContainer, //
                                                  const MultipleScatteringCorrectionDistGraber &distGraberSample,    //
-                                                 const IDetector &detector,                                         //
+                                                 const API::SpectrumInfo &spectrumInfo, const size_t index,         //
                                                  std::vector<double> &container_L2Ds,                               //
                                                  std::vector<double> &sample_L2Ds,                                  //
                                                  const Geometry::IObject &shapeContainer,                           //
                                                  const Geometry::IObject &shapeSample) const {
-  V3D detectorPos(detector.getPos());
-  if (detector.nDets() > 1) {
+  V3D detectorPos(spectrumInfo.position(index));
+  if (spectrumInfo.spectrumDefinition(index).size() > 1) {
     // We need to make sure this is right for grouped detectors - should use
     // average theta & phi
-    detectorPos.spherical(detectorPos.norm(), detector.getTwoTheta(V3D(), V3D(0, 0, 1)) * RAD2DEG,
-                          detector.getPhi() * RAD2DEG);
+    detectorPos.spherical(detectorPos.norm(), spectrumInfo.twoTheta(index, V3D(), V3D(0, 0, 1)) * RAD2DEG,
+                          spectrumInfo.phi(index) * RAD2DEG);
   }
 
   const int64_t numVolumeElementsSample = distGraberSample.m_numVolumeElements;

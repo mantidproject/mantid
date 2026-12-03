@@ -21,7 +21,7 @@ import itertools
 import math
 import systemtesting
 from operator import itemgetter
-from mantid.api import mtd, AnalysisDataService
+from mantid.api import mtd
 from mantid.kernel import logger
 from mantid.simpleapi import CreateTransmissionWorkspaceAuto, NRCalculateSlitResolution, SaveNexus, ReflectometryISISLoadAndProcess
 from isis_reflectometry.combineMulti import combineDataMulti, getWorkspace
@@ -48,14 +48,16 @@ class ISISReflectometryAutoreductionTest(systemtesting.MantidSystemTest, ISISRef
 
     def runTest(self):
         self.setupTest()
-        self.workspaces_to_exclude_from_result = AnalysisDataService.Instance().getObjectNames()
 
         stitched_name = stitchedTransmissionWorkspaceName(self.first_transmission_runs[0], self.second_transmission_runs[0])
         stitchTransmissionWorkspaces(self.first_transmission_runs, self.second_transmission_runs, [stitched_name], False)
 
         AutoReduce([stitched_name, stitched_name], self.run_numbers)
 
-        self.finaliseResults()
+        output_names = [f"{run}_{suffix}" for run in self.run_numbers for suffix in ("IvsQ", "IvsQ_binned")]
+        stitched_runs = [44320, 44322, 44324, *range(44327, 44349, 2)]
+        output_names += [f"{run}_{str(run + 1)[-2:]}" for run in stitched_runs]
+        self.finaliseResults([stitched_name, *output_names], expected_workspace_count=141)
 
     def regenerateReferenceFileByReducing(self):
         setupInstrument()
@@ -182,7 +184,7 @@ def AutoReduce(transRun=[], runRange=[], oldList=[]):
                 if not mtd.doesExist(runno + "_IvsQ"):
                     th = angle
                     if len(transRun) > 1 and angle > 2.25:
-                        wq, wq_unbinned, wlam, wtrans = ReflectometryISISLoadAndProcess(
+                        wq, wq_unbinned, wlam, wtrans, _, _, _, _ = ReflectometryISISLoadAndProcess(
                             InputRunList=ws,
                             FirstTransmissionRunList=transRun[1],
                             thetaIn=angle,
@@ -192,7 +194,7 @@ def AutoReduce(transRun=[], runRange=[], oldList=[]):
                             OutputWorkspaceBinned=runno + "_IvsQ_binned",
                         )
                     else:
-                        wq, wq_unbinned, wlam, wtrans = ReflectometryISISLoadAndProcess(
+                        wq, wq_unbinned, wlam, wtrans, _, _, _, _ = ReflectometryISISLoadAndProcess(
                             InputRunList=ws,
                             FirstTransmissionRunList=transRun[0],
                             thetaIn=angle,
@@ -207,9 +209,9 @@ def AutoReduce(transRun=[], runRange=[], oldList=[]):
                     wq = mtd[runno + "_IvsQ"]
                     th = angle
                 wq_list.append(runno + "_IvsQ")
-                inst = wq.getInstrument()
-                lmin = inst.getNumberParameter("LambdaMin")[0] + 1
-                lmax = inst.getNumberParameter("LambdaMax")[0] - 2
+                component_info = wq.componentInfo()
+                lmin = component_info.getNumberParameter("LambdaMin")[0] + 1
+                lmax = component_info.getNumberParameter("LambdaMax")[0] - 2
                 qmin = 4 * math.pi / lmax * math.sin(th * math.pi / 180)
                 qmax = 4 * math.pi / lmin * math.sin(th * math.pi / 180)
                 overlapLow.append(qmin)

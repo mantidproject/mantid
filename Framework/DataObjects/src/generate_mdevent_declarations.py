@@ -145,7 +145,7 @@ def generate():
     print("Generating MDEventFactory")
 
     # Classes that have a .cpp file (and will get an Include line)
-    classes_cpp = ["MDBoxBase", "MDBox", "MDEventWorkspace", "MDGridBox", "MDBin", "MDBoxIterator"]
+    classes_cpp = ["MDBoxBase", "MDBox", "MDEventWorkspace", "MDGridBox", "MDBoxIterator"]
 
     padding, lines, lines_after = parse_file(
         "../inc/MantidDataObjects/MDEventFactory.h", "//### BEGIN AUTO-GENERATED CODE", "//### END AUTO-GENERATED CODE"
@@ -166,7 +166,7 @@ def generate():
     lines += macro_lines
 
     lines.append("\n")
-    classes = ["MDBox", "MDBoxBase", "MDGridBox", "MDEventWorkspace", "MDBin"]
+    classes = ["MDBox", "MDBoxBase", "MDGridBox", "MDEventWorkspace"]
     for c in classes:
         lines.append("\n%s// ------------- Typedefs for %s ------------------\n" % (padding, c))
         mdevent_type = "MDLeanEvent"
@@ -197,14 +197,14 @@ def generate():
     for c in mdevent_types:
         lines.append("%s// Instantiations for %s" % (padding, c))
         for nd in dimensions:
-            lines.append("%s template class DLLExport %s<%d>;" % (padding, c, nd))
+            lines.append("%s template class MANTID_DATAOBJECTS_DLL %s<%d>;" % (padding, c, nd))
 
     # Classes with MDLeanEvent<x>,x
     for c in classes_cpp:
         lines.append("%s// Instantiations for %s" % (padding, c))
         for mdevent_type in mdevent_types:
             for nd in dimensions:
-                lines.append("%s template class DLLExport %s<%s<%d>, %d>;" % (padding, c, mdevent_type, nd, nd))
+                lines.append("%s template class MANTID_DATAOBJECTS_DLL %s<%s<%d>, %d>;" % (padding, c, mdevent_type, nd, nd))
         lines.append("\n ")
 
     lines += footer_lines + lines_after

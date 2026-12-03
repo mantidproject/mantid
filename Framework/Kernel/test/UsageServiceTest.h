@@ -27,9 +27,8 @@ public:
 
 protected:
   /// sends a report over the internet
-  InternetHelper::HTTPStatus sendReport(const std::string &message, const std::string &url) override {
-    UNUSED_ARG(message);
-    UNUSED_ARG(url);
+  InternetHelper::HTTPStatus sendReport([[maybe_unused]] const std::string &message,
+                                        [[maybe_unused]] const std::string &url) override {
     // do nothing
     return InternetHelper::HTTPStatus::OK;
   }
@@ -69,8 +68,7 @@ public:
     std::vector<std::string> expectedMembers{"ParaView", "application", "host",       "mantidSha1", "mantidVersion",
                                              "osArch",   "osName",      "osReadable", "osVersion",  "uid"};
     for (auto expectedMember : expectedMembers) {
-      TSM_ASSERT(expectedMember + " not found",
-                 std::find(members.begin(), members.end(), expectedMember) != members.end());
+      TSM_ASSERT(expectedMember + " not found", std::ranges::contains(members, expectedMember));
     }
 
     TS_ASSERT_EQUALS(root["application"].asString(), name);
@@ -95,8 +93,7 @@ public:
     auto members = root.getMemberNames();
     std::vector<std::string> expectedMembers{"mantidVersion", "features"};
     for (auto expectedMember : expectedMembers) {
-      TSM_ASSERT(expectedMember + " not found",
-                 std::find(members.begin(), members.end(), expectedMember) != members.end());
+      TSM_ASSERT(expectedMember + " not found", std::ranges::contains(members, expectedMember));
     }
 
     auto features = root["features"];

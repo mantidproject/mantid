@@ -799,12 +799,9 @@ bool CompareWorkspaces::checkSpectraMap(const MatrixWorkspace_const_sptr &ws1, c
       recordMismatch(out.str());
       return false;
     }
-    auto it2 = spec2.getDetectorIDs().cbegin();
-    for (auto it1 = spec1.getDetectorIDs().cbegin(); it1 != spec1.getDetectorIDs().cend(); ++it1, ++it2) {
-      if (*it1 != *it2) {
-        recordMismatch("Detector IDs mismatch");
-        return false;
-      }
+    if (spec1.getDetectorIDs() != spec2.getDetectorIDs()) {
+      recordMismatch("Detector IDs mismatch");
+      return false;
     }
   }
 
@@ -831,9 +828,9 @@ bool CompareWorkspaces::checkSpectraMap(const MatrixWorkspace_const_sptr &ws1, c
 bool CompareWorkspaces::checkInstrument(const API::MatrixWorkspace_const_sptr &ws1,
                                         const API::MatrixWorkspace_const_sptr &ws2) {
   // First check the name matches
-  if (ws1->getInstrument()->getName() != ws2->getInstrument()->getName()) {
-    g_log.debug() << "Instrument names: WS1 = " << ws1->getInstrument()->getName()
-                  << " WS2 = " << ws2->getInstrument()->getName() << "\n";
+  if (ws1->getInstrumentName() != ws2->getInstrumentName()) {
+    g_log.debug() << "Instrument names: WS1 = " << ws1->getInstrumentName() << " WS2 = " << ws2->getInstrumentName()
+                  << "\n";
     recordMismatch("Instrument name mismatch");
     return false;
   }

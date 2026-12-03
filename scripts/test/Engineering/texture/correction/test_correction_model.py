@@ -12,6 +12,7 @@ from unittest.mock import patch, MagicMock, mock_open, call
 from mantid.api import AnalysisDataService as ADS
 from mantid.simpleapi import CreateSampleWorkspace, SetGoniometer, SetSample
 from Engineering.common.xml_shapes import get_cube_xml
+from Engineering.texture.texture_helper import GAUGE_VOLUME_LOG, NO_GAUGE_VOLUME
 
 from Engineering.texture.correction.correction_model import TextureCorrectionModel, read_attenuation_coefficient_at_value
 
@@ -159,6 +160,13 @@ class TextureCorrectionModelTest(unittest.TestCase):
         CreateSampleWorkspace(OutputWorkspace=self.ws_name)
         self.assertTrue(self.model._has_no_valid_material(self.ws_name))
 
+    @patch(correction_model_path + ".ADS")
+    def test_has_no_valid_material_returns_true_on_whitespace(self, mock_ads):
+        # a processed nexus round trip returns a blank material name as " " rather than ""
+        self.mock_ws.sample().getMaterial().name.return_value = " "
+        mock_ads.retrieve.return_value = self.mock_ws
+        self.assertTrue(self.model._has_no_valid_material(self.ws_name))
+
     def test_param_str_to_dict_converts_simple_values(self):
         param_str = "NumberOfWavelengthPoints:50,NumberOfDetectorRows:10,SparseInstrument:True"
         result = self.model._param_str_to_dict(param_str)
@@ -218,6 +226,46 @@ class TextureCorrectionModelTest(unittest.TestCase):
         self.model.define_gauge_volume(self.ws_name, preset=preset, custom="gv.xml")
         mock_def_gauge_vol.assert_called_once_with(self.ws_name, expected_str)
 
+    @patch(correction_model_path + ".DefineGaugeVolume")
+    def test_define_gauge_vol_for_none_clears_any_previous_definition(self, mock_def_gauge_vol):
+        # a real workspace, because the point of this is what is left on the run
+        ws = CreateSampleWorkspace(OutputWorkspace="test_no_gauge_volume")
+        ws.mutableRun().addProperty(GAUGE_VOLUME_LOG, get_cube_xml("some-gv", 0.004), True)
+
+        self.model.define_gauge_volume("test_no_gauge_volume", preset=NO_GAUGE_VOLUME, custom=None)
+
+        # nothing new is defined, and - crucially - the earlier gauge volume does not survive to be
+        # silently reused by the next correction
+        mock_def_gauge_vol.assert_not_called()
+        self.assertFalse(ws.run().hasProperty(GAUGE_VOLUME_LOG))
+        ADS.remove("test_no_gauge_volume")
+
+    @patch(correction_model_path + ".DefineGaugeVolume")
+    def test_define_gauge_vol_for_none_is_harmless_when_none_was_set(self, mock_def_gauge_vol):
+        ws = CreateSampleWorkspace(OutputWorkspace="test_no_gauge_volume_unset")
+
+        self.model.define_gauge_volume("test_no_gauge_volume_unset", preset=NO_GAUGE_VOLUME, custom=None)
+
+        mock_def_gauge_vol.assert_not_called()
+        self.assertFalse(ws.run().hasProperty(GAUGE_VOLUME_LOG))
+        ADS.remove("test_no_gauge_volume_unset")
+
+    @patch(correction_model_path + ".DefineGaugeVolume")
+    @patch(texture_helper_path + "._read_xml")
+    def test_define_gauge_vol_keeps_previous_definition_when_custom_file_is_unreadable(self, mock_read_xml, mock_def_gauge_vol):
+        # an unreadable custom shape also yields no xml, but it means "this went wrong" rather than
+        # "the user wants no gauge volume", so it must not discard a valid definition
+        ws = CreateSampleWorkspace(OutputWorkspace="test_bad_gauge_volume")
+        expected = get_cube_xml("some-gv", 0.004)
+        ws.mutableRun().addProperty(GAUGE_VOLUME_LOG, expected, True)
+        mock_read_xml.side_effect = RuntimeError("no such file")
+
+        self.model.define_gauge_volume("test_bad_gauge_volume", preset="Custom Shape", custom="missing.xml")
+
+        mock_def_gauge_vol.assert_not_called()
+        self.assertEqual(expected, ws.run().getLogData(GAUGE_VOLUME_LOG).value)
+        ADS.remove("test_bad_gauge_volume")
+
     @patch(correction_model_path + ".LoadSampleShape")
     @patch(correction_model_path + ".SetSampleMaterial")
     def test_set_sample_info_with_stl_calls_load_sample_shape(self, mock_set_mat, mock_load_shape):
@@ -232,17 +280,11 @@ class TextureCorrectionModelTest(unittest.TestCase):
         mock_set_sample.assert_called_once()
         mock_set_mat.assert_called_once()
 
-    @patch(correction_model_path + ".CloneWorkspace")
     @patch(correction_model_path + ".CopySample")
     @patch(correction_model_path + ".ADS")
-    def test_copy_sample_info_creates_temp_workspace_and_copies(self, mock_ads, mock_copy_sample, mock_clone):
-        mock_ws = MagicMock()
-        mock_ws.getRun().getGoniometer().getR.return_value = np.eye(3)
-        mock_ads.retrieve.return_value = mock_ws
-        mock_clone.return_value = mock_ws
-
+    def test_copy_sample_info_copies_to_each_workspace(self, mock_ads, mock_copy_sample):
         self.model.copy_sample_info("ws1", ["ws2", "ws3"])
-        self.assertEqual(mock_copy_sample.call_count, 3)
+        self.assertEqual(mock_copy_sample.call_count, 2)
 
     @patch(correction_model_path + ".ADS")
     def test_has_no_orientation_set_returns_true_on_identity(self, mock_ads):

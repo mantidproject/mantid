@@ -15,12 +15,15 @@
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/CompositeValidator.h"
 #include "MantidKernel/ListValidator.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidKernel/VisibleWhenProperty.h"
 #include "MantidMDAlgorithms/ConvToMDSelector.h"
+
+#include <tuple>
 
 using namespace Mantid;
 using namespace Mantid::Kernel;
@@ -120,13 +123,12 @@ void ConvertToMDMinMaxGlobal::exec() {
   DataObjects::EventWorkspace_sptr evWS;
 
   if (QDimension == "CopyToMD") {
-    double xmin, xmax;
-    ws->getXMinMax(xmin, xmax);
+    const auto [xmin, xmax] = ws->getXMinMax();
     MinValues.emplace_back(xmin);
     MaxValues.emplace_back(xmax);
   } else // need to calculate the appropriate q values
   {
-    double qmax, deltaEmax, deltaEmin;
+    double qmax{0.}, deltaEmax{0.}, deltaEmin{0.};
     auto conv = createChildAlgorithm("ConvertUnits", 0.0, 0.9);
     conv->setProperty<MatrixWorkspace_sptr>("InputWorkspace", ws);
     conv->setProperty<MatrixWorkspace_sptr>("OutputWorkspace", wstemp);
@@ -153,7 +155,7 @@ void ConvertToMDMinMaxGlobal::exec() {
         deltaEmin = evWS->getTofMin();
         deltaEmax = evWS->getTofMax();
       } else {
-        wstemp->getXMinMax(deltaEmin, deltaEmax);
+        std::tie(deltaEmin, deltaEmax) = wstemp->getXMinMax();
       }
 
       // Deal with nonphysical energies - conversion to DeltaE yields +-DBL_MAX
@@ -171,13 +173,12 @@ void ConvertToMDMinMaxGlobal::exec() {
       } else // indirect
       {
         double Ef = -DBL_MAX, Eftemp = Ef;
-        const auto &pmap = ws->constInstrumentParameters();
+        auto const &componentInfo = ws->componentInfo();
         const auto &specInfo = ws->spectrumInfo();
         for (size_t i = 0; i < ws->getNumberHistograms(); i++) {
           if (!specInfo.hasDetectors(i))
             continue;
-          const auto &det = specInfo.detector(i);
-          const auto &par = pmap.getRecursive(det.getComponentID(), "eFixed");
+          auto const par = componentInfo.parameter(specInfo.firstDetectorIndex(i), "eFixed");
           Eftemp = (par) ? par->value<double>() : Eftemp;
           Ef = (Eftemp > Ef) ? Eftemp : Ef;
           if (Ef <= 0)

@@ -24,7 +24,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "ENABLE_PRECOMMIT": "OFF",
-        "COLORED_COMPILER_OUTPUT": "OFF"
+        "COLORED_COMPILER_OUTPUT": "OFF",
+        "SIMPLEAPI_STUBS_IN_ALL": "ON"
       }
     },
     {
@@ -69,21 +70,16 @@
     },
     {
       "name": "win-64-ci",
-      "description": "Build options for a CI build on windows",
-      "inherits": [
-        "ci-default",
-        "conda"
-      ],
-      "generator": "Visual Studio 17 2022",
-      "toolset": "v143"
-    },
-    {
-      "name": "win-64-ci-ninja",
       "description": "Build options for a CI build on windows with Ninja",
       "inherits": [
         "ci-default",
         "conda"
-      ]
+      ],
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON"
+      }
     },
     {
       "name": "cppcheck-ci",
@@ -170,7 +166,6 @@
       "cmakeExecutable": "cmake.exe",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "DebugWithRelRuntime",
-        "USE_PRECOMPILED_HEADERS": "OFF",
         "CMAKE_MAKE_PROGRAM": "ninja.exe"
       }
     },
@@ -191,7 +186,8 @@
         "conda"
       ],
       "cacheVariables": {
-        "USE_SANITIZER": "Address"
+        "USE_SANITIZER": "Address",
+        "SIMPLEAPI_STUBS_IN_ALL": "OFF"
       }
     },
     {
@@ -203,7 +199,8 @@
         "conda"
       ],
       "cacheVariables": {
-        "USE_SANITIZER": "Undefined"
+        "USE_SANITIZER": "Undefined",
+        "SIMPLEAPI_STUBS_IN_ALL": "OFF"
       }
     },
     {
@@ -215,7 +212,8 @@
         "conda"
       ],
       "cacheVariables": {
-        "USE_SANITIZER": "Thread"
+        "USE_SANITIZER": "Thread",
+        "SIMPLEAPI_STUBS_IN_ALL": "OFF"
       }
     },
     {

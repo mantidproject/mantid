@@ -21,8 +21,8 @@
 #include "MantidKernel/MantidVersion.h"
 #include "MantidKernel/Unit.h"
 
-#include <boost/scoped_array.hpp>
 #include <limits>
+#include <memory>
 
 namespace Mantid::DataHandling {
 
@@ -75,7 +75,7 @@ void SaveNXSPE::init() {
 std::map<std::string, std::string> SaveNXSPE::validateInputs() {
   std::map<std::string, std::string> issues;
   std::string inputWS = getPropertyValue("InputWorkspace");
-  if (inputWS.find("/") != std::string::npos) {
+  if (inputWS.contains("/")) {
     issues["InputWorkspace"] = "The input workspace name cannot contain a '/' character.";
   }
   return issues;
@@ -195,11 +195,11 @@ void SaveNXSPE::exec() {
   // NXinstrument
   nxFile.makeGroup("instrument", "NXinstrument", true);
   // Write the instrument name
-  nxFile.writeData("name", inputWS->getInstrument()->getName());
+  nxFile.writeData("name", inputWS->getInstrumentName());
   // and the short name
   nxFile.openData("name");
   // TODO: Get the instrument short name
-  nxFile.putAttr("short_name", inputWS->getInstrument()->getName());
+  nxFile.putAttr("short_name", inputWS->getInstrumentName());
   nxFile.closeData();
   nxFile.writeData("run_number", inputWS->getRunNumber());
 
@@ -262,7 +262,7 @@ void SaveNXSPE::exec() {
   slabSize[1] = nBins;
 
   // Allocate the temporary buffers for the signal and errors
-  using Buffer = boost::scoped_array<double>;
+  using Buffer = std::unique_ptr<double[]>;
   const size_t bufferSize(slabSize[0] * slabSize[1]);
   Buffer signalBuffer(new double[bufferSize]);
   Buffer errorBuffer(new double[bufferSize]);

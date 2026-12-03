@@ -18,7 +18,7 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/DetectorGroup.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/Track.h"
 
@@ -168,11 +168,11 @@ void VesuvioCalculateMS::cacheInputs() {
   m_nevents = static_cast<size_t>(nevents);
 
   // -- Geometry --
-  const auto instrument = m_inputWS->getInstrument();
-  m_beamDir = instrument->getSample()->getPos() - instrument->getSource()->getPos();
+  auto const &compInfo = m_inputWS->componentInfo();
+  m_beamDir = compInfo.samplePosition() - compInfo.sourcePosition();
   m_beamDir.normalize();
 
-  const auto rframe = instrument->getReferenceFrame();
+  const auto rframe = compInfo.referenceFrame();
   m_acrossIdx = rframe->pointingHorizontal();
   m_upIdx = rframe->pointingUp();
   m_beamIdx = rframe->pointingAlongBeam();
@@ -249,30 +249,29 @@ void VesuvioCalculateMS::cacheInputs() {
   }
   // If is a detector group then take shape of first pixel
   // All detectors in same bansk should be same shape anyway
-  // If the detector is a DetectorGroup, getID gives ID of first detector.
-  const auto &detectorInfo = m_inputWS->detectorInfo();
-  const size_t detIndex = detectorInfo.indexOf(spectrumInfo.detector(index).getID());
-  const auto pixelShape = detectorInfo.detector(detIndex).shape();
-
-  if (!pixelShape || !pixelShape->hasValidShape()) {
+  const size_t detIndex = spectrumInfo.spectrumDefinition(index)[0].first;
+  const auto &componentInfo = m_inputWS->componentInfo();
+  if (!componentInfo.hasValidShape(detIndex)) {
     throw std::invalid_argument("Detector pixel has no defined shape!");
   }
-  Geometry::BoundingBox detBounds = pixelShape->getBoundingBox();
+  Geometry::BoundingBox detBounds = componentInfo.shape(detIndex).getBoundingBox();
   V3D detBoxWidth = detBounds.width();
   m_detWidth = detBoxWidth[m_acrossIdx];
   m_detHeight = detBoxWidth[m_upIdx];
   m_detThick = detBoxWidth[m_beamIdx];
 
   // Foil resolution
-  auto foil = instrument->getComponentByName("foil-pos0");
-  if (!foil) {
+  size_t foilIndex;
+  try {
+    foilIndex = componentInfo.indexOfAny("foil-pos0");
+  } catch (const std::invalid_argument &) {
     throw std::runtime_error("Workspace has no gold foil component defined.");
   }
-  auto param = m_inputWS->constInstrumentParameters().get(foil.get(), "hwhm_lorentz");
-  if (!param) {
+  const auto foilRes = componentInfo.getNumberParameter(foilIndex, "hwhm_lorentz", false);
+  if (foilRes.empty()) {
     throw std::runtime_error("Foil component has no hwhm_lorentz parameter defined.");
   }
-  m_foilRes = param->value<double>();
+  m_foilRes = foilRes.front();
 }
 
 /**

@@ -7,12 +7,14 @@
 #include "MantidAlgorithms/AbsorptionCorrection.h"
 #include "MantidAPI/HistoWorkspace.h"
 #include "MantidAPI/InstrumentValidator.h"
+#include "MantidAPI/LabFrameSample.h"
 #include "MantidAPI/Sample.h"
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidAPI/WorkspaceUnitValidator.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidGeometry/IDetector.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/SampleEnvironment.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidGeometry/Objects/Track.h"
@@ -159,7 +161,7 @@ void AbsorptionCorrection::exec() {
   // Cache the beam direction
   m_beamDirection = m_inputWS->getInstrument()->getBeamDirection();
   // Get a reference to the parameter map (used for indirect instruments)
-  const ParameterMap &pmap = m_inputWS->constInstrumentParameters();
+  const auto &componentInfo = m_inputWS->componentInfo();
 
   // Get the input parameters
   retrieveBaseProperties();
@@ -210,21 +212,21 @@ void AbsorptionCorrection::exec() {
     if (spectrumInfo.isMasked(i)) {
       continue;
     }
-    const auto &det = spectrumInfo.detector(i);
-
     std::vector<double> L2s(m_numVolumeElements);
-    calculateDistances(det, L2s);
+    calculateDistances(spectrumInfo, i, L2s);
 
     // If an indirect instrument, see if there's an efixed in the parameter map
     double lambdaFixed = m_lambdaFixed;
     if (m_emode == DeltaEMode::Indirect) {
-      try {
-        Parameter_sptr par = pmap.get(&det, "Efixed");
-        if (par) {
-          lambdaFixed = energyToWavelength(par->value<double>());
+      // A spectrum of several detectors has no parameters of its own, so uses the single provided value
+      if (spectrumInfo.hasUniqueDetector(i)) {
+        try {
+          const auto eFixed = componentInfo.getNumberParameter(spectrumInfo.firstDetectorIndex(i), "Efixed", false);
+          if (!eFixed.empty()) {
+            lambdaFixed = energyToWavelength(eFixed.front());
+          }
+        } catch (std::runtime_error &) { /* Not a number, use single provided value */
         }
-      } catch (std::runtime_error &) { /* Throws if a DetectorGroup, use single
-                                          provided value */
       }
     }
 
@@ -376,6 +378,12 @@ void AbsorptionCorrection::constructSample(API::Sample &sample) {
       g_log.error(mess);
       throw std::invalid_argument(mess);
     }
+
+    if (scatterFrom == CALC_SAMPLE) {
+      // The container and environment are not currently goniometer-rotated, so they stay as they are.
+      m_labFrameShape = API::labFrameSampleShape(*m_inputWS);
+      m_sampleObject = m_labFrameShape.get();
+    }
   } else if (scatterFrom != CALC_SAMPLE) { // should never be in this case
     std::stringstream msg;
     msg << "Cannot use geometry xml for ScatterFrom=" << scatterFrom;
@@ -390,16 +398,18 @@ void AbsorptionCorrection::constructSample(API::Sample &sample) {
 }
 
 /// Calculate the distances traversed by the neutrons within the sample
-/// @param detector :: The detector we are working on
+/// @param spectrumInfo :: The spectrum info of the input workspace
+/// @param index :: The workspace index of the spectrum we are working on
 /// @param L2s :: A vector of the sample-detector distance for  each segment of
 /// the sample
-void AbsorptionCorrection::calculateDistances(const IDetector &detector, std::vector<double> &L2s) const {
-  V3D detectorPos(detector.getPos());
-  if (detector.nDets() > 1) {
+void AbsorptionCorrection::calculateDistances(const API::SpectrumInfo &spectrumInfo, const size_t index,
+                                              std::vector<double> &L2s) const {
+  V3D detectorPos(spectrumInfo.position(index));
+  if (spectrumInfo.spectrumDefinition(index).size() > 1) {
     // We need to make sure this is right for grouped detectors - should use
     // average theta & phi
-    detectorPos.spherical(detectorPos.norm(), detector.getTwoTheta(V3D(), V3D(0, 0, 1)) * 180.0 / M_PI,
-                          detector.getPhi() * 180.0 / M_PI);
+    detectorPos.spherical(detectorPos.norm(), spectrumInfo.twoTheta(index, V3D(), V3D(0, 0, 1)) * 180.0 / M_PI,
+                          spectrumInfo.phi(index) * 180.0 / M_PI);
   }
 
   for (size_t i = 0; i < m_numVolumeElements; ++i) {

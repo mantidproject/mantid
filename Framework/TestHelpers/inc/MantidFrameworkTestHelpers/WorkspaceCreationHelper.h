@@ -36,6 +36,9 @@
 #include <vector>
 
 namespace Mantid {
+namespace API {
+class ExperimentInfo;
+} // namespace API
 namespace DataObjects {
 class PeaksWorkspace;
 class LeanElasticPeaksWorkspace;
@@ -61,6 +64,12 @@ public:
     return out;
   }
 };
+/// Whether a workspace was built from the given unparametrized instrument, i.e. its base ComponentInfo is cloned
+/// from that instrument's cached beamline.
+bool hasBaseInstrument(const Mantid::API::ExperimentInfo &expInfo, const Mantid::Geometry::Instrument &instrument);
+/// Whether two workspaces were built from the same unparametrized instrument.
+bool haveSameBaseInstrument(const Mantid::API::ExperimentInfo &lhs, const Mantid::API::ExperimentInfo &rhs);
+
 /** Stub algorithm for doing logging/progress reporting*/
 class StubAlgorithm : public Mantid::API::Algorithm {
 public:

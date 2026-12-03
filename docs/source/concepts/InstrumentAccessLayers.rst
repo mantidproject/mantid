@@ -9,6 +9,8 @@ Introduction
 
 There are three layers to access instrument information, :py:obj:`~mantid.api.SpectrumInfo`, :py:obj:`~mantid.geometry.DetectorInfo`, and :py:obj:`~mantid.geometry.ComponentInfo`, which are introduced to Mantid as part of Instrument 2.0. These classes  store all commonly accessed information about spectra and detectors, components, and the relationships between them. Masking, monitor flags, L1, L2, 2-theta and position are stored as part of :py:obj:`~mantid.geometry.DetectorInfo`. In addition, :py:obj:`~mantid.geometry.ComponentInfo` provides the API to tree and shape related operations historically performed by :py:obj:`Instrument <mantid.geometry.Instrument>` type.
 
+For how these layers are built and stored inside the framework, including how shapes are shared between components and how they relate to the legacy instrument tree, see `Instrument Geometry <https://developer.mantidproject.org/InstrumentGeometry.html>`__ in the developer documentation.
+
 A spectrum corresponds to (a group of) one or more detectors. Most algorithms work with spectra and thus :py:obj:`~mantid.api.SpectrumInfo` would be used. Some algorithms work on a lower level (with individual detectors) and thus :py:obj:`~mantid.geometry.DetectorInfo` would be used.
 
 The legacy :py:obj:`Instrument <mantid.geometry.Instrument>` largely consists of ``Detectors`` and ``Components`` - all detectors are also components. :py:obj:`~mantid.geometry.DetectorInfo` and :py:obj:`~mantid.geometry.ComponentInfo` are the respective replacements for these. :py:obj:`~mantid.geometry.ComponentInfo` introduces a **component index** for access, and :py:obj:`~mantid.geometry.DetectorInfo` introduces a **detector index**, these will be discussed further below. :py:obj:`~mantid.geometry.DetectorInfo` and :py:obj:`~mantid.geometry.ComponentInfo` share in-memory data. The difference between the two is best thought about in terms of their interfaces. The interface for :py:obj:`~mantid.geometry.DetectorInfo` is designed for working with detectors, and the interface for :py:obj:`~mantid.geometry.ComponentInfo` is designed for working with generic components.
@@ -47,6 +49,83 @@ For writing to the component tree. You can extract a non-const ``ComponentInfo``
 The python interface to ``ComponentInfo`` has matured, and now provides equal, if not better support than the ``Instrument`` API for navigating the high-level instrument. Iterator support has also been provided for ``ComponentInfo``.
 
 See :py:obj:`ComponentInfo <mantid.geometry.ComponentInfo>` for more information.
+
+ParameterInfo
+_____________
+
+``ParameterInfo`` is the Instrument 2.0 home for an instrument's **named parameters**, supplied by an IDF.
+These are used by calibration algorithms, such as ``"x-pixel-size"``, ``"TubePressure"``,
+and include fitting parameters like ``IkedaCarpenterPV:Alpha0``.
+It is the replacement for the storage inside the legacy ``ParameterMap``.
+
+While  ``ParameterMap`` is keyed by ``ComponentID`` (a pointer into the legacy instrument tree),
+the ``ParameterInfo`` is keyed by the same **component index** that ``ComponentInfo`` uses,
+and its recursive lookups walk ``ComponentInfo::parent()`` instead.
+The legacy tree is no longer needed to find a parameter.
+
+``ParameterInfo`` is owned by ``ComponentInfo``, and in normal use you do not handle it directly.
+Parameter accessors on ``ComponentInfo`` are the public face of it.
+``ParameterMap`` now delegates to ``ParameterInfo`` rather than keeping its own store..
+
+Two behaviours are worth knowing because they are inherited from the legacy semantics:
+
+* Parameter names are matched **case-insensitively**
+* A component may hold more than one parameter of the same short name, provided they belong to different fitting functions
+
+Fitting parameters are deduplicated by (name, function),
+so ``IkedaCarpenterPV:Alpha0`` and ``IkedaCarpenterMD:Alpha0`` coexist on one component.
+Ordinary parameters are deduplicated by name alone,
+and adding one replaces any existing parameter of that name.
+
+The parameter accessors on ``ComponentInfo`` are available from Python as well as C++,
+so Python code reaches named parameters through the access layer rather than the legacy component API.
+
+InstrumentMetadata
+__________________
+
+``Geometry::InstrumentMetadata`` holds the information that belongs to the instrument as a whole rather than to any one component,
+so it does not fit the index-based layers:
+
+* the dates the instrument definition is valid from and to,
+* the name of the instrument definition file and its XML text,
+* the default view and view axis for the :ref:`instrument viewer <InstrumentViewer>`, and
+* for indirect geometry instruments, the separate physical instrument, if the definition has one.
+
+``ParameterMap::buildInstrumentMetadata`` creates it from the legacy instrument when the instrument is set on a workspace,
+and ``ExperimentInfo`` shares ownership of it in the same way as the ``ComponentInfo`` and ``DetectorInfo``.
+Copies of a workspace share the same ``InstrumentMetadata`` rather than rebuilding it.
+Use ``ExperimentInfo::instrumentMetadata()`` instead of the matching ``Instrument`` methods:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Legacy ``Instrument`` method
+     - Replacement
+   * - ``getValidFromDate()`` / ``getValidToDate()``
+     - ``instrumentMetadata().validFromDate()`` / ``validToDate()``
+   * - ``getFilename()`` / ``getXmlText()``
+     - ``instrumentMetadata().filename()`` / ``xmlText()``
+   * - ``getDefaultView()`` / ``getDefaultAxis()``
+     - ``instrumentMetadata().defaultView()`` / ``defaultAxis()``
+   * - ``getPhysicalInstrument()``
+     - ``instrumentMetadata().hasPhysicalInstrument()``, then ``physicalComponentInfo()`` / ``physicalDetectorInfo()``
+
+The physical instrument is held as its own ``ComponentInfo`` and ``DetectorInfo``, built without the workspace's parameters,
+because those are keyed by the components of the neutronic instrument.
+``physicalComponentInfo()`` and ``physicalDetectorInfo()`` throw if the definition has no physical instrument,
+so check ``hasPhysicalInstrument()`` first.
+
+``InstrumentMetadata`` has setters for the values that can change after the instrument is loaded:
+``setFileName()``, ``setXmlText()``, ``setDefaultView()`` and ``setDefaultViewAxis()``.
+The validity dates and the physical instrument have no setters and are fixed when the ``InstrumentMetadata`` is created.
+``ExperimentInfo::instrumentMetadata()`` gives read-only access, so the setters cannot be called on a workspace's metadata.
+This matters because copies of a workspace share one ``InstrumentMetadata``.
+
+Python does not expose the ``InstrumentMetadata`` object itself.
+Instead ``ExperimentInfo``, and so every workspace, has ``instrumentValidFromDate()``, ``instrumentValidToDate()``,
+``instrumentFilename()``, ``instrumentXmlText()``, ``instrumentDefaultView()`` and ``instrumentDefaultAxis()``;
+see the table in `What to use instead`_.
 
 Changes for Rollout
 -------------------
@@ -90,7 +169,7 @@ The following methods are useful helpers on ``ComponentInfo`` that allow the ext
 
 **Indexing**
 
-The ``ComponentInfo`` object is accessed by an index going from 0 to the number of components (including the instrument iteself). **The component index for a detector is EQUAL to the detector index**, this is an important point to understand. In other words, a detector with a Detector Index of 5, for the purposes of working with a ``DetectorInfo`` and  will have a Component Index of 5, when working with a ``ComponentInfo``. Explained in yet another way: The first 0 - n components referenced in the ``ComponentInfo`` are detectors, where n is the total number of detectors. This guarantee can be leveraged to provide speedups, as some of the examples will show.
+The ``ComponentInfo`` object is accessed by an index going from 0 to the number of components (including the instrument itself). **The component index for a detector is EQUAL to the detector index**, this is an important point to understand. In other words, a detector with a Detector Index of 5, for the purposes of working with a ``DetectorInfo`` and  will have a Component Index of 5, when working with a ``ComponentInfo``. Explained in yet another way: The first 0 - n components referenced in the ``ComponentInfo`` are detectors, where n is the total number of detectors. This guarantee can be leveraged to provide speedups, as some of the examples will show.
 
 A ``ComponentID`` for compatibility with older code, and be extracted from ``ComponentInfo::componentID(componentIndex)``, but such calls should be avoided where possible.
 
@@ -175,10 +254,100 @@ The method ``ExperimentInfo::mutableComponentInfo()`` returns a non-const ``Comp
 * ``setRotation(const size_t index, const Kernel::Quat &rotation);``
 * ``setScaleFactor(const size_t index, const Kernel::V3D &scaleFactor);``
 
+Named parameters
+________________
+
+Named parameters are reached through ``ComponentInfo``, by component index,
+rather than through a component pointer and a ``ParameterMap``.
+The read accessors match the legacy ``IComponent`` ones exactly,
+including the "empty vector if absent" convention and the ``recursive`` flag that defaults to ``true``,
+so migrating a call site is close to a rename once the index is in hand.
+
+* ``hasParameter(componentIndex, name, recursive)``
+* ``getParameterNames(componentIndex, recursive)``
+* ``getNumberParameter(componentIndex, name, recursive)``
+* ``getIntParameter(componentIndex, name, recursive)``
+* ``getBoolParameter(componentIndex, name, recursive)``
+* ``getStringParameter(componentIndex, name, recursive)``
+* ``getPositionParameter(componentIndex, name, recursive)``
+* ``getRotationParameter(componentIndex, name, recursive)``
+* ``getParameterAsString(componentIndex, name, recursive)`` - the value of any type as a string, or an empty string if unset
+* ``getParameterVisible(componentIndex, name, recursive)`` - ``false`` if unset
+* ``getParameterType(componentIndex, name, recursive)`` - the stored type, or an empty string if unset
+* ``getFittingParameter(componentIndex, name, xvalue)``
+* ``getParamDescription(componentIndex, name, recursive)`` and ``getParamShortDescription(componentIndex, name, recursive)``
+* ``getDescription(componentIndex)`` and ``getShortDescription(componentIndex)`` - the component's own description, not inherited
+* ``parameters(componentIndex)`` - every parameter on one component, non-recursive, ordered by name (C++ only)
+
+**Before refactoring**
+
+.. code-block:: c++
+
+  auto instrument = ws->getInstrument();
+  auto bank = instrument->getComponentByName("bank1");
+  auto pixelSizes = bank->getNumberParameter("x-pixel-size");
+
+**After**
+
+.. code-block:: c++
+
+  #include "MantidGeometry/Instrument/ComponentInfo.h"
+
+  ...
+
+  const auto &componentInfo = ws->componentInfo();
+  const auto bankIndex = componentInfo.indexOfAny("bank1");
+  auto pixelSizes = componentInfo.getNumberParameter(bankIndex, "x-pixel-size");
+
+Writing a parameter needs a non-const ``ComponentInfo`` from ``ExperimentInfo::mutableComponentInfo()``,
+and replaces the corresponding ``ParameterMap::addDouble()`` and friends.
+
+* ``addDouble(componentIndex, name, value)``
+* ``addInt(componentIndex, name, value)``
+* ``addBool(componentIndex, name, value)``
+* ``addString(componentIndex, name, value)``
+* ``addV3D(componentIndex, name, value)``
+* ``addQuat(componentIndex, name, value)``
+* ``addParameter(componentIndex, type, name, value)`` - when the type is only known as a string
+* ``addFittingParameter(componentIndex, name, fittingFunction, value)``
+* ``clearParameter(componentIndex, name)``
+
+.. code-block:: c++
+
+  auto &componentInfo = ws->mutableComponentInfo();
+  componentInfo.addDouble(bankIndex, "x-pixel-size", 0.005);
+
+The same accessors are available from Python, with the same names and defaults, but with the
+component index moved after the required arguments, where it defaults to ``root()``:
+``getNumberParameter(name, index=None, recursive=True)``, ``addDouble(name, value, index=None)``,
+and so on. The root component is where the parameters that the legacy code read straight off
+``ws.getInstrument()`` live, so those call sites drop the index entirely.
+``ComponentInfo.invalidIndex`` is the sentinel returned by ``indexOfFullName()`` for an unknown name,
+and ``indexOfAny()`` raises a ``ValueError`` rather than returning ``None`` as
+``Instrument.getComponentByName()`` did. Where several components share a name, both return the
+same one: the component closest to the root, searching breadth-first. Unlike
+``getComponentByName()``, ``indexOfAny()`` does not treat ``/`` as a path separator.
+
+**Before refactoring**
+
+.. code-block:: python
+
+  instrument = ws.getInstrument()
+  pixel_sizes = instrument.getComponentByName("bank1").getNumberParameter("x-pixel-size")
+  monitor_spectrum = instrument.getNumberParameter("default-incident-monitor-spectrum")[0]
+
+**After**
+
+.. code-block:: python
+
+  component_info = ws.componentInfo()
+  pixel_sizes = component_info.getNumberParameter("x-pixel-size", component_info.indexOfAny("bank1"))
+  monitor_spectrum = component_info.getNumberParameter("default-incident-monitor-spectrum")[0]
+
 Useful Tips
 ___________
 
-* Creation of ``ComponentInfo`` is not cheap enough to perform uncessarily inside loops. For const access, ``ws.componentInfo()`` should be called outside of loops that enumerate over all components.
+* Creation of ``ComponentInfo`` is not cheap enough to perform unnecessarily inside loops. For const access, ``ws.componentInfo()`` should be called outside of loops that enumerate over all components.
 * If a ``ComponentInfo`` object is required for more than one workspace, include the workspace name in the variable name to avoid confusion.
 * Get the ``ComponentInfo`` object as a const-ref and use ``const auto &componentInfo = ws->componentInfo();``, do not get a non-const reference unless you really do need to modify the object, and ensure that the ``&`` is always included to prevent accidental copies.
 * ``ComponentInfo`` is widely forward declared. Ensure that you import - ``#include "MantidGeometry/Instrument/ComponentInfo.h"``
@@ -225,6 +394,8 @@ Almost every legacy accessor already has a modern Python home:
      - ``detectorInfo().indexOf(id)``
    * - ``Instrument.getSample()`` / ``getSource()``
      - ``componentInfo().sample()`` / ``source()`` (+ ``samplePosition``/``sourcePosition``)
+   * - ``Instrument.getReferenceFrame()``
+     - ``componentInfo().referenceFrame()``
    * - tree nav ``nelements`` / ``[]`` / ``len()``
      - ``componentInfo().children`` / ``parent`` / ``componentsInSubtree`` / ``detectorsInSubtree`` / iteration
    * - ``IObjComponent.shape()``
@@ -233,10 +404,22 @@ Almost every legacy accessor already has a modern Python home:
      - ``componentInfo().position(index)`` / ``rotation(index)`` / ``relativePosition``/``relativeRotation``
    * - ``IDetector.getID()``
      - ``detectorInfo().detectorIDs()``
-   * - ``IDetector.getTwoTheta()`` / ``getPhi()``
-     - ``detectorInfo().twoTheta(index)`` / ``azimuthal(index)``
+   * - ``Instrument.getBaseInstrument()`` (geometry before any moves or calibration)
+     - ``baseComponentInfo()`` on the workspace; it has the same component indices as ``componentInfo()`` (already deprecated)
+   * - ``IDetector.getTwoTheta(observer, axis)`` / ``getSignedTwoTheta(observer, axis, up)``
+     - ``detectorInfo().twoTheta(index, observer, axis)`` / ``signedTwoTheta(index, observer, axis, up)``; omit the
+       observer and axis for the scattering angle from the sample w.r.t. the beam (raises for monitors)
+   * - ``IDetector.getPhi()`` / ``getPhiOffset(offset)``
+     - ``detectorInfo().phi(index)`` / ``phiOffset(index, offset)``: the lab-frame ``atan2(y, x)``, not
+       ``azimuthal(index)``, which is measured about the beam from the sample
    * - ``Detector.isMasked()`` / ``isMonitor()``
      - ``detectorInfo().isMasked(index)`` / ``isMonitor(index)`` (already deprecated)
+   * - ``Instrument.getValidFromDate()`` / ``getValidToDate()``
+     - ``instrumentValidFromDate()`` / ``instrumentValidToDate()`` on the workspace
+   * - ``Instrument.getFilename()`` / ``getXmlText()``
+     - ``instrumentFilename()`` / ``instrumentXmlText()`` on the workspace
+   * - ``Instrument.getDefaultView()``
+     - ``instrumentDefaultView()`` on the workspace, and ``instrumentDefaultAxis()`` for the view axis
 
 Remember that a detector's component index equals its detector index,
 so a single index moves freely between ``ComponentInfo`` and ``DetectorInfo``.

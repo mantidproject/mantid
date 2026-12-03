@@ -11,7 +11,6 @@
 #include "MantidNexus/H5Util.h"
 #include "test_helper.h"
 #include <H5Cpp.h>
-#include <boost/numeric/conversion/cast.hpp>
 #include <filesystem>
 #include <limits>
 
@@ -552,8 +551,7 @@ private:
     bool status = true;
     try {
       file.openGroup(groupAddress);
-    } catch (const H5::Exception &x) {
-      UNUSED_ARG(x);
+    } catch (const H5::Exception &) {
       status = false;
     }
     return status;

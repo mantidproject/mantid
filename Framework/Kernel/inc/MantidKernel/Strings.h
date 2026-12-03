@@ -12,12 +12,12 @@
 #include "MantidKernel/DllConfig.h"
 #include "MantidKernel/MultiThreaded.h"
 #include "MantidKernel/StringTokenizer.h"
-#include "MantidKernel/System.h"
 
 #ifndef Q_MOC_RUN
 #include <boost/lexical_cast.hpp>
 #endif
 #include <algorithm>
+#include <cstddef>
 #include <iosfwd>
 #include <map>
 #include <set>
@@ -51,7 +51,7 @@ namespace Strings {
  * @return
  */
 template <typename ITERATOR_TYPE>
-DLLExport std::string simpleJoin(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator) {
+std::string simpleJoin(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator) {
   std::ostringstream output;
   ITERATOR_TYPE it;
   for (it = begin; it != end;) {
@@ -81,10 +81,9 @@ DLLExport std::string simpleJoin(ITERATOR_TYPE begin, ITERATOR_TYPE end, const s
  * @return
  */
 template <typename ITERATOR_TYPE>
-DLLExport std::string
-join(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator,
-     typename std::enable_if<!(std::is_same<typename std::iterator_traits<ITERATOR_TYPE>::iterator_category,
-                                            std::random_access_iterator_tag>::value)>::type * = nullptr) {
+std::string join(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator,
+                 typename std::enable_if<!(std::is_same<typename std::iterator_traits<ITERATOR_TYPE>::iterator_category,
+                                                        std::random_access_iterator_tag>::value)>::type * = nullptr) {
   return simpleJoin(begin, end, separator);
 }
 
@@ -108,10 +107,9 @@ join(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator,
  * @return
  */
 template <typename ITERATOR_TYPE>
-DLLExport std::string
-join(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator,
-     typename std::enable_if<(std::is_same<typename std::iterator_traits<ITERATOR_TYPE>::iterator_category,
-                                           std::random_access_iterator_tag>::value)>::type * = nullptr) {
+std::string join(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator,
+                 typename std::enable_if<(std::is_same<typename std::iterator_traits<ITERATOR_TYPE>::iterator_category,
+                                                       std::random_access_iterator_tag>::value)>::type * = nullptr) {
 
   // Get max number of threads
   int nmaxThreads = static_cast<int>(PARALLEL_GET_MAX_THREADS);
@@ -195,8 +193,8 @@ join(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator,
  * @return A string with contiguous values compressed using the list syntax
  */
 template <typename ITERATOR_TYPE>
-DLLExport std::string joinCompress(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator = ",",
-                                   const std::string &listSeparator = "-") {
+std::string joinCompress(ITERATOR_TYPE begin, ITERATOR_TYPE end, const std::string &separator = ",",
+                         const std::string &listSeparator = "-") {
 
   if (begin == end) {
     return "";
@@ -255,9 +253,6 @@ MANTID_KERNEL_DLL std::string toLower(const std::string &input);
 
 /// Converts string to all uppercase
 MANTID_KERNEL_DLL std::string toUpper(const std::string &input);
-
-/// Checks if string ends with a suffix
-MANTID_KERNEL_DLL bool endsWith(std::string const &str, std::string const &suffix);
 
 /// determine if a character group exists in a string
 MANTID_KERNEL_DLL int confirmStr(const std::string &S, const std::string &fullPhrase);
@@ -419,11 +414,11 @@ template <typename Integer> std::vector<std::vector<Integer>> parseGroups(const 
     for (const auto &token : tokens) {
       // Look for the various operators in the string. If one is found then
       // do the necessary translation into groupings.
-      if (token.find('+') != std::string::npos) {
+      if (token.contains('+')) {
         translateAdd(token);
-      } else if (token.find('-') != std::string::npos) {
+      } else if (token.contains('-')) {
         translateSumRange(token);
-      } else if (token.find(':') != std::string::npos) {
+      } else if (token.contains(':')) {
         translateRange(token);
       } else if (!token.empty()) {
         // contains a single number, just add it as a new group

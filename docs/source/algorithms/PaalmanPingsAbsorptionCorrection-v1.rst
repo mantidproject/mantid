@@ -24,7 +24,7 @@ integration is carried out using these path lengths over the volume
 elements.
 
 The output workspace will be a :py:obj:`WorkspaceGroup <mantid.api.WorkspaceGroup>`
-containing workpsace with the attenuation factors for :math:`A_{s,s}`,
+containing workspace with the attenuation factors for :math:`A_{s,s}`,
 :math:`A_{s,sc}`, :math:`A_{c,c}` and :math:`A_{c,sc}`. This output
 can be applied as the :literal:`CorrectionsWorkspace` input of
 :ref:`algm-ApplyPaalmanPingsCorrection`.
@@ -59,6 +59,11 @@ It is worth pointing out that the parameter ``ContainerElementSize`` has very
 limited impact on the final absorption correction factor, therefore it is generally
 safe to use the same element size for both sample and container regardless of
 the actual geometry difference when running this algorithm.
+
+Sample Orientation
+##################
+
+The sample is always held in a container, which the goniometer does not currently rotate, so the run's goniometer rotation is not applied to the sample either and a warning is logged when there is one. A shape that already carries a rotation, for example one copied by :ref:`algm-CopySample`, is used as it is.
 
 Usage
 -----

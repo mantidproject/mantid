@@ -16,6 +16,7 @@
 #include "MantidDataObjects/MaskWorkspace.h"
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidDataObjects/Workspace2D.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
 #include "MantidKernel/EnumeratedString.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/OptionalBool.h"
@@ -178,8 +179,8 @@ void LoadDiffCal::getInstrument(H5File &file) {
     if (childAlg->isExecuted()) {
       m_instrument = tempWS->getInstrument();
 
-      g_log.information() << "Loaded instrument \"" << m_instrument->getName() << "\" from \""
-                          << m_instrument->getFilename() << "\"\n";
+      g_log.information() << "Loaded instrument \"" << tempWS->getInstrumentName() << "\" from \""
+                          << tempWS->instrumentMetadata().filename() << "\"\n";
     } else {
       g_log.debug("LoadInstrument child algorithm did not execute successfully. No instrument will be associated with "
                   "the output workspaces.");
@@ -492,9 +493,8 @@ void LoadDiffCal::exec() {
   Group calibrationGroup;
   try {
     calibrationGroup = file.openGroup("calibration");
-  } catch (FileIException &e) {
+  } catch ([[maybe_unused]] FileIException &e) {
 #if H5_VERSION_GE(1, 8, 13)
-    UNUSED_ARG(e);
     H5::Exception::printErrorStack();
 #else
     e.printError(stderr);

@@ -5,13 +5,17 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidQtWidgets/Common/OptionsPropertyWidget.h"
+#include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/IWorkspaceProperty.h"
 #include "MantidKernel/ConfigService.h"
+#include "MantidKernel/Property.h"
 
 #include <QComboBox>
 #include <QCompleter>
 #include <QLabel>
 #include <QLineEdit>
+
+#include <memory>
 
 using namespace Mantid::Kernel;
 using namespace Mantid::API;
@@ -39,7 +43,7 @@ OptionsPropertyWidget::OptionsPropertyWidget(Mantid::Kernel::Property *prop, QWi
   // output box and used the saved combo box
   m_combo = new QComboBox(this);
   m_combo->setToolTip(m_doc);
-  if (std::string(prop->type()).find("Workspace") != std::string::npos) {
+  if (std::string(prop->type()).contains("Workspace")) {
     m_combo->setEditable(true);
     m_combo->setInsertPolicy(QComboBox::NoInsert);
     m_combo->completer()->setCompletionMode(QCompleter::PopupCompletion);
@@ -75,6 +79,12 @@ void OptionsPropertyWidget::setValueImpl(const QString &value) {
   const QString temp = value.isEmpty() ? QString::fromStdString(m_prop->getDefault()) : value;
 
   int index = m_combo->findText(temp);
+  // Hidden workspaces are left out of the list; add a valid one rather than silently keeping the first listed workspace
+  if (index < 0 && m_combo->isEditable() && AnalysisDataServiceImpl::isHiddenDataServiceObject(temp.toStdString()) &&
+      std::unique_ptr<Property>(m_prop->clone())->setValue(temp.toStdString()).empty()) {
+    m_combo->addItem(temp);
+    index = m_combo->count() - 1;
+  }
   if (index >= 0)
     m_combo->setCurrentIndex(index);
 }

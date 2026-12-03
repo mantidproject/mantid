@@ -7,6 +7,7 @@
 #include "MantidAlgorithms/PaalmanPingsAbsorptionCorrection.h"
 #include "MantidAPI/HistoWorkspace.h"
 #include "MantidAPI/InstrumentValidator.h"
+#include "MantidAPI/LabFrameSample.h"
 #include "MantidAPI/Run.h"
 #include "MantidAPI/Sample.h"
 #include "MantidAPI/SpectrumInfo.h"
@@ -180,7 +181,6 @@ void PaalmanPingsAbsorptionCorrection::exec() {
     if (spectrumInfo.isMasked(i)) {
       continue;
     }
-    const auto &det = spectrumInfo.detector(i);
 
     // scattering and self-absorption in sample L2 distances, used for A_s,s and
     // A_s,sc
@@ -195,7 +195,7 @@ void PaalmanPingsAbsorptionCorrection::exec() {
     // distances, used for A_c,sc
     std::vector<double> container_sample_L2s(m_numContainerVolumeElements);
 
-    calculateDistances(det, sample_L2s, sample_container_L2s, container_L2s, container_sample_L2s);
+    calculateDistances(spectrumInfo, i, sample_L2s, sample_container_L2s, container_L2s, container_sample_L2s);
 
     const auto wavelengths = m_inputWS->points(i);
     // these need to have the minus sign applied still
@@ -287,7 +287,7 @@ Raster PaalmanPingsAbsorptionCorrection::rasterize(const IObject *object) {
     integrationVolume = constructGaugeVolume();
   } else {
     try {
-      auto beamProfile = BeamProfileFactory::createBeamProfile(*m_inputWS->getInstrument(), Mantid::API::Sample());
+      auto beamProfile = BeamProfileFactory::createBeamProfile(m_inputWS->componentInfo(), Mantid::API::Sample());
       integrationVolume = beamProfile->getIntersectionWithSample(*object);
     } catch (const std::invalid_argument &) {
       // If createBeamProfile fails, the beam parameters are not defined
@@ -382,16 +382,19 @@ void PaalmanPingsAbsorptionCorrection::retrieveBaseProperties() {
 }
 
 /// Create the sample object using the Geometry classes, or use the existing one
-void PaalmanPingsAbsorptionCorrection::constructSample(API::Sample &sample) {
-  m_sampleObject = &sample.getShape();
+void PaalmanPingsAbsorptionCorrection::constructSample(const API::Sample &sample) {
   m_containerObject = &(sample.getEnvironment().getContainer());
 
   // Check there is one, and fail if not
-  if (!m_sampleObject->hasValidShape()) {
+  if (!sample.getShape().hasValidShape()) {
     const std::string mess("No shape has been defined for the sample in the input workspace");
     g_log.error(mess);
     throw std::invalid_argument(mess);
   }
+
+  // The quadrature intersects a lab-frame region.
+  m_labFrameSampleShape = API::labFrameSampleShape(*m_inputWS);
+  m_sampleObject = m_labFrameSampleShape.get();
   // Check there is one, and fail if not
   if (!m_containerObject->hasValidShape()) {
     const std::string mess("No shape has been defined for the container in the input workspace");
@@ -401,16 +404,17 @@ void PaalmanPingsAbsorptionCorrection::constructSample(API::Sample &sample) {
 }
 
 /// Calculate the distances traversed by the neutrons within the sample
-void PaalmanPingsAbsorptionCorrection::calculateDistances(const IDetector &detector, std::vector<double> &sample_L2s,
+void PaalmanPingsAbsorptionCorrection::calculateDistances(const API::SpectrumInfo &spectrumInfo, const size_t index,
+                                                          std::vector<double> &sample_L2s,
                                                           std::vector<double> &sample_container_L2s,
                                                           std::vector<double> &container_L2s,
                                                           std::vector<double> &container_sample_L2s) const {
-  V3D detectorPos(detector.getPos());
-  if (detector.nDets() > 1) {
+  V3D detectorPos(spectrumInfo.position(index));
+  if (spectrumInfo.spectrumDefinition(index).size() > 1) {
     // We need to make sure this is right for grouped detectors - should use
     // average theta & phi
-    detectorPos.spherical(detectorPos.norm(), detector.getTwoTheta(V3D(), V3D(0, 0, 1)) * 180.0 / M_PI,
-                          detector.getPhi() * 180.0 / M_PI);
+    detectorPos.spherical(detectorPos.norm(), spectrumInfo.twoTheta(index, V3D(), V3D(0, 0, 1)) * 180.0 / M_PI,
+                          spectrumInfo.phi(index) * 180.0 / M_PI);
   }
 
   for (size_t i = 0; i < m_numSampleVolumeElements; ++i) {

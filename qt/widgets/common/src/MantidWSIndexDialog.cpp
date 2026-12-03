@@ -1203,7 +1203,7 @@ IntervalList IntervalList::intersect(const IntervalList &a, const IntervalList &
   const std::set<int> bInts = b.getIntSet();
 
   for (const auto &aInt : aInts) {
-    const bool inIntervalListB = bInts.find(aInt) != bInts.end();
+    const bool inIntervalListB = bInts.contains(aInt);
     if (inIntervalListB)
       output.addInterval(aInt);
   }
@@ -1217,8 +1217,7 @@ IntervalList IntervalList::intersect(const IntervalList &a, const IntervalList &
 IntervalListValidator::IntervalListValidator(QObject *parent, IntervalList intervalList)
     : QValidator(parent), m_intervalList(std::move(intervalList)) {}
 
-QValidator::State IntervalListValidator::validate(QString &input, int &pos) const {
-  UNUSED_ARG(pos)
+QValidator::State IntervalListValidator::validate(QString &input, [[maybe_unused]] int &pos) const {
   if (IntervalList::isParsable(input, m_intervalList))
     return QValidator::Acceptable;
 

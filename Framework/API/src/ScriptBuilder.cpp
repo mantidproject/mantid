@@ -20,8 +20,7 @@
 #include "MantidKernel/WarningSuppressions.h"
 
 #include <boost/algorithm/string/classification.hpp>
-#include <boost/range/algorithm/remove_if.hpp>
-#include <boost/utility.hpp>
+#include <iterator>
 #include <set>
 #include <utility>
 
@@ -83,7 +82,7 @@ void ScriptBuilder::writeHistoryToStream(std::ostringstream &os, std::vector<His
     os << std::string(depth, '#');
     os << " End of child algorithms of " << algHistory->name() << "\n";
 
-    if (boost::next(iter) == m_historyItems.end() || !boost::next(iter)->isUnrolled()) {
+    if (std::next(iter) == m_historyItems.end() || !std::next(iter)->isUnrolled()) {
 
       if (m_timestampCommands) {
         os << " # " << algHistory->executionDate().toISO8601String();
@@ -94,7 +93,7 @@ void ScriptBuilder::writeHistoryToStream(std::ostringstream &os, std::vector<His
   } else {
     // create the string for this algorithm if not found to be in the ignore
     // list
-    if (!(std::find(m_algsToIgnore.begin(), m_algsToIgnore.end(), algHistory->name()) != m_algsToIgnore.end())) {
+    if (!(std::ranges::contains(m_algsToIgnore, algHistory->name()))) {
       createStringForAlg(os, algHistory);
     }
   }
@@ -194,14 +193,9 @@ const std::string ScriptBuilder::buildAlgorithmString(const AlgorithmHistory &al
 
     // remove output properties that are not present on a fresh algorithm
     // i.e. remove dynamically added properties
-    for (auto prop_iter = props.begin(); prop_iter != props.end();) {
-      if (freshPropNames.find((*prop_iter)->name()) == freshPropNames.end() &&
-          (*prop_iter)->direction() == Kernel::Direction::Output) {
-        prop_iter = props.erase(prop_iter);
-      } else {
-        ++prop_iter;
-      }
-    }
+    std::erase_if(props, [&freshPropNames](const auto &prop) {
+      return !freshPropNames.contains(prop->name()) && prop->direction() == Kernel::Direction::Output;
+    });
 
   } catch (std::exception &) {
     g_log.error() << "Could not create a fresh version of " << name << " version " << algHistory.version() << "\n";
@@ -257,7 +251,7 @@ const std::string ScriptBuilder::buildAlgorithmString(const AlgorithmHistory &al
   }
 
   std::string historyEntry = assignmentStatement + name + "(" + propStr + ")";
-  historyEntry.erase(boost::remove_if(historyEntry, boost::is_any_of("\n\r")), historyEntry.end());
+  std::erase_if(historyEntry, boost::is_any_of("\n\r"));
   return historyEntry;
 }
 
@@ -305,7 +299,7 @@ const std::string ScriptBuilder::buildPropertyString(const Mantid::Kernel::Prope
     } else {
       std::string opener = "='";
       std::string closer = "'";
-      if (propHistory.value().find('\\') != std::string::npos) {
+      if (propHistory.value().contains('\\')) {
         opener = "=r'";
       } else if (propHistory.pythonVariable()) {
         opener = "=";

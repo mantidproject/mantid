@@ -18,13 +18,12 @@
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/muParser_Silent.h"
 #include "MantidKernel/CompositeValidator.h"
 #include "MantidKernel/MandatoryValidator.h"
 #include "MantidKernel/PhysicalConstants.h"
 #include "MantidKernel/TimeSeriesProperty.h"
+#include <muParser.h>
 
-#include <boost/algorithm/string/classification.hpp>
 #include <boost/algorithm/string/split.hpp>
 #include <filesystem>
 #include <sstream>
@@ -398,7 +397,7 @@ std::map<std::string, std::string> CorelliCalibrationDatabase::validateInputs() 
   }
 
   // This algorithm will only work for CORELLI, check for CORELLI.
-  if (mInputWS->getInstrument()->getName() != "CORELLI")
+  if (mInputWS->getInstrumentName() != "CORELLI")
     errors["InputWorkspace"] = "This Algorithm will only work for Corelli.";
   // Must include start_time
   else if (!mInputWS->run().hasProperty("start_time") && !mInputWS->run().hasProperty("run_start"))
@@ -700,7 +699,7 @@ std::vector<std::string> CorelliCalibrationDatabase::retrieveInstrumentComponent
   for (size_t i = 0; i < num_components; ++i) {
     std::string compname = component_info.name(i);
     // a component starts with bank must be a bank
-    if (compname.compare(0, 4, "bank") == 0) {
+    if (compname.starts_with("bank")) {
       componentnames.push_back(compname + "/sixteenpack");
     }
   }

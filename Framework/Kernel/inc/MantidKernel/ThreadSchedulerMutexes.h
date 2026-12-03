@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidKernel/DllConfig.h"
 #include "MantidKernel/ThreadScheduler.h"
 
 #include <algorithm>
@@ -33,7 +34,7 @@ namespace Kernel {
  * @author Janik Zikovsky
  * @date 2011-02-25 16:39:43.233991
  */
-class DLLExport ThreadSchedulerMutexes : public ThreadScheduler {
+class ThreadSchedulerMutexes : public ThreadScheduler {
 public:
   ThreadSchedulerMutexes() = default;
 
@@ -50,9 +51,7 @@ public:
   }
 
   //-------------------------------------------------------------------------------
-  std::shared_ptr<Task> pop(size_t threadnum) override {
-    UNUSED_ARG(threadnum);
-
+  std::shared_ptr<Task> pop([[maybe_unused]] size_t threadnum) override {
     std::shared_ptr<Task> temp = nullptr;
 
     std::lock_guard<std::mutex> lock(m_queueLock);
@@ -64,7 +63,7 @@ public:
       for (auto &mutexedMap : m_supermap) {
         // The key is the mutex associated with the inner map
         std::shared_ptr<std::mutex> mapMutex = mutexedMap.first;
-        if ((!mapMutex) || (m_mutexes.empty()) || (m_mutexes.find(mapMutex) == m_mutexes.end())) {
+        if ((!mapMutex) || (m_mutexes.empty()) || (!m_mutexes.contains(mapMutex))) {
           // The mutex of this map is free!
           InnerMap &map = mutexedMap.second;
 
@@ -113,8 +112,7 @@ public:
    * @param task :: the Task that was completed.
    * @param threadnum :: unused argument
    */
-  void finished(Task *task, size_t threadnum) override {
-    UNUSED_ARG(threadnum);
+  void finished(Task *task, [[maybe_unused]] size_t threadnum) override {
     std::shared_ptr<std::mutex> mut = task->getMutex();
     if (mut) {
       std::lock_guard<std::mutex> lock(m_queueLock);

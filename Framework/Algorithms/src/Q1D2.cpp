@@ -4,6 +4,7 @@
 //   NScD Oak Ridge National Laboratory, European Spallation Source,
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
+#include <ranges>
 #include <utility>
 
 #include "MantidAPI/Axis.h"
@@ -21,6 +22,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidIndexing/IndexInfo.h"
 #include "MantidKernel/ArrayProperty.h"
@@ -264,13 +266,11 @@ void Q1D2::exec() {
     // The number of Q (x)_ values is N, while the number of DeltaQ values is
     // N-1,
     // Richard Heenan suggested to duplicate the last entry of DeltaQ
-    auto countsIterator = YOut.cbegin();
-    auto qResolutionIterator = qResolutionOut.begin();
-    for (; countsIterator != YOut.end(); ++countsIterator, ++qResolutionIterator) {
+    for (auto &&[counts, resolution] : std::views::zip(std::as_const(YOut), qResolutionOut)) {
       // Divide by the counts of the Qbin, if the counts are 0, the the
       // qresolution will also be 0
-      if ((*countsIterator) > 0.0) {
-        *qResolutionIterator = (*qResolutionIterator) / (*countsIterator);
+      if (counts > 0.0) {
+        resolution /= counts;
       }
     }
     outputWS->setPointStandardDeviations(0, std::move(qResolutionOut));
@@ -381,8 +381,9 @@ void Q1D2::calculateNormalization(const size_t wavStart, const size_t wsIndex,
  */
 void Q1D2::pixelWeight(const API::MatrixWorkspace_const_sptr &pixelAdj, const size_t wsIndex, double &weight,
                        double &error) const {
-  const auto &detectorInfo = m_dataWS->detectorInfo();
-  const V3D samplePos = detectorInfo.samplePosition();
+  Geometry::ComponentInfo const &componentInfo = m_dataWS->componentInfo();
+  Geometry::DetectorInfo const &detectorInfo = m_dataWS->detectorInfo();
+  V3D const samplePos = componentInfo.samplePosition();
 
   if (m_doSolidAngle) {
     const int numberOfCylinderSlices = getProperty("SolidAngleNumberOfCylinderSlices");
@@ -390,7 +391,7 @@ void Q1D2::pixelWeight(const API::MatrixWorkspace_const_sptr &pixelAdj, const si
     for (const auto detID : m_dataWS->getSpectrum(wsIndex).getDetectorIDs()) {
       const auto index = detectorInfo.indexOf(detID);
       if (!detectorInfo.isMasked(index))
-        weight += detectorInfo.detector(index).solidAngle({samplePos, numberOfCylinderSlices});
+        weight += componentInfo.solidAngle(index, {samplePos, numberOfCylinderSlices});
     }
   } else
     weight = 1.0;

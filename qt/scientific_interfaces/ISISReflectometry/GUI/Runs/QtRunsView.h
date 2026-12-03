@@ -9,7 +9,6 @@
 #include "Common/DllConfig.h"
 #include "GUI/RunsTable/QtRunsTableView.h"
 #include "IRunsView.h"
-#include "MantidKernel/System.h"
 #include "MantidQtWidgets/Common/MantidWidget.h"
 #include "QtSearchModel.h"
 
@@ -126,7 +125,7 @@ private slots:
   void onStartMonitorComplete();
   void onSearchResultsChanged(const QModelIndex &, const QModelIndex &);
   void onSearchComplete();
-  void onInstrumentChanged(int index);
+  void onInstrumentChanged();
   void onShowSearchContextMenuRequested(const QPoint &pos);
 };
 

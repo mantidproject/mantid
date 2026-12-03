@@ -308,8 +308,7 @@ void DataReduction::loadInstrumentDetails() {
       m_instDetails[QString::fromStdString(key)] = std::move(value);
     }
     // In the case that the parameter does not exist
-    catch (Mantid::Kernel::Exception::NotFoundError &nfe) {
-      UNUSED_ARG(nfe);
+    catch (const Mantid::Kernel::Exception::NotFoundError &) {
       g_log.warning() << "Could not find parameter " << ipfElement << " in instrument " << instrumentName << '\n';
     }
   }
@@ -344,11 +343,11 @@ QString DataReduction::getInstrumentParameterFrom(const Mantid::Geometry::ICompo
 }
 
 /**
- * Tasks to be carried out after an empty instument has finished loading
+ * Tasks to be carried out after an empty instrument has finished loading
  */
 void DataReduction::instrumentLoadingDone(bool error) {
   if (error) {
-    g_log.warning("Instument loading failed! This instrument (or "
+    g_log.warning("Instrument loading failed! This instrument (or "
                   "analyser/reflection configuration) may not be supported by "
                   "the interface.");
     return;
@@ -360,8 +359,7 @@ void DataReduction::instrumentLoadingDone(bool error) {
  *
  * @param close Close event (unused)
  */
-void DataReduction::closeEvent(QCloseEvent *close) {
-  UNUSED_ARG(close);
+void DataReduction::closeEvent([[maybe_unused]] QCloseEvent *close) {
   Mantid::Kernel::ConfigService::Instance().removeObserver(m_changeObserver);
 }
 

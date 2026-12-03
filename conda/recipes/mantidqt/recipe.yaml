@@ -44,19 +44,26 @@ requirements:
         - xorg-libxxf86vm
         - xorg-libx11
         - xorg-xorgproto
+        # needs to appear here to get right qt6-main version in run section
+        - qt6-gtk-platformtheme
     - if: osx or linux
       then:
         - libopenblas ${{ libopenblas }}
   run:
     - mantid == ${{ version }}
-    - matplotlib ${{ matplotlib }}
+    - matplotlib-base ${{ matplotlib }}
     - qscintilla2 ${{ qscintilla2 }}
     - qtpy ${{ qtpy }}
-    - python
+    - python ${{ python }}
     - ${{ pin_compatible("qt6-main", upper_bound="x.x") }}
     - if: linux
       then:
+        - lz4
+        - pystack
         - qt6-gtk-platformtheme
+    - if: osx
+      then:
+        - python.app
   run_exports:
     - ${{ pin_subpackage('mantidqt', exact=True) }}
 

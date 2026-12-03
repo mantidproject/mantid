@@ -12,6 +12,7 @@
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/DeltaEMode.h"
 #include "MantidKernel/Unit.h"
@@ -139,8 +140,7 @@ void CreateDetectorTable::setup() {
   calcQ = true;
   if (spectrumInfo->hasDetectors(0)) {
     try {
-      std::shared_ptr<const IDetector> detector(&spectrumInfo->detector(0), Mantid::NoDeleting());
-      ws->getEFixed(detector);
+      ws->getEFixed(spectrumInfo->firstDetectorID(0));
     } catch (std::invalid_argument &) {
       calcQ = false;
     } catch (std::runtime_error &) {
@@ -153,7 +153,7 @@ void CreateDetectorTable::setup() {
 
   hasDiffConstants = (ws->getEMode() == DeltaEMode::Elastic);
 
-  beamAxisIndex = ws->getInstrument()->getReferenceFrame()->pointingAlongBeam();
+  beamAxisIndex = ws->getReferenceFrame()->pointingAlongBeam();
   sampleDist = ws->getInstrument()->getSample()->getPos()[beamAxisIndex];
 
   if (workspaceIndices.empty()) {
@@ -260,8 +260,7 @@ double CreateDetectorTable::getQ(size_t wsIndex) {
   }
   try {
     // Get unsigned theta and efixed value
-    IDetector_const_sptr det{&spectrumInfo->detector(wsIndex), Mantid::NoDeleting()};
-    double efixed = ws->getEFixed(det);
+    double efixed = ws->getEFixed(spectrumInfo->firstDetectorID(wsIndex));
     double usignTheta = spectrumInfo->twoTheta(wsIndex) * 0.5;
     double q = UnitConversion::convertToElasticQ(usignTheta, efixed);
     return q;
@@ -331,8 +330,9 @@ bool CreateDetectorTable::retrieveSignedThetaParameter() {
   if (firstSpectraWithDetectors == workspaceIndices.end()) {
     return false;
   }
-  const std::vector<std::string> &parameters = spectrumInfo->detector(static_cast<size_t>(*firstSpectraWithDetectors))
-                                                   .getStringParameter("show-signed-theta", true); // recursive
+  std::size_t const firstSpectraIndex = spectrumInfo->firstDetectorIndex(*firstSpectraWithDetectors);
+  const std::vector<std::string> &parameters =
+      ws->componentInfo().getStringParameter(firstSpectraIndex, "show-signed-theta", /*recursive*/ true);
   return (!parameters.empty() && find(parameters.begin(), parameters.end(), "Always") != parameters.end());
 }
 

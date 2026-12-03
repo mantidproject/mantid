@@ -23,6 +23,7 @@
 #include "MantidDataObjects/RebinnedOutput.h"
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidHistogramData/Histogram.h"
+#include "MantidKernel/Unit.h"
 
 #include <filesystem>
 #include <memory>
@@ -499,7 +500,7 @@ void NexusFileIO::writeNexusVectorColumn(const Column_const_sptr &col, const std
   const Nexus::DimVector dims{rowCount, maxSize};
 
   // Create data array
-  boost::scoped_array<ElemType> data(new ElemType[rowCount * maxSize]);
+  std::unique_ptr<ElemType[]> data(new ElemType[rowCount * maxSize]);
 
   for (size_t i = 0; i < rowCount; ++i) {
     // copy data in a cell to a vector with the same element type
@@ -710,7 +711,7 @@ int NexusFileIO::findMantidWSEntries() const {
   std::map<std::string, std::string> entries = m_filehandle->getEntries();
   for (auto &entrie : entries) {
     if (entrie.second == "NXentry") {
-      if (entrie.first.find("mantid_workspace_") == 0)
+      if (entrie.first.starts_with("mantid_workspace_"))
         count++;
     }
   }

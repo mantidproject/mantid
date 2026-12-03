@@ -99,6 +99,7 @@ set(SRC_FILES
     src/InstrumentFileFinder.cpp
     src/InstrumentValidator.cpp
     src/JointDomain.cpp
+    src/LabFrameSample.cpp
     src/LatticeDomain.cpp
     src/LinearScale.cpp
     src/LiveListener.cpp
@@ -299,6 +300,7 @@ set(INC_FILES
     inc/MantidAPI/InstrumentValidator.h
     inc/MantidAPI/Jacobian.h
     inc/MantidAPI/JointDomain.h
+    inc/MantidAPI/LabFrameSample.h
     inc/MantidAPI/LatticeDomain.h
     inc/MantidAPI/LinearScale.h
     inc/MantidAPI/LiveListener.h
@@ -447,6 +449,7 @@ set(TEST_FILES
     InstrumentDataServiceTest.h
     InstrumentFileFinderTest.h
     InstrumentValidatorTest.h
+    LabFrameSampleTest.h
     LatticeDomainTest.h
     LiveListenerFactoryTest.h
     LiveListenerTest.h
@@ -528,12 +531,7 @@ add_library(Mantid::API ALIAS API)
 
 # Add a precompiled header where they are supported
 target_precompile_headers(
-  API
-  PRIVATE
-  <MantidGeometry/IComponent.h>
-  <MantidGeometry/IDetector.h>
-  <MantidGeometry/Instrument.h>
-  <boost/variant.hpp>
+  API PRIVATE <MantidGeometry/IComponent.h> <MantidGeometry/IDetector.h> <MantidGeometry/Instrument.h>
   <Poco/DOM/DOMParser.h>
 )
 
@@ -541,7 +539,7 @@ target_include_directories(
   API PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/inc> $<INSTALL_INTERFACE:include/Mantid>
 )
 # Set the name of the generated library
-set_target_properties(API PROPERTIES OUTPUT_NAME MantidAPI COMPILE_DEFINITIONS IN_MANTID_API)
+set_target_properties(API PROPERTIES OUTPUT_NAME MantidAPI)
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
   set_target_properties(API PROPERTIES INSTALL_RPATH "@loader_path/../MacOS;@loader_path/../Frameworks")

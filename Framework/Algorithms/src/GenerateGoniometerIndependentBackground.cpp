@@ -101,7 +101,7 @@ std::map<std::string, std::string> GenerateGoniometerIndependentBackground::vali
   const auto numHist = firstWS->getNumberHistograms();
   const auto blocksize = firstWS->blocksize();
   const auto eventType = firstWS->getEventType();
-  const auto instrumentName = firstWS->getInstrument()->getName();
+  const auto instrumentName = firstWS->getInstrumentName();
   double protonChargeMin = firstWS->run().getProtonCharge();
   double protonChargeMax = firstWS->run().getProtonCharge();
 
@@ -132,7 +132,7 @@ std::map<std::string, std::string> GenerateGoniometerIndependentBackground::vali
       break;
     }
 
-    if (ws->getInstrument()->getName() != instrumentName) {
+    if (ws->getInstrumentName() != instrumentName) {
       issues["InputWorkspaces"] = "Instrument name mismatch.";
       break;
     }
@@ -141,7 +141,7 @@ std::map<std::string, std::string> GenerateGoniometerIndependentBackground::vali
     protonChargeMax = std::max(ws->run().getProtonCharge(), protonChargeMax);
   }
 
-  if (issues.count("InputWorkspaces") == 0 && protonChargeMin > 0 &&
+  if (!issues.contains("InputWorkspaces") && protonChargeMin > 0 &&
       (protonChargeMax - protonChargeMin) / protonChargeMin > 0.01)
     issues["InputWorkspaces"] = "Proton charge must not vary more than 1%";
 

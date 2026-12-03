@@ -96,7 +96,7 @@ DataObjects::TableWorkspace_sptr CombineDiffCal::sortTableWorkspace(DataObjects:
 }
 
 bool findColumn(const std::vector<std::string> &columnNames, const std::string &name) {
-  return std::find(columnNames.begin(), columnNames.end(), name) != columnNames.end();
+  return std::ranges::contains(columnNames, name);
 }
 
 std::string generateErrorString(const DataObjects::TableWorkspace_sptr &ws) {
@@ -355,7 +355,7 @@ void CombineDiffCal::exec() {
   for (std::size_t i = 0; i < NUM_PIXEL_ROW; ++i) {
     const int detid = pixelCalibrationWS->cell_cast<int>(i, 0);
     if (!(maskWorkspace && maskWorkspace->isMasked(detid))) {
-      if (detidsInGrpCalib.count(detid) == 0) {
+      if (!detidsInGrpCalib.contains(detid)) {
         // copy from pixel calibration
         addRowFromPreviousCalibration(outputWorkspace, pixelCalibrationWS, i);
         shouldSortOutputTable = true;

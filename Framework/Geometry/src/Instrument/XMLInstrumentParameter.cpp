@@ -9,7 +9,6 @@
 //----------------------------------------------------------------------
 #include "MantidGeometry/Instrument/XMLInstrumentParameter.h"
 #include "MantidGeometry/IComponent.h"
-#include "MantidGeometry/muParser_Silent.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/LogParser.h"
 #include "MantidKernel/Logger.h"
@@ -18,6 +17,7 @@
 #include <boost/regex.hpp>
 #include <ctime>
 #include <fstream>
+#include <muParser.h>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -190,7 +190,7 @@ double XMLInstrumentParameter::createParamValue(const TimeSeriesProperty<double>
 
   // check if more than one 'value' in m_eq
 
-  while (equationStr.find("value") != std::string::npos) {
+  while (equationStr.contains("value")) {
     found = equationStr.find("value");
     equationStr.replace(found, 5, extractedValueStr);
   }

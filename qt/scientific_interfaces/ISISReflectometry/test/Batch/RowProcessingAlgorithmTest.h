@@ -11,7 +11,10 @@
 #include "../../../ISISReflectometry/Reduction/PreviewRow.h"
 #include "../../../ISISReflectometry/TestHelpers/ModelCreationHelper.h"
 #include "MantidAPI/Workspace.h"
+#include "MantidAPI/WorkspaceGroup.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "Reduction/ValidateLookupRow.h"
+#include "Reduction/ValidateRow.h"
 
 #include <cxxtest/TestSuite.h>
 
@@ -27,6 +30,32 @@ void assertProperty(IAlgorithmRuntimeProps const &props, std::string const &name
 
 class RowProcessingAlgorithmTest : public CxxTest::TestSuite {
 public:
+  void testSpecularPixelPrecedenceAndBlankActualRemainsUnset() {
+    auto experiment = Experiment();
+    auto model = Batch(experiment, m_instrument, m_runsTable, m_slicing);
+    auto cells = std::vector<std::string>{"12345", "0.5", "", "", "", "", "", "", "", "", "", "", ""};
+    auto row = RowValidator{}(cells).assertValid();
+    auto props = RowProcessing::createAlgorithmRuntimeProps(model, row);
+    assertProperty(*props, "NominalSpecularPixelSpectrumNo", 280.0);
+    auto names = props->getDeclaredPropertyNames();
+    TS_ASSERT(!std::ranges::contains(names, "ActualSpecularPixelSpectrumNo"));
+
+    auto lookupCells = LookupRow::ValueArray{};
+    lookupCells[LookupRow::NOMINAL_SPECULAR_PIXEL] = "281.5";
+    lookupCells[LookupRow::ACTUAL_SPECULAR_PIXEL] = "282.5";
+    experiment.updateLookupRow(LookupRowValidator{}(lookupCells).assertValid(), m_thetaTolerance);
+    props = RowProcessing::createAlgorithmRuntimeProps(model, row);
+    assertProperty(*props, "NominalSpecularPixelSpectrumNo", 281.5);
+    assertProperty(*props, "ActualSpecularPixelSpectrumNo", 282.5);
+
+    cells[11] = "283.5";
+    cells[12] = "284.5";
+    row = RowValidator{}(cells).assertValid();
+    props = RowProcessing::createAlgorithmRuntimeProps(model, row);
+    assertProperty(*props, "NominalSpecularPixelSpectrumNo", 283.5);
+    assertProperty(*props, "ActualSpecularPixelSpectrumNo", 284.5);
+  }
+
   // This pair of boilerplate methods prevent the suite being created statically
   // This means the constructor isn't called when running other tests
   static RowProcessingAlgorithmTest *createSuite() { return new RowProcessingAlgorithmTest(); }
@@ -73,6 +102,47 @@ public:
     TS_ASSERT_EQUALS(result->getPropertyValue("TransmissionProcessingInstructions"), "6-7");
     TS_ASSERT_EQUALS(result->getPropertyValue("ROIDetectorIDs"), "10-50");
     assertProperty(*result, "ThetaIn", theta);
+  }
+
+  void testWorkspaceGroupNameIsForwardedAsPreviewInputRunList() {
+    auto model = Batch(m_experiment, m_instrument, m_runsTable, m_slicing);
+    auto previewRow = PreviewRow({"polarized_group"});
+
+    auto result = Reduction::createAlgorithmRuntimeProps(model, previewRow);
+
+    TS_ASSERT_EQUALS(result->getPropertyValue("InputRunList"), "polarized_group");
+  }
+
+  void testPreviewWorkspaceGroupIsNotFlattenedIntoHiddenTOFGroup() {
+    auto model = Batch(m_experiment, m_instrument, m_runsTable, m_slicing);
+    auto previewRow = PreviewRow({"polarized_group"});
+    auto group = std::make_shared<Mantid::API::WorkspaceGroup>();
+    group->addWorkspace(WorkspaceCreationHelper::create2DWorkspace(1, 1));
+    previewRow.setLoadedWs(group);
+
+    auto result = Reduction::createAlgorithmRuntimeProps(model, previewRow);
+
+    TS_ASSERT(result->existsProperty("GroupTOFWorkspaces"));
+    TS_ASSERT(!static_cast<bool>(result->getProperty("GroupTOFWorkspaces")));
+  }
+
+  void testPreviewMatrixWorkspaceRetainsDefaultTOFGrouping() {
+    auto model = Batch(m_experiment, m_instrument, m_runsTable, m_slicing);
+    auto previewRow = PreviewRow({"12345"});
+    previewRow.setLoadedWs(WorkspaceCreationHelper::create2DWorkspace(1, 1));
+
+    auto result = Reduction::createAlgorithmRuntimeProps(model, previewRow);
+
+    TS_ASSERT(!result->existsProperty("GroupTOFWorkspaces"));
+  }
+
+  void testRunsTabReductionRetainsDefaultTOFGrouping() {
+    auto model = Batch(m_experiment, m_instrument, m_runsTable, m_slicing);
+    auto row = makeRow("12345");
+
+    auto result = RowProcessing::createAlgorithmRuntimeProps(model, row);
+
+    TS_ASSERT(!result->existsProperty("GroupTOFWorkspaces"));
   }
 
   void testLookupRowWithAngleLookup() {
@@ -288,7 +358,8 @@ public:
     auto mockAlg = std::make_shared<StubbedReduction>();
     const bool isHistogram = true;
     Mantid::API::MatrixWorkspace_sptr mockWs = WorkspaceCreationHelper::create1DWorkspaceRand(1, isHistogram);
-    mockAlg->addOutputWorkspace(mockWs);
+    Mantid::API::Workspace_sptr output = mockWs;
+    mockAlg->addOutputWorkspace(output);
 
     auto runNumbers = std::vector<std::string>{};
     auto row = PreviewRow(runNumbers);
@@ -296,6 +367,19 @@ public:
     Reduction::updateRowOnAlgorithmComplete(mockAlg, row);
 
     TS_ASSERT_EQUALS(row.getReducedWs(), mockWs);
+  }
+
+  void test_preview_row_is_updated_with_workspace_group_on_reduction_algorithm_complete() {
+    auto mockAlg = std::make_shared<StubbedReduction>();
+    auto group = std::make_shared<Mantid::API::WorkspaceGroup>();
+    group->addWorkspace(WorkspaceCreationHelper::create2DWorkspace(1, 1));
+    Mantid::API::Workspace_sptr output = group;
+    mockAlg->addOutputWorkspace(output);
+    auto row = PreviewRow({});
+
+    Reduction::updateRowOnAlgorithmComplete(mockAlg, row);
+
+    TS_ASSERT_EQUALS(row.getReducedWs(), group);
   }
 
 private:
@@ -315,7 +399,7 @@ private:
       declareProperty(std::move(prop));
     }
 
-    void addOutputWorkspace(Mantid::API::MatrixWorkspace_sptr &ws) {
+    void addOutputWorkspace(Mantid::API::Workspace_sptr &ws) {
       this->getPointerToProperty("OutputWorkspaceBinned")->createTemporaryValue();
       setProperty(m_propName, ws);
     }
@@ -423,6 +507,7 @@ private:
       TS_ASSERT(std::none_of(props.begin(), props.end(), [](std::string prop) { return prop == "CalibrationFile"; }));
     } else {
       TS_ASSERT_EQUALS(result.getPropertyValue("CalibrationFile"), "test/calib_file.dat");
+      TS_ASSERT_EQUALS(result.getPropertyValue("NominalSpecularPixelSpectrumNo"), "280");
     }
   }
 

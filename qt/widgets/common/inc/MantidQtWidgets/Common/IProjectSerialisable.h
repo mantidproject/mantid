@@ -6,7 +6,6 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
-#include "MantidKernel/System.h"
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -28,14 +27,6 @@ public:
   /// Virtual destructor (required by linker on some versions of OS X/Intel
   /// compiler)
   virtual ~IProjectSerialisable() = default;
-
-  static IProjectSerialisable *loadFromProject(const std::string &lines, ApplicationWindow *app,
-                                               const int fileVersion) {
-    UNUSED_ARG(lines);
-    UNUSED_ARG(app);
-    UNUSED_ARG(fileVersion);
-    throw std::runtime_error("Not implemented");
-  }
 
   /// Serialises to a string that can be saved to a project file.
   virtual std::string saveToProject(ApplicationWindow *app) = 0;

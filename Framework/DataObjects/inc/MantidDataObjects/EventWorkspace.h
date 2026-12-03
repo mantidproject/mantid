@@ -10,6 +10,8 @@
 #include "MantidAPI/ISpectrum.h"
 #include "MantidDataObjects/DllConfig.h"
 #include "MantidDataObjects/EventList.h"
+#include "MantidKernel/PropertyWithValue.h"
+#include "MantidKernel/WarningSuppressions.h"
 #include <boost/date_time/posix_time/posix_time.hpp>
 #include <string>
 
@@ -97,15 +99,28 @@ public:
   double getEventXMax() const;
   void getEventXMinMax(double &xmin, double &xmax) const;
 
+  GNU_DIAG_OFF("deprecated-declarations")
+  MSVC_DIAG_OFF(4996)
+  [[deprecated("use mutableX() instead")]]
   MantidVec &dataX(const std::size_t) override;
+  [[deprecated("use mutableY() instead")]]
   MantidVec &dataY(const std::size_t) override;
+  [[deprecated("use mutableE() instead")]]
   MantidVec &dataE(const std::size_t) override;
+  [[deprecated("use mutableDx() instead")]]
   MantidVec &dataDx(const std::size_t) override;
+  [[deprecated("use x() instead")]]
   const MantidVec &dataX(const std::size_t) const override;
+  [[deprecated("use y() instead")]]
   const MantidVec &dataY(const std::size_t) const override;
+  [[deprecated("use e() instead")]]
   const MantidVec &dataE(const std::size_t) const override;
+  [[deprecated("use dx() instead")]]
   const MantidVec &dataDx(const std::size_t) const override;
+  [[deprecated("use sharedX() instead")]]
   Kernel::cow_ptr<HistogramData::HistogramX> refX(const std::size_t) const override;
+  MSVC_DIAG_ON(4996)
+  GNU_DIAG_ON("deprecated-declarations")
 
   /// Generate a new histogram from specified event list at the given index.
   void generateHistogram(const std::size_t index, std::span<double const> X, MantidVec &Y, MantidVec &E,
@@ -173,6 +188,10 @@ using EventWorkspace_const_sptr = std::shared_ptr<const EventWorkspace>;
 
 } // namespace DataObjects
 } // namespace Mantid
+
+// Instantiated and exported by DataObjects/src/PropertyWithValue.cpp
+MANTID_DATAOBJECTS_EXTERN_TEMPLATE(
+    Mantid::Kernel::PropertyWithValue<std::shared_ptr<Mantid::DataObjects::EventWorkspace>>);
 
 #ifndef DataObjects_EXPORTS
 #include "MantidAPI/WorkspaceProperty.h"

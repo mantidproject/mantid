@@ -40,6 +40,7 @@ set(SRC_FILES
     src/DgsScatteredTransmissionCorrectionMD.cpp
     src/DisplayNormalizationSetter.cpp
     src/DivideMD.cpp
+    src/EllipsoidTrajectoryNorm.cpp
     src/EqualToMD.cpp
     src/EvaluateMDFunction.cpp
     src/ExponentialMD.cpp
@@ -60,10 +61,9 @@ set(SRC_FILES
     src/IntegrateEllipsoidsV2.cpp
     src/IntegrateFlux.cpp
     src/IntegrateMDHistoWorkspace.cpp
-    src/IntegratePeaksCWSD.cpp
-    src/IntegratePeaksMD.cpp
     src/IntegratePeaksMD2.cpp
     src/IntegratePeaksMDHKL.cpp
+    src/IntegratePeaksShapeMD.cpp
     src/IntegrateQLabEvents.cpp
     src/InvalidParameter.cpp
     src/InvalidParameterParser.cpp
@@ -76,6 +76,7 @@ set(SRC_FILES
     src/LogarithmMD.cpp
     src/MDEventWSWrapper.cpp
     src/MDNorm.cpp
+    src/MDNormBase.cpp
     src/MDNormDirectSC.cpp
     src/MDNormSCD.cpp
     src/MDTransfAxisNames.cpp
@@ -159,6 +160,7 @@ set(INC_FILES
     inc/MantidMDAlgorithms/DgsScatteredTransmissionCorrectionMD.h
     inc/MantidMDAlgorithms/DisplayNormalizationSetter.h
     inc/MantidMDAlgorithms/DivideMD.h
+    inc/MantidMDAlgorithms/EllipsoidTrajectoryNorm.h
     inc/MantidMDAlgorithms/EqualToMD.h
     inc/MantidMDAlgorithms/EvaluateMDFunction.h
     inc/MantidMDAlgorithms/ExponentialMD.h
@@ -180,10 +182,9 @@ set(INC_FILES
     inc/MantidMDAlgorithms/IntegrateEllipsoidsV2.h
     inc/MantidMDAlgorithms/IntegrateFlux.h
     inc/MantidMDAlgorithms/IntegrateMDHistoWorkspace.h
-    inc/MantidMDAlgorithms/IntegratePeaksCWSD.h
-    inc/MantidMDAlgorithms/IntegratePeaksMD.h
     inc/MantidMDAlgorithms/IntegratePeaksMD2.h
     inc/MantidMDAlgorithms/IntegratePeaksMDHKL.h
+    inc/MantidMDAlgorithms/IntegratePeaksShapeMD.h
     inc/MantidMDAlgorithms/IntegrateQLabEvents.h
     inc/MantidMDAlgorithms/InvalidParameter.h
     inc/MantidMDAlgorithms/InvalidParameterParser.h
@@ -198,6 +199,7 @@ set(INC_FILES
     inc/MantidMDAlgorithms/MDEventTreeBuilder.h
     inc/MantidMDAlgorithms/MDEventWSWrapper.h
     inc/MantidMDAlgorithms/MDNorm.h
+    inc/MantidMDAlgorithms/MDNormBase.h
     inc/MantidMDAlgorithms/MDNormDirectSC.h
     inc/MantidMDAlgorithms/MDNormSCD.h
     inc/MantidMDAlgorithms/MDTransfAxisNames.h
@@ -283,6 +285,7 @@ set(TEST_FILES
     DgsScatteredTransmissionCorrectionMDTest.h
     DisplayNormalizationSetterTest.h
     DivideMDTest.h
+    EllipsoidTrajectoryNormTest.h
     EqualToMDTest.h
     EvaluateMDFunctionTest.h
     ExponentialMDTest.h
@@ -300,10 +303,9 @@ set(TEST_FILES
     IntegrateEllipsoidsWithSatellitesTest.h
     IntegrateFluxTest.h
     IntegrateMDHistoWorkspaceTest.h
-    IntegratePeaksCWSDTest.h
     IntegratePeaksMD2Test.h
     IntegratePeaksMDHKLTest.h
-    IntegratePeaksMDTest.h
+    IntegratePeaksShapeMDTest.h
     IntegrateQLabEventsTest.h
     InvalidParameterParserTest.h
     InvalidParameterTest.h
@@ -382,7 +384,7 @@ target_include_directories(
 )
 
 # Set the name of the generated library
-set_target_properties(MDAlgorithms PROPERTIES OUTPUT_NAME MantidMDAlgorithms COMPILE_DEFINITIONS IN_MANTID_MDALGORITHMS)
+set_target_properties(MDAlgorithms PROPERTIES OUTPUT_NAME MantidMDAlgorithms)
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
   set_target_properties(MDAlgorithms PROPERTIES INSTALL_RPATH "@loader_path/../Contents/MacOS")

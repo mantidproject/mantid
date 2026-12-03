@@ -23,7 +23,7 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
 
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/Exception.h"
@@ -32,6 +32,9 @@
 
 #include <boost/algorithm/string.hpp>
 #include <cmath>
+#include <set>
+#include <string>
+#include <vector>
 
 #include <QMessageBox>
 #include <QMetaObject>
@@ -251,11 +254,7 @@ void InstrumentActor::setupPhysicalInstrumentIfExists() {
   auto sharedWorkspace = getWorkspace();
   Mantid::Kernel::ReadLock _lock(*sharedWorkspace);
 
-  auto instr = sharedWorkspace->getInstrument()->getPhysicalInstrument();
-  if (instr) {
-    auto infos = InstrumentVisitor::makeWrappers(*instr);
-    m_physicalComponentInfo = std::move(infos.first);
-    m_physicalDetectorInfo = std::move(infos.second);
+  if (sharedWorkspace->instrumentMetadata().hasPhysicalInstrument()) {
     m_isPhysicalInstrument = true;
   }
 }
@@ -280,8 +279,6 @@ bool InstrumentActor::hasChildVisible() const {
 }
 
 /** Returns the workspace relating to this instrument view.
- *  !!!! DON'T USE THIS TO GET HOLD OF THE INSTRUMENT !!!!
- *  !!!! USE InstrumentActor::getInstrument() BELOW !!!!
  */
 MatrixWorkspace_const_sptr InstrumentActor::getWorkspace() const { return m_workspace; }
 
@@ -394,21 +391,6 @@ void InstrumentActor::clearMasks() {
   }
 }
 
-Instrument_const_sptr InstrumentActor::getInstrument() const {
-  auto sharedWorkspace = getWorkspace();
-  Mantid::Kernel::ReadLock _lock(*sharedWorkspace);
-
-  if (isPhysicalView()) {
-    // First see if there is a 'physical' instrument available. Use it if there
-    // is.
-    auto instr = sharedWorkspace->getInstrument()->getPhysicalInstrument();
-    if (instr)
-      return instr;
-  }
-
-  return sharedWorkspace->getInstrument();
-}
-
 const ColorMap &InstrumentActor::getColorMap() const { return m_renderer->getColorMap(); }
 
 size_t InstrumentActor::getDetectorByDetID(Mantid::detid_t detID) const {
@@ -428,20 +410,6 @@ std::vector<Mantid::detid_t> InstrumentActor::getDetIDs(const std::vector<size_t
   std::vector<Mantid::detid_t> detIDs;
   std::transform(dets.cbegin(), dets.cend(), std::back_inserter(detIDs), [this](auto det) { return getDetID(det); });
   return detIDs;
-}
-
-/**
- * Get a component id of a picked component.
- */
-Mantid::Geometry::ComponentID InstrumentActor::getComponentID(size_t pickID) const {
-  auto compID = Mantid::Geometry::ComponentID();
-  const auto &compInfo = componentInfo();
-  if (pickID < compInfo.size()) {
-    const auto *comp = compInfo.componentID(pickID);
-    if (comp)
-      compID = comp->getComponentID();
-  }
-  return compID;
 }
 
 /** Retrieve the workspace index corresponding to a particular detector
@@ -1078,8 +1046,7 @@ void InstrumentActor::setDataIntegrationRange(const double &xmin, const double &
       const auto &spectrumDefinition = spectrumInfo.spectrumDefinition(i);
       // Ignore monitors if they are masked on the view
       if (spectrumDefinition.size() == 1 &&
-          (std::find(monitorIndices.begin(), monitorIndices.end(), i) != monitorIndices.end() ||
-           (maskWksp && maskWksp->isMasked(static_cast<int>(i)))))
+          (std::ranges::contains(monitorIndices, i) || (maskWksp && maskWksp->isMasked(static_cast<int>(i)))))
         continue;
 
       auto sum = m_integratedSignal[i];
@@ -1135,56 +1102,51 @@ void InstrumentActor::addMaskBinsData(const std::vector<size_t> &indices) {
 bool InstrumentActor::hasBinMask() const { return !m_maskBinsData.isEmpty(); }
 
 QString InstrumentActor::getParameterInfo(size_t index) const {
-  auto instr = getInstrument();
   const auto &compInfo = componentInfo();
 
-  auto compID = compInfo.componentID(index);
-  auto comp = instr->getComponentByID(compID);
+  // A parameter name is reported once, against the nearest component in the ancestry that
+  // defines it -- a bank's "Efixed" hides the instrument's. The legacy implementation got this
+  // from getParameterNamesByComponent() returning a name-keyed map; here the walk is explicit.
+  std::set<std::string> alreadyReported;
 
-  QString text = "";
-  std::map<Mantid::Geometry::ComponentID, std::vector<std::string>> mapCmptToNameVector;
-
-  auto paramNames = comp->getParameterNamesByComponent();
-  for (auto &itParamName : paramNames) {
-    // build the data structure I need Map comp id -> vector of names
-    std::string paramName = itParamName.first;
-    Mantid::Geometry::ComponentID paramCompId = itParamName.second;
-    mapCmptToNameVector.emplace(paramCompId, std::vector<std::string>());
-    // get the vector out and add the name
-    mapCmptToNameVector[paramCompId].emplace_back(std::move(paramName));
-  }
-
-  // walk out from the selected component
-  const Mantid::Geometry::IComponent *paramComp = comp.get();
-  std::shared_ptr<const Mantid::Geometry::IComponent> parentComp;
-  while (paramComp) {
-    auto id = paramComp->getComponentID();
-    auto &compParamNames = mapCmptToNameVector[id];
-    if (compParamNames.size() > 0) {
-      text += QString::fromStdString("\nParameters from: " + paramComp->getName() + "\n");
-      std::sort(compParamNames.begin(), compParamNames.end(), Mantid::Kernel::CaseInsensitiveStringComparator());
-      for (const auto &paramName : compParamNames) {
-        // no need to search recursively as we are asking from the matching
-        // component
-        std::string paramValue = "";
-        if (paramComp->getParameterVisible(paramName)) {
-          paramValue = paramComp->getParameterAsString(paramName, false);
-        }
-        if (paramValue != "") {
-          text += QString::fromStdString(paramName + ": " + paramValue + "\n");
+  QString text;
+  for (size_t componentIndex = index;; componentIndex = compInfo.parent(componentIndex)) {
+    // Parameters arrive ordered by name, case-insensitively, which is the order this used to
+    // produce by sorting afterwards.
+    std::vector<std::pair<std::string, std::string>> rows;
+    bool definesAnything = false;
+    for (const auto &[name, parameter] : compInfo.parameters(componentIndex)) {
+      if (!alreadyReported.insert(name).second) {
+        continue; // a nearer component already reported this name
+      }
+      definesAnything = true;
+      // Invisible parameters are skipped, and so is a parameter whose value is the empty
+      // string -- the two are indistinguishable here. That is long-standing behaviour, kept
+      // deliberately rather than changed as a side effect of this migration.
+      if (parameter->visible()) {
+        const auto value = parameter->asString();
+        if (!value.empty()) {
+          rows.emplace_back(name, value);
         }
       }
     }
-    parentComp = paramComp->getParent();
-    paramComp = parentComp.get();
+    if (definesAnything) {
+      text += QString::fromStdString("\nParameters from: " + compInfo.name(componentIndex) + "\n");
+      for (const auto &[name, value] : rows) {
+        text += QString::fromStdString(name + ": " + value + "\n");
+      }
+    }
+    if (!compInfo.hasParent(componentIndex)) {
+      break;
+    }
   }
 
   return text;
 }
 
-std::string InstrumentActor::getDefaultAxis() const { return getInstrument()->getDefaultAxis(); }
+std::string InstrumentActor::getDefaultAxis() const { return m_workspace->instrumentMetadata().defaultAxis(); }
 
-std::string InstrumentActor::getDefaultView() const { return getInstrument()->getDefaultView(); }
+std::string InstrumentActor::getDefaultView() const { return m_workspace->instrumentMetadata().defaultView(); }
 
 std::string InstrumentActor::getInstrumentName() const {
   const auto &compInfo = componentInfo();
@@ -1192,7 +1154,9 @@ std::string InstrumentActor::getInstrumentName() const {
 }
 
 std::vector<std::string> InstrumentActor::getStringParameter(const std::string &name, bool recursive) const {
-  return getInstrument()->getStringParameter(name, recursive);
+  // Not componentInfo(): in the physical view that is the physical instrument, which carries no parameters.
+  auto const &compInfo = m_workspace->componentInfo();
+  return compInfo.getStringParameter(compInfo.root(), name, recursive);
 }
 /**
  * Save the state of the instrument actor to a project file.
@@ -1229,7 +1193,7 @@ const InstrumentRenderer &InstrumentActor::getInstrumentRenderer() const { retur
  */
 const Mantid::Geometry::ComponentInfo &InstrumentActor::componentInfo() const {
   if (m_isPhysicalInstrument)
-    return *m_physicalComponentInfo;
+    return getWorkspace()->instrumentMetadata().physicalComponentInfo();
   else
     return getWorkspace()->componentInfo();
 }
@@ -1240,7 +1204,7 @@ const Mantid::Geometry::ComponentInfo &InstrumentActor::componentInfo() const {
  */
 const Mantid::Geometry::DetectorInfo &InstrumentActor::detectorInfo() const {
   if (m_isPhysicalInstrument)
-    return *m_physicalDetectorInfo;
+    return getWorkspace()->instrumentMetadata().physicalDetectorInfo();
   else
     return getWorkspace()->detectorInfo();
 }

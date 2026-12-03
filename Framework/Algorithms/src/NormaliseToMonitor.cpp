@@ -62,8 +62,8 @@ bool MonIDPropChanger::isEnabled(const IPropertyManager *algo) const {
 
 // method checks if other properties have changed and these changes affected
 // MonID property
-bool MonIDPropChanger::isConditionChanged(const IPropertyManager *algo, const std::string &changedPropName) const {
-  UNUSED_ARG(changedPropName);
+bool MonIDPropChanger::isConditionChanged(const IPropertyManager *algo,
+                                          [[maybe_unused]] const std::string &changedPropName) const {
   // is enabled is based on other properties:
   if (!is_enabled)
     return false;
@@ -115,7 +115,7 @@ bool MonIDPropChanger::monitorIdReader(const MatrixWorkspace_const_sptr &inputWS
     // Loop over spectra, but finish early if we find everything
     while (i < specInfo.size() && idsInWorkspace.size() < monitorIDList.size()) {
       if (specInfo.isMonitor(i))
-        idsInWorkspace.insert(specInfo.detector(i).getID());
+        idsInWorkspace.insert(specInfo.firstDetectorID(i));
       ++i;
     }
     monitorIDList = std::vector<detid_t>(idsInWorkspace.begin(), idsInWorkspace.end());
@@ -329,7 +329,7 @@ std::map<std::string, std::string> NormaliseToMonitor::validateInputs() {
       issues["MonitorWorkspaceIndex"] = "The MonitorWorkspace must contain the MonitorWorkspaceIndex.";
     }
     MatrixWorkspace_const_sptr inWS = getProperty("InputWorkspace");
-    if (monWS->getInstrument()->getName() != inWS->getInstrument()->getName()) {
+    if (monWS->getInstrumentName() != inWS->getInstrumentName()) {
       issues["MonitorWorkspace"] = "The Input and Monitor workspaces must come "
                                    "from the same instrument.";
     }
@@ -450,7 +450,7 @@ MatrixWorkspace_sptr NormaliseToMonitor::getInWSMonitorSpectrum(const MatrixWork
                                "numbers not attached to workspace");
     }
     auto specs = axis->getSpectraIndexMap();
-    if (!specs.count(monitorSpec)) {
+    if (!specs.contains(monitorSpec)) {
       throw std::runtime_error("Input workspace does not contain spectrum "
                                "number given for MonitorSpectrum");
     }

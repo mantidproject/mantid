@@ -327,10 +327,7 @@ void FunctionModel::removeDatasets(QList<int> &indices) {
 std::vector<std::string> FunctionModel::getDatasetNames() const {
   std::vector<std::string> allDatasetNames;
   for (const auto &dataset : m_datasets)
-    for (auto i = 0u; i < dataset.numberOfSpectra(); ++i) {
-      UNUSED_ARG(i);
-      allDatasetNames.emplace_back(dataset.datasetName());
-    }
+    allDatasetNames.insert(allDatasetNames.end(), dataset.numberOfSpectra(), dataset.datasetName());
   return allDatasetNames;
 }
 
@@ -476,12 +473,8 @@ void FunctionModel::setGlobal(std::string const &parameterName, bool on) {
   if (parameterName.empty())
     return;
   if (!on) {
-    auto newEnd = std::remove(m_globalParameterNames.begin(), m_globalParameterNames.end(), parameterName);
-    if (newEnd != m_globalParameterNames.end()) {
-      m_globalParameterNames.erase(newEnd, m_globalParameterNames.end());
-    }
-  } else if (std::find(m_globalParameterNames.cbegin(), m_globalParameterNames.cend(), parameterName) ==
-             m_globalParameterNames.cend()) {
+    std::erase(m_globalParameterNames, parameterName);
+  } else if (!std::ranges::contains(m_globalParameterNames, parameterName)) {
     m_globalParameterNames.emplace_back(parameterName);
   }
 }
@@ -581,13 +574,7 @@ void FunctionModel::updateParameters(const IFunction &fun) {
 
 void FunctionModel::updateGlobals() {
   auto const fun = getCurrentFunction();
-  for (auto it = m_globalParameterNames.begin(); it != m_globalParameterNames.end();) {
-    if (!fun->hasParameter(*it)) {
-      it = m_globalParameterNames.erase(it);
-    } else {
-      ++it;
-    }
-  }
+  std::erase_if(m_globalParameterNames, [&fun](const auto &name) { return !fun->hasParameter(name); });
 }
 
 void FunctionModel::setResolutionFromWorkspace(const IFunction_sptr &fun) {
@@ -615,7 +602,7 @@ void FunctionModel::setResolutionFromWorkspace(const IFunction_sptr &fun, const 
     if (comp && comp->hasParameter("resolution")) {
       auto params = comp->getNumberParameter("resolution", true);
       for (const auto &param : fun->getParameterNames()) {
-        if (param.find("FWHM") != std::string::npos) {
+        if (param.contains("FWHM")) {
           fun->setParameter(param, params[0]);
         }
       }

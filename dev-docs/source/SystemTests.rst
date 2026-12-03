@@ -42,8 +42,15 @@ The tests should be added to the ``Testing/SystemTests/tests/framework``,
 with the template result going in the ``reference`` sub-folder. It will
 then be included in the suite of tests from the following night.
 
-Alternatively, any tests relating to testing qt interfaces should be added to
-the ``Testing/SystemTests/tests/qt`` directory.
+Alternatively, a system test that needs Qt to be present - one that exercises an
+interface's presenter or model, or a workflow whose code imports ``mantidqt`` -
+should be added to the ``Testing/SystemTests/tests/qt`` directory.
+
+A test that drives an interface by *clicking its widgets* - replacing a manual test
+guide rather than checking a workflow's numbers - is not a system test at all and
+belongs in ``Testing/AutomatedUITests``. Those run weekly and report-only, so they can
+be slower and more numerous than a system test is allowed to be; see
+:ref:`AutomatedUITests`.
 
 Specifying Validation
 ---------------------
@@ -341,7 +348,7 @@ the full log.
    [100%] Built target SystemTestData
    Running tests...
    FrameworkManager-[Notice] Welcome to Mantid 3.13.20180820.2132
-   FrameworkManager-[Notice] Please cite: http://dx.doi.org/10.1016/j.nima.2014.07.029 and this release: http://dx.doi.org/10.5286/Software/Mantid
+   FrameworkManager-[Notice] Please cite: https://doi.org/10.1016/j.nima.2014.07.029 and this release: https://doi.org/10.5286/Software/Mantid
    [  0%]   1/435 : DOSTest.DOSCastepTest ............................................... (success: 0.05s)
    [  0%]   2/435 : ISISIndirectBayesTest.JumpCETest .................................... (success: 0.06s)
    [  0%]   3/435 : ISISIndirectInelastic.IRISCalibration ............................... (success: 0.03s)

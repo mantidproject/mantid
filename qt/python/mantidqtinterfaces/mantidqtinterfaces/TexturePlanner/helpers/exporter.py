@@ -15,7 +15,11 @@ from mantid.simpleapi import (
 )
 from mantid.api import AnalysisDataService as ADS
 from mantid.kernel import logger
-from Engineering.texture.texture_helper import convert_to_sscanss_frame
+from Engineering.texture.texture_helper import (
+    convert_to_sscanss_frame,
+    write_euler_orientation_info_to_log,
+    write_texture_direction_info_to_log,
+)
 from typing import TYPE_CHECKING, Generator
 
 if TYPE_CHECKING:
@@ -34,7 +38,7 @@ class OrientationExporter:
     def __init__(self, model: TexturePlannerModel):
         self._model = model
 
-    def _included(self) -> Generator[Orientation, None, None]:
+    def _included(self) -> Generator[Orientation]:
         return (o for o in self._model.orientations.values() if o.include)
 
     def output_as_sscanss(self, save_dir: str, filename: str) -> None:
@@ -59,7 +63,9 @@ class OrientationExporter:
         logger.notice(f"Orientation data written to '{save_file}' as Rotation Matrices")
 
     def output_as_euler(self, save_dir: str, filename: str) -> None:
-        axes = self._model.orientations.orientation_kwargs["Axes"]
+        # scipy reads lowercase axes as extrinsic; the planner and Eng Diff loaders compound the axes
+        # intrinsically whatever their case, so the angles must be written in that convention
+        axes = self._model.orientations.orientation_kwargs["Axes"].upper()
         senses = self._model.orientations.orientation_kwargs["Senses"].split(",")
         lines = []
         save_file = os.path.join(save_dir, filename + ".txt")
@@ -105,10 +111,15 @@ class OrientationExporter:
             f.writelines(f"{global_max / per_min}\n" for per_min in per_orientation_min)
         logger.notice(f"Transmission weighting written to '{save_file}'")
 
-    def output_as_reference_workspace(self, save_dir, filename):
+    def output_as_reference_workspace(self, save_dir: str, filename: str, save_euler: bool = False) -> None:
         ref_wsname = self._model.workspaces.WS_REFERENCE
         try:
             self._build_reference_ws(ref_wsname)
+            write_texture_direction_info_to_log(ref_wsname, self._model.effective_ax_transform, self._model.dir_names)
+            if save_euler:
+                kwargs = self._model.orientations.orientation_kwargs
+                # the Euler export writes in the upper-case (intrinsic) convention, so record that one
+                write_euler_orientation_info_to_log(ref_wsname, kwargs["Axes"].upper(), kwargs["Senses"])
             save_file = os.path.join(save_dir, filename + ".nxs")
             SaveNexus(InputWorkspace=ref_wsname, Filename=save_file)
             logger.notice(f"Reference workspace saved to '{save_file}'")
@@ -119,8 +130,7 @@ class OrientationExporter:
     def _build_reference_ws(self, ref_wsname):
         ref_ws = LoadEmptyInstrument(InstrumentName=self._model.instrument.get_instrument(), OutputWorkspace=ref_wsname)
         # Source from updated_mesh_ws (always identity goniometer) rather than wsname (which carries
-        # the current orientation R on its goniometer). copy_sample_preserving_initial_rotation keeps
-        # the baked-in initial rotation - which a plain CopySample would strip from a CSG shape - and
+        # the current orientation R on its goniometer). The copy keeps the initial rotation and
         # leaves the reference ws at an identity goniometer, i.e. already in its initial orientation
         # ready to save.
         self._model.workspaces.copy_sample_preserving_initial_rotation(self._model.workspaces.updated_mesh_ws, ref_ws)

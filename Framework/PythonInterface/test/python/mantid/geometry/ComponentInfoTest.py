@@ -9,17 +9,23 @@ import numpy as np
 from testhelpers import WorkspaceCreationHelper
 from mantid.kernel import V3D
 from mantid.kernel import Quat
-from mantid.geometry import ComponentType, CSGObject
-from mantid.simpleapi import CloneWorkspace, CreateWorkspace
+import mantid.geometry
+from mantid.geometry import ComponentInfo, ComponentType, CSGObject, ReferenceFrame
+from mantid.simpleapi import CloneWorkspace, CreateWorkspace, LoadEmptyInstrument
 
 
 class ComponentInfoTest(unittest.TestCase):
     _ws = None
+    _ws_rect = None
+    _RECT_NUM_PIXELS = 3
+    _RECT_ID_START = _RECT_NUM_PIXELS * _RECT_NUM_PIXELS  # bank1 of 1: idstart = banknum * pixels * pixels
 
     def setUp(self):
         if self.__class__._ws is None:
             self.__class__._ws = WorkspaceCreationHelper.create2DWorkspaceWithFullInstrument(2, 1, False)  # no monitors
             self.__class__._ws.getSpectrum(0).clearDetectorIDs()
+        if self.__class__._ws_rect is None:
+            self.__class__._ws_rect = WorkspaceCreationHelper.create2DWorkspaceWithRectangularInstrument(1, self._RECT_NUM_PIXELS, 1)
 
     """
     ----------------------------------------------------------------------------
@@ -28,6 +34,19 @@ class ComponentInfoTest(unittest.TestCase):
 
     The following test cases test normal usage of the exposed methods.
     """
+
+    def test_referenceFrame(self):
+        frame = self._ws.getReferenceFrame()
+        self.assertIsInstance(frame, ReferenceFrame)
+        self.assertEqual(frame.vecPointingUp(), V3D(0, 1, 0))
+        self.assertEqual(frame.vecPointingAlongBeam(), V3D(0, 0, 1))
+
+    def test_referenceFrame_is_the_instruments_own(self):
+        # POLREF's frame has Z up and X along the beam, unlike the default
+        ws = LoadEmptyInstrument(InstrumentName="POLREF", StoreInADS=False)
+        frame = ws.getReferenceFrame()
+        self.assertEqual(frame.pointingUpAxis(), "Z")
+        self.assertEqual(frame.pointingAlongBeamAxis(), "X")
 
     def test_len(self):
         """Check that there are only 6 components"""
@@ -208,6 +227,234 @@ class ComponentInfoTest(unittest.TestCase):
         # Non-detector components report a non-Detector type
         self.assertIsInstance(info.componentType(info.root()), ComponentType)
         self.assertNotEqual(info.componentType(info.root()), ComponentType.Detector)
+
+    def test_componentType_rectangular_bank(self):
+        """A RectangularDetector bank reports ComponentType.Rectangular"""
+        info = self._ws_rect.componentInfo()
+        bank_index = info.indexOfAny("bank1")
+        self.assertEqual(info.componentType(bank_index), ComponentType.Rectangular)
+
+    def test_isGridDetector(self):
+        """Only a Rectangular/Grid bank reports a pixel grid"""
+        info = self._ws_rect.componentInfo()
+        self.assertTrue(info.isGridDetector(info.indexOfAny("bank1")))
+        self.assertFalse(info.isGridDetector(info.root()))
+
+    def test_pixelGrid_accessors(self):
+        """Check the pixel counts and ID-numbering scheme reported for a real bank"""
+        info = self._ws_rect.componentInfo()
+        bank_index = info.indexOfAny("bank1")
+        self.assertEqual(info.pixelGridNX(bank_index), self._RECT_NUM_PIXELS)
+        self.assertEqual(info.pixelGridNY(bank_index), self._RECT_NUM_PIXELS)
+        self.assertEqual(info.pixelGridIdStart(bank_index), self._RECT_ID_START)
+        self.assertEqual(info.pixelGridMinDetectorID(bank_index), self._RECT_ID_START)
+        self.assertEqual(info.pixelGridMaxDetectorID(bank_index), self._RECT_ID_START + self._RECT_NUM_PIXELS * self._RECT_NUM_PIXELS - 1)
+        self.assertIsInstance(info.pixelGridXStart(bank_index), float)
+        self.assertIsInstance(info.pixelGridYStart(bank_index), float)
+        self.assertIsInstance(info.pixelGridXStep(bank_index), float)
+        self.assertIsInstance(info.pixelGridYStep(bank_index), float)
+        fill_order = info.pixelGridIdFillOrder(bank_index)
+        self.assertIsInstance(fill_order, str)
+        self.assertEqual(sorted(fill_order), ["x", "y", "z"])
+
+    def test_pixelGrid_accessors_non_bank_raises(self):
+        """A component that is not a Rectangular/Grid bank has no pixel grid"""
+        info = self._ws_rect.componentInfo()
+        for accessor in (info.pixelGridNX, info.pixelGridIdStep, info.pixelGridXStep, info.pixelGridIdFillOrder):
+            with self.assertRaises(RuntimeError):
+                accessor(info.root())
+
+    def test_pixelGridComponent_no_longer_exposed(self):
+        """The Beamline aggregate is an implementation detail, not part of the Python API"""
+        self.assertFalse(hasattr(self._ws_rect.componentInfo(), "pixelGridComponent"))
+        self.assertFalse(hasattr(mantid.geometry, "PixelGridComponent"))
+
+    def test_detectorIndexAtXYZ(self):
+        """Every (x, y) in the bank resolves to a distinct detector, matching the bank's own detector set"""
+        ws = self._ws_rect
+        info = ws.componentInfo()
+        det_info = ws.detectorInfo()
+        bank_index = info.indexOfAny("bank1")
+
+        # (0, 0) always maps to the bank's first ID, regardless of fill order
+        index00 = info.detectorIndexAtXYZ(bank_index, 0, 0, 0)
+        self.assertEqual(det_info.detid(index00), info.pixelGridIdStart(bank_index))
+
+        found_indices = set()
+        for x in range(info.pixelGridNX(bank_index)):
+            for y in range(info.pixelGridNY(bank_index)):
+                index = info.detectorIndexAtXYZ(bank_index, x, y, 0)
+                self.assertTrue(info.isDetector(index))
+                found_indices.add(index)
+        self.assertEqual(found_indices, set(info.detectorsInSubtree(bank_index).tolist()))
+
+    def test_detectorIndexAtXYZ_extreme(self):
+        info = self._ws_rect.componentInfo()
+        bank_index = info.indexOfAny("bank1")
+        with self.assertRaises(IndexError):
+            info.detectorIndexAtXYZ(bank_index, self._RECT_NUM_PIXELS, 0, 0)
+        with self.assertRaises(IndexError):
+            info.detectorIndexAtXYZ(bank_index, 0, self._RECT_NUM_PIXELS, 0)
+
+    """
+    ----------------------------------------------------------------------------
+    Named parameters
+    ----------------------------------------------------------------------------
+    """
+
+    def test_fullName(self):
+        info = self._ws.componentInfo()
+        root = info.root()
+        self.assertEqual(info.fullName(root), info.name(root))
+        child = int(info.children(root)[0])
+        self.assertEqual(info.fullName(child), info.name(root) + "/" + info.name(child))
+
+    def test_indexOfFullName(self):
+        info = self._ws.componentInfo()
+        for index in (info.root(), int(info.children(info.root())[0])):
+            self.assertEqual(info.indexOfFullName(info.fullName(index)), index)
+
+    def test_indexOfFullName_unknown_name_returns_invalidIndex(self):
+        info = self._ws.componentInfo()
+        self.assertEqual(info.indexOfFullName("not/a/component"), ComponentInfo.invalidIndex)
+
+    def test_parameters_are_unset_by_default(self):
+        info = self._ws.componentInfo()
+        self.assertFalse(info.hasParameter("a-double"))
+        self.assertEqual(len(info.getNumberParameter("a-double")), 0)
+        self.assertEqual(info.getParameterType("a-double"), "")
+
+    def test_addDouble_and_read_back(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        ws.componentInfo().addDouble("a-double", 1.25)
+        info = ws.componentInfo()
+        self.assertTrue(info.hasParameter("a-double"))
+        self.assertEqual(info.getNumberParameter("a-double")[0], 1.25)
+        self.assertEqual(info.getParameterType("a-double"), "double")
+
+    def test_addInt_addBool_addString(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        mutable = ws.componentInfo()
+        mutable.addInt("an-int", 7)
+        mutable.addBool("a-bool", True)
+        mutable.addString("a-string", "hello")
+        info = ws.componentInfo()
+        self.assertEqual(info.getIntParameter("an-int")[0], 7)
+        self.assertEqual(info.getBoolParameter("a-bool")[0], True)
+        self.assertEqual(info.getStringParameter("a-string")[0], "hello")
+        self.assertEqual(info.getParameterType("an-int"), "int")
+        self.assertEqual(info.getParameterType("a-bool"), "bool")
+        self.assertEqual(info.getParameterType("a-string"), "string")
+
+    def test_addV3D_and_addQuat(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        mutable = ws.componentInfo()
+        mutable.addV3D("a-v3d", V3D(1, 2, 3))
+        mutable.addQuat("a-quat", Quat(1, 0, 0, 0))
+        info = ws.componentInfo()
+        self.assertEqual(info.getParameterType("a-v3d"), "V3D")
+        self.assertEqual(info.getParameterType("a-quat"), "Quat")
+        self.assertEqual(info.getPositionParameter("a-v3d")[0], V3D(1, 2, 3))
+        self.assertEqual(info.getRotationParameter("a-quat")[0], Quat(1, 0, 0, 0))
+        self.assertEqual(len(info.getPositionParameter("not-set")), 0)
+
+    def test_getParameterAsString(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        ws.componentInfo().addInt("an-int", 7)
+        info = ws.componentInfo()
+        self.assertEqual(info.getParameterAsString("an-int"), "7")
+        self.assertEqual(info.getParameterAsString("not-set"), "")
+
+    def test_getParameterVisible(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        ws.componentInfo().addDouble("shown", 1.0)
+        ws.componentInfo().addParameter("double", "hidden", "1.0", visible="false")
+        info = ws.componentInfo()
+        self.assertTrue(info.getParameterVisible("shown"))
+        self.assertFalse(info.getParameterVisible("hidden"))
+        self.assertFalse(info.getParameterVisible("not-set"))
+
+    def test_parameter_descriptions(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        ws.componentInfo().addDouble("described", 1.0, description="Short. And long.")
+        info = ws.componentInfo()
+        self.assertEqual(info.getParamDescription("described"), "Short. And long.")
+        self.assertEqual(info.getParamShortDescription("described"), "Short.")
+        self.assertEqual(info.getParamDescription("not-set"), "")
+
+    def test_setDescription_and_getDescription(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        root = ws.componentInfo().root()
+        child = int(ws.componentInfo().children(root)[0])
+        self.assertEqual(ws.componentInfo().getDescription(), "")
+        ws.componentInfo().setDescription("The instrument. It is described.")
+        ws.componentInfo().setDescription("A child.", child)
+        info = ws.componentInfo()
+        self.assertEqual(info.getDescription(root), "The instrument. It is described.")
+        self.assertEqual(info.getShortDescription(), "The instrument.")
+        self.assertEqual(info.getDescription(child), "A child.")
+
+    def test_addParameter_takes_the_value_as_a_string(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        ws.componentInfo().addParameter("string", "a-string", "hello")
+        self.assertEqual(ws.componentInfo().getStringParameter("a-string")[0], "hello")
+
+    def test_index_defaults_to_the_root_component(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        root = ws.componentInfo().root()
+        # Written without an index, read back with an explicit one, and the other way round.
+        ws.componentInfo().addDouble("a-double", 1.25)
+        ws.componentInfo().addDouble("another-double", 2.5, root)
+        info = ws.componentInfo()
+        self.assertEqual(info.getNumberParameter("a-double", root)[0], 1.25)
+        self.assertEqual(info.getNumberParameter("another-double")[0], 2.5)
+        self.assertEqual(set(info.getParameterNames()), set(info.getParameterNames(root)))
+
+    def test_index_must_be_a_component_index_or_None(self):
+        info = self._ws.componentInfo()
+        self.assertRaises(TypeError, info.getNumberParameter, "a-double", "not-an-index")
+
+    def test_lookups_are_recursive_by_default(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        root = ws.componentInfo().root()
+        ws.componentInfo().addDouble("a-double", 1.25)
+        info = ws.componentInfo()
+        child = int(info.children(root)[0])
+        self.assertTrue(info.hasParameter("a-double", child))
+        self.assertEqual(info.getNumberParameter("a-double", child)[0], 1.25)
+        self.assertFalse(info.hasParameter("a-double", child, False))
+        self.assertEqual(len(info.getNumberParameter("a-double", child, False)), 0)
+
+    def test_getParameterNames(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        mutable = ws.componentInfo()
+        root = ws.componentInfo().root()
+        child = int(ws.componentInfo().children(root)[0])
+        mutable.addDouble("on-root", 1.0)
+        mutable.addDouble("on-child", 2.0, child)
+        info = ws.componentInfo()
+        self.assertEqual(set(info.getParameterNames(child, False)), {"on-child"})
+        self.assertEqual(set(info.getParameterNames(child)), {"on-child", "on-root"})
+
+    def test_clearParameter(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        ws.componentInfo().addDouble("a-double", 1.25)
+        self.assertTrue(ws.componentInfo().hasParameter("a-double"))
+        ws.componentInfo().clearParameter("a-double")
+        self.assertFalse(ws.componentInfo().hasParameter("a-double"))
+
+    def test_addFittingParameter_and_getFittingParameter(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        ws.componentInfo().addFittingParameter("TestFitParam", "TestFunction", "3.5 , TestFunction , TestFitParam")
+        info = ws.componentInfo()
+        self.assertEqual(info.getParameterType("TestFitParam"), "fitting")
+        self.assertEqual(info.getFittingParameter("TestFitParam", 1.0), 3.5)
+
+    def test_getFittingParameter_raises_for_a_non_fitting_parameter(self):
+        ws = CloneWorkspace(self._ws, StoreInADS=False)
+        ws.componentInfo().addDouble("a-double", 1.25)
+        with self.assertRaises(RuntimeError):
+            ws.componentInfo().getFittingParameter("a-double", 1.0)
 
     def test_getMemorySize(self):
         info = self._ws.componentInfo()
@@ -619,6 +866,39 @@ class ComponentInfoTest(unittest.TestCase):
             continue
         # All component indices expected including self
         self.assertTrue(np.array_equal(root.componentsInSubtree, np.array([0, 1, 2, 3, 4, 5], dtype="uint64")))
+
+    def test_pixel_grid_xy_size(self):
+        info = self._ws_rect.componentInfo()
+
+        # check that the method fails on non-grid detectors
+        source = info.source()
+        with self.assertRaises(RuntimeError):
+            info.pixelGridXSize(source)
+        with self.assertRaises(RuntimeError):
+            info.pixelGridYSize(source)
+
+        # now try it on the grid detector bank
+        bank_index = info.indexOfAny("bank1")
+        sizeX = self._RECT_NUM_PIXELS * 0.008  # Each pixel is 8 mm in size, in WorkspaceCreationHelper
+        sizeY = self._RECT_NUM_PIXELS * 0.008  # Each pixel is 8 mm in size, in WorkspaceCreationHelper
+        self.assertEqual(info.pixelGridXSize(bank_index), sizeX)
+        self.assertEqual(info.pixelGridYSize(bank_index), sizeY)
+
+    def test_pixel_grid_xy_size_parametrized(self):
+        info = CloneWorkspace(self._ws_rect, StoreInADS=False).componentInfo()
+        bank_index = info.indexOfAny("bank1")
+
+        # add this parameter to the bank to rescale it
+        SCALE = 0.5
+        info.addDouble("scalex", SCALE, bank_index)
+        info.addDouble("scaley", SCALE, bank_index)
+
+        # now check it scaled
+        scaledSizeX = self._RECT_NUM_PIXELS * 0.008 * SCALE  # Each pixel is 8 mm in size, in WorkspaceCreationHelper
+        scaledSizeY = self._RECT_NUM_PIXELS * 0.008 * SCALE  # Each pixel is 8 mm in size, in WorkspaceCreationHelper
+
+        self.assertEqual(info.pixelGridXSize(bank_index), scaledSizeX)
+        self.assertEqual(info.pixelGridYSize(bank_index), scaledSizeY)
 
 
 if __name__ == "__main__":

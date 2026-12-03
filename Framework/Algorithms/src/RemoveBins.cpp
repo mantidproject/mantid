@@ -49,10 +49,10 @@ void RemoveBins::init() {
   std::vector<std::string> units = UnitFactory::Instance().getKeys();
 
   // remove some known units that will not work
-  units.erase(std::remove(units.begin(), units.end(), "Empty"), units.end());
-  units.erase(std::remove(units.begin(), units.end(), "Label"), units.end());
-  units.erase(std::remove(units.begin(), units.end(), "Time"), units.end());
-  units.erase(std::remove(units.begin(), units.end(), "Degrees"), units.end());
+  std::erase(units, "Empty");
+  std::erase(units, "Label");
+  std::erase(units, "Time");
+  std::erase(units, "Degrees");
 
   // add a default do nothing value
   units.insert(units.begin(), "AsInput");
@@ -254,11 +254,11 @@ void RemoveBins::transformRangeUnit(const int index, double &startX, double &end
     Kernel::UnitParametersMap pmap{};
     m_spectrumInfo->getDetectorValues(*m_rangeUnit, *inputUnit, Kernel::DeltaEMode::Elastic, false, index, pmap);
     double l2 = 0.;
-    if (pmap.find(UnitParams::l2) != pmap.end()) {
+    if (pmap.contains(UnitParams::l2)) {
       l2 = pmap[UnitParams::l2];
     }
     double theta = 0.;
-    if (pmap.find(UnitParams::twoTheta) != pmap.end()) {
+    if (pmap.contains(UnitParams::twoTheta)) {
       l2 = pmap[UnitParams::twoTheta];
     }
     g_log.debug() << "Detector for index " << index << " has L1+L2=" << l1 + l2 << " & 2theta= " << theta << '\n';

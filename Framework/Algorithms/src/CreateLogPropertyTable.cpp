@@ -17,7 +17,7 @@
 #include "MantidKernel/MandatoryValidator.h"
 #include "MantidKernel/VisibleWhenProperty.h"
 
-#include "boost/shared_ptr.hpp"
+#include <memory>
 
 #include <algorithm>
 #include <cassert>
@@ -126,7 +126,7 @@ void CreateLogPropertyTable::exec() {
       Property const *prop = matrixWs->run().getProperty(propName);
       std::stringstream propValue;
 
-      if (prop->type().find("TimeValue") != std::string::npos) {
+      if (prop->type().contains("TimeValue")) {
         propValue << matrixWs->run().getLogAsSingleValue(propName, timeSeriesStat);
       } else {
         propValue << prop->value();

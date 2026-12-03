@@ -144,23 +144,27 @@ class SANSMask(PythonAlgorithm):
             return
 
         instrument = workspace.getInstrument()
+        component_info = workspace.componentInfo()
 
         if facility.upper() == "HFIR":
             ids = []
             # Get the default from the parameters file
             if component_name is None or component_name == "":
-                component_name = instrument.getStringParameter("detector-name")[0]
+                component_name = component_info.getStringParameter("detector-name")[0]
             component = instrument.getComponentByName(component_name)
             if component.type() == "RectangularDetector":
+                bank_index = component_info.indexOfAny(component_name)
+                id_start = component_info.pixelGridIdStart(bank_index)
+                id_step = component_info.pixelGridIdStep(bank_index)
                 # id's at the bottom on every pixel
                 ids_at_the_bottom = list(
                     range(
-                        side_to_mask * component.idstep() + component.idstart(),
-                        component.idstart() + component.idstep() * component.nelements(),
-                        component.idstep() * 2,
+                        side_to_mask * id_step + id_start,
+                        id_start + id_step * component_info.pixelGridNX(bank_index),
+                        id_step * 2,
                     )
                 )
-                ids = [list(range(i, i + component.idstep())) for i in ids_at_the_bottom]
+                ids = [list(range(i, i + id_step)) for i in ids_at_the_bottom]
                 ids = [item for sublist in ids for item in sublist]  # flat list
             elif component.type() == "CompAssembly" or component.type() == "ObjCompAssembly" or component.type() == "DetectorComponent":
                 number_of_tubes = component.nelements()
@@ -172,12 +176,12 @@ class SANSMask(PythonAlgorithm):
                 return
             self._mask_ids(list(ids), workspace)
         else:  # I'm at SNS
-            if not instrument.hasParameter("number-of-x-pixels") and not workspace.getInstrument().hasParameter("number-of-y-pixels"):
+            if not component_info.hasParameter("number-of-x-pixels") and not component_info.hasParameter("number-of-y-pixels"):
                 Logger("SANSMask").error("Could not find number of pixels: skipping side masking")
                 return
 
-            nx = int(workspace.getInstrument().getNumberParameter("number-of-x-pixels")[0])
-            ny = int(workspace.getInstrument().getNumberParameter("number-of-y-pixels")[0])
+            nx = int(component_info.getNumberParameter("number-of-x-pixels")[0])
+            ny = int(component_info.getNumberParameter("number-of-y-pixels")[0])
             id_side = []
 
             for iy in range(ny):
@@ -199,9 +203,11 @@ class SANSMask(PythonAlgorithm):
 
         masked_detectors = []
         if component.type() == "RectangularDetector":
-            id_min = component.minDetectorID()
-            id_max = component.maxDetectorID()
-            masked_detectors = list(range(id_min, id_max + 1))
+            component_info = workspace.componentInfo()
+            bank_index = component_info.indexOfAny(component_name)
+            masked_detectors = list(
+                range(component_info.pixelGridMinDetectorID(bank_index), component_info.pixelGridMaxDetectorID(bank_index) + 1)
+            )
         elif component.type() == "CompAssembly" or component.type() == "ObjCompAssembly" or component.type() == "DetectorComponent":
             ids_gen = self.__get_ids_for_assembly(component)
             masked_detectors = list(ids_gen)

@@ -7,8 +7,10 @@
 import base64
 import json
 import os
+import signal
 import zlib
 from typing import Optional
+from sys import platform
 
 from mantid.kernel import ConfigService, ErrorReporter, Logger, UsageService
 from mantid.kernel.environment import is_linux
@@ -29,7 +31,7 @@ class ErrorReporterPresenter(object):
         """
         self.error_log = Logger("errorreports")
         self._view = view
-        self._exit_code = exit_code
+        self._exit_code = self._get_exit_code_description(exit_code)
         self._application = application
         self._traceback = traceback or ""
         self._cpp_traces = b""
@@ -53,16 +55,21 @@ class ErrorReporterPresenter(object):
 
     def do_not_share(self, continue_working=True, remember_contact_info=False, name="", email=""):
         self.error_log.notice("No information shared")
+        self._manage_remember_me_setting(remember_contact_info, name, email)
         self._handle_exit(continue_working)
         return -1
 
     def _manage_remember_me_setting(self, remember_contact_info=False, name: str = "", email: str = "") -> None:
-        """Store changed contact information after a report is shared with `Remember Me` selected."""
-        if not remember_contact_info:
-            return
+        """
+        Store changed contact information locally when `Remember Me` is selected, or clear it when it is not.
+        This information is never shared if the button `Don't share any information` is clicked.
+        """
+        if remember_contact_info:
+            name = name.strip()
+            email = email.strip()
+        else:
+            name = email = ""
 
-        name = name.strip()
-        email = email.strip()
         name_changed = name != self._saved_name
         email_changed = email != self._saved_email
         if not name_changed and not email_changed:
@@ -136,6 +143,20 @@ class ErrorReporterPresenter(object):
             self.error_log.error("Failed to send error report http request returned status {}".format(status))
 
         return status
+
+    @staticmethod
+    def _get_exit_code_description(exit_code):
+        if not exit_code:
+            return exit_code
+
+        parsed_exit_code = int(exit_code)
+        if parsed_exit_code < 0 or (platform == "win32" and parsed_exit_code in signal.Signals):
+            try:
+                interpreted_signal = signal.Signals(abs(parsed_exit_code))
+            except ValueError:
+                return exit_code
+            return f"{exit_code} ({interpreted_signal.name})"
+        return exit_code
 
     def _cut_down_stacktrace(self):
         # server has a max size for the stack trace, if exceeded will cause an error

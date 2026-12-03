@@ -27,17 +27,10 @@ Mantid::Kernel::Logger g_log("ExternalPlotter");
 
 auto constexpr ERROR_CAPSIZE = 3;
 
-template <typename BeginIter, typename Iterable>
-void removeFromIterable(BeginIter const &beginIter, Iterable &iterable) {
-  iterable.erase(beginIter, iterable.end());
-}
-
 std::vector<std::string> splitStringBy(std::string const &str, std::string const &delimiter) {
   std::vector<std::string> subStrings;
   boost::split(subStrings, str, boost::is_any_of(delimiter));
-  removeFromIterable(std::remove_if(subStrings.begin(), subStrings.end(),
-                                    [](std::string const &subString) { return subString.empty(); }),
-                     subStrings);
+  std::erase_if(subStrings, [](std::string const &subString) { return subString.empty(); });
   return subStrings;
 }
 

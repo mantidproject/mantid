@@ -19,7 +19,8 @@ namespace Mantid {
 
 namespace API {
 class Sample;
-}
+class SpectrumInfo;
+} // namespace API
 namespace Geometry {
 class IDetector;
 class IObject;
@@ -99,6 +100,7 @@ protected:
 
   API::MatrixWorkspace_sptr m_inputWS;         ///< A pointer to the input workspace
   const Geometry::IObject *m_sampleObject;     ///< Local cache of sample object.
+  Geometry::IObject_sptr m_labFrameShape;      ///< Owns the lab-frame shape m_sampleObject points at, if any
   Kernel::V3D m_beamDirection;                 ///< The direction of the beam.
   std::vector<double> m_L1s,                   ///< Cached L1 distances
       m_elementVolumes;                        ///< Cached element volumes
@@ -115,7 +117,7 @@ private:
 
   void retrieveBaseProperties();
   void constructSample(API::Sample &sample);
-  void calculateDistances(const Geometry::IDetector &detector, std::vector<double> &L2s) const;
+  void calculateDistances(const API::SpectrumInfo &spectrumInfo, const size_t index, std::vector<double> &L2s) const;
   inline double doIntegration(const double linearCoefAbs, const std::vector<double> &L2s, const size_t startIndex,
                               const size_t endIndex) const;
   inline double doIntegration(const double linearCoefAbsL1, const double linearCoefAbsL2,

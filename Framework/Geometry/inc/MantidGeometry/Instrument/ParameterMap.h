@@ -11,21 +11,21 @@
 #include "MantidGeometry/IDTypes.h" //For specnum_t
 #include "MantidGeometry/IDetector.h"
 #include "MantidGeometry/Instrument/Parameter.h"
+#include "MantidGeometry/Instrument/ParameterInfo.h"
 
-#include "tbb/concurrent_unordered_map.h"
-
+#include <cstddef>
 #include <memory>
 #include <typeinfo>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace Mantid {
-namespace Kernel {
-template <class KEYTYPE, class VALUETYPE> class Cache;
-}
 namespace Geometry {
 class ComponentInfo;
 class DetectorInfo;
 class Instrument;
+class InstrumentMetadata;
 
 /** @class ParameterMap ParameterMap.h
 
@@ -37,26 +37,21 @@ class Instrument;
   @date 2/12/2008
 */
 /// Parameter map iterator typedef
-using component_map_it = tbb::concurrent_unordered_multimap<ComponentID, std::shared_ptr<Parameter>>::iterator;
-using component_map_cit = tbb::concurrent_unordered_multimap<ComponentID, std::shared_ptr<Parameter>>::const_iterator;
 
 class MANTID_GEOMETRY_DLL ParameterMap {
 public:
-  /// Parameter map typedef
-  using pmap = tbb::concurrent_unordered_multimap<ComponentID, std::shared_ptr<Parameter>>;
-  /// Parameter map iterator typedef
-  using pmap_it = tbb::concurrent_unordered_multimap<ComponentID, std::shared_ptr<Parameter>>::iterator;
-  /// Parameter map iterator typedef
-  using pmap_cit = tbb::concurrent_unordered_multimap<ComponentID, std::shared_ptr<Parameter>>::const_iterator;
+  /// A stored parameter together with the component index of the component it belongs to.
+  using Entry = std::pair<size_t, std::shared_ptr<Parameter>>;
+
   /// Default constructor
   ParameterMap();
   /// Const constructor
   ParameterMap(const ParameterMap &other);
   ~ParameterMap();
   /// Returns true if the map is empty, false otherwise
-  inline bool empty() const { return m_map.empty(); }
+  inline bool empty() const { return m_parameterInfo->empty(); }
   /// Return the size of the map
-  inline int size() const { return static_cast<int>(m_map.size()); }
+  inline int size() const { return static_cast<int>(m_parameterInfo->size()); }
   /// Get the footprint in memory in bytes.
   size_t getMemorySize() const;
   /// Return string to be used in the map
@@ -86,14 +81,15 @@ public:
 
   /// Clears the map
   inline void clear() {
-    m_map.clear();
-    clearPositionSensitiveCaches();
+    // The translation tables are kept: they describe the instrument, not the parameters, and an
+    // attached map shares its index domain with ComponentInfo, which may still write by index.
+    m_parameterInfo->clear();
   }
-  /// method swaps two parameter maps contents  each other. All caches contents
-  /// is nullified (TO DO: it can be efficiently swapped too)
+  /// method swaps two parameter maps contents  each other
   void swap(ParameterMap &other) {
-    m_map.swap(other.m_map);
-    clearPositionSensitiveCaches();
+    // The index domain must travel with the store: an index is meaningless without it.
+    m_parameterInfo.swap(other.m_parameterInfo);
+    std::swap(m_domain, other.m_domain);
   }
   /// Clear any parameters with the given name
   void clearParametersByName(const std::string &name);
@@ -139,6 +135,23 @@ public:
   void addFittingParameter(const IComponent *comp, const std::string &name, const std::string &fittingFunction,
                            const std::string &value, const std::string *const pDescription = nullptr,
                            const std::string &pVisible = "true");
+
+  /** @name Index-addressed mutators
+   *
+   * The same operations addressed by component index instead of by a legacy component pointer,
+   * for callers that already hold an index. These are the primary implementations; the
+   * pointer-based overloads above translate and delegate to them. A componentIndex of
+   * ComponentInfo::invalidIndex is ignored, so a caller whose lookup failed need not branch. A detached map, which
+   * has no component indices, throws std::logic_error. */
+  //@{
+  void add(const std::string &type, const size_t componentIndex, const std::string &name, const std::string &value,
+           const std::string *const pDescription = nullptr, const std::string &pVisible = "true");
+  void add(const size_t componentIndex, const std::shared_ptr<Parameter> &par,
+           const std::string *const pDescription = nullptr);
+  void addFittingParameter(const size_t componentIndex, const std::string &name, const std::string &fittingFunction,
+                           const std::string &value, const std::string *const pDescription = nullptr,
+                           const std::string &pVisible = "true");
+  //@}
 
   /** @name Helper methods for adding and updating parameter types  */
   /// Create or adjust "pos" parameter for a component
@@ -219,13 +232,14 @@ public:
    */
   template <class T> std::vector<T> getType(const std::string &compName, const std::string &name) const {
     std::vector<T> retval;
-
-    pmap_cit it;
-    for (it = m_map.begin(); it != m_map.end(); ++it) {
-      if (compName == it->first->getName()) {
-        std::shared_ptr<Parameter> param = get(it->first, name);
-        if (param)
+    // Iterate every component with parameters because the match is on component name rather than key
+    for (auto const &[index, parameters] : *m_parameterInfo) {
+      static_cast<void>(parameters);
+      if (compName == componentName(index)) {
+        std::shared_ptr<Parameter> const param = m_parameterInfo->get(index, name);
+        if (param) {
           retval.emplace_back(param->value<T>());
+        }
       }
     }
     return retval;
@@ -267,19 +281,14 @@ public:
   std::set<std::string> names(const IComponent *comp) const;
   /// Returns a string with all component names, parameter names and values
   std::string asString() const;
+  /// Returns the same for the given parameters, naming their components from the given layers
+  static std::string asString(const std::vector<Entry> &entries, const ComponentInfo &componentInfo,
+                              const DetectorInfo &detectorInfo);
+  /// Returns the asString() entry for one parameter of a component, given as "detID:<id>" or by full name
+  static std::string asStringEntry(const std::string &component, const Parameter &parameter);
 
-  /// Clears the location, rotation & bounding box caches
-  void clearPositionSensitiveCaches();
-  /// Sets a cached location on the location cache
-  void setCachedLocation(const IComponent *comp, const Kernel::V3D &location) const;
-  /// Attempts to retrieve a location from the location cache
-  bool getCachedLocation(const IComponent *comp, Kernel::V3D &location) const;
-  /// Sets a cached rotation on the rotation cache
-  void setCachedRotation(const IComponent *comp, const Kernel::Quat &rotation) const;
-  /// Attempts to retrieve a rotation from the rotation cache
-  bool getCachedRotation(const IComponent *comp, Kernel::Quat &rotation) const;
-  /// Persist a representation of the Parameter map to the open Nexus file
-  void saveNexus(Nexus::File *file, const std::string &group) const;
+  /// Persist a representation of a Parameter map, as given by asString(), to the open Nexus file
+  static void saveNexus(Nexus::File *file, const std::string &group, const std::string &contents);
   /// Copy pairs (oldComp->id,Parameter) to the m_map assigning the new
   /// newComp->id
   void copyFromParameterMap(const IComponent *oldComp, const IComponent *newComp, const ParameterMap *oldPMap);
@@ -289,12 +298,9 @@ public:
   /// adds a parameter filename that has been loaded
   void addParameterFilename(const std::string &filename);
 
-  /// access iterators. begin;
-  pmap_it begin() { return m_map.begin(); }
-  pmap_cit begin() const { return m_map.begin(); }
-  /// access iterators. end;
-  pmap_it end() { return m_map.end(); }
-  pmap_cit end() const { return m_map.end(); }
+  /** Every stored parameter with its component's index in the instrument this map belongs to, in
+   * component-index order. A detached map has none. */
+  std::vector<Entry> entries() const;
 
   bool hasDetectorInfo(const Instrument *instrument) const;
   bool hasComponentInfo(const Instrument *instrument) const;
@@ -302,10 +308,36 @@ public:
   Geometry::DetectorInfo &mutableDetectorInfo();
   const Geometry::ComponentInfo &componentInfo() const;
   Geometry::ComponentInfo &mutableComponentInfo();
-  size_t detectorIndex(const detid_t detID) const;
-  size_t componentIndex(const Geometry::ComponentID componentId) const;
-  const std::vector<Geometry::ComponentID> &componentIds() const;
+  Geometry::InstrumentMetadata const &instrumentMetadata() const;
   void setInstrument(const Instrument *instrument);
+
+  /** Rebuild the 2.0 layers for a map that was copy-constructed from `source`.
+   *
+   * The copy constructor deliberately leaves them null; ExperimentInfo calls this after
+   * copying, because it is the owner and the only caller that needs them. A map whose
+   * instrument is not set is left alone. */
+  void rebuildBeamlineFrom(const ParameterMap &source);
+
+  /** @name Shared ownership of the 2.0 layers, for ExperimentInfo only.
+   *
+   * ExperimentInfo takes co-ownership of whatever setInstrument() built, so that it can serve
+   * componentInfo()/detectorInfo()/instrumentMetadata() directly instead of reaching through
+   * this map. Null before setInstrument() has run. */
+  //@{
+  /// The parameter store this map owns. Instrument::makeWrappers() installs it into a freshly
+  /// cloned ComponentInfo, so that the clone reads this map's parameters rather than the ones
+  /// belonging to whichever ComponentInfo it was cloned from.
+  const std::shared_ptr<ParameterInfo> &sharedParameterInfo() const { return m_parameterInfo; }
+  const std::shared_ptr<Geometry::ComponentInfo> &sharedComponentInfo() const { return m_componentInfo; }
+  const std::shared_ptr<Geometry::DetectorInfo> &sharedDetectorInfo() const { return m_detectorInfo; }
+  const std::shared_ptr<Geometry::InstrumentMetadata> &sharedInstrumentMetadata() const { return m_instrumentMetadata; }
+  //@}
+
+  /** Attach this map to the component indices of an unparametrized instrument and return its store. A map
+   * already attached to this instrument is left as it is. Any other map starts with an empty store: a detached
+   * map holds no parameters, and one attached to another instrument has none for this one, whose components are
+   * all its own. */
+  std::shared_ptr<ParameterInfo> rekey(const Instrument &domain);
 
 private:
   std::shared_ptr<Parameter> create(const std::string &className, const std::string &name,
@@ -313,31 +345,46 @@ private:
 
   /// Assignment operator
   ParameterMap &operator=(ParameterMap *rhs);
-  /// internal function to get position of the parameter in the parameter map
-  component_map_it positionOf(const IComponent *comp, const char *name, const char *type);
-  /// const version of the internal function to get position of the parameter in
-  /// the parameter map
-  component_map_cit positionOf(const IComponent *comp, const char *name, const char *type) const;
+  /// Builds m_instrumentMetadata from m_instrument. Requires m_instrument to be set.
+  void buildInstrumentMetadata();
+  /// Copies m_instrument's logfile parameters into the store. Requires the beamline to be built.
+  void seedLogfileParameters();
   /// calculate relative error for use in diff
   bool relErr(double x1, double x2, double errorVal) const;
+
+  /// Index for a component, or ComponentInfo::invalidIndex if it is not in this map's instrument, which a detached
+  /// map does not have.
+  size_t indexOf(const IComponent *comp) const;
+  /// As indexOf(), but throws for a detached map, or a component outside the index domain.
+  size_t indexForWrite(const IComponent *comp);
+  /// The name of the component with this store index
+  std::string componentName(const size_t index) const;
+  /// The full name of the component with this store index
+  std::string componentFullName(const size_t index) const;
 
   /// internal list of parameter files loaded
   std::vector<std::string> m_parameterFileNames;
 
-  /// internal parameter map instance
-  pmap m_map;
-  /// internal cache map instance for cached position values
-  std::unique_ptr<Kernel::Cache<const ComponentID, Kernel::V3D>> m_cacheLocMap;
-  /// internal cache map instance for cached rotation values
-  std::unique_ptr<Kernel::Cache<const ComponentID, Kernel::Quat>> m_cacheRotMap;
+  /** The parameter store, owner of the parameter info*/
+  std::shared_ptr<ParameterInfo> m_parameterInfo;
 
-  /// Pointer to the DetectorInfo wrapper. NULL unless the instrument is
-  /// associated with an ExperimentInfo object.
-  std::unique_ptr<Geometry::DetectorInfo> m_detectorInfo;
+  /** The index domain: the unparametrized instrument this map is attached to. Within it, a component's
+   * store index is its component index. Null for a detached map, which cannot be written to. */
+  const Instrument *m_domain{nullptr};
 
-  /// Pointer to the ComponentInfo wrapper. NULL unless the instrument is
-  /// associated with an ExperimentInfo object.
-  std::unique_ptr<Geometry::ComponentInfo> m_componentInfo;
+  /** The 2.0 instrument layers, co-owned with the ExperimentInfo that built them.
+   *
+   * ExperimentInfo is the primary owner and serves its own accessors from its copies of these
+   * pointers rather than reaching through this map. They are co-owned here, rather than merely
+   * pointed at, because a parametrized legacy Component reaches ComponentInfo ONLY through its
+   * ParameterMap (Component::getPos() -> m_map->componentInfo().position(index())), and
+   * ExperimentInfo::getInstrument() hands out parametrized instruments that share this map and
+   * may outlive the ExperimentInfo. Shared ownership is what keeps those from dangling.
+   *
+   * All NULL unless the instrument is associated with an ExperimentInfo object. */
+  std::shared_ptr<Geometry::DetectorInfo> m_detectorInfo;
+  std::shared_ptr<Geometry::ComponentInfo> m_componentInfo;
+  std::shared_ptr<Geometry::InstrumentMetadata> m_instrumentMetadata;
 
   /// Pointer to the owning instrument for translating detector IDs into
   /// detector indices when accessing the DetectorInfo object. If the workspace

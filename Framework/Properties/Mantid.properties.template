@@ -53,6 +53,7 @@ UpdateInstrumentDefinitions.URL = https://api.github.com/repos/mantidproject/man
 CheckMantidVersion.OnStartup = @CHECK_FOR_NEW_MANTID_VERSION@
 CheckMantidVersion.GitHubReleaseURL = https://api.github.com/repos/mantidproject/mantid/releases/latest
 CheckMantidVersion.DownloadURL = https://download.mantidproject.org
+CheckMantidVersion.NotifyUpdateOnStartup = 1
 
 # Whether to report usage statistics back to central server
 usagereports.enabled = @ENABLE_USAGE_REPORTS@
@@ -176,6 +177,9 @@ logging.formatters.f1.class = PatternFormatter
 logging.formatters.f1.pattern = @CONSOLEPATTERN@
 logging.formatters.f1.times = local
 
+# maximum number of messages PythonLoggingChannel queues for Python (0 means unlimited)
+logging.python.queueSize = 10000
+
 workspace.sendto.SansView.arguments=[file]
 workspace.sendto.SansView.saveusing=SaveCanSAS1D
 workspace.sendto.SansView.target=%SANSVIEWPATH%/SansView.exe
@@ -217,6 +221,10 @@ algorithms.deprecated = @ALGORITHMDEPRECATED@
 #   "Raise": raise a RuntimeError if the deprecated deadline has been met
 algorithms.alias.deprecated = @ALIASDEPRECATED@
 
+# Whether algorithms such as Rebin, BinMD and SliceMD check that their output will fit in memory before
+# they run. Set this to Off if the check refuses a calculation your machine can cope with.
+algorithms.memorycheck = On
+
 # All interface categories are shown by default.
 interfaces.categories.hidden =
 
@@ -251,6 +259,9 @@ projectSaving.warningSize = 10737418240
 # Whether to show titles on plots
 plots.ShowTitle = On
 
+# The default font size for the plot title
+plots.titleFontSize = 12.0
+
 # Whether to show the legend by default
 plots.ShowLegend = On
 
@@ -269,6 +280,9 @@ plots.y_max =
 
 # The default width of the lines for the axes
 plots.axesLineWidth = 1.0
+
+# The default font size for axis labels
+plots.axesLabelFontSize = 10.0
 
 # Whether to enable the grid by default
 plots.enableGrid = Off
@@ -296,6 +310,9 @@ plots.ticks.major.direction = Out
 plots.ticks.minor.length = 3
 plots.ticks.minor.width = 1
 plots.ticks.minor.direction = Out
+
+# The default font size for tick labels
+plots.ticks.labelSize = 10.0
 
 # Default Line style on 1d plots. Options are solid, dashed, dotted, dashdot
 plots.line.Style = solid
@@ -354,5 +371,5 @@ performancelog.filename = algotimeregister.out
 # Algorithm Profiler Default Status
 performancelog.write = Off
 
-# SANS ISIS Command Interface
-sans.deprecated_command_interface = Off
+# URL prefix of the ISIS journal
+isisjournal.url_prefix = http://data.isis.rl.ac.uk/journals/ndx

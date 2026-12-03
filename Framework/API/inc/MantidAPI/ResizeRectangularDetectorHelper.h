@@ -8,16 +8,17 @@
 
 #include "MantidAPI/DllConfig.h"
 
+#include <cstddef>
+
 namespace Mantid {
 namespace Geometry {
 class ComponentInfo;
-class IComponent;
 } // namespace Geometry
 namespace API {
 /** Helpers for resizing RectangularDetectors
  */
 MANTID_API_DLL void applyRectangularDetectorScaleToComponentInfo(Geometry::ComponentInfo &componentInfo,
-                                                                 Geometry::IComponent *componentId, const double scaleX,
+                                                                 const size_t componentIndex, const double scaleX,
                                                                  const double scaleY);
 } // namespace API
 } // namespace Mantid

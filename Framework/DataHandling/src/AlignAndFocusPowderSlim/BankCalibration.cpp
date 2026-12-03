@@ -7,7 +7,9 @@
 
 #include "MantidDataHandling/AlignAndFocusPowderSlim/BankCalibration.h"
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
+#include <string>
 
 namespace Mantid::DataHandling::AlignAndFocusPowderSlim {
 

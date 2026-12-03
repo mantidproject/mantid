@@ -7,6 +7,7 @@
 #pragma once
 
 #include "MantidAPI/Axis.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -17,6 +18,7 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 
 #include <random>
+#include <ranges>
 
 // Define helper functions to create test workspaces with appropriate
 // instruments set up
@@ -49,10 +51,8 @@ static Mantid::API::MatrixWorkspace_sptr createTestWorkspace(const size_t nhist,
     // won't exactly match
     const double peakCentre(164.0), sigmaSq(16 * 16), peakHeight(0.2);
     for (size_t i = 0; i < nhist; ++i) {
-      auto &dataXi = ws2d->mutableX(i);
-      auto &dataYi = ws2d->mutableY(i);
-      for (auto xit = std::begin(dataXi), yit = std::begin(dataYi); xit != std::end(dataXi); ++xit, ++yit) {
-        *yit = peakHeight * exp(-0.5 * pow(*xit - peakCentre, 2.) / sigmaSq);
+      for (auto &&[x, y] : std::views::zip(ws2d->x(i), ws2d->mutableY(i))) {
+        y = peakHeight * exp(-0.5 * pow(x - peakCentre, 2.) / sigmaSq);
       }
     }
     if (noise == NoiseType::Full) {
@@ -168,19 +168,18 @@ static Mantid::Geometry::Instrument_sptr createTestInstrumentWithNoFoilChanger(c
 
 static void addResolutionParameters(const Mantid::API::MatrixWorkspace_sptr &ws, const Mantid::detid_t detID) {
   // Parameters
-  auto &pmap = ws->instrumentParameters();
   const auto &detectorInfo = ws->detectorInfo();
   const auto detIndex = detectorInfo.indexOf(detID);
-  const auto compID = detectorInfo.detector(detIndex).getComponentID();
+  auto &componentInfo = ws->mutableComponentInfo();
 
-  pmap.addDouble(compID, "sigma_l1", 0.021);
-  pmap.addDouble(compID, "sigma_l2", 0.023);
-  pmap.addDouble(compID, "sigma_theta", 0.028);
-  pmap.addDouble(compID, "efixed", 4908);
-  pmap.addDouble(compID, "t0", -0.32);
-  pmap.addDouble(compID, "hwhm_lorentz", 24);
-  pmap.addDouble(compID, "sigma_gauss", 73);
-  pmap.addDouble(compID, "sigma_tof", 0.3);
+  componentInfo.addDouble(detIndex, "sigma_l1", 0.021);
+  componentInfo.addDouble(detIndex, "sigma_l2", 0.023);
+  componentInfo.addDouble(detIndex, "sigma_theta", 0.028);
+  componentInfo.addDouble(detIndex, "efixed", 4908);
+  componentInfo.addDouble(detIndex, "t0", -0.32);
+  componentInfo.addDouble(detIndex, "hwhm_lorentz", 24);
+  componentInfo.addDouble(detIndex, "sigma_gauss", 73);
+  componentInfo.addDouble(detIndex, "sigma_tof", 0.3);
 }
 
 static void addFoilResolution(const Mantid::API::MatrixWorkspace_sptr &ws, const std::string &name) {

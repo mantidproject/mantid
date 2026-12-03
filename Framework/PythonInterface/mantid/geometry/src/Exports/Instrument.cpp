@@ -27,61 +27,103 @@ namespace {
 // Deprecation wrappers. Legacy Instrument-tree access is being retired in favour
 // of the index-based ComponentInfo/DetectorInfo access layers. See the
 // 'Instrument Access via SpectrumInfo, DetectorInfo, ComponentInfo' concept page.
+Instrument_const_sptr getBaseInstrumentDeprecated(const Instrument &self) {
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "Instrument.getBaseInstrument() is deprecated in Mantid 7.0.\n"
+                 "Use ExperimentInfo.baseComponentInfo() instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
+  return self.baseInstrument();
+}
+
 IComponent_const_sptr getSampleDeprecated(const Instrument &self) {
-  PyErr_Warn(PyExc_DeprecationWarning, "'Instrument.getSample' is deprecated in Mantid 7.0, "
-                                       "use 'ComponentInfo.sample'/'samplePosition' instead. "
-                                       "For more information, see the instrument access layers concept page: "
-                                       "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'Instrument.getSample' is deprecated in Mantid 7.0, "
+                 "use 'ComponentInfo.sample'/'samplePosition' instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
   return self.getSample();
 }
 
 IComponent_const_sptr getSourceDeprecated(const Instrument &self) {
-  PyErr_Warn(PyExc_DeprecationWarning, "'Instrument.getSource' is deprecated in Mantid 7.0, "
-                                       "use 'ComponentInfo.source'/'sourcePosition' instead. "
-                                       "For more information, see the instrument access layers concept page: "
-                                       "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'Instrument.getSource' is deprecated in Mantid 7.0, "
+                 "use 'ComponentInfo.source'/'sourcePosition' instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
   return self.getSource();
 }
 
 IComponent_const_sptr getComponentByNameDeprecated(const Instrument &self, const std::string &cname,
                                                    const int nlevels) {
-  PyErr_Warn(PyExc_DeprecationWarning, "'Instrument.getComponentByName' is deprecated in Mantid 7.0, "
-                                       "use 'ComponentInfo.indexOfAny' instead. "
-                                       "For more information, see the instrument access layers concept page: "
-                                       "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html");
+  /** TODO Uncomment this block for Mantid 7.1
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'Instrument.getComponentByName' is deprecated in Mantid 7.0, "
+                 "use 'ComponentInfo.indexOfAny' instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
+  */
   return self.getComponentByName(cname, nlevels);
 }
 
 IDetector_const_sptr getDetectorDeprecated(const Instrument &self, const detid_t &detector_id) {
-  PyErr_Warn(PyExc_DeprecationWarning, "'Instrument.getDetector' is deprecated in Mantid 7.0, "
-                                       "use 'DetectorInfo.indexOf' instead. "
-                                       "For more information, see the instrument access layers concept page: "
-                                       "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html");
+  /** TODO Uncomment this block for Mantid 7.1
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'Instrument.getDetector' is deprecated in Mantid 7.0, "
+                 "use 'DetectorInfo.indexOf' instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
+  */
   return self.getDetector(detector_id);
 }
 
 std::size_t getNumberDetectorsDeprecated(const Instrument &self, const bool skipMonitors = false) {
-  PyErr_Warn(PyExc_DeprecationWarning, "'Instrument.getNumberDetectors' is deprecated in Mantid 7.0, "
-                                       "use 'DetectorInfo.size' instead. "
-                                       "For more information, see the instrument access layers concept page: "
-                                       "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html");
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'Instrument.getNumberDetectors' is deprecated in Mantid 7.0, "
+                 "use 'DetectorInfo.size' instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
   return self.getNumberDetectors(skipMonitors);
 }
 
 std::vector<RectangularDetector_const_sptr> findRectDetectorsDeprecated(const Instrument &self) {
-  PyErr_Warn(PyExc_DeprecationWarning, "'Instrument.findRectDetectors' is deprecated in Mantid 7.0, "
-                                       "use 'ComponentInfo.componentType' to identify Rectangular banks instead. "
-                                       "For more information, see the instrument access layers concept page: "
-                                       "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html");
+  /** TODO Uncomment this block for Mantid 7.1
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'Instrument.findRectDetectors' is deprecated in Mantid 7.0, "
+                 "use 'ComponentInfo.componentType' to identify Rectangular banks instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
+  */
   return self.findRectDetectors();
 }
 
 std::vector<GridDetector_const_sptr> findGridDetectorsDeprecated(const Instrument &self) {
-  PyErr_Warn(PyExc_DeprecationWarning, "'Instrument.findGridDetectors' is deprecated in Mantid 7.0, "
-                                       "use 'ComponentInfo.componentType' to identify Grid banks instead. "
-                                       "For more information, see the instrument access layers concept page: "
-                                       "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html");
+  /** TODO Uncomment this block for Mantid 7.1
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'Instrument.findGridDetectors' is deprecated in Mantid 7.0, "
+                 "use 'ComponentInfo.componentType' to identify Grid banks instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
+  */
   return self.findGridDetectors();
+}
+
+std::shared_ptr<ReferenceFrame const> getReferenceFrameDeprecated(const Instrument &self) {
+  if (PyErr_Warn(PyExc_DeprecationWarning,
+                 "'Instrument.getReferenceFrame' is deprecated in Mantid 7.0, "
+                 "use 'mantid.geometry.ComponentInfo.referenceFrame' instead. "
+                 "For more information, see the instrument access layers concept page: "
+                 "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
+    throw boost::python::error_already_set();
+  ALLOW_DEPRECATED(return self.getReferenceFrame());
 }
 
 // Ignore -Wconversion warnings coming from boost::python
@@ -126,8 +168,7 @@ void export_Instrument() {
            Instrument_getNumberDetectors("Return the number of detectors (deprecated, use DetectorInfo.size)",
                                          (arg("self"), arg("skipMonitors") = false)))
 
-      .def("getReferenceFrame", (std::shared_ptr<const ReferenceFrame> (Instrument::*)())&Instrument::getReferenceFrame,
-           arg("self"), return_value_policy<RemoveConstSharedPtr>(),
+      .def("getReferenceFrame", &getReferenceFrameDeprecated, arg("self"), return_value_policy<RemoveConstSharedPtr>(),
            "Returns the :class:`~mantid.geometry.ReferenceFrame` attached that "
            "defines the instrument "
            "axes")
@@ -146,8 +187,9 @@ void export_Instrument() {
       .def("setFilename", &Instrument::setFilename, (arg("self"), arg("filename")),
            "Set the name of the file that the original IDF was from")
 
-      .def("getBaseInstrument", &Instrument::baseInstrument, arg("self"), return_value_policy<RemoveConstSharedPtr>(),
-           "Return reference to the base instrument")
+      .def("getBaseInstrument", &getBaseInstrumentDeprecated, arg("self"), return_value_policy<RemoveConstSharedPtr>(),
+           "Return reference to the base instrument "
+           "(deprecated, use baseComponentInfo() on the workspace).")
 
       .def("findRectDetectors", &findRectDetectorsDeprecated, arg("self"),
            "Return a list of rectangular detectors "

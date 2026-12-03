@@ -29,15 +29,18 @@
 #include "MantidKernel/Strings.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidKernel/VectorHelper.h"
+#include "MantidKernel/WarningSuppressions.h"
 
 #include "MantidTypes/SpectrumDefinition.h"
 
 #include <boost/algorithm/string/join.hpp>
 #include <boost/algorithm/string/regex.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <numeric>
+#include <ranges>
 #include <utility>
 
 using Mantid::Kernel::StringListValidator;
@@ -104,6 +107,39 @@ std::string replacePerWithLatex(std::string yLabel) {
     yLabel += "(" + unitString + ")$^{-1}$";
   }
   return yLabel;
+}
+
+/** Get the X range of the given spectra.
+ * @param workspace :: The workspace
+ * @param workspaceIndices :: A range of the spectra to include
+ * @param includeNonFiniteSpectra :: A spectrum with a non-finite first or last value contributes its finite values if
+ * true, and is skipped if false
+ * @return The lowest and highest X values, or the largest and lowest doubles if no spectrum contributes
+ */
+template <typename WorkspaceIndices>
+std::pair<double, double> findXMinMax(const MatrixWorkspace &workspace, const WorkspaceIndices &workspaceIndices,
+                                      const bool includeNonFiniteSpectra) {
+  double xmin = std::numeric_limits<double>::max();
+  double xmax = -1.0 * xmin;
+  const auto isFinite = [](const double value) { return std::isfinite(value); };
+
+  for (const auto workspaceIndex : workspaceIndices) {
+    const auto &xData = workspace.x(workspaceIndex);
+    auto xfront = xData.front();
+    auto xback = xData.back();
+    if (!isFinite(xfront) || !isFinite(xback)) {
+      if (!includeNonFiniteSpectra)
+        continue;
+      const auto firstFinite = std::find_if(xData.cbegin(), xData.cend(), isFinite);
+      if (firstFinite == xData.cend())
+        continue;
+      xfront = *firstFinite;
+      xback = *std::find_if(xData.crbegin(), xData.crend(), isFinite);
+    }
+    xmin = std::min(xmin, xfront);
+    xmax = std::max(xmax, xback);
+  }
+  return {xmin, xmax};
 }
 
 } // namespace
@@ -704,7 +740,7 @@ std::vector<size_t> MatrixWorkspace::getIndicesFromDetectorIDs(const std::vector
     const auto &detIDs = getSpectrum(i).getDetectorIDs();
     for (const auto &detID : detIDs) {
       // only add things to the map that are being asked for
-      if (detIdSet.count(detID) > 0) {
+      if (detIdSet.contains(detID)) {
         detectorIDtoWSIndices[detID].insert(i);
       }
     }
@@ -753,38 +789,26 @@ std::vector<specnum_t> MatrixWorkspace::getSpectraFromDetectorIDs(const std::vec
   return spectraList;
 }
 
-double MatrixWorkspace::getXMin() const {
-  double xmin;
-  double xmax;
-  this->getXMinMax(xmin, xmax); // delegate to the proper code
-  return xmin;
+double MatrixWorkspace::getXMin() const { return this->getXMinMax().first; }
+
+double MatrixWorkspace::getXMax() const { return this->getXMinMax().second; }
+
+/** Get the X range of all spectra, skipping spectra with a non-finite first or last value.
+ * @return The lowest and highest X values, or the largest and lowest doubles if no spectrum contributes
+ */
+std::pair<double, double> MatrixWorkspace::getXMinMax() const {
+  return findXMinMax(*this, std::views::iota(size_t{0}, this->getNumberHistograms()), false);
 }
 
-double MatrixWorkspace::getXMax() const {
-  double xmin;
-  double xmax;
-  this->getXMinMax(xmin, xmax); // delegate to the proper code
-  return xmax;
-}
-
-void MatrixWorkspace::getXMinMax(double &xmin, double &xmax) const {
-  // set to crazy values to start
-  xmin = std::numeric_limits<double>::max();
-  xmax = -1.0 * xmin;
-  size_t numberOfSpectra = this->getNumberHistograms();
-
-  // determine the data range
-  for (size_t workspaceIndex = 0; workspaceIndex < numberOfSpectra; workspaceIndex++) {
-    const auto &xData = this->x(workspaceIndex);
-    const double xfront = xData.front();
-    const double xback = xData.back();
-    if (std::isfinite(xfront) && std::isfinite(xback)) {
-      if (xfront < xmin)
-        xmin = xfront;
-      if (xback > xmax)
-        xmax = xback;
-    }
-  }
+/** Get the X range of the given spectra.
+ * @param workspaceIndices :: The spectra to include
+ * @param includeNonFiniteSpectra :: A spectrum with a non-finite first or last value contributes its finite values if
+ * true, and is skipped if false
+ * @return The lowest and highest X values, or the largest and lowest doubles if no spectrum contributes
+ */
+std::pair<double, double> MatrixWorkspace::getXMinMax(const std::vector<size_t> &workspaceIndices,
+                                                      const bool includeNonFiniteSpectra) const {
+  return findXMinMax(*this, workspaceIndices, includeNonFiniteSpectra);
 }
 
 /** Integrate all the spectra in the matrix workspace within the range given.
@@ -886,7 +910,7 @@ Geometry::IDetector_const_sptr MatrixWorkspace::getDetector(const size_t workspa
   }
   // Else need to construct a DetectorGroup and return that
   auto dets_ptr = localInstrument->getDetectors(dets);
-  return std::make_shared<Geometry::DetectorGroup>(dets_ptr);
+  ALLOW_DEPRECATED(return std::make_shared<Geometry::DetectorGroup>(dets_ptr));
 }
 
 /** Returns the signed 2Theta scattering angle for a detector
@@ -914,7 +938,7 @@ double MatrixWorkspace::detectorSignedTwoTheta(const Geometry::IDetector &det) c
     throw Kernel::Exception::InstrumentDefinitionError("Source and sample are at same position!");
   }
   // Get the instrument up axis.
-  const V3D &thetaSignAxis = instrument->getReferenceFrame()->vecThetaSign();
+  V3D const &thetaSignAxis = getReferenceFrame()->vecThetaSign();
   return det.getSignedTwoTheta(samplePos, beamLine, thetaSignAxis);
 }
 
@@ -1256,7 +1280,7 @@ bool MatrixWorkspace::hasMaskedBins(const size_t &workspaceIndex) const {
   // against throwing here).
   if (workspaceIndex >= this->getNumberHistograms())
     return false;
-  return m_masks.find(workspaceIndex) != m_masks.end();
+  return m_masks.contains(workspaceIndex);
 }
 
 /** Does this workspace contain any masked bins
@@ -1827,16 +1851,17 @@ bool MatrixWorkspace::hasOrientedLattice() const { return Mantid::API::Experimen
 
 /**
  * Creates a 2D image.
- * @param read :: Pointer to a method returning a MantidVec to provide data for
- * the image.
+ * @tparam Accessor :: Pointer to a const member function returning a spectrum's histogram
+ * data, e.g. &MatrixWorkspace::y. Templated because y() and e() do not share a return type.
+ * @param read :: Accessor for the data to provide for the image.
  * @param start :: First workspace index for the image.
  * @param stop :: Last workspace index for the image.
  * @param width :: Image width. Must divide (stop - start + 1) exactly.
  * @param indexStart :: First index of the x integration range.
  * @param indexEnd :: Last index of the x integration range.
  */
-MantidImage_sptr MatrixWorkspace::getImage(const MantidVec &(MatrixWorkspace::*read)(std::size_t const) const,
-                                           size_t start, size_t stop, size_t width, size_t indexStart,
+template <class Accessor>
+MantidImage_sptr MatrixWorkspace::getImage(Accessor read, size_t start, size_t stop, size_t width, size_t indexStart,
                                            size_t indexEnd) const {
   // width must be provided (for now)
   if (width == 0) {
@@ -1979,7 +2004,7 @@ std::pair<size_t, size_t> MatrixWorkspace::getImageStartEndXIndices(size_t i, do
  */
 MantidImage_sptr MatrixWorkspace::getImageY(size_t start, size_t stop, size_t width, double startX, double endX) const {
   auto p = getImageStartEndXIndices(0, startX, endX);
-  return getImage(&MatrixWorkspace::readY, start, stop, width, p.first, p.second);
+  return getImage(&MatrixWorkspace::y, start, stop, width, p.first, p.second);
 }
 
 /**
@@ -1992,7 +2017,7 @@ MantidImage_sptr MatrixWorkspace::getImageY(size_t start, size_t stop, size_t wi
  */
 MantidImage_sptr MatrixWorkspace::getImageE(size_t start, size_t stop, size_t width, double startX, double endX) const {
   auto p = getImageStartEndXIndices(0, startX, endX);
-  return getImage(&MatrixWorkspace::readE, start, stop, width, p.first, p.second);
+  return getImage(&MatrixWorkspace::e, start, stop, width, p.first, p.second);
 }
 
 /**
@@ -2054,14 +2079,16 @@ std::pair<size_t, double> MatrixWorkspace::getXIndex(size_t i, double x, bool is
 
 /**
  * Copy data from an image.
- * @param dataVec :: A method returning non-const references to data vectors to
- * copy the image to.
+ * @tparam Accessor :: Pointer to a member function returning mutable references to a spectrum's
+ * histogram data, e.g. &MatrixWorkspace::mutableY.
+ * @param mutableData :: Accessor for the data to copy the image to.
  * @param image :: An image to copy the data from.
  * @param start :: Startinf workspace indx to copy data to.
  * @param parallelExecution :: Should inner loop run as parallel operation
  */
-void MatrixWorkspace::setImage(MantidVec &(MatrixWorkspace::*dataVec)(const std::size_t), const MantidImage &image,
-                               size_t start, [[maybe_unused]] bool parallelExecution) {
+template <class Accessor>
+void MatrixWorkspace::setImage(Accessor mutableData, const MantidImage &image, size_t start,
+                               [[maybe_unused]] bool parallelExecution) {
 
   if (image.empty())
     return;
@@ -2089,7 +2116,7 @@ void MatrixWorkspace::setImage(MantidVec &(MatrixWorkspace::*dataVec)(const std:
     size_t spec = start + static_cast<size_t>(i) * width;
     auto rowEnd = row.end();
     for (auto pixel = row.begin(); pixel != rowEnd; ++pixel, ++spec) {
-      (this->*dataVec)(spec)[0] = *pixel;
+      (this->*mutableData)(spec)[0] = *pixel;
     }
   }
 }
@@ -2101,7 +2128,7 @@ void MatrixWorkspace::setImage(MantidVec &(MatrixWorkspace::*dataVec)(const std:
  * @param parallelExecution :: Should inner loop run as parallel operation
  */
 void MatrixWorkspace::setImageY(const MantidImage &image, size_t start, bool parallelExecution) {
-  setImage(&MatrixWorkspace::dataY, image, start, parallelExecution);
+  setImage(&MatrixWorkspace::mutableY, image, start, parallelExecution);
 }
 
 /**
@@ -2111,7 +2138,7 @@ void MatrixWorkspace::setImageY(const MantidImage &image, size_t start, bool par
  * @param parallelExecution :: Should inner loop run as parallel operation
  */
 void MatrixWorkspace::setImageE(const MantidImage &image, size_t start, bool parallelExecution) {
-  setImage(&MatrixWorkspace::dataE, image, start, parallelExecution);
+  setImage(&MatrixWorkspace::mutableE, image, start, parallelExecution);
 }
 
 void MatrixWorkspace::invalidateCachedSpectrumNumbers() { m_indexInfoNeedsUpdate = true; }

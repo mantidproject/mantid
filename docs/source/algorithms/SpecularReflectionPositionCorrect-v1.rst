@@ -36,8 +36,7 @@ Usage
    import os
    instrument_def = os.path.join( config.getInstrumentDirectory() , "INTER_Definition.xml")
    ws = LoadEmptyInstrument(instrument_def)
-   inst = ws.getInstrument()
-   ref_frame = inst.getReferenceFrame()
+   ref_frame = ws.getReferenceFrame()
    vertical_position = {ref_frame.pointingUpAxis(): 0, ref_frame.pointingAlongBeamAxis(): 1.0, ref_frame.pointingHorizontalAxis():0}
    MoveInstrumentComponent(ws, 'point-detector',RelativePosition=False, **vertical_position)
    MoveInstrumentComponent(ws, 'some-surface-holder',RelativePosition=False,  X=0, Y= 0, Z=0)
@@ -46,8 +45,8 @@ Usage
    corrected_ws = SpecularReflectionPositionCorrect(InputWorkspace=ws, DetectorComponentName='point-detector', AnalysisMode='PointDetectorAnalysis', TwoThetaIn=45.0, Version=1)
 
    # Get the detector position post correction. We expect that the vertical offset of the point detector == 1.0
-   inst = corrected_ws.getInstrument()
-   det_pos = inst.getComponentByName('point-detector').getPos()
+   component_info = corrected_ws.componentInfo()
+   det_pos = component_info.position(component_info.indexOfAny('point-detector'))
    print(det_pos)
 
 Output:

@@ -42,7 +42,7 @@ protected:
   // Helper to determine if container holds a value.
   template <typename Container>
   bool does_contain(const Container &container, const typename Container::value_type &value) {
-    return container.end() != std::find(container.begin(), container.end(), value);
+    return std::ranges::contains(container, value);
   }
 
   // Add a fake peak to an MDEventWorkspace

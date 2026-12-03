@@ -146,8 +146,8 @@ Usage
 .. testcode:: LoadDetectorsGroupingFile
 
     # create some grouping file
-    import mantid
-    filename=mantid.config.getString("defaultsave.directory")+"test.xml"
+    import os,mantid
+    filename=os.path.join(mantid.config.getString("defaultsave.directory"),"test.xml")
     f=open(filename,'w')
     f.write('<?xml version="1.0" encoding="UTF-8" ?> \n')
     f.write('<detector-grouping instrument="VULCAN" idf-date="2018-01-01 00:00:00"> \n')
@@ -167,22 +167,20 @@ Usage
 
     #check some values
     format_string = "Detector {}, with ID {}, in spectrum {} belongs to group {:.0f}"
+    component_info = ws.componentInfo()
+    detector_info = ws.detectorInfo()
 
-    sid=0
-    print(format_string.format(ws.getDetector(sid).getName(), ws.getDetector(sid).getID(),
-	  sid, ws.y(sid)[0]))
-    sid=2500
-    print(format_string.format(ws.getDetector(sid).getName(), ws.getDetector(sid).getID(),
-	  sid, ws.y(sid)[0]))
-    sid=5000
-    print(format_string.format(ws.getDetector(sid).getName(), ws.getDetector(sid).getID(),
-	  sid, ws.y(sid)[0]))
+    for sid in [0, 2500, 5000]:
+        det_id = ws.getSpectrum(sid).getDetectorIDs()[0]
+        # detector indices are also component indices
+        det_name = component_info.name(detector_info.indexOf(det_id))
+        print(format_string.format(det_name, det_id, sid, ws.y(sid)[0]))
 
 .. testcleanup:: LoadDetectorsGroupingFile
 
    DeleteWorkspace(ws)
    import os,mantid
-   filename=mantid.config.getString("defaultsave.directory")+"test.xml"
+   filename=os.path.join(mantid.config.getString("defaultsave.directory"),"test.xml")
    os.remove(filename)
 
 Output:
@@ -198,8 +196,8 @@ Output:
 .. testcode:: LoadDetectorsGroupingFileMap
 
     # create some grouping file
-    import mantid
-    filename=mantid.config.getString("defaultsave.directory")+"test.map"
+    import os,mantid
+    filename=os.path.join(mantid.config.getString("defaultsave.directory"),"test.map")
     f=open(filename,'w')
     f.write('3\n')
     f.write('1\n')
@@ -225,7 +223,7 @@ Output:
 
    DeleteWorkspace(ws)
    import os,mantid
-   filename=mantid.config.getString("defaultsave.directory")+"test.map"
+   filename=os.path.join(mantid.config.getString("defaultsave.directory"),"test.map")
    os.remove(filename)
 
 Output:

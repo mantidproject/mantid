@@ -6,7 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
-#include "MantidKernel/System.h"
+#include <cstddef>
 
 #include "DllConfig.h"
 #include "IALCBaselineModellingView.h"
@@ -71,7 +71,7 @@ private:
 
   /// Helper to set range selector values
   void setSelectorValues(MantidWidgets::RangeSelector *selector, SectionSelector values);
-  QHash<QString, QVariant> getPlotKwargs(MantidWidgets::PreviewPlot *plot, const QString &curveName);
+  QHash<QString, QVariant> getPlotKwargs();
 
   /// The widget used
   QWidget *const m_widget;

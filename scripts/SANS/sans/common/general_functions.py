@@ -14,6 +14,8 @@ from copy import deepcopy
 import json
 from typing import Tuple, Optional, List
 
+import numpy as np
+
 from mantid.api import AlgorithmManager, AnalysisDataService, isSameWorkspaceObject
 from sans.common.constant_containers import SANSInstrument_enum_list, SANSInstrument_string_list, SANSInstrument_string_as_key_NoInstrument
 from sans.common.constants import SANS_FILE_TAG, ALL_PERIODS, SANS2D, EMPTY_NAME, REDUCED_CAN_TAG
@@ -55,7 +57,10 @@ def get_log_value(run, log_name, log_type):
     """
     try:
         # Scalar case
-        output = log_type(run.getLogData(log_name).value)
+        log_value = run.getLogData(log_name).value
+        if isinstance(log_value, np.ndarray):
+            raise TypeError("Log value is an array")
+        output = log_type(log_value)
     except TypeError:
         # We must be dealing with a vectorized case, ie a time series
         log_property = run.getLogData(log_name)
@@ -1098,3 +1103,39 @@ def get_bank_for_spectrum_number(spectrum_number, instrument):
         if 36873 <= spectrum_number <= 73736:
             detector = DetectorType.HAB
     return detector
+
+
+def delete_workspaces(workspaces, use_names=False) -> None:
+    if not workspaces:
+        return
+
+    delete_alg = create_unmanaged_algorithm("DeleteWorkspace")
+
+    def _delete_by_name(_names):
+        for name in _names:
+            if name and AnalysisDataService.doesExist(name):
+                delete_alg.setProperty("Workspace", name)
+                delete_alg.execute()
+
+    if isinstance(workspaces, dict):
+        ws_names = {
+            workspace.name()
+            for workspace_list in workspaces.values()
+            for workspace in workspace_list
+            if workspace and hasattr(workspace, "name")
+        }
+        _delete_by_name(ws_names)
+        return
+
+    if use_names:
+        if isinstance(workspaces, (set, list)) and all(isinstance(workspace, str) for workspace in workspaces):
+            ws_names = workspaces
+        else:
+            ws_names = {workspace.name() for workspace in workspaces if workspace and hasattr(workspace, "name")}
+        _delete_by_name(ws_names)
+        return
+
+    for workspace in workspaces:
+        if workspace:
+            delete_alg.setProperty("Workspace", workspace)
+            delete_alg.execute()

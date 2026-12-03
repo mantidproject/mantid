@@ -10,6 +10,7 @@ from mantid.simpleapi import (
     CopySample,
     SetSampleMaterial,
     DefineGaugeVolume,
+    DeleteLog,
     ConvertUnits,
     MonteCarloAbsorption,
     CloneWorkspace,
@@ -28,7 +29,7 @@ from Engineering.common.texture_sample_viewer import has_valid_shape
 from typing import Sequence, Tuple
 from mantid.dataobjects import Workspace2D
 from Engineering.common.calibration_info import CalibrationInfo
-from Engineering.texture.texture_helper import get_gauge_vol_str, load_all_orientations
+from Engineering.texture.texture_helper import GAUGE_VOLUME_LOG, NO_GAUGE_VOLUME, get_gauge_vol_str, load_all_orientations
 
 
 class TextureCorrectionModel:
@@ -227,28 +228,14 @@ class TextureCorrectionModel:
         SetSampleMaterial(ws, material)
 
     @staticmethod
-    def copy_sample_info(ref_ws_name: str, wss: Sequence[Workspace2D], is_ref: bool = False) -> None:
-        # currently copy shape bakes the orientation matrix into the sample shape
+    def copy_sample_info(ref_ws_name: str, wss: Sequence[Workspace2D]) -> None:
+        # CopySample bakes each destination's goniometer into the copied shape in place of the
+        # reference's, so the reference's own orientation never carries over
         if not ADS.doesExist(ref_ws_name):
             logger.error(f"Workspace: {ref_ws_name} could not be found to copy the sample - has it been deleted?")
             return None  # saves wrapping the rest of the function in an else block
-        if not is_ref:
-            # need to create a ws with an unorientated sample to copy over
-            ref_ws = ADS.retrieve(ref_ws_name)
-            trans_mat = ref_ws.getRun().getGoniometer().getR()
-
-            _tmp_ws = CloneWorkspace(ref_ws, OutputWorkspace="_tmp_ws")
-            _tmp_ws.getRun().getGoniometer().setR(np.linalg.inv(trans_mat))
-
-            CopySample(InputWorkspace=ref_ws, OutputWorkspace=_tmp_ws, CopyName=False, CopyEnvironment=False, CopyLattice=False)
-
-            for ws in wss:
-                CopySample(InputWorkspace=_tmp_ws, OutputWorkspace=ws, CopyName=False, CopyEnvironment=False, CopyLattice=False)
-            ADS.remove("_tmp_ws")
-        else:
-            # if is_ref flag then we want to take this baked orientation forward
-            for ws in wss:
-                CopySample(InputWorkspace=ref_ws_name, OutputWorkspace=ws, CopyName=False, CopyEnvironment=False, CopyLattice=False)
+        for ws in wss:
+            CopySample(InputWorkspace=ref_ws_name, OutputWorkspace=ws, CopyName=False, CopyEnvironment=False, CopyLattice=False)
 
     def get_ws_info(self, ws_name: str, select: bool = True) -> dict:
         return {
@@ -267,7 +254,10 @@ class TextureCorrectionModel:
 
     @staticmethod
     def _get_material_name(ws_name: str) -> str:
-        return ADS.retrieve(ws_name).sample().getMaterial().name()
+        # stripped because a workspace that has been through a processed nexus round trip - which
+        # is how every run reaches this tab - comes back with a material name of " " rather than the
+        # "" it was saved with, and an unstripped comparison then reports a blank material as set
+        return ADS.retrieve(ws_name).sample().getMaterial().name().strip()
 
     def _has_no_valid_material(self, ws_name: str) -> bool:
         return self._get_material_name(ws_name) == ""
@@ -279,6 +269,14 @@ class TextureCorrectionModel:
         gauge_str = get_gauge_vol_str(preset, custom)
         if gauge_str:
             DefineGaugeVolume(ws, gauge_str)
+        elif preset == NO_GAUGE_VOLUME:
+            # DefineGaugeVolume only ever adds, so without this a workspace that was already
+            # corrected with a gauge volume would silently keep using it and the option would do
+            # nothing. Only the explicit "no gauge volume" choice clears it - failing to read a
+            # custom shape also yields no xml, and that must not discard a valid definition.
+            # Guarded because DeleteLog warns when the log is not there, which it usually is not.
+            if (ADS.retrieve(ws) if isinstance(ws, str) else ws).run().hasProperty(GAUGE_VOLUME_LOG):
+                DeleteLog(Workspace=ws, Name=GAUGE_VOLUME_LOG)
 
     # ~~~~~ `Parameter Dictionary as String` Functions ~~~~~~~~~~~~~
 

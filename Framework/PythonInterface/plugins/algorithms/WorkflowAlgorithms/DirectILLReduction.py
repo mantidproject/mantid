@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-# Mantid Repository : https://github.com/mantidproject/mantid
 #
 # Copyright &copy; 2018 ISIS Rutherford Appleton Laboratory UKRI,
 #   NScD Oak Ridge National Laboratory, European Spallation Source,
@@ -214,8 +213,7 @@ def _medianDeltaTheta(ws):
     spectrumInfo = ws.spectrumInfo()
     for i in range(ws.getNumberHistograms()):
         if not spectrumInfo.isMasked(i) and spectrumInfo.hasDetectors(i) and not spectrumInfo.isMonitor(i):
-            det = ws.getDetector(i)
-            twoTheta = ws.detectorTwoTheta(det)
+            twoTheta = spectrumInfo.twoTheta(i)
             thetas.append(twoTheta)
     if not thetas:
         raise RuntimeError("No usable detectors for median DTheta calculation.")
@@ -470,14 +468,15 @@ class DirectILLReduction(DataProcessorAlgorithm):
 
     def _groupDetectors(self, mainWS):
         """Group detectors with similar thetas."""
-        instrument = mainWS.getInstrument()
-        fileHandle, path = tempfile.mkstemp(suffix=".xml", prefix="grouping-{}-".format(instrument.getName()))
+        component_info = mainWS.componentInfo()
+        root = component_info.root()
+        fileHandle, path = tempfile.mkstemp(suffix=".xml", prefix="grouping-{}-".format(component_info.name(root)))
         # We don't need the handle, just the path.
         os.close(fileHandle)
         angleStepProperty = self.getProperty(common.PROP_GROUPING_ANGLE_STEP)
         if angleStepProperty.isDefault:
-            if instrument.hasParameter("natural-angle-step"):
-                angleStep = instrument.getNumberParameter("natural-angle-step", recursive=False)[0]
+            if component_info.hasParameter("natural-angle-step"):
+                angleStep = component_info.getNumberParameter("natural-angle-step", recursive=False)[0]
                 self._report.notice("Using grouping angle step of {} degrees from the IPF.".format(angleStep))
             else:
                 angleStep = 0.01

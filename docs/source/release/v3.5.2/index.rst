@@ -5,14 +5,14 @@ Mantid 3.5.2 Release Notes
 ==========================
 
 
-This is a patch of `version 3.5.1 <http://archive.mantidproject.org/Release_Notes_3.5.1>`_ with changes to support Poco 1.4.2-1.7.2.
+This is a patch of :ref:`version 3.5.1 <v3.5.1>` with changes to support Poco 1.4.2-1.7.2.
 
 Citation
 --------
 
 Please cite any usage of Mantid as follows:
 
-- *Mantid 3.5: Manipulation and Analysis Toolkit for Instrument Data.; Mantid Project*. `doi: 10.5286/Software/Mantid3.5.1 <http://dx.doi.org/10.5286/Software/Mantid3.5.1>`_
+- *Mantid 3.5: Manipulation and Analysis Toolkit for Instrument Data.; Mantid Project*. `doi: 10.5286/Software/Mantid3.5 <https://doi.org/10.5286/Software/Mantid3.5>`__
 
 
 Changes in this version
@@ -27,7 +27,7 @@ Summary of impact
 
 +-------+--------------------------------------------------+--------------------------------------------+--------------+
 | Issue | Impact                                           | Solution                                   | Side Effect  |
-|       |                                                  |                                            | Probablility |
+|       |                                                  |                                            | Probability  |
 +=======+==================================================+============================================+==============+
 | 15366 | ``Poco::StringTokenizer`` changed implementation | Create ``Mantid::Kernel::StringTokenizer`` | medium       |
 +-------+--------------------------------------------------+--------------------------------------------+--------------+

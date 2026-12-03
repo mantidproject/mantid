@@ -219,11 +219,11 @@ SpaceGroup_const_sptr SpaceGroupFactoryImpl::createSpaceGroup(const std::string 
 
 /// Returns true if space group with given symbol is subscribed.
 bool SpaceGroupFactoryImpl::isSubscribed(const std::string &hmSymbol) const {
-  return m_generatorMap.find(hmSymbol) != m_generatorMap.end();
+  return m_generatorMap.contains(hmSymbol);
 }
 
 /// Returns true if space group with given number is subscribed.
-bool SpaceGroupFactoryImpl::isSubscribed(size_t number) const { return m_numberMap.find(number) != m_numberMap.end(); }
+bool SpaceGroupFactoryImpl::isSubscribed(size_t number) const { return m_numberMap.contains(number); }
 
 /// Returns a vector with all subscribed space group symbols.
 std::vector<std::string> SpaceGroupFactoryImpl::subscribedSpaceGroupSymbols() const {
@@ -303,8 +303,8 @@ void SpaceGroupFactoryImpl::unsubscribeSpaceGroup(const std::string &hmSymbol) {
  * The method will throw an exception if the number or symbol is already
  * registered.
  *
- * [1] Shmueli, U. Acta Crystallogr. A 40, 559–567 (1984).
- *     http://dx.doi.org/10.1107/S0108767384001161
+ * [1] Shmueli, U. Acta Crystallographica. Section A 40, 559–567 (1984).
+ *     https://doi.org/10.1107/S0108767384001161
  *
  * @param number :: Space group number (ITA)
  * @param hmSymbol :: Herrman-Mauguin symbol with upper case first letter

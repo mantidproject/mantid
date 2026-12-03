@@ -6,7 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
-#include "DllOption.h"
+#include "MantidQtWidgets/Common/DllOption.h"
 #include "ui_DataSelector.h"
 
 #include "MantidAPI/AlgorithmRuntimeProps.h"
@@ -49,10 +49,8 @@ class EXPORT_OPT_MANTIDQT_COMMON DataSelector : public API::MantidWidget {
   Q_PROPERTY(bool multiEntry READ doMultiEntry WRITE doMultiEntry)
   Q_PROPERTY(QString algorithmAndProperty READ getAlgorithmProperty WRITE setAlgorithmProperty)
   Q_PROPERTY(bool extsAsSingleOption READ extsAsSingleOption WRITE extsAsSingleOption)
-  Q_PROPERTY(ButtonOpts buttonOpts READ doButtonOpt WRITE doButtonOpt)
-  Q_PROPERTY(LiveButtonOpts liveButton READ liveButtonState WRITE liveButtonState)
-  Q_ENUMS(ButtonOpts)
-  Q_ENUMS(LiveButtonOpts)
+  Q_PROPERTY(MantidQt::API::FileFinderWidget::ButtonOpts buttonOpts READ doButtonOpt WRITE doButtonOpt)
+  Q_PROPERTY(MantidQt::API::FileFinderWidget::LiveButtonOpts liveButton READ liveButtonState WRITE liveButtonState)
 
   // These are properties of the workspace selector sub-widget
   Q_PROPERTY(QStringList workspaceSuffixes READ getWSSuffixes WRITE setWSSuffixes)
@@ -113,6 +111,8 @@ public:
   void setAlwaysLoadAsGroup(bool const loadAsGroup);
   /// Set an extra property on the load algorithm before execution
   void setLoadProperty(std::string const &propertyName, bool const value);
+  /// Set an extra string-valued property on the load algorithm before execution
+  void setLoadProperty(std::string const &propertyName, std::string const &value);
 
   // These are accessors/modifiers of the child FileFinderWidget
   /**
@@ -368,9 +368,9 @@ private slots:
 
 private:
   /// Attempt to automatically load a file
-  void autoLoadFile(const QString &filenames);
+  bool autoLoadFile(const QString &filenames);
   /// Execute load algorithm
-  void executeLoadAlgorithm(std::string const &filename, std::string const &outputWorkspace);
+  bool executeLoadAlgorithm(std::string const &filename, std::string const &outputWorkspace);
   /// Member containing the widgets child widgets.
   Ui::DataSelector m_uiForm;
   /// Extra load properties to set on the load algorithm before execution

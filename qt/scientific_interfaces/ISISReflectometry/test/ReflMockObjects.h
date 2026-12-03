@@ -23,6 +23,7 @@
 #include "GUI/Instrument/InstrumentOptionDefaults.h"
 #include "GUI/MainWindow/IMainWindowPresenter.h"
 #include "GUI/MainWindow/IMainWindowView.h"
+#include "GUI/Plotting/presenter/IPlottingPresenter.h"
 #include "GUI/Preview/ROIType.h"
 #include "GUI/Runs/IRunNotifier.h"
 #include "GUI/Runs/IRunsPresenter.h"
@@ -89,6 +90,7 @@ public:
   MOCK_METHOD0(notifyBatchLoaded, void());
   MOCK_METHOD1(notifyRowContentChanged, void(Row &));
   MOCK_METHOD1(notifyGroupNameChanged, void(Group &));
+  MOCK_METHOD0(notifyRunsTableChanged, void());
   MOCK_METHOD0(notifyRunsTransferred, void());
 
   MOCK_CONST_METHOD0(isProcessing, bool());
@@ -112,6 +114,8 @@ public:
   MOCK_CONST_METHOD0(getMatchingProcessingInstructionsForPreviewRow, std::map<ROIType, ProcessingInstructions>());
   MOCK_CONST_METHOD0(getMatchingROIDetectorIDsForPreviewRow, std::optional<ProcessingInstructions>());
   MOCK_CONST_METHOD1(getBatchState, std::string(const std::vector<std::string> &));
+  MOCK_METHOD((std::map<std::string, std::string>), modelsForWorkspaces, (std::vector<std::string> const &),
+              (const, override));
 };
 
 class MockRunsPresenter : public IRunsPresenter {
@@ -157,6 +161,8 @@ public:
   MOCK_METHOD0(resetRoundPrecision, void());
   MOCK_METHOD0(notifySearchComplete, void());
   MOCK_CONST_METHOD0(instrumentName, std::string());
+  MOCK_METHOD((std::map<std::string, std::string>), modelsForWorkspaces, (std::vector<std::string> const &),
+              (const, override));
 };
 
 class MockEventPresenter : public IEventPresenter {
@@ -205,6 +211,17 @@ public:
   MOCK_METHOD0(notifyReductionResumed, void());
   MOCK_METHOD0(notifyAutoreductionPaused, void());
   MOCK_METHOD0(notifyAutoreductionResumed, void());
+};
+
+class MockPlottingPresenter : public IPlottingPresenter {
+public:
+  MOCK_METHOD1(acceptMainPresenter, void(IBatchPresenter *));
+  MOCK_METHOD0(notifyReductionPaused, void());
+  MOCK_METHOD0(notifyReductionResumed, void());
+  MOCK_METHOD0(notifyAutoreductionPaused, void());
+  MOCK_METHOD0(notifyAutoreductionResumed, void());
+  MOCK_METHOD1(notifyInstrumentChanged, void(std::string const &));
+  MOCK_METHOD(void, notifyRunsTableChanged, (RunsTable const &), (override));
 };
 
 /**** Progress ****/
@@ -332,15 +349,17 @@ public:
 
 class MockPlotter : public IPlotter {
 public:
-  MOCK_CONST_METHOD1(reflectometryPlot, void(const std::vector<std::string> &));
+  MOCK_CONST_METHOD1(plot, void(PlotRequest const &));
+  MOCK_CONST_METHOD0(hasActiveReflectometryFigure, bool());
+  MOCK_CONST_METHOD0(canOverplotActiveFigure, bool());
 };
 
 /**** Saver ****/
 class MockFileSaver : public IFileSaver {
 public:
   MOCK_CONST_METHOD1(isValidSaveDirectory, bool(std::string const &));
-  MOCK_CONST_METHOD4(save, void(std::string const &, std::vector<std::string> const &, std::vector<std::string> const &,
-                                FileFormatOptions const &));
+  MOCK_CONST_METHOD5(save, void(std::string const &, std::vector<std::string> const &, std::vector<std::string> const &,
+                                FileFormatOptions const &, ORSOModelOptions const &));
   virtual ~MockFileSaver() = default;
 };
 
@@ -385,6 +404,7 @@ public:
   MOCK_METHOD0(updateItem, void());
   MOCK_CONST_METHOD0(outputWorkspaceNames, std::vector<std::string>());
   MOCK_CONST_METHOD0(outputWorkspaceNameToWorkspace, std::map<std::string, Workspace_sptr>());
+  MOCK_METHOD(bool, resetOutputsOnStart, (), (const, override));
 };
 
 GNU_DIAG_ON_SUGGEST_OVERRIDE
