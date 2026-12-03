@@ -143,24 +143,23 @@ def pyexec_setup(remove_temp, new_options):
         # reinstate the mantid options
         for key, value in previous_config.items():
             mantid_config[key] = value
-        if remove_temp is False:
-            return
-        # delete temporary files
-        for file_name in temps.files:
-            os.remove(file_name)
-        # remove any workspace added to temps.workspaces or whose name begins
-        # with "_t_"
-        to_be_removed = set()
-        for name in AnalysisDataService.getObjectNames():
-            if temp_prefix in name:
-                to_be_removed.add(name)
-        for workspace in temps.workspaces:
-            if isinstance(workspace, str):
-                to_be_removed.add(workspace)
-            else:
-                to_be_removed.add(workspace.name())
-        for name in to_be_removed:
-            DeleteWorkspace(name)
+        if remove_temp is not False:
+            # delete temporary files
+            for file_name in temps.files:
+                os.remove(file_name)
+            # remove any workspace added to temps.workspaces or whose name begins
+            # with "_t_"
+            to_be_removed = set()
+            for name in AnalysisDataService.getObjectNames():
+                if temp_prefix in name:
+                    to_be_removed.add(name)
+            for workspace in temps.workspaces:
+                if isinstance(workspace, str):
+                    to_be_removed.add(workspace)
+                else:
+                    to_be_removed.add(workspace.name())
+            for name in to_be_removed:
+                DeleteWorkspace(name)
 
 
 class BASISPowderDiffraction(DataProcessorAlgorithm):

@@ -363,8 +363,8 @@ class SessionHandler(socketserver.BaseRequestHandler):
             _logger.error(str(e))
             try:
                 self.request.close()
-            finally:
-                return
+            except Exception:
+                pass
 
 
 class SessionTCPServer(SessionServer, socketserver.ForkingMixIn, socketserver.TCPServer):
