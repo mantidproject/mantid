@@ -113,6 +113,7 @@ public:
   MOCK_METHOD0(notifyPreviewApplyRequested, void());
   MOCK_CONST_METHOD0(getMatchingProcessingInstructionsForPreviewRow, std::map<ROIType, ProcessingInstructions>());
   MOCK_CONST_METHOD0(getMatchingROIDetectorIDsForPreviewRow, std::optional<ProcessingInstructions>());
+  MOCK_CONST_METHOD0(checkPreviewSettingsUpdated, bool());
   MOCK_CONST_METHOD1(getBatchState, std::string(const std::vector<std::string> &));
   MOCK_METHOD((std::map<std::string, std::string>), modelsForWorkspaces, (std::vector<std::string> const &),
               (const, override));
