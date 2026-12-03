@@ -256,7 +256,7 @@ class GeneralSettings(SettingsPresenterBase):
     def get_layout_dict(self):
         try:
             layout_list = self._model.get_user_layout(get_potential_update=True)
-        except (KeyError, TypeError):
+        except KeyError, TypeError:
             layout_list = {}
         return layout_list
 

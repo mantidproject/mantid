@@ -799,7 +799,7 @@ class EmptySliceWarningTest(unittest.TestCase):
         for name in self._created:
             try:
                 DeleteWorkspace(name)
-            except (RuntimeError, ValueError):
+            except RuntimeError, ValueError:
                 pass
 
     def _make_workspace(self, name, beam_current=None, run_number=None):

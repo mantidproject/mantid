@@ -152,7 +152,7 @@ class LoadLogPropertyTable(PythonAlgorithm):
             try:
                 # try to set MetaDataOnly
                 loadAlg.setProperty("MetaDataOnly", True)
-            except (ValueError, RuntimeError):
+            except ValueError, RuntimeError:
                 # If that fails set SpectrumMin and SpectrumMax
                 loadAlg.setProperty("SpectrumMin", 1)
                 loadAlg.setProperty("SpectrumMax", 1)
@@ -163,7 +163,7 @@ class LoadLogPropertyTable(PythonAlgorithm):
                 loadedWs = loadAlg.getProperty(outWSPropName).value
             except RuntimeError:
                 raise RuntimeError("No output workspace for " + thispath)
-        except (ValueError, RuntimeError):
+        except ValueError, RuntimeError:
             return None
 
         return loadedWs

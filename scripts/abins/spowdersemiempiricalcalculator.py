@@ -179,7 +179,7 @@ class SPowderSemiEmpiricalCalculator:
             spectra = self.load_formatted_data()
             self._report_progress("Spectrum data has been loaded from the HDF file.", reporter=self.progress_reporter)
 
-        except (IOError, ValueError):
+        except IOError, ValueError:
             self._report_progress("Data not found in cache. Structure factors need to be calculated.", notice=True)
             spectra = self.calculate_data()
 

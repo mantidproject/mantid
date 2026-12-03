@@ -555,7 +555,7 @@ class SANSTubeCalibration(DataProcessorAlgorithm):
             alg.execute()
             self.log().notice(f"Loaded saved file from {file_to_load}.")
             return mtd[ws_name]
-        except (ValueError, RuntimeError):
+        except ValueError, RuntimeError:
             pass
 
         self.log().notice(f"Loading and integrating data from {data_file}.")

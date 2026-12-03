@@ -91,7 +91,7 @@ def _qangle_validate_inputs(
         len_hkl = len(hkl)
         if len(hkl[0]) != 3:
             raise ValueError()
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ValueError("hkl is not an array of triplets")
 
     try:

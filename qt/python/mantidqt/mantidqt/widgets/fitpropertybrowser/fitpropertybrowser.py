@@ -249,7 +249,7 @@ class FitPropertyBrowser(FitPropertyBrowserBase):
         try:
             x_data = self.getXRange()
             return x_data
-        except (RuntimeError, IndexError, ValueError):
+        except RuntimeError, IndexError, ValueError:
             return None
 
     def set_fit_bounds(self, fit_bounds):
