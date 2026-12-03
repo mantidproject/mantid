@@ -177,7 +177,9 @@ Interaction Region
 
 Within the algorithm, the ``SimulateScatteringPointIn`` parameter can be used to control whether scattering points are simulate from within the sample, within the environment, or both. Additionally, the volume from which scattered points are generated can be controlled by altering the beam profile (:ref:`SetSample <algm-SetSample>`) or by defining a gauge volume (:ref:`algm-DefineGaugeVolume`).
 
-.. note:: If a gauge volume is set, any definition of ``SimulateScatteringPointIn`` will be overridden to ``SampleOnly``.
+.. note:: If a gauge volume is set, ``SimulateScatteringPointIn`` is overridden to ``SampleOnly`` when it is
+   ``SampleAndEnvironment``, ``SampleOnly`` or ``EnvironmentOnly``. ``ContainerOnly`` and
+   ``EnvironmentExcludingContainer`` cannot be used with a gauge volume, and are reported as invalid instead.
 
 Sample Orientation
 ##################
