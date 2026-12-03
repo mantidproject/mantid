@@ -2,7 +2,7 @@
 
 ## 1. Repository Overview
 
-- **Language Stack**: C++23 and Python 3.13
+- **Language Stack**: C++23 and Python 3.14
 - **GUI Framework**: Qt6-based Workbench
 - **Build System**: CMake 4.2+ with Ninja generator
 - **Package Manager**: Conda (with pixi for development)
@@ -472,7 +472,7 @@ pre-commit run --all-files           # Run all pre-commit hooks
 
 ### Runtime
 
-- Python 3.13
+- Python 3.14
 - Qt6 / PyQt6
 - HDF5 (NeXus format)
 - Boost

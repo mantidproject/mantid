@@ -31,7 +31,7 @@ class SimpleAPIAnalyzerSmokeTest(unittest.TestCase):
                     {
                         "include": [str(fixture)],
                         "extraPaths": [str(source_root), *build_paths],
-                        "pythonVersion": "3.13",
+                        "pythonVersion": "3.14",
                         "typeCheckingMode": "basic",
                         "reportMissingImports": "none",
                         "reportMissingModuleSource": "none",
