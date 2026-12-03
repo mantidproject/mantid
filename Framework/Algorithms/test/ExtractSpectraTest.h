@@ -465,6 +465,24 @@ public:
     params.testWorkspaceIndexList(*ws);
   }
 
+  void test_x_range_and_single_spectrum_from_ragged_workspace_is_cropped() {
+    // The input workspace does not have common bins, but the single extracted
+    // spectrum does, so it should be cropped rather than zero-padded (#42727).
+    // Spectrum 2 of the ragged workspace has X = {2, 3, 4, 5, 6, 7, 8} and Y = 3.
+    Parameters params("histo-ragged");
+    params.WorkspaceIndexList = {2};
+    params.XMin = 4.0;
+    params.XMax = 6.0;
+
+    auto ws = runAlgorithm(params);
+    TS_ASSERT(ws);
+
+    TS_ASSERT_EQUALS(ws->getNumberHistograms(), 1);
+    TS_ASSERT_EQUALS(ws->x(0), HistogramX({4, 5, 6}));
+    TS_ASSERT_EQUALS(ws->y(0), HistogramY({3, 3}));
+    TS_ASSERT_EQUALS(ws->e(0), HistogramE({sqrt(3.0), sqrt(3.0)}));
+  }
+
   void xtest_invalid_x_range_ragged() {
     Parameters params("histo-ragged");
     params.setInvalidXRange();

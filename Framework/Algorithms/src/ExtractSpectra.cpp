@@ -129,8 +129,7 @@ void ExtractSpectra::init() {
 void ExtractSpectra::exec() {
   m_inputWorkspace = getProperty("InputWorkspace");
   m_isHistogramData = m_inputWorkspace->isHistogramData();
-  m_commonBoundaries = m_inputWorkspace->isCommonBins();
-  this->checkProperties();
+  this->computeWorkspaceIndexList();
 
   if (m_workspaceIndexList.empty()) {
     MatrixWorkspace_sptr out = getProperty("OutputWorkspace");
@@ -146,6 +145,10 @@ void ExtractSpectra::exec() {
     extract->execute();
     m_inputWorkspace = extract->getProperty("OutputWorkspace");
   }
+  // Decide between common and ragged cropping based on the spectra that were actually
+  // extracted, not on the whole input workspace (see issue #42727).
+  m_commonBoundaries = m_inputWorkspace->isCommonBins();
+  this->computeXIndices();
   setProperty("OutputWorkspace", m_inputWorkspace);
 
   // don't trim x-range if those values are not specified
@@ -332,37 +335,9 @@ void ExtractSpectra::propagateBinMasking(MatrixWorkspace &workspace, const int i
   }
 }
 
-/** Retrieves the optional input properties and checks that they have valid
- * values.
- *  Assigns to the defaults if any property has not been set.
- *  @throw std::invalid_argument If the input workspace does not have common
- * binning
- *  @throw std::out_of_range If a property is set to an invalid value for the
- * input workspace
+/** Determine the list of workspace indices to extract from the input workspace.
  */
-void ExtractSpectra::checkProperties() {
-  m_minXIndex = this->getXMinIndex();
-  m_maxXIndex = this->getXMaxIndex();
-  const size_t xSize = m_inputWorkspace->x(0).size();
-  if (m_minXIndex > 0 || m_maxXIndex < xSize) {
-    if (m_minXIndex > m_maxXIndex) {
-      throw std::out_of_range("XMin must be less than XMax");
-    }
-    m_croppingInX = true;
-    if (m_commonBoundaries && !std::dynamic_pointer_cast<EventWorkspace>(m_inputWorkspace) &&
-        (m_minXIndex == m_maxXIndex || (m_isHistogramData && m_maxXIndex == m_minXIndex + 1))) {
-      m_minXIndex--;
-      m_maxXIndex = m_minXIndex + 1;
-      if (m_isHistogramData) {
-        m_maxXIndex += 1;
-      }
-    }
-  }
-  if (!m_commonBoundaries) {
-    m_minXIndex = 0;
-    m_maxXIndex = static_cast<int>(m_inputWorkspace->x(0).size());
-  }
-
+void ExtractSpectra::computeWorkspaceIndexList() {
   // The hierarchy of inputs is (one is being selected):
   // 1. DetectorList
   // 2. WorkspaceIndexList
@@ -389,7 +364,36 @@ void ExtractSpectra::checkProperties() {
       }
     }
   }
-} // namespace Algorithms
+}
+
+/** Determine the X indices to crop between, based on XMin and XMax. This must be
+ * called on the workspace containing only the extracted spectra, after
+ * m_commonBoundaries has been set for that workspace.
+ *  @throw std::out_of_range If XMin is greater than XMax
+ */
+void ExtractSpectra::computeXIndices() {
+  m_minXIndex = this->getXMinIndex();
+  m_maxXIndex = this->getXMaxIndex();
+  const size_t xSize = m_inputWorkspace->x(0).size();
+  if (m_minXIndex > 0 || m_maxXIndex < xSize) {
+    if (m_minXIndex > m_maxXIndex) {
+      throw std::out_of_range("XMin must be less than XMax");
+    }
+    m_croppingInX = true;
+    if (m_commonBoundaries && !std::dynamic_pointer_cast<EventWorkspace>(m_inputWorkspace) &&
+        (m_minXIndex == m_maxXIndex || (m_isHistogramData && m_maxXIndex == m_minXIndex + 1))) {
+      m_minXIndex--;
+      m_maxXIndex = m_minXIndex + 1;
+      if (m_isHistogramData) {
+        m_maxXIndex += 1;
+      }
+    }
+  }
+  if (!m_commonBoundaries) {
+    m_minXIndex = 0;
+    m_maxXIndex = static_cast<int>(m_inputWorkspace->x(0).size());
+  }
+}
 
 /** Find the X index corresponding to (or just within) the value given in the
  * XMin property.

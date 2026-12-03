@@ -1,0 +1,1 @@
+- :ref:`ExtractSpectra <algm-ExtractSpectra>` now decides whether to crop in X with common or ragged bins based on the spectra being extracted, rather than on the whole input workspace. Extracting spectra that share bin boundaries from a ragged workspace now crops the X axis instead of keeping the full range and setting data outside ``XMin``/``XMax`` to zero.
