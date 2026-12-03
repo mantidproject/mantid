@@ -187,6 +187,7 @@ public:
   MOCK_METHOD1(notifyPreviewApplyRequested, void(PreviewRow const &));
   MOCK_METHOD0(restoreDefaults, void());
   MOCK_METHOD(bool, hasValidSettings, (), (const, noexcept, override));
+  MOCK_METHOD(bool, previewHasUpdatedSettings, (PreviewRow const &), (const, override));
 };
 
 class MockInstrumentPresenter : public IInstrumentPresenter {
