@@ -56,7 +56,7 @@ class PlotScriptGeneratorUtilsTest(unittest.TestCase):
             clean_name = clean_variable_name(var_name)
             try:
                 parse("{} = None".format(clean_name))
-            except (SyntaxError, TypeError, ValueError):
+            except SyntaxError, TypeError, ValueError:
                 msg = "Invalid variable name: {}".format(clean_name)
                 self.fail(msg)
 

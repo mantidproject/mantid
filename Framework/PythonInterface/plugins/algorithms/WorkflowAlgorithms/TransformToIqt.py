@@ -185,7 +185,7 @@ class TransformToIqt(PythonAlgorithm):
 
             logger.information("Got resolution from IPF: %f" % resolution)
             workflow_prog.report("IPF resolution obtained")
-        except (AttributeError, IndexError):
+        except AttributeError, IndexError:
             workflow_prog.report("Resorting to Default")
             try:
                 resolution = get_efixed(self._sample) * 0.01

@@ -385,7 +385,7 @@ class AlignComponents(PythonAlgorithm):
                 try:
                     resolve_component_index(name, component_info)
                     return False
-                except (ValueError, RuntimeError):
+                except ValueError, RuntimeError:
                     return True
 
             components = [component for component in components if component_missing(component)]

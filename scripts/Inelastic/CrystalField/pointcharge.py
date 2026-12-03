@@ -412,7 +412,7 @@ class PointCharge(object):
             if name not in self._charges.keys():
                 try:
                     charges[name] = self._charges[re.match(CHARGES_PATTERN, name).group(0)]
-                except (KeyError, AttributeError):
+                except KeyError, AttributeError:
                     warnstr = "Atom type %s in structure not in list of charges. Assuming q=0" % (name)
                     warnings.warn(warnstr, RuntimeWarning)
                     charges[name] = 0.0
@@ -452,7 +452,7 @@ class PointCharge(object):
         ion = self._ion or self._ionlabel
         try:
             return ion[0].upper() + ion[1].lower()
-        except (TypeError, IndexError):
+        except TypeError, IndexError:
             raise ValueError("Invalid value of IonLabel or Ion %s." % (ion))
 
     def _getDist(self):

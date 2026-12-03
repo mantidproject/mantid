@@ -75,7 +75,7 @@ class MessageDisplay(MessageDisplay_cpp):
         """
         try:
             return qsettings.value(key, default, type=type)
-        except (KeyError, TypeError):
+        except KeyError, TypeError:
             return default
 
     def captureSettings(self):
