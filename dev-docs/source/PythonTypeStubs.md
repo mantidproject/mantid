@@ -26,7 +26,7 @@ checkout and build:
     "/path/to/mantid/Framework/PythonInterface",
     "/path/to/mantid-build/bin"
   ],
-  "pythonVersion": "3.13",
+  "pythonVersion": "3.14",
   "typeCheckingMode": "basic"
 }
 ```
