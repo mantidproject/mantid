@@ -22,6 +22,8 @@ class ElasticEMUauReductionAxisTest(systemtesting.MantidSystemTest):
     def runTest(self):
         # find the zip file
         zpath = FileFinder.getFullPath("EMUauElasticTestData.zip")
+        if zpath == "":
+            raise FileNotFoundError("Could not find file: EMUauElasticTestData.zip")
         zfile = zipfile.ZipFile(zpath)
 
         # expand to tempory folder and perform the reduction
@@ -52,6 +54,8 @@ class ElasticEMUauReductionSingleScanAxisTest(systemtesting.MantidSystemTest):
     def runTest(self):
         # find the zip file
         zpath = FileFinder.getFullPath("EMUauElasticTestData.zip")
+        if zpath == "":
+            raise FileNotFoundError("Could not find file: EMUauElasticTestData.zip")
         zfile = zipfile.ZipFile(zpath)
 
         # expand to tempory folder and perform the reduction
@@ -84,6 +88,8 @@ class ElasticEMUauReductionWSTest(systemtesting.MantidSystemTest):
     def runTest(self):
         # find the zip file
         zpath = FileFinder.getFullPath("EMUauElasticTestData.zip")
+        if zpath == "":
+            raise FileNotFoundError("Could not find file: EMUauElasticTestData.zip")
         zfile = zipfile.ZipFile(zpath)
 
         # expand to tempory folder and perform the reduction
