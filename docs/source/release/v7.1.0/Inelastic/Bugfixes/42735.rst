@@ -1,0 +1,1 @@
+- :ref:`QENS Fitting <interface-inelastic-qens-fitting>` interface no longer collapses the parameter line edits on macOS, which made the parameter values difficult to edit.

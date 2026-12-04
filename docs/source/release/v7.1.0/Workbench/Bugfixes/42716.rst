@@ -1,0 +1,1 @@
+- Workbench no longer copies its settings to a separate cache location when the home area is on an NFS file system. This workaround is not needed with the newer version of Qt.
