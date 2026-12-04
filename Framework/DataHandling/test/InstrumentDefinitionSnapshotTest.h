@@ -20,6 +20,10 @@
 #include "MantidGeometry/Objects/MeshObject.h"
 #include "MantidKernel/ConfigService.h"
 
+#include <Poco/AutoPtr.h>
+#include <Poco/DOM/DOMParser.h>
+#include <Poco/DOM/Document.h>
+#include <Poco/DOM/Element.h>
 #include <Poco/DigestEngine.h>
 #include <Poco/SHA1Engine.h>
 #include <cxxtest/TestSuite.h>
@@ -226,8 +230,12 @@ std::vector<std::string> snapshotWorkspace(MatrixWorkspace const &workspace, std
 
   snapshot.section("metadata");
   snapshot.line("name=" + componentInfo.name(componentInfo.root()));
+  // A definition without a valid-to date is valid until it is loaded, which differs between runs
+  Poco::XML::DOMParser parser;
+  Poco::AutoPtr<Poco::XML::Document> const document = parser.parseString(metadata.xmlText());
+  bool const validToLoadTime = !document->documentElement()->hasAttribute("valid-to");
   snapshot.line(std::format("valid={} to {}", metadata.validFromDate().toISO8601String(),
-                            metadata.validToDate().toISO8601String()));
+                            validToLoadTime ? std::string("load time") : metadata.validToDate().toISO8601String()));
   snapshot.line(std::format("file={} view={} axis={}", std::filesystem::path(metadata.filename()).filename().string(),
                             metadata.defaultView(), metadata.defaultAxis()));
   Poco::SHA1Engine xml;
@@ -317,9 +325,58 @@ std::string const bankDefinition = R"(<?xml version="1.0" encoding="UTF-8"?>
 </instrument>
 )";
 
+/// Exercises what no shipped definition file uses: default facing of the pixels of a bank, angles in radians and the
+/// deprecated mark-as attribute.
+std::string const facingDefinition = R"(<?xml version="1.0" encoding="UTF-8"?>
+<instrument xmlns="http://www.mantidproject.org/IDF/1.0" name="SNAPSHOTFACING" valid-from="1900-01-31 23:59:59"
+            valid-to="2100-01-31 23:59:59" last-modified="2026-12-01 00:00:00">
+  <defaults>
+    <length unit="meter"/>
+    <angle unit="radian"/>
+    <reference-frame>
+      <along-beam axis="z"/>
+      <pointing-up axis="y"/>
+      <handedness val="right"/>
+    </reference-frame>
+    <components-are-facing x="0" y="0" z="0"/>
+  </defaults>
+  <component type="moderator"><location z="-10"/></component>
+  <type name="moderator" is="Source"/>
+  <component type="sample-position"><location/></component>
+  <type name="sample-position" is="SamplePos"/>
+  <component type="pixel" idlist="marked">
+    <location r="2" t="0.3" p="0.2" name="marked-monitor" mark-as="monitor"/>
+    <location r="2" t="0.6" name="unfaced"><facing val="none"/></location>
+    <location r="2" t="0.9" name="turned"><facing rot="0.25" x="0" y="1" z="0"/></location>
+  </component>
+  <idlist idname="marked"><id start="1" end="3"/></idlist>
+  <component type="panel">
+    <location x="0.5" z="1.5" rot="0.4" axis-x="0" axis-y="1" axis-z="0">
+      <parameter name="tilt" type="string"><logfile id="tilt" eq="2*value"/></parameter>
+    </location>
+  </component>
+  <type name="panel">
+    <component type="rectangular-bank" idstart="10" idfillbyfirst="x" idstepbyrow="2">
+      <location y="0.2"/>
+    </component>
+  </type>
+  <type name="rectangular-bank" is="rectangular_detector" type="pixel" xpixels="2" xstart="-0.1" xstep="0.2"
+        ypixels="2" ystart="-0.1" ystep="0.2"/>
+  <type name="pixel" is="detector">
+    <cuboid id="box">
+      <left-front-bottom-point x="-0.05" y="-0.05" z="0"/>
+      <left-front-top-point x="-0.05" y="0.05" z="0"/>
+      <left-back-bottom-point x="-0.05" y="-0.05" z="0.01"/>
+      <right-front-bottom-point x="0.05" y="-0.05" z="0"/>
+    </cuboid>
+    <algebra val="box"/>
+  </type>
+</instrument>
+)";
+
 struct SnapshotCase {
   std::string name;
-  /// A file under the instrument directory, or empty to use 'definition'.
+  /// A file under the instrument directory or, if 'definition' is given, the name of the file to write it to.
   std::string file;
   std::string definition;
   /// "section digest" lines recorded from the parser before the BeamlineBuilder port.
@@ -329,7 +386,7 @@ struct SnapshotCase {
 std::vector<SnapshotCase> snapshotCases() {
   return {
       {"banks",
-       "",
+       "SNAPSHOTBANKS_Definition.xml",
        bankDefinition,
        {
            "metadata 47577570e1f7cd14ab3f6e65a646d03ff27dd354",
@@ -341,6 +398,20 @@ std::vector<SnapshotCase> snapshotCases() {
            "parameters dc2a2db073ebeef6ba93406cf07bc5c143820a6b",
            "logfile parameters e0c9fea1969f15ad0cffcb1f78aa10d2000c6fe9",
            "spectra c306bd461088778551d3bc6310562d16632410ee",
+       }},
+      {"default facing",
+       "SNAPSHOTFACING_Definition.xml",
+       facingDefinition,
+       {
+           "metadata 68293fbc1e5b81567144da14eab4344b499d71d7",
+           "tree 0bbcccd5e903ee159a11cb9bdc80b2bd6c465458",
+           "geometry dda11ebbc59110c69c456ebe715b1cc08ad4fc79",
+           "shapes 0c7d7624e93fd17b6025af475421bcf5aa7336d6",
+           "banks 6a837b185b5cd697ebd050e9a0761a0e9823d4b7",
+           "detectors b709bea4133a8b3e776e326cc5e02f1ac3af9f5e",
+           "parameters 14fa6231ca69b4494201904bc563218637644b71",
+           "logfile parameters fae86c45a5133bd2a99b2d91bd921ada53fc6472",
+           "spectra 5ac4832a4f86b0a6975dcaaf502fd73f1da5055b",
        }},
       {"locations",
        "unit_testing/IDF_for_UNIT_TESTING.xml",
@@ -486,10 +557,11 @@ std::string environment(char const *const name) {
 /** Pins down what the instrument definition parser builds, while it is ported from building the legacy component
  * tree to BeamlineBuilder. The fast test compares section digests for a curated set of definitions against digests
  * recorded before the port. test_every_definition_file is a local harness: with MANTID_IDF_SNAPSHOT_DIR set, it
- * writes digests for every definition file in the instrument directory (and full dumps for small ones), to be diffed
- * between builds; otherwise it does nothing. The largest definitions need several GB each, so run it under a memory
- * cap, e.g. systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0 bin/DataHandlingTest
- * InstrumentDefinitionSnapshotTest test_every_definition_file
+ * writes digests for every definition file in the instrument directory and its unit_testing directory (and full dumps
+ * for small ones), to be diffed between builds; otherwise it does nothing. MANTID_IDF_SNAPSHOT_FILTER limits it to the
+ * files whose path relative to the instrument directory contains the given text. The largest definitions need several
+ * GB each, so run it under a memory cap, e.g. systemd-run --user --scope -p MemoryMax=24G -p MemorySwapMax=0
+ * bin/DataHandlingTest InstrumentDefinitionSnapshotTest test_every_definition_file
  */
 class InstrumentDefinitionSnapshotTest : public CxxTest::TestSuite {
 public:
@@ -500,9 +572,9 @@ public:
     auto const directory = Mantid::Kernel::ConfigService::Instance().getInstrumentDirectory();
     auto const outputDirectory = environment("MANTID_IDF_SNAPSHOT_DIR");
     for (auto const &snapshotCase : snapshotCases()) {
-      if (snapshotCase.file.empty()) {
+      if (!snapshotCase.definition.empty()) {
         // ScopedFile can only live on the stack: MSVC cannot link it inside std::optional
-        ScopedFileHelper::ScopedFile const file(snapshotCase.definition, "SNAPSHOTBANKS_Definition.xml");
+        ScopedFileHelper::ScopedFile const file(snapshotCase.definition, snapshotCase.file);
         checkSnapshot(snapshotCase, file.getFileName(), outputDirectory);
       } else {
         checkSnapshot(snapshotCase, directory + snapshotCase.file, outputDirectory);
@@ -520,25 +592,32 @@ public:
     size_t const maxComponents = maxText.empty() ? 200000 : std::stoul(maxText);
     std::filesystem::create_directories(outputDirectory);
 
-    std::vector<std::filesystem::path> files;
-    for (auto const &entry :
-         std::filesystem::directory_iterator(Mantid::Kernel::ConfigService::Instance().getInstrumentDirectory())) {
-      auto const name = entry.path().filename().string();
-      if (name.ends_with(".xml") && name.find("_Definition") != std::string::npos &&
-          name.find(filter) != std::string::npos) {
-        files.emplace_back(entry.path());
+    // Each file is named by its path relative to the instrument directory
+    std::vector<std::pair<std::string, std::filesystem::path>> files;
+    std::filesystem::path const instrumentDirectory =
+        Mantid::Kernel::ConfigService::Instance().getInstrumentDirectory();
+    for (std::string const subdirectory : {"", "unit_testing"}) {
+      for (auto const &entry : std::filesystem::directory_iterator(instrumentDirectory / subdirectory)) {
+        auto const fileName = entry.path().filename().string();
+        auto const name = subdirectory.empty() ? fileName : subdirectory + "/" + fileName;
+        auto const isDefinition = fileName.find("_Definition") != std::string::npos ||
+                                  (!subdirectory.empty() && fileName.find("_for_UNIT_TESTING") != std::string::npos);
+        if (fileName.ends_with(".xml") && isDefinition && name.find(filter) != std::string::npos) {
+          files.emplace_back(name, entry.path());
+        }
       }
     }
     std::ranges::sort(files);
 
     std::ofstream digestFile(std::filesystem::path(outputDirectory) / "digests.txt");
-    for (auto const &file : files) {
-      auto const name = file.filename().string();
+    for (auto const &[name, file] : files) {
       try {
         auto const workspace = loadEmptyInstrument(file.string());
         std::ofstream full;
         if (workspace->componentInfo().size() <= maxComponents) {
-          full.open(std::filesystem::path(outputDirectory) / (name + ".txt"));
+          auto const dumpFile = std::filesystem::path(outputDirectory) / (name + ".txt");
+          std::filesystem::create_directories(dumpFile.parent_path());
+          full.open(dumpFile);
         }
         for (auto const &digest : snapshotWorkspace(*workspace, full.is_open() ? &full : nullptr)) {
           digestFile << name << ' ' << digest << '\n';

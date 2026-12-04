@@ -22,7 +22,7 @@ class DetectorInfo;
  * - raw IDF XML text
  * - default instrument-view type/axis
  * - physical/neutronic instrument split for indirect-geometry instruments
- * Created at instrument load. The filename, XML text and default view/axis can be updated via setters.
+ * Created at instrument load, and can be filled in as the instrument is read.
  */
 class MANTID_GEOMETRY_DLL InstrumentMetadata {
 public:
@@ -52,6 +52,11 @@ public:
   void setXmlText(const std::string &xmlText);
   void setDefaultView(const std::string &defaultView);
   void setDefaultViewAxis(const std::string &defaultAxis);
+  void setValidFromDate(const Types::Core::DateAndTime &validFromDate);
+  void setValidToDate(const Types::Core::DateAndTime &validToDate);
+  /// INDIRECT GEOMETRY INSTRUMENTS ONLY : the physical instrument, distinct from the neutronic one
+  void setPhysicalInstrument(std::shared_ptr<const ComponentInfo> componentInfo,
+                             std::shared_ptr<const DetectorInfo> detectorInfo);
 
 private:
   Types::Core::DateAndTime m_validFromDate;
