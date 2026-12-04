@@ -6,9 +6,11 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
 #include <cxxtest/TestSuite.h>
 
+using Mantid::Geometry::BeamlineBuilder;
 using Mantid::Geometry::InstrumentMetadata;
 using Mantid::Types::Core::DateAndTime;
 
@@ -52,6 +54,25 @@ public:
     auto metadata = createMetadata();
     metadata.setDefaultViewAxis("X-");
     TS_ASSERT_EQUALS(metadata.defaultAxis(), "X-");
+  }
+
+  void test_setValidFromDate_and_setValidToDate() {
+    auto metadata = createMetadata();
+    metadata.setValidFromDate(DateAndTime("2000-01-01T00:00:00"));
+    metadata.setValidToDate(DateAndTime("2010-01-01T00:00:00"));
+    TS_ASSERT_EQUALS(metadata.validFromDate(), DateAndTime("2000-01-01T00:00:00"));
+    TS_ASSERT_EQUALS(metadata.validToDate(), DateAndTime("2010-01-01T00:00:00"));
+  }
+
+  void test_setPhysicalInstrument() {
+    BeamlineBuilder builder;
+    builder.addAssembly(BeamlineBuilder::noParent, "physical");
+    auto const physical = builder.build();
+    auto metadata = createMetadata();
+    metadata.setPhysicalInstrument(physical.componentInfo, physical.detectorInfo);
+    TS_ASSERT(metadata.hasPhysicalInstrument());
+    TS_ASSERT_EQUALS(&metadata.physicalComponentInfo(), physical.componentInfo.get());
+    TS_ASSERT_EQUALS(&metadata.physicalDetectorInfo(), physical.detectorInfo.get());
   }
 
   void test_setters_do_not_modify_other_values() {

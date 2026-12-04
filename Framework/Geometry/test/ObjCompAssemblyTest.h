@@ -7,6 +7,7 @@
 #pragma once
 
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
+#include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidKernel/Exception.h"
@@ -394,6 +395,38 @@ public:
     TS_ASSERT_EQUALS(otype, detail::ShapeInfo::GeometryShape::CYLINDER);
     TS_ASSERT_EQUALS(radius, 0.1);
     TS_ASSERT_EQUALS(height, 0.6);
+  }
+
+  void test_an_outline_can_be_made_from_positions_alone() {
+    std::stringstream obj_str;
+    obj_str << "<cylinder id=\"stick\">";
+    obj_str << "<centre-of-bottom-base ";
+    obj_str << R"(x="0" y="0" z="0" />)";
+    obj_str << R"(<axis x="0" y="1" z="0" /> )";
+    obj_str << "<radius val=\"0.1\" />";
+    obj_str << "<height val=\"0.2\" />";
+    obj_str << "</cylinder>";
+    auto s = Mantid::Geometry::ShapeFactory().createShape(obj_str.str());
+    std::vector<V3D> const positions{V3D(0, -0.1, 0), V3D(0, 0.1, 0), V3D(0, 0.3, 0)};
+
+    ObjCompAssembly bank("BankName");
+    for (auto const &position : positions) {
+      Component *det = new ObjComponent("DetName", s);
+      det->setPos(position);
+      bank.add(det);
+    }
+    auto const expected = bank.createOutline();
+    auto const shape = ObjCompAssembly::createOutline(positions, s);
+    TS_ASSERT(shape);
+    TS_ASSERT_EQUALS(shape->getBoundingBox().minPoint(), expected->getBoundingBox().minPoint());
+    TS_ASSERT_EQUALS(shape->getBoundingBox().maxPoint(), expected->getBoundingBox().maxPoint());
+  }
+
+  void test_an_outline_needs_positions_and_a_shape() {
+    TS_ASSERT_THROWS(ObjCompAssembly::createOutline({}, nullptr),
+                     Mantid::Kernel::Exception::InstrumentDefinitionError const &);
+    TS_ASSERT_THROWS(ObjCompAssembly::createOutline({V3D(), V3D(0, 1, 0)}, nullptr),
+                     Mantid::Kernel::Exception::InstrumentDefinitionError const &);
   }
 
   void test_fail_CreateOutline_for_wrong_component_type() {

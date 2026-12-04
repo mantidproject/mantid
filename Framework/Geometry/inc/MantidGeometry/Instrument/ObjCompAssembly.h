@@ -68,6 +68,9 @@ public:
 
   //! Set the outline of the assembly
   std::shared_ptr<IObject> createOutline();
+  //! The outline of an assembly of components at the given relative positions, the first of the given shape
+  static std::shared_ptr<IObject> createOutline(std::vector<Kernel::V3D> const &relativePositions,
+                                                std::shared_ptr<const IObject> const &firstShape);
   void setOutline(std::shared_ptr<const IObject> obj);
 
   /** Test the intersection of the ray with the children of the component
