@@ -15,6 +15,8 @@
 
 #include "MantidQtWidgets/Common/AddWorkspaceMultiDialog.h"
 #include <MantidQtWidgets/Common/ParseKeyValueString.h>
+
+#include <QMetaObject>
 #include <algorithm>
 
 using namespace Mantid::API;
@@ -398,21 +400,37 @@ void ElwinPresenter::removeWorkspace(std::string const &workspaceName) const {
   }
 }
 
-void ElwinPresenter::deleteHandle(std::string const &wsName, Workspace_sptr const &ws) {
-  (void)ws;
-  removeWorkspace(wsName);
-  updateInterface();
+void ElwinPresenter::deleteHandle(std::string const &wsName, [[maybe_unused]] Workspace_sptr const &ws) {
+  QMetaObject::invokeMethod(
+      this,
+      [this, wsName]() {
+        removeWorkspace(wsName);
+        updateInterface();
+      },
+      Qt::AutoConnection);
 }
+
 void ElwinPresenter::clearHandle() {
-  m_dataModel->clear();
-  updateInterface();
+  QMetaObject::invokeMethod(
+      this,
+      [this]() {
+        m_dataModel->clear();
+        updateInterface();
+      },
+      Qt::AutoConnection);
 }
+
 void ElwinPresenter::renameHandle(std::string const &wsName, std::string const &newName) {
-  // Remove renamed workspace if it is on the data model
-  removeWorkspace(wsName);
-  // Remove renamed workspace if new name replaces a workspace in data model
-  removeWorkspace(newName);
-  updateInterface();
+  QMetaObject::invokeMethod(
+      this,
+      [this, wsName, newName]() {
+        // Remove renamed workspace if it is on the data model
+        removeWorkspace(wsName);
+        // Remove renamed workspace if new name replaces a workspace in data model
+        removeWorkspace(newName);
+        updateInterface();
+      },
+      Qt::AutoConnection);
 }
 
 /**
