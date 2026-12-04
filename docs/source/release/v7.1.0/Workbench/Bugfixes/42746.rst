@@ -1,0 +1,1 @@
+- Algorithm dialogs now keep a hidden workspace (one whose name starts with ``__``) selected when a workspace input is preset to it and ``Show Invisible Workspaces`` is off in the :ref:`General settings <GeneralSettings>`. Previously the dialog silently switched to the first workspace in the list, so the algorithm could run on the wrong data.
