@@ -1,0 +1,1 @@
+- :ref:`algm-MonteCarloAbsorption` can now simulate scattering in only the container, or in every component of the sample environment except the container, using the new ``ContainerOnly`` and ``EnvironmentExcludingContainer`` options of ``SimulateScatteringPointIn``.

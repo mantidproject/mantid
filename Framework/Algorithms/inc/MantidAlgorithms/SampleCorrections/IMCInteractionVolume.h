@@ -35,7 +35,13 @@ using TrackPair = std::tuple<bool, std::shared_ptr<Geometry::Track>, std::shared
 */
 class MANTID_ALGORITHMS_DLL IMCInteractionVolume {
 public:
-  enum class ScatteringPointVicinity { SAMPLEANDENVIRONMENT, SAMPLEONLY, ENVIRONMENTONLY };
+  enum class ScatteringPointVicinity {
+    SAMPLEANDENVIRONMENT,
+    SAMPLEONLY,
+    ENVIRONMENTONLY,
+    CONTAINERONLY,
+    ENVIRONMENTEXCLUDINGCONTAINER
+  };
   virtual ~IMCInteractionVolume() = default;
   virtual TrackPair calculateBeforeAfterTrack(Kernel::PseudoRandomNumberGenerator &rng, const Kernel::V3D &startPos,
                                               const Kernel::V3D &endPos, MCInteractionStatistics &stats) const = 0;
