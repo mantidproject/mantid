@@ -83,7 +83,7 @@ rsync = "*"
 mamba = ">=2.9,<3"
 rattler-index = ">=0.31.5,<1.0"
 
-# Pins of packages that are also in conda/recipes/conda_build_config.yaml must match it.
+# Pins of packages that are also in conda/recipes/conda_build_config.yaml must be written identically there (whitespace aside).
 # tools/dependencies/check_pixi_build_config_pins.py checks this in pre-commit.
 [dependencies]
 cmake = ">=4.2,<5"

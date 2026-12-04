@@ -11,7 +11,7 @@ GettingStartedCondaOSX
 
 # Environment Setup
 
-We recommend using [pixi](https://pixi.sh) to set up your Mantid development environment.
+Mantid uses [pixi](https://pixi.sh) to set up the development environment.
 Pixi installs the dependency versions pinned in the `pixi.lock` file in the Mantid repository, so all developers get the same environment.
 
 - [Develop on Windows](GettingStartedCondaWindows)

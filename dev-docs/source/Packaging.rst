@@ -78,6 +78,26 @@ To create a new test environment with packages from the local build:
    mamba activate local-package-test
    workbench
 
+.. _changing-a-dependency-pin:
+
+Changing a Dependency Pin
+#########################
+
+The development environment is defined by ``pixi.toml`` and locked in ``pixi.lock``.
+The conda packages are built against the pins in ``conda/recipes/conda_build_config.yaml``.
+A package pinned in both files must be pinned identically in each, apart from whitespace.
+To change a pin:
+
+#. Edit the pin in ``pixi.toml`` and, if the package is also listed there, in
+   ``conda/recipes/conda_build_config.yaml``.
+#. Run ``pixi lock`` to update ``pixi.lock``, then ``pixi install`` to update your local environment,
+   and rebuild and test as usual.
+#. Commit ``pixi.toml``, ``pixi.lock`` and ``conda_build_config.yaml`` together.
+
+The ``pixi-build-config-pin-check`` pre-commit hook
+(``tools/dependencies/check_pixi_build_config_pins.py``) fails if the two files disagree.
+It reports the differences but does not change either file.
+
 
 Standalone
 ----------
