@@ -593,7 +593,8 @@ class FullInstrumentViewPresenter:
             return
 
         self._shape_preview_active = True
-        self._view.show_plot_for_detectors(self._model.line_plot_workspace, self._model.lineplot_limits)
+        # Keep the plot range, so that a peak zoomed into stays in view while the shape is moved or resized
+        self._view.show_plot_for_detectors(self._model.line_plot_workspace, self._model.lineplot_limits, keep_limits=True)
         # A shape typically covers far too many detectors for the per-detector info to be useful
         self._view.set_selected_detector_info([])
         self._view.set_relative_detector_angle(None)

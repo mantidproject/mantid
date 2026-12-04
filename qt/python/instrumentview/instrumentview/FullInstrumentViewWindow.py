@@ -260,6 +260,7 @@ class FullInstrumentViewView(QWidget):
         self._last_camera_position = None
         self._last_parallel_scale = None
         self._detector_spectrum_fig = None
+        self._lineplot_has_spectra = False
         self._line_edit_connections: dict[QLineEdit, QMetaObject.Connection] = {}
 
         self._create_main_widgets()
@@ -1283,9 +1284,17 @@ class FullInstrumentViewView(QWidget):
         self.main_plotter.camera.focal_point = focal_point
 
     @_skip_if_closing
-    def show_plot_for_detectors(self, workspace: Workspace2D, integration_limits) -> None:
-        """Plot all the given spectra, where they are defined by their workspace indices, not the spectra numbers"""
+    def show_plot_for_detectors(self, workspace: Workspace2D, integration_limits, keep_limits: bool = False) -> None:
+        """Plot all the given spectra, where they are defined by their workspace indices, not the spectra numbers
+
+        With keep_limits, the x and y ranges already shown are kept, e.g. so a zoomed-in peak stays in view
+        while an overlaid shape is moved or resized.
+        """
+        previous_limits = None
+        if keep_limits and self._lineplot_has_spectra:
+            previous_limits = (self._detector_spectrum_axes.get_xlim(), self._detector_spectrum_axes.get_ylim())
         self._detector_spectrum_axes.clear()
+        self._lineplot_has_spectra = False
         if workspace is not None and workspace.getNumberHistograms() > 0:
             # Spectra that could not be summed are plotted unsummed, and need telling apart
             sum_spectra = self.sum_spectra_selected() and workspace.getNumberHistograms() == 1
@@ -1296,7 +1305,12 @@ class FullInstrumentViewView(QWidget):
                 self._detector_spectrum_axes.legend(fontsize=8.0).set_draggable(True)
             for line in self._lineplot_overlays:
                 self._detector_spectrum_axes.add_line(line)
-            self._detector_spectrum_axes.set_xlim(integration_limits[0], integration_limits[1])
+            self._lineplot_has_spectra = True
+            if previous_limits is not None:
+                self._detector_spectrum_axes.set_xlim(*previous_limits[0])
+                self._detector_spectrum_axes.set_ylim(*previous_limits[1])
+            else:
+                self._detector_spectrum_axes.set_xlim(integration_limits[0], integration_limits[1])
 
         self.redraw_lineplot()
 
