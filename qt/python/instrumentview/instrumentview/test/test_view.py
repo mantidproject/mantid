@@ -659,7 +659,7 @@ class TestFullInstrumentViewView(unittest.TestCase):
         axes.legend.assert_called_once()
         self.assertEqual(["Spectrum 1", "Spectrum 2"], [c.kwargs["label"] for c in axes.plot.call_args_list])
 
-    def _plot_line(self, keep_limits: bool, x: np.ndarray, y: np.ndarray) -> None:
+    def _plot_line(self, keep_x_limits: bool, x: np.ndarray, y: np.ndarray) -> None:
         workspace = MagicMock()
         workspace.getNumberHistograms.return_value = 1
         workspace.getSpectrumNumbers.return_value = [1]
@@ -669,7 +669,7 @@ class TestFullInstrumentViewView(unittest.TestCase):
             mock.patch.object(self._view, "redraw_lineplot"),
             mock.patch.object(axes, "plot", side_effect=lambda _ws, **kwargs: axes.add_line(Line2D(x, y))),
         ):
-            self._view.show_plot_for_detectors(workspace, (0, 100), keep_limits=keep_limits)
+            self._view.show_plot_for_detectors(workspace, (0, 100), keep_x_limits=keep_x_limits)
 
     def test_show_plot_for_detectors_resets_limits_by_default(self):
         x = np.linspace(0, 100, 101)
@@ -680,7 +680,7 @@ class TestFullInstrumentViewView(unittest.TestCase):
 
         self.assertEqual((0, 100), self._view._detector_spectrum_axes.get_xlim())
 
-    def test_show_plot_for_detectors_keeps_x_and_y_limits(self):
+    def test_show_plot_for_detectors_keeps_x_limits_and_fits_y_to_them(self):
         x = np.linspace(0, 100, 101)
         self._plot_line(False, x, x)
         self._view._detector_spectrum_axes.set_xlim(40, 60)
@@ -690,7 +690,20 @@ class TestFullInstrumentViewView(unittest.TestCase):
 
         axes = self._view._detector_spectrum_axes
         self.assertEqual((40, 60), axes.get_xlim())
-        self.assertEqual((30, 70), axes.get_ylim())
+        # Fitted to the data from 80 to 120 within the x range, not the whole spectrum up to 200
+        y_min, y_max = axes.get_ylim()
+        self.assertTrue(70 < y_min <= 80, y_min)
+        self.assertTrue(120 <= y_max < 130, y_max)
+
+    def test_show_plot_for_detectors_ignores_peak_overlays_when_fitting_y(self):
+        x = np.linspace(0, 100, 101)
+        self._plot_line(False, x, x)
+        self._view._detector_spectrum_axes.set_xlim(40, 60)
+        self._view._lineplot_overlays = [Line2D([50, 50], [0, 1000])]
+
+        self._plot_line(True, x, x)
+
+        self.assertLess(self._view._detector_spectrum_axes.get_ylim()[1], 70)
 
     def test_show_plot_for_detectors_uses_full_x_limits_when_nothing_was_plotted_before(self):
         self._view.show_plot_for_detectors(None, None)
