@@ -87,8 +87,8 @@ Output:
     :options: +NORMALIZE_WHITESPACE
 
     ! Guess Ei ! peak TOF ! peak height ! peak width !
-    !    67.0  !  4188.03 !    34.68    !   2.35     !
-    !   124.1  !  3079.09 !    14.01    !   4.35     !
+    !    67.0  !  4188.18 !    34.68    !   2.35     !
+    !   124.1  !  3079.08 !    14.01    !   4.35     !
 
 .. categories::
 
