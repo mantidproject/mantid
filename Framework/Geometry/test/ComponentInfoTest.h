@@ -149,6 +149,8 @@ public:
     ComponentInfo info(std::move(internalInfo), shapes);
     TS_ASSERT_EQUALS(info.sideBySideViewPosition(0), Kernel::V2D(2.0, 3.5));
     TSM_ASSERT_EQUALS("Not set for component 1", info.sideBySideViewPosition(1), Kernel::V2D(EMPTY_DBL(), EMPTY_DBL()));
+    TS_ASSERT(info.hasSideBySideViewPosition(0));
+    TS_ASSERT(!info.hasSideBySideViewPosition(1));
   }
 
   void test_partial_copy() {
@@ -923,8 +925,8 @@ public:
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     auto bank = instrument->getComponentByName("bank1");
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    auto &componentInfo = *std::get<0>(wrappers);
+    pmap.setInstrument(instrument.get());
+    auto &componentInfo = pmap.mutableComponentInfo();
     auto const bankIndex = bank->index();
     componentInfo.addDouble(bankIndex, "a_double", 2.5);
     componentInfo.addInt(bankIndex, "an_int", 7);
@@ -984,8 +986,8 @@ public:
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     auto bank = instrument->getComponentByName("bank1");
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    auto &componentInfo = *std::get<0>(wrappers);
+    pmap.setInstrument(instrument.get());
+    auto &componentInfo = pmap.mutableComponentInfo();
     auto const bankIndex = bank->index();
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
 

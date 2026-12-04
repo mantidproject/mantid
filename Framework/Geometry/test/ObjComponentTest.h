@@ -35,9 +35,12 @@ public:
   void test_material_of_a_parametrized_component_is_that_of_its_shape() {
     auto shape = ComponentCreationHelper::createCuboid(0.5);
     shape->setMaterial(Material("vanadium", Mantid::PhysicalConstants::getNeutronAtom(23, 0), 0.07));
-    ObjComponent base("obj", shape);
+    Instrument instrument("Instrument");
+    auto *const base = new ObjComponent("obj", shape, &instrument);
+    instrument.add(base);
     ParameterMap pmap;
-    ObjComponent parametrized(&base, &pmap);
+    pmap.setInstrument(&instrument);
+    ObjComponent parametrized(base, &pmap);
     TS_ASSERT_EQUALS(parametrized.material().name(), "vanadium");
   }
 

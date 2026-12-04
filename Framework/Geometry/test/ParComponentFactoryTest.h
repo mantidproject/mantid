@@ -20,17 +20,18 @@ public:
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
     IDetector_const_sptr idet = inst->getDetector(1);
     const Detector *det = std::dynamic_pointer_cast<const Detector>(idet).get();
-    ParameterMap *map = new ParameterMap();
+    ParameterMap map;
+    map.setInstrument(inst.get());
 
     std::shared_ptr<IDetector> pdet;
-    TS_ASSERT_THROWS_NOTHING(pdet = ParComponentFactory::createDetector(det, map));
+    TS_ASSERT_THROWS_NOTHING(pdet = ParComponentFactory::createDetector(det, &map));
     TS_ASSERT(pdet);
-    delete map;
   }
 
   void test_createInstrument() {
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    ParameterMap_sptr map(new ParameterMap());
+    auto const map = std::make_shared<ParameterMap>();
+    map->setInstrument(inst.get());
 
     Instrument_sptr pinst;
     TS_ASSERT_THROWS_NOTHING(

@@ -289,6 +289,10 @@ Kernel::V2D ComponentInfo::sideBySideViewPosition(const size_t componentIndex) c
   return Kernel::toV2D(m_componentInfo->sideBySideViewPosition(componentIndex));
 }
 
+bool ComponentInfo::hasSideBySideViewPosition(const size_t componentIndex) const {
+  return m_componentInfo->hasSideBySideViewPosition(componentIndex);
+}
+
 bool ComponentInfo::isGridDetector(size_t const componentIndex) const {
   return m_componentInfo->isGridDetector(componentIndex);
 }

@@ -97,6 +97,7 @@ private:
   Mantid::Geometry::Instrument_sptr createInstrument() {
     auto instr = ComponentCreationHelper::createTestInstrumentCylindrical(NUM_BANK);
     auto pmap = std::make_shared<Mantid::Geometry::ParameterMap>();
+    pmap->setInstrument(instr.get());
     instr = std::make_shared<Mantid::Geometry::Instrument>(instr, pmap);
     return instr;
   }

@@ -157,6 +157,7 @@ public:
   void setScaleFactor(const size_t componentIndex, const Eigen::Vector3d &scaleFactor);
   ComponentType componentType(const size_t componentIndex) const;
   Eigen::Vector2d const &sideBySideViewPosition(size_t const componentIndex) const;
+  bool hasSideBySideViewPosition(size_t const componentIndex) const;
   PixelGridComponent const &pixelGridComponent(size_t const componentIndex) const;
   bool isGridDetector(size_t const componentIndex) const;
   StructuredGridComponent const &structuredGridComponent(size_t const componentIndex) const;

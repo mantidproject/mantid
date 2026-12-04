@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
@@ -1120,6 +1121,30 @@ const Geometry::InstrumentMetadata &ParameterMap::instrumentMetadata() const {
 }
 
 /// Only for use by Instrument. Sets the pointer to the owning instrument.
+/** The beamline that components of an unparametrized instrument read when parametrized by this map: this map's own
+ * for the instrument it is attached to, and the physical one from the metadata for that instrument's physical
+ * instrument, to which none of this map's parameters apply.
+ * @param instrument :: The unparametrized instrument
+ * @return The beamline, which is empty for any other instrument or before this map has built its beamline
+ */
+BeamlineRef ParameterMap::beamlineOf(const Instrument *instrument) const {
+  if (!instrument || instrument != m_instrument) {
+    if (instrument && m_instrument && m_instrumentMetadata && m_instrumentMetadata->hasPhysicalInstrument() &&
+        instrument == m_instrument->getPhysicalInstrument().get()) {
+      // The metadata owns the physical beamline, so the views share its ownership
+      return {
+          std::shared_ptr<const ComponentInfo>(m_instrumentMetadata, &m_instrumentMetadata->physicalComponentInfo()),
+          std::shared_ptr<const DetectorInfo>(m_instrumentMetadata, &m_instrumentMetadata->physicalDetectorInfo()),
+          nullptr};
+    }
+    return {};
+  }
+  if (!m_componentInfo) {
+    return {};
+  }
+  return {m_componentInfo, m_detectorInfo, m_instrumentMetadata};
+}
+
 void ParameterMap::setInstrument(const Instrument *instrument) {
   if (instrument == m_instrument)
     return;

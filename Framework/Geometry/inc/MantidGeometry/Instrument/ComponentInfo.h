@@ -147,6 +147,9 @@ public:
   const std::string &name(const size_t componentIndex) const;
   void setScaleFactor(const size_t componentIndex, const Kernel::V3D &scaleFactor);
   Kernel::V2D sideBySideViewPosition(const size_t componentIndex) const;
+  /// Whether the definition gave the component a side-by-side view position. If not, sideBySideViewPosition
+  /// gives EMPTY_DBL coordinates.
+  bool hasSideBySideViewPosition(const size_t componentIndex) const;
   Beamline::PixelGridComponent pixelGridComponent(const size_t componentIndex) const;
   size_t detectorIndexAtXYZ(const size_t componentIndex, const int x, const int y, const int z) const;
   std::tuple<int, int, int> xyzForDetectorID(const size_t componentIndex, const detid_t detectorID) const;

@@ -817,6 +817,7 @@ public:
     for (size_t i = 0; i < compInfo.size(); ++i) {
       TSM_ASSERT_EQUALS("No side-by-side view position unless explicitly provided", compInfo.sideBySideViewPosition(i),
                         unsetSideBySideViewPos());
+      TS_ASSERT(!compInfo.hasSideBySideViewPosition(i));
     }
   }
 
@@ -850,6 +851,9 @@ public:
     TS_ASSERT_EQUALS(componentInfo.sideBySideViewPosition(1), detector1Pos);
     TSM_ASSERT_EQUALS("Not set for detector 2", componentInfo.sideBySideViewPosition(2), unsetSideBySideViewPos());
     TSM_ASSERT_EQUALS("Not set for root", componentInfo.sideBySideViewPosition(3), unsetSideBySideViewPos());
+    TS_ASSERT(!componentInfo.hasSideBySideViewPosition(0));
+    TS_ASSERT(componentInfo.hasSideBySideViewPosition(1));
+    TS_ASSERT(!componentInfo.hasSideBySideViewPosition(3));
   }
 
   void test_indexOfAny_name_throws_when_name_invalid() {

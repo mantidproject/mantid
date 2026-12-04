@@ -26,6 +26,7 @@ class ComponentInfo;
 class DetectorInfo;
 class Instrument;
 class InstrumentMetadata;
+struct BeamlineRef;
 
 /** @class ParameterMap ParameterMap.h
 
@@ -309,6 +310,8 @@ public:
   const Geometry::ComponentInfo &componentInfo() const;
   Geometry::ComponentInfo &mutableComponentInfo();
   Geometry::InstrumentMetadata const &instrumentMetadata() const;
+  /// The beamline that components of the given unparametrized instrument read when parametrized by this map
+  BeamlineRef beamlineOf(const Instrument *instrument) const;
   void setInstrument(const Instrument *instrument);
 
   /** Rebuild the 2.0 layers for a map that was copy-constructed from `source`.

@@ -45,6 +45,7 @@ public:
     instrument->markAsMonitor(det3);
 
     pmap.reset(new ParameterMap);
+    pmap->setInstrument(instrument.get());
   }
 
   void test_Constructor_Throws_With_Invalid_Pointers() {
@@ -58,9 +59,6 @@ public:
   }
 
   void test_getMonitors() {
-    // testDetector injects a pointer into `instrument` that is deleted later.
-    // Instrument::getMonitors will then cause a segmentation fault, so this
-    // test must run before we have invalid pointers.
     Instrument pinstrument(instrument, pmap);
     TS_ASSERT_EQUALS(pinstrument.getMonitorIDs().size(), 1)
   }
@@ -72,12 +70,7 @@ public:
     TS_ASSERT_THROWS(pinstrument.getDetector(2), const Exception::NotFoundError &);
 
     TS_ASSERT(nullptr == pinstrument.getBaseDetector(0));
-    Detector *d = new Detector("det", 2, nullptr);
-    TS_ASSERT_THROWS_NOTHING(instrument->markAsDetector(d));
-    TS_ASSERT_EQUALS(pinstrument.getDetector(2)->getID(), d->getID());
-
-    TS_ASSERT_EQUALS(pinstrument.getBaseDetector(2)->getID(), d->getID());
-    delete d;
+    TS_ASSERT_EQUALS(pinstrument.getBaseDetector(1)->getID(), det->getID());
   }
 
   void testCasts() {

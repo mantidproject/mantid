@@ -23,45 +23,45 @@ using Mantid::Kernel::V3D;
 class ParCompAssemblyTest : public CxxTest::TestSuite {
 public:
   void testEmptyConstructor() {
-    CompAssembly q;
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pq(&q, pmap.get());
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const q = new CompAssembly("", instrument.get());
+    auto const pmap = attachedMap(*instrument);
+    CompAssembly pq(q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.nelements(), 0);
     TS_ASSERT_THROWS(pq[0], const std::runtime_error &);
 
     TS_ASSERT_EQUALS(pq.getName(), "");
-    TS_ASSERT(!pq.getParent());
+    TS_ASSERT_EQUALS(pq.getParent()->getName(), "Instrument");
     TS_ASSERT_EQUALS(pq.getRelativePos(), V3D(0, 0, 0));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
+    // as the instrument is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
   }
 
   void testNameValueConstructor() {
-    CompAssembly q("Name");
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pq(&q, pmap.get());
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const q = new CompAssembly("Name", instrument.get());
+    auto const pmap = attachedMap(*instrument);
+    CompAssembly pq(q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.nelements(), 0);
     TS_ASSERT_THROWS(pq[0], const std::runtime_error &);
 
     TS_ASSERT_EQUALS(pq.getName(), "Name");
-    TS_ASSERT(!pq.getParent());
+    TS_ASSERT_EQUALS(pq.getParent()->getName(), "Instrument");
     TS_ASSERT_EQUALS(pq.getRelativePos(), V3D(0, 0, 0));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
+    // as the instrument is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
   }
 
   void testNameParentValueConstructor() {
-    CompAssembly *parent = new CompAssembly("Parent");
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent", instrument.get());
     // name and parent
-    CompAssembly *q = new CompAssembly("Child", parent);
-
-    ParameterMap_sptr pmap(new ParameterMap());
+    auto *const q = new CompAssembly("Child", parent);
+    auto const pmap = attachedMap(*instrument);
     CompAssembly pq(q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
@@ -75,7 +75,6 @@ public:
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
     // as the parent is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
-    delete parent;
   }
 
   void testAdd() {
@@ -100,9 +99,9 @@ public:
     det1copy = pbank[0];
     TS_ASSERT(det1copy);
     TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
-    // show that they are the same object
+    // the view reads its name from the beamline, so renaming the base component does not reach it
     det1->setName("ChangedName");
-    TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
+    TS_ASSERT_EQUALS(det1copy->getName(), "Det1Name");
 
     auto &componentInfo = pmap->mutableComponentInfo();
     componentInfo.setPosition(det2->index(), V3D(1, 1, 1));
@@ -112,27 +111,25 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
-
-    CompAssembly q("Child", &parent);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pq(&q, pmap.get());
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent", instrument.get());
+    parent->setPos(V3D(1, 1, 1));
+    parent->setRot(Quat(90, V3D(0, 0, 1)));
+    auto *const q = new CompAssembly("Child", parent);
+    auto const pmap = attachedMap(*instrument);
+    CompAssembly pq(q, pmap.get());
 
     TS_ASSERT(pq.getParent());
-    TS_ASSERT_EQUALS(pq.getParent()->getName(), parent.getName());
+    TS_ASSERT_EQUALS(pq.getParent()->getName(), parent->getName());
     TS_ASSERT_EQUALS(pq.getParent()->getPos(), V3D(1, 1, 1));
-    TS_ASSERT_EQUALS(pq.getParent()->getRelativeRot(), Quat(1, 1, 1, 1));
-
-    // Get the position again - this'll retrieve from the cache
-    TS_ASSERT_EQUALS(pq.getParent()->getPos(), V3D(1, 1, 1));
+    TS_ASSERT_EQUALS(pq.getParent()->getRelativeRot(), Quat(90, V3D(0, 0, 1)));
   }
 
   void testType() {
-    CompAssembly comp;
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pcomp(&comp, pmap.get());
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const comp = new CompAssembly("name", instrument.get());
+    auto const pmap = attachedMap(*instrument);
+    CompAssembly pcomp(comp, pmap.get());
 
     TS_ASSERT_EQUALS(pcomp.type(), "CompAssembly");
   }
@@ -157,4 +154,12 @@ public:
   //  }
   //  // Keep references to detectors alive
   //  std::shared_ptr<Component> m_det1, m_det2, m_det3
+
+private:
+  /// Attaches a map to the instrument, which owns the components under test
+  static ParameterMap_sptr attachedMap(Instrument const &instrument) {
+    auto pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(&instrument);
+    return pmap;
+  }
 };

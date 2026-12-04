@@ -7,6 +7,7 @@
 #pragma once
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
@@ -18,43 +19,41 @@ using namespace Mantid::Geometry;
 class ParDetectorTest : public CxxTest::TestSuite {
 public:
   void testNameConstructor() {
-    Detector det("det1", 0, nullptr);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    std::shared_ptr<Detector> pdet(det.cloneParameterized(pmap.get()));
+    auto const [instrument, det, pmap] = attachedDetector("det1");
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(pmap.get()));
 
     TS_ASSERT_EQUALS(pdet->getName(), "det1");
-    TS_ASSERT(!pdet->getParent());
+    TS_ASSERT_EQUALS(pdet->getParent()->getName(), "Instrument");
     TS_ASSERT_EQUALS(pdet->getID(), 0);
   }
 
   void testNameParentConstructor() {
-    Component parent("Parent");
-    Detector det("det1", 0, &parent);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    std::shared_ptr<Detector> pdet(det.cloneParameterized(pmap.get()));
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent", instrument.get());
+    auto *const det = new Detector("det1", 0, parent);
+    parent->add(det);
+    instrument->markAsDetector(det);
+    auto const pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(instrument.get());
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(pmap.get()));
 
     TS_ASSERT_EQUALS(pdet->getName(), "det1");
     TS_ASSERT(pdet->getParent());
+    TS_ASSERT_EQUALS(pdet->getParent()->getName(), "Parent");
     TS_ASSERT_EQUALS(pdet->getID(), 0);
   }
 
   void testId() {
     int id1 = 41;
-    Detector det("det1", id1, nullptr);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    std::shared_ptr<Detector> pdet(det.cloneParameterized(pmap.get()));
+    auto const [instrument, det, pmap] = attachedDetector("det1", id1);
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(pmap.get()));
 
     TS_ASSERT_EQUALS(pdet->getID(), id1);
   }
 
   void testType() {
-    Detector det("det", 0, nullptr);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    std::shared_ptr<Detector> pdet(det.cloneParameterized(pmap.get()));
+    auto const [instrument, det, pmap] = attachedDetector();
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(pmap.get()));
 
     TS_ASSERT_EQUALS(pdet->type(), "DetectorComponent");
   }
@@ -118,9 +117,9 @@ private:
     ParameterMap_sptr pmap;
   };
   /// An instrument holding a single detector, which it owns, with a map attached to it
-  static AttachedDetector attachedDetector() {
+  static AttachedDetector attachedDetector(std::string const &name = "det", Mantid::detid_t const id = 0) {
     auto instrument = std::make_shared<Instrument>("Instrument");
-    auto *const det = new Detector("det", 0, nullptr);
+    auto *const det = new Detector(name, id, nullptr);
     instrument->add(det);
     instrument->markAsDetector(det);
     auto pmap = std::make_shared<ParameterMap>();

@@ -26,6 +26,27 @@ using Kernel::Quat;
 using Kernel::V2D;
 using Kernel::V3D;
 
+namespace {
+/** The beamline a parametrized component of `base` is a view of.
+ * @param base :: The unparametrized component
+ * @param map :: The map parametrizing it
+ * @return The beamline that the map gives for the base component's instrument
+ * @throws std::invalid_argument if the map gives no beamline for that instrument, or the base component is not in it
+ */
+BeamlineRef viewedBeamline(Component const &base, ParameterMap const &map) {
+  IComponent const *root = &base;
+  while (auto const *const parent = root->getBareParent()) {
+    root = parent;
+  }
+  auto beamline = map.beamlineOf(dynamic_cast<Instrument const *>(root));
+  if (!beamline.componentInfo || base.index() >= beamline.componentInfo->size()) {
+    throw std::invalid_argument("Component::Component() - A parametrized component must belong to the instrument its "
+                                "parameter map is attached to.");
+  }
+  return beamline;
+}
+} // namespace
+
 /** Constructor for a parametrized Component.
  * @param base :: a Component that is the base (un-parametrized) component
  * @param map :: a ParameterMap to parameterize the component
@@ -35,6 +56,10 @@ Component::Component(const IComponent *base, const ParameterMap *map)
   if (!m_base) {
     throw std::invalid_argument("Component::Component() - Cannot construct a "
                                 "parameterized component from an invalid base component.");
+  }
+  if (m_map) {
+    m_beamline = viewedBeamline(*m_base, *m_map);
+    m_index = m_base->m_index;
   }
 }
 
@@ -106,7 +131,11 @@ const IComponent *Component::getBaseComponent() const {
 /** Set the parent. Previous parenting is lost.
  *  @param comp :: the parent Component
  */
-void Component::setParent(IComponent *comp) { m_parent = comp; }
+void Component::setParent(IComponent *comp) {
+  if (m_map)
+    throw Kernel::Exception::NotImplementedError("Component::setParent (for Parametrized Component)");
+  m_parent = comp;
+}
 
 //--------------------------------------------------------------------------------------------
 /** Get a pointer to the parent.
@@ -129,6 +158,16 @@ std::shared_ptr<const IComponent> Component::getParent() const {
  * @return true if a parent matches, false otherwise
  */
 bool Component::isParentNamed(const std::string &expectedName, int maxDepth) const {
+  if (m_map) {
+    auto const &componentInfo = *m_beamline.componentInfo;
+    auto ancestor = index();
+    for (int depth = 0; componentInfo.hasParent(ancestor) && (depth < maxDepth || maxDepth < 0); ++depth) {
+      ancestor = componentInfo.parent(ancestor);
+      if (componentInfo.name(ancestor) == expectedName)
+        return true;
+    }
+    return false;
+  }
   int depth = 0;
   const IComponent *parent = m_parent;
   while (parent && (depth < maxDepth || maxDepth < 0)) {
@@ -174,7 +213,7 @@ void Component::setName(const std::string &s) {
  */
 std::string Component::getName() const {
   if (m_map)
-    return m_base->getName();
+    return m_beamline.componentInfo->name(index());
   else
     return m_name;
 }
@@ -183,6 +222,9 @@ std::string Component::getName() const {
  *  @return full path name
  */
 std::string Component::getFullName() const {
+  if (m_map) {
+    return m_beamline.componentInfo->fullName(index());
+  }
   std::vector<std::shared_ptr<const IComponent>> ancestors = this->getAncestors();
   if (ancestors.empty()) {
     return this->getName();
@@ -197,18 +239,60 @@ std::string Component::getFullName() const {
   }
 }
 
+/** The ComponentInfo that a parametrized component writes to: the beamline it views, which must be its map's own.
+ * @param method :: The name of the calling method, for the error message
+ * @return The map's ComponentInfo
+ * @throws NotImplementedError if the component views a beamline its map does not own, e.g. the physical instrument's
+ */
+ComponentInfo &Component::writableComponentInfo(std::string const &method) const {
+  // The views of a map are made from a pointer to const, but writing through them is how they forward their
+  // mutators, so the cast lives here and only here.
+  auto &map = const_cast<ParameterMap &>(*m_map);
+  auto &componentInfo = map.mutableComponentInfo();
+  if (m_beamline.componentInfo.get() != &componentInfo) {
+    throw Kernel::Exception::NotImplementedError("Component::" + method +
+                                                 " (for a Parametrized Component of a beamline its map does not own)");
+  }
+  return componentInfo;
+}
+
+/** Move a parametrized component, and its children with it, to a position relative to its parent
+ * @param relativePosition :: The position in the parent's frame, or the absolute position for a root
+ */
+void Component::setViewPosition(V3D const &relativePosition) {
+  auto &componentInfo = writableComponentInfo("setPos");
+  auto const componentIndex = index();
+  if (!componentInfo.hasParent(componentIndex)) {
+    componentInfo.setPosition(componentIndex, relativePosition);
+    return;
+  }
+  auto const parentIndex = componentInfo.parent(componentIndex);
+  auto offset = relativePosition;
+  componentInfo.rotation(parentIndex).rotate(offset);
+  componentInfo.setPosition(componentIndex, componentInfo.position(parentIndex) + offset);
+}
+
+/** Rotate a parametrized component, and its children with it, to a rotation relative to its parent
+ * @param relativeRotation :: The rotation in the parent's frame, or the absolute rotation for a root
+ */
+void Component::setViewRotation(Quat const &relativeRotation) {
+  auto &componentInfo = writableComponentInfo("setRot");
+  auto const componentIndex = index();
+  if (!componentInfo.hasParent(componentIndex)) {
+    componentInfo.setRotation(componentIndex, relativeRotation);
+    return;
+  }
+  componentInfo.setRotation(componentIndex,
+                            componentInfo.rotation(componentInfo.parent(componentIndex)) * relativeRotation);
+}
+
 /** Set the position of the Component
  *  The position is with respect to the parent Component
  *  @param x :: x position
  *  @param y :: y position
  *   @param z :: z position
  */
-void Component::setPos(double x, double y, double z) {
-  if (!m_map)
-    m_pos = V3D(x, y, z);
-  else
-    throw Kernel::Exception::NotImplementedError("Component::setPos (for Parametrized Component)");
-}
+void Component::setPos(double x, double y, double z) { setPos(V3D(x, y, z)); }
 
 /** Set the position of the Component
  *  The position is with respect to the parent Component
@@ -218,10 +302,18 @@ void Component::setPos(const V3D &v) {
   if (!m_map)
     m_pos = v;
   else
-    throw Kernel::Exception::NotImplementedError("Component::setPos (for Parametrized Component)");
+    setViewPosition(v);
 }
 
-void Component::setSideBySideViewPos(const Kernel::V2D &pos) { m_sidebysideviewpos = pos; }
+/** Set the position of the Component in the side-by-side instrument view, relative to its parent's
+ *  @param pos :: The position
+ *  @throws NotImplementedError for a parametrized component, whose position comes from the instrument definition
+ */
+void Component::setSideBySideViewPos(const Kernel::V2D &pos) {
+  if (m_map)
+    throw Kernel::Exception::NotImplementedError("Component::setSideBySideViewPos (for Parametrized Component)");
+  m_sidebysideviewpos = pos;
+}
 
 /** Set the orientation of the Component
  *  The position is with respect to the parent Component
@@ -231,7 +323,7 @@ void Component::setRot(const Quat &q) {
   if (!m_map)
     m_rot = q;
   else
-    throw Kernel::Exception::NotImplementedError("Component::setRot (for Parametrized Component)");
+    setViewRotation(q);
 }
 
 /** Translate the Component relative to the parent Component
@@ -239,14 +331,7 @@ void Component::setRot(const Quat &q) {
  *   @param y :: translation on the y-axis
  *  @param z :: translation on the z-axis
  */
-void Component::translate(const double x, const double y, const double z) {
-  if (!m_map) {
-    m_pos[0] += x;
-    m_pos[1] += y;
-    m_pos[2] += z;
-  } else
-    throw Kernel::Exception::NotImplementedError("Component::translate (for Parametrized Component)");
-}
+void Component::translate(const double x, const double y, const double z) { translate(V3D(x, y, z)); }
 
 /** Translate the Component relative to the parent Component
  *  @param v :: translation vector
@@ -255,7 +340,7 @@ void Component::translate(const V3D &v) {
   if (!m_map)
     m_pos += v;
   else
-    throw Kernel::Exception::NotImplementedError("Component::translate (for Parametrized Component)");
+    setViewPosition(getRelativePos() + v);
 }
 
 /** Rotate the Component relative to the parent Component
@@ -265,7 +350,7 @@ void Component::rotate(const Quat &r) {
   if (!m_map)
     m_rot = m_rot * r;
   else
-    throw Kernel::Exception::NotImplementedError("Component::rotate (for Parametrized Component)");
+    setViewRotation(getRelativeRot() * r);
 }
 
 /** Rotate the Component by an angle in degrees with respect to an axis.
@@ -285,88 +370,46 @@ void Component::rotate(double angle, const V3D &axis) {
  */
 V3D Component::getScaleFactor() const {
   if (m_map) {
-    if (hasComponentInfo()) {
-      return m_map->componentInfo().scaleFactor(index());
-    } else {
-      Parameter_sptr par = m_map->get(m_base, ParameterMap::scale());
-      if (par) {
-        return par->value<V3D>();
-      }
-    }
+    return m_beamline.componentInfo->scaleFactor(index());
   }
   return V3D(1, 1, 1);
 }
 
 /// Returns the index of the component, or ComponentInfo::invalidIndex if the instrument has not been cached
-size_t Component::index() const { return m_base ? m_base->m_index : m_index; }
+size_t Component::index() const { return (m_base && !m_map) ? m_base->m_index : m_index; }
 
-bool Component::hasComponentInfo() const {
-  const IComponent *root = m_base;
-  while (auto parent = root->getBareParent())
-    root = parent;
-  auto instrument = dynamic_cast<const Instrument *>(root);
-  return m_map->hasComponentInfo(instrument);
-}
+bool Component::hasComponentInfo() const { return static_cast<bool>(m_beamline.componentInfo); }
 
 /// Return the relative position to the parent Component
 Kernel::V3D Component::getRelativePos() const {
   if (m_map) {
-
-    if (hasComponentInfo()) {
-      return m_map->componentInfo().relativePosition(index());
-    } else {
-      if (m_map->contains(m_base, "pos")) {
-        return m_map->get(m_base, "pos")->value<V3D>();
-      } else
-        return m_base->m_pos;
-    }
-  } else {
-    return m_pos;
+    return m_beamline.componentInfo->relativePosition(index());
   }
+  return m_pos;
 }
 
 /// Return the absolute position of the Component
 Kernel::V3D Component::getPos() const {
   if (m_map) {
-    if (hasComponentInfo()) {
-      return m_map->componentInfo().position(index());
-    } else {
-      // We currently have to treat detectors in a different way because
-      // InfoComponentVisitor functionality is incomplete w.r.t DetectorInfo
-
-      // Avoid instantiation of the parent's parameterized object if possible
-      const IComponent *baseParent = m_base->m_parent;
-      if (!baseParent) {
-        return this->getRelativePos();
-      } else {
-        V3D absPos = this->getRelativePos();
-        Quat parentRot;
-        V3D parentPos;
-        std::shared_ptr<const IComponent> parParent = getParent();
-        if (parParent) {
-          parentRot = parParent->getRotation();
-          parentPos = parParent->getPos();
-        }
-        parentRot.rotate(absPos);
-        absPos += parentPos;
-        return absPos;
-      }
-    }
-  } else {
-    if (!m_parent) {
-      return m_pos;
-    } else {
-      V3D absPos(m_pos);
-      m_parent->getRotation().rotate(absPos);
-      return absPos + m_parent->getPos();
-    }
+    return m_beamline.componentInfo->position(index());
   }
+  if (!m_parent) {
+    return m_pos;
+  }
+  V3D absPos(m_pos);
+  m_parent->getRotation().rotate(absPos);
+  return absPos + m_parent->getPos();
 }
 
 /// Return the position of the component required on the instrument side by side view
 std::optional<Kernel::V2D> Component::getSideBySideViewPos() const {
   if (m_map) {
-    return m_base->getSideBySideViewPos();
+    // The beamline holds the absolute position, as the base component gives it
+    auto const &componentInfo = *m_beamline.componentInfo;
+    if (!componentInfo.hasSideBySideViewPosition(index())) {
+      return std::nullopt;
+    }
+    return componentInfo.sideBySideViewPosition(index());
   } else if (!m_parent) {
     return m_sidebysideviewpos;
   } else {
@@ -380,48 +423,23 @@ std::optional<Kernel::V2D> Component::getSideBySideViewPos() const {
   }
 }
 
-/// Return the relative rotation of the Compoonent to the parent
+/// Return the relative rotation of the Component to the parent
 Kernel::Quat Component::getRelativeRot() const {
   if (m_map) {
-    if (hasComponentInfo()) {
-      return m_map->componentInfo().relativeRotation(index());
-    } else {
-      if (m_map->contains(m_base, "rot")) {
-        return m_map->get(m_base, "rot")->value<Quat>();
-      }
-      return m_base->m_rot;
-    }
-  } else {
-    return m_rot;
+    return m_beamline.componentInfo->relativeRotation(index());
   }
+  return m_rot;
 }
 
 /// Return the absolute rotation of the Component
 Kernel::Quat Component::getRotation() const {
   if (m_map) {
-    if (hasComponentInfo()) {
-      return m_map->componentInfo().rotation(index());
-    } else {
-      // Avoid instantiation of the parent's parameterized object if possible
-      const IComponent *baseParent = m_base->m_parent;
-      if (!baseParent) {
-        return getRelativeRot();
-      } else {
-        Quat parentRot;
-        std::shared_ptr<const IComponent> parParent = getParent();
-        if (parParent) {
-          parentRot = parParent->getRotation();
-        }
-        return parentRot * getRelativeRot();
-      }
-    }
-  } else {
-    // Not parametrized
-    if (!m_parent)
-      return m_rot;
-    else
-      return m_parent->getRotation() * m_rot;
+    return m_beamline.componentInfo->rotation(index());
   }
+  if (!m_parent) {
+    return m_rot;
+  }
+  return m_parent->getRotation() * m_rot;
 }
 
 /** Gets the distance between two Components
@@ -446,18 +464,7 @@ void Component::getBoundingBox(BoundingBox &boundingBox) const { boundingBox = B
 std::set<std::string> Component::getParameterNames(bool recursive) const {
   if (!m_map)
     return std::set<std::string>();
-
-  std::set<std::string> names = m_map->names(this);
-  if (recursive) {
-    // Walk up the tree and find the parameters attached to the parent
-    // components
-    std::shared_ptr<const IComponent> parent = getParent();
-    if (parent) {
-      std::set<std::string> parentNames = parent->getParameterNames(true);
-      names.insert(parentNames.begin(), parentNames.end());
-    }
-  }
-  return names;
+  return m_beamline.componentInfo->getParameterNames(index(), recursive);
 }
 
 /**
@@ -470,21 +477,106 @@ std::set<std::string> Component::getParameterNames(bool recursive) const {
 bool Component::hasParameter(const std::string &name, bool recursive) const {
   if (!m_map)
     return false;
+  return m_beamline.componentInfo->hasParameter(index(), name, recursive);
+}
 
-  bool match_found(false);
-  if (m_map->contains(this, name)) {
-    match_found = true;
-  } else if (recursive) {
-    std::shared_ptr<const IComponent> parent = getParent();
-    if (parent) {
-      match_found = parent->hasParameter(name, true);
-    } else {
-      match_found = false;
-    }
-  } else {
-    match_found = false;
-  }
-  return match_found;
+/** Get a parameter defined as a double
+ * @param pname :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns A list of size 0 or 1 holding the value
+ */
+std::vector<double> Component::getNumberParameter(const std::string &pname, bool recursive) const {
+  if (!m_map)
+    return {};
+  return m_beamline.componentInfo->getNumberParameter(index(), pname, recursive);
+}
+
+/** Get a parameter defined as an int
+ * @param pname :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns A list of size 0 or 1 holding the value
+ */
+std::vector<int> Component::getIntParameter(const std::string &pname, bool recursive) const {
+  if (!m_map)
+    return {};
+  return m_beamline.componentInfo->getIntParameter(index(), pname, recursive);
+}
+
+/** Get a parameter defined as a bool
+ * @param pname :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns A list of size 0 or 1 holding the value
+ */
+std::vector<bool> Component::getBoolParameter(const std::string &pname, bool recursive) const {
+  if (!m_map)
+    return {};
+  return m_beamline.componentInfo->getBoolParameter(index(), pname, recursive);
+}
+
+/** Get a parameter defined as a Kernel::V3D
+ * @param pname :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns A list of size 0 or 1 holding the value
+ */
+std::vector<V3D> Component::getPositionParameter(const std::string &pname, bool recursive) const {
+  if (!m_map)
+    return {};
+  return m_beamline.componentInfo->getPositionParameter(index(), pname, recursive);
+}
+
+/** Get a parameter defined as a Kernel::Quat
+ * @param pname :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns A list of size 0 or 1 holding the value
+ */
+std::vector<Quat> Component::getRotationParameter(const std::string &pname, bool recursive) const {
+  if (!m_map)
+    return {};
+  return m_beamline.componentInfo->getRotationParameter(index(), pname, recursive);
+}
+
+/** Get a parameter defined as a string
+ * @param pname :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns A list of size 0 or 1 holding the value
+ */
+std::vector<std::string> Component::getStringParameter(const std::string &pname, bool recursive) const {
+  if (!m_map)
+    return {};
+  return m_beamline.componentInfo->getStringParameter(index(), pname, recursive);
+}
+
+/** Get a parameter's type
+ * @param pname :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns The parameter's type, or an empty string if it is not found
+ */
+std::string Component::getParameterType(const std::string &pname, bool recursive) const {
+  if (!m_map)
+    return {};
+  return m_beamline.componentInfo->getParameterType(index(), pname, recursive);
+}
+
+/** Get a parameter's value as a string, whatever its type
+ * @param pname :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns The value, or an empty string if it is not found
+ */
+std::string Component::getParameterAsString(const std::string &pname, bool recursive) const {
+  if (!m_map)
+    return {};
+  return m_beamline.componentInfo->getParameterAsString(index(), pname, recursive);
+}
+
+/** Get the visibility attribute of a parameter
+ * @param p_name :: The name of the parameter
+ * @param recursive :: If true the search will walk up through the parent components
+ * @returns The visibility attribute, or false if the parameter is not found
+ */
+bool Component::getParameterVisible(const std::string &p_name, bool recursive) const {
+  if (!m_map)
+    return false;
+  return m_beamline.componentInfo->getParameterVisible(index(), p_name, recursive);
 }
 
 /** Prints a text representation of itself
@@ -535,16 +627,6 @@ void Component::appendXML(std::ostream &xmlStream) const {
 //--------------------------------------------------------------------------
 
 /**
- * Swap the current references to the un-parameterized component and
- * parameter map for new ones
- * @param base A pointer to the new un-parameterized component
- * @param pmap A pointer to the new parameter map
- */
-void Component::swap(const Component *base, const ParameterMap *pmap) {
-  m_base = base;
-  m_map = pmap;
-}
-/**
  * Get a parameter's description.
  * Only parameterized component can have description
  *
@@ -559,16 +641,7 @@ std::string Component::getParamDescription(const std::string &pname, bool recurs
   if (!m_map) { // no description for non-parameterized components
     return std::string("");
   }
-  Parameter_sptr param;
-  if (recursive) {
-    param = m_map->getRecursive(this, pname);
-  } else {
-    param = m_map->get(this, pname);
-  }
-  if (param)
-    return param->getDescription();
-  else
-    return std::string("");
+  return m_beamline.componentInfo->getParamDescription(index(), pname, recursive);
 }
 /** Get this parameter's description -- no recursive search within children*/
 std::string Component::getDescription() const {
@@ -590,16 +663,7 @@ std::string Component::getParamShortDescription(const std::string &pname, bool r
   if (!m_map) { // no tooltips for non-parameterized components
     return std::string("");
   }
-  Parameter_sptr param;
-  if (recursive) {
-    param = m_map->getRecursive(this, pname);
-  } else {
-    param = m_map->get(this, pname);
-  }
-  if (param)
-    return param->getShortDescription();
-  else
-    return std::string("");
+  return m_beamline.componentInfo->getParamShortDescription(index(), pname, recursive);
 }
 
 /** Get a parameter's tooltip (short description) -- no recursive search within
@@ -613,15 +677,7 @@ std::string Component::getShortDescription() const {
  */
 void Component::setDescription(const std::string &descr) {
   if (m_map) {
-    std::string name = this->getName();
-    auto param = m_map->getRecursive(this, name);
-    if (param) {
-      param->setDescription(descr);
-    } else {
-      // I see no reason why component's parameter map should be constant.
-      // But as I do not understand why it is constant, let's HACK!
-      (const_cast<ParameterMap *>(m_map))->addString(this, name, "", &descr);
-    }
+    writableComponentInfo("setDescription").setDescription(index(), descr);
   } else
     throw Kernel::Exception::NotImplementedError("Component::setDescription "
                                                  "not implemented for "
@@ -641,22 +697,9 @@ size_t Component::registerContents(class ComponentVisitor &componentVisitor) con
  */
 double Component::getFittingParameter(const std::string &pname, double xvalue) const {
   if (m_map) {
-    Parameter_sptr parameter = m_map->getRecursive(this, pname, "fitting");
-    if (!parameter) {
-      throw std::runtime_error("Fitting parameter=" + pname +
-                               " could not be extracted from component=" + this->getName());
-    }
-
-    try {
-      const auto &fitParam = parameter->value<FitParameter>();
-      return fitParam.getValue(xvalue);
-    } catch (...) {
-      throw std::runtime_error("Unable to get lookup table for parameter=" + pname +
-                               " from component=" + this->getName());
-    }
-  } else {
-    throw std::runtime_error("Parameter map is not available in component=" + this->getName());
+    return m_beamline.componentInfo->getFittingParameter(index(), pname, xvalue);
   }
+  throw std::runtime_error("Parameter map is not available in component=" + this->getName());
 }
 
 } // namespace Mantid::Geometry

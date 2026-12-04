@@ -40,11 +40,13 @@ public:
   }
 
   void testNameParentValueConstructor() {
-    auto parent = std::make_unique<CompAssembly>("Parent");
+    // An instrument holding Parent -> Child, so that a map can be attached
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent", instrument.get());
     parent->setPos(1, 2, 3);
 
     // name and parent - parent takes ownership
-    auto q = new GridDetector("Child", parent.get());
+    auto q = new GridDetector("Child", parent);
     q->setPos(1, 1, 1);
 
     TS_ASSERT_EQUALS(q->getName(), "Child");
@@ -59,7 +61,8 @@ public:
     TS_ASSERT_EQUALS(q->getRelativeRot(), Quat(1, 0, 0, 0));
 
     // Now test the parametrized version of that
-    ParameterMap_sptr pmap(new ParameterMap());
+    auto const pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(instrument.get());
     GridDetector pq(q, pmap.get());
     TS_ASSERT_EQUALS(pq.getPos(), V3D(2, 3, 4));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
@@ -90,7 +93,8 @@ public:
   void testFullConstructor() {
     auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
 
-    auto det = std::make_unique<GridDetector>("MyGrid");
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const det = new GridDetector("MyGrid");
     det->setPos(0, 0, 0);
 
     // Initialize with these parameters
@@ -99,8 +103,8 @@ public:
     do_test_on(*det);
 
     // --- Now make a parametrized version ----
-    ParameterMap_sptr pmap(new ParameterMap());
-    auto parDet = std::make_unique<GridDetector>(det.get(), pmap.get());
+    auto const pmap = attachedMap(*instrument, det);
+    auto parDet = std::make_unique<GridDetector>(det, pmap.get());
 
     do_test_on(*parDet);
   }

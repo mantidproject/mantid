@@ -7,6 +7,7 @@
 #pragma once
 
 #include "MantidGeometry/DllConfig.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Quat.h"
 #include "MantidKernel/V2D.h"
@@ -26,15 +27,17 @@ class XMLWriter;
 namespace Mantid {
 namespace Geometry {
 
-//----------------------------------------------------------------------
-// Forward declarations
-//----------------------------------------------------------------------
-template <typename T> class ComponentPool;
-
 /** @class Component Component.h Geometry/Component.h
 
 Component is a wrapper for a Component which can modify some of its
 parameters, e.g. position, orientation. Implements IComponent.
+
+A parametrized Component is a view of the beamline its ParameterMap belongs to. It holds that beamline and its own
+component index, and its name, position, rotation, scale factor, side-by-side view position and parameters are read
+from the beamline's ComponentInfo. setPos, setRot, translate, rotate and setDescription write to that ComponentInfo,
+so children move with their parent as in a base tree. Writes are only possible on a view of its map's own beamline,
+not of the physical instrument, and are not thread-safe. Structural setters (setName, setParent,
+setSideBySideViewPos) throw on a view.
 
 @author Roman Tolchenov, Tessella Support Services plc
 @date 4/12/2008
@@ -150,9 +153,7 @@ public:
    * components
    * @returns A list of values
    */
-  std::vector<double> getNumberParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<double>(pname, recursive);
-  }
+  std::vector<double> getNumberParameter(const std::string &pname, bool recursive = true) const override;
 
   /**
    * Get a parameter defined as an int
@@ -161,9 +162,7 @@ public:
    * components
    * @returns A list of values
    */
-  std::vector<int> getIntParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<int>(pname, recursive);
-  }
+  std::vector<int> getIntParameter(const std::string &pname, bool recursive = true) const override;
 
   /**
    * Get a parameter's type -- this is HACK until Python can export property
@@ -174,22 +173,7 @@ public:
    * @returns std::string describing parameter type or empty string if the type
    * is not found
    */
-  std::string getParameterType(const std::string &pname, bool recursive = true) const override {
-    if (!m_map) {
-      // Not parametrized = no parameters
-      return std::string("");
-    }
-    Parameter_sptr param;
-    if (recursive) {
-      param = m_map->getRecursive(this, pname);
-    } else {
-      param = m_map->get(this, pname);
-    }
-    if (param)
-      return std::string(param->type());
-    else
-      return std::string("");
-  }
+  std::string getParameterType(const std::string &pname, bool recursive = true) const override;
   /** Get this component parameter's description -- no recursive search within
    * children*/
   std::string getDescription() const;
@@ -210,9 +194,7 @@ public:
    * components
    * @returns A list of values
    */
-  std::vector<bool> getBoolParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<bool>(pname, recursive);
-  }
+  std::vector<bool> getBoolParameter(const std::string &pname, bool recursive = true) const override;
 
   /**
    * Get a parameter defined as a Kernel::V3D
@@ -221,9 +203,7 @@ public:
    * components
    * @returns A list of values
    */
-  std::vector<Kernel::V3D> getPositionParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<Kernel::V3D>(pname, recursive);
-  }
+  std::vector<Kernel::V3D> getPositionParameter(const std::string &pname, bool recursive = true) const override;
 
   /**
    * Get a parameter defined as a Kernel::Quaternion
@@ -232,9 +212,7 @@ public:
    * components
    * @returns A list of values
    */
-  std::vector<Kernel::Quat> getRotationParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<Kernel::Quat>(pname, recursive);
-  }
+  std::vector<Kernel::Quat> getRotationParameter(const std::string &pname, bool recursive = true) const override;
 
   /**
    * Get a parameter defined as a string
@@ -243,18 +221,10 @@ public:
    * components
    * @returns A list of values
    */
-  std::vector<std::string> getStringParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<std::string>(pname, recursive);
-  }
+  std::vector<std::string> getStringParameter(const std::string &pname, bool recursive = true) const override;
   //@}
 
-  std::string getParameterAsString(const std::string &pname, bool recursive = true) const override {
-    std::string retVal;
-    if (m_map) {
-      retVal = m_map->getString(this, pname, recursive);
-    }
-    return retVal;
-  }
+  std::string getParameterAsString(const std::string &pname, bool recursive = true) const override;
 
   /**
    *  Get a visibility attribute of a parameter from the parameter map
@@ -263,24 +233,7 @@ public:
    * component does not have parameter
    * @return A boolean containing the visibility attribute of the parameter, false if does not exist
    */
-  bool getParameterVisible(const std::string &p_name, bool recursive) const override {
-    if (m_map) {
-      Parameter_sptr param;
-      if (recursive) {
-        param = m_map->getRecursive(this, p_name);
-      } else {
-        param = m_map->get(this, p_name);
-      }
-      if (param != Parameter_sptr()) {
-        return param->visible();
-      } else {
-        return false;
-      }
-    } else {
-      // Not parametrized = not visible by default
-      return false;
-    }
-  }
+  bool getParameterVisible(const std::string &p_name, bool recursive) const override;
 
   /// Get fitting parameter
   double getFittingParameter(const std::string &pname, double xvalue) const;
@@ -302,6 +255,7 @@ public:
   bool isParametrized() const override;
 
   virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
+  /// Whether this is a view of a beamline, which every parametrized component is
   bool hasComponentInfo() const;
   size_t index() const override;
 
@@ -315,6 +269,8 @@ protected:
   const Component *m_base;
   /// A  pointer to const ParameterMap containing the parameters
   const ParameterMap *m_map;
+  /// For a parametrized component, the beamline it is a view of; empty for a component of a base tree
+  BeamlineRef m_beamline;
 
   //! Name of the component
   std::string m_name;
@@ -325,48 +281,17 @@ protected:
   //! Position of component in instrument viewer side by side view
   std::optional<Kernel::V2D> m_sidebysideviewpos;
 
-  /**
-   *  Get a parameter from the parameter map
-   * @param p_name :: The name of the parameter
-   * @param recursive :: If true then the lookup will walk up the tree if this
-   * component does not have parameter
-   * @return A list of size 0 or 1 containing the parameter value or
-   * nothing if it does not exist
-   */
-  template <class TYPE> std::vector<TYPE> getParameter(const std::string &p_name, bool recursive) const {
-    if (m_map) {
-      Parameter_sptr param;
-      if (recursive) {
-        param = m_map->getRecursive(this, p_name);
-      } else {
-        param = m_map->get(this, p_name);
-      }
-      if (param != Parameter_sptr()) {
-        return std::vector<TYPE>(1, param->value<TYPE>());
-      } else {
-        return std::vector<TYPE>(0);
-      }
-    } else {
-      // Not parametrized = return empty vector
-      return std::vector<TYPE>(0);
-    }
-  }
-
-protected:
-  // This method is only required for efficient caching of parameterized
-  // components and
-  // should not form part of the interface. It is an implementation detail.
-  template <typename T> friend class ComponentPool;
-  /// Swap the current references to the un-parameterized component and
-  /// parameter map for new ones
-  void swap(const Component *base, const ParameterMap *pmap);
-
 private:
+  ComponentInfo &writableComponentInfo(std::string const &method) const;
+  void setViewPosition(Kernel::V3D const &relativePosition);
+  void setViewRotation(Kernel::Quat const &relativeRotation);
+
   friend class InstrumentVisitor;
   friend class Instrument;
-  /// Index of the unparametrized component in its instrument's ComponentInfo. Set by InstrumentVisitor when the
-  /// finished tree is walked to cache its beamline, or by Instrument::fromBeamline. A copy carries the original's index
-  /// until its own tree is walked; it is only read for a tree whose beamline has been cached.
+  /// Index of the component in its instrument's ComponentInfo. For a component of a base tree it is set by
+  /// InstrumentVisitor when the finished tree is walked to cache its beamline, or by Instrument::fromBeamline; a copy
+  /// carries the original's index until its own tree is walked, and it is only read for a tree whose beamline has been
+  /// cached. A parametrized component takes its base component's index when it is made.
   mutable std::size_t m_index{std::numeric_limits<std::size_t>::max()};
 };
 

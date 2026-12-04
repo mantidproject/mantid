@@ -17,7 +17,6 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/GridDetector.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
-#include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/StructuredDetector.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -40,20 +39,6 @@ std::shared_ptr<const std::unordered_map<detid_t, size_t>> makeDetIdToIndexMap(c
     (*detIdToIndex)[detIds[i]] = i;
   }
   return detIdToIndex;
-}
-
-void clearLegacyParameters(ParameterMap *pmap, const IComponent &comp) {
-  if (!pmap)
-    return;
-  pmap->clearParametersByName(ParameterMap::pos(), &comp);
-  pmap->clearParametersByName(ParameterMap::posx(), &comp);
-  pmap->clearParametersByName(ParameterMap::posy(), &comp);
-  pmap->clearParametersByName(ParameterMap::posz(), &comp);
-  pmap->clearParametersByName(ParameterMap::rot(), &comp);
-  pmap->clearParametersByName(ParameterMap::rotx(), &comp);
-  pmap->clearParametersByName(ParameterMap::roty(), &comp);
-  pmap->clearParametersByName(ParameterMap::rotz(), &comp);
-  pmap->clearParametersByName(ParameterMap::scale(), &comp);
 }
 
 bool hasValidShape(const ObjCompAssembly &obj) {
@@ -121,7 +106,7 @@ InstrumentVisitor::InstrumentVisitor(std::shared_ptr<const Instrument> instrumen
       m_detectorRotations(
           std::make_shared<std::vector<Eigen::Quaterniond, Eigen::aligned_allocator<Eigen::Quaterniond>>>(
               m_orderedDetectorIds->size())),
-      m_monitorIndices(std::make_shared<std::vector<size_t>>()), m_instrument(std::move(instrument)), m_pmap(nullptr),
+      m_monitorIndices(std::make_shared<std::vector<size_t>>()), m_instrument(std::move(instrument)),
       m_nullShape(ComponentInfo::noShape()), m_shapes(std::make_shared<std::vector<std::shared_ptr<const IObject>>>(
                                                  m_orderedDetectorIds->size(), m_nullShape)),
       m_scaleFactors(
@@ -132,7 +117,8 @@ InstrumentVisitor::InstrumentVisitor(std::shared_ptr<const Instrument> instrumen
       m_pixelGridComponents(std::make_shared<std::map<size_t, Beamline::PixelGridComponent>>()),
       m_structuredGridComponents(std::make_shared<std::map<size_t, Beamline::StructuredGridComponent>>()) {
   if (m_instrument->isParametrized()) {
-    m_pmap = m_instrument->getParameterMap().get();
+    // A parametrized instrument is a view of its map's beamline, which already holds everything a walk would find
+    throw std::invalid_argument("InstrumentVisitor walks only unparametrized instruments");
   }
 
   m_sourceId = nullptr;
@@ -150,14 +136,7 @@ InstrumentVisitor::InstrumentVisitor(std::shared_ptr<const Instrument> instrumen
   m_assemblySortedDetectorIndices->reserve(nDetectors); // Exact
 }
 
-void InstrumentVisitor::walkInstrument() {
-  if (m_pmap && m_pmap->empty()) {
-    // Go through the base instrument for speed.
-    m_instrument->baseInstrument()->registerContents(*this);
-  } else {
-    m_instrument->registerContents(*this);
-  }
-}
+void InstrumentVisitor::walkInstrument() { m_instrument->registerContents(*this); }
 
 size_t InstrumentVisitor::commonRegistration(const IComponent &component) {
   // Detectors occupy the leading indices, so any non-detector extends the arrays from the back
@@ -171,16 +150,12 @@ size_t InstrumentVisitor::commonRegistration(const IComponent &component) {
   if (const auto &sideBySideViewPos = component.getSideBySideViewPos()) {
     (*m_sideBySideViewPositions)[componentIndex] = Kernel::toVector2d(*sideBySideViewPos);
   }
-  clearLegacyParameters(m_pmap, component);
   recordIndex(component, componentIndex);
   return componentIndex;
 }
 
-/// Stores the component index in an unparametrized component, so only the walk of a finished base tree sets it.
+/// Stores the component index in the walked component, which is unparametrized.
 void InstrumentVisitor::recordIndex(const IComponent &component, const size_t componentIndex) const {
-  if (m_pmap) {
-    return;
-  }
   if (auto const *const comp = dynamic_cast<Component const *>(&component)) {
     comp->m_index = componentIndex;
   }
@@ -380,7 +355,6 @@ size_t InstrumentVisitor::registerDetector(const IDetector &detector) {
   if (const auto &sideBySideViewPos = detector.getSideBySideViewPos()) {
     (*m_sideBySideViewPositions)[detectorIndex] = Kernel::toVector2d(*sideBySideViewPos);
   }
-  clearLegacyParameters(m_pmap, detector);
 
   /* Note that positions and rotations for detectors are currently
   NOT stored! These go into DetectorInfo at present. emplace_back works for
@@ -421,20 +395,15 @@ std::unique_ptr<Beamline::DetectorInfo> InstrumentVisitor::detectorInfo() const 
 
 std::shared_ptr<std::vector<detid_t>> InstrumentVisitor::detectorIds() const { return m_orderedDetectorIds; }
 
-/// Rekey the ParameterMap's parameters from legacy component pointers to component indices.
-std::shared_ptr<ParameterInfo> InstrumentVisitor::makeParameterInfo() const {
-  // The ParameterMap does the rekeying itself
-  return m_pmap ? m_pmap->rekey(*m_instrument->baseInstrument()) : std::make_shared<ParameterInfo>();
-}
-
 std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> InstrumentVisitor::makeWrappers() const {
   auto compInfo = componentInfo();
   auto detInfo = detectorInfo();
   // Cross link Component and Detector info objects
   compInfo->setDetectorInfo(detInfo.get());
 
-  // Both wrappers must share the same parameter store and reference frame
-  auto const parameterInfo = makeParameterInfo();
+  // Both wrappers must share the same parameter store and reference frame. An unparametrized instrument has no
+  // parameters.
+  auto const parameterInfo = std::make_shared<ParameterInfo>();
   ALLOW_DEPRECATED(auto const referenceFrame = m_instrument->getReferenceFrame());
   auto compInfoWrapper = std::make_unique<ComponentInfo>(std::move(compInfo), m_shapes, parameterInfo, referenceFrame);
   auto detInfoWrapper = std::make_unique<DetectorInfo>(std::move(detInfo), detectorIds(), detectorIdToIndexMap(),
@@ -448,19 +417,15 @@ InstrumentVisitor::makeWrappers(const Instrument &instrument, ParameterMap *pmap
   if (pmap) {
     return instrument.makeBeamline(*pmap);
   }
-  std::shared_ptr<const Instrument> visiteeInstrument;
   if (instrument.isParametrized()) {
-    // Walk a copy of the instrument's map. The visitor rekeys the map it walks and strips the legacy
-    // position parameters from it, which must not happen to a map the caller has only lent with the
-    // instrument, e.g. a workspace's map lent with its physical instrument.
-    auto const mapCopy = std::make_shared<ParameterMap>(*instrument.getParameterMap());
-    // The copy is attached to the base instrument, whose components hold their indices once its beamline is cached
-    auto const baseInstrument = instrument.baseInstrument();
-    baseInstrument->cachedBeamline();
-    visiteeInstrument = ParComponentFactory::createInstrument(baseInstrument, mapCopy);
-  } else {
-    visiteeInstrument = std::shared_ptr<const Instrument>(&instrument, NoDeleting());
+    // A parametrized instrument is a view of its map's beamline, so clone that beamline with a copy of the map's
+    // parameters, as copying a workspace does, rather than walking the views. The copy leaves the caller's map, which
+    // may only have been lent with the instrument (e.g. a workspace's map lent with its physical instrument), alone.
+    auto const &sourceMap = *instrument.getParameterMap();
+    ParameterMap mapCopy(sourceMap);
+    return instrument.baseInstrument()->makeBeamline(mapCopy, &sourceMap);
   }
+  auto const visiteeInstrument = std::shared_ptr<const Instrument>(&instrument, NoDeleting());
   InstrumentVisitor visitor(visiteeInstrument);
   visitor.walkInstrument();
   return visitor.makeWrappers();

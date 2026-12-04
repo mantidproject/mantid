@@ -52,7 +52,9 @@ public:
   }
 
   void testNameParentValueConstructor() {
-    CompAssembly *parent = new CompAssembly("Parent");
+    // An instrument holding Parent -> Child, so that a map can be attached
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent", instrument.get());
     parent->setPos(1, 2, 3);
 
     // name and parent
@@ -71,12 +73,11 @@ public:
     TS_ASSERT_EQUALS(q->getRelativeRot(), Quat(1, 0, 0, 0));
 
     // Now test the parametrized version of that
-    ParameterMap_sptr pmap(new ParameterMap());
+    auto const pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(instrument.get());
     RectangularDetector pq(q, pmap.get());
     TS_ASSERT_EQUALS(pq.getPos(), V3D(2, 3, 4));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-
-    delete parent;
   }
 
   void testCorrectNameComparison() {
@@ -95,6 +96,7 @@ public:
   void testFullConstructor() {
     auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
 
+    auto const instrument = std::make_shared<Instrument>("Instrument");
     RectangularDetector *det = new RectangularDetector("MyRectangle");
     det->setPos(1000., 2000., 3000.);
 
@@ -104,12 +106,11 @@ public:
     do_test_on(det);
 
     // --- Now make a parametrized version ----
-    ParameterMap_sptr pmap(new ParameterMap());
+    auto const pmap = attachedMap(*instrument, det);
     RectangularDetector *parDet = new RectangularDetector(det, pmap.get());
 
     do_test_on(parDet);
 
-    delete det;
     delete parDet;
   }
 

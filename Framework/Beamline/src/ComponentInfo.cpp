@@ -623,6 +623,11 @@ Eigen::Vector2d const &ComponentInfo::sideBySideViewPosition(const size_t compon
   return EMPTY_VEC2D;
 }
 
+/// Whether the definition gave the component a side-by-side view position
+bool ComponentInfo::hasSideBySideViewPosition(size_t const componentIndex) const {
+  return m_sideBySideViewPositions && m_sideBySideViewPositions->contains(componentIndex);
+}
+
 const PixelGridComponent &ComponentInfo::pixelGridComponent(const size_t componentIndex) const {
   if (m_pixelGridComponents) {
     const auto it = m_pixelGridComponents->find(componentIndex);

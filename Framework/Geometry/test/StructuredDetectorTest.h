@@ -7,6 +7,9 @@
 #pragma once
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/CompAssembly.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/StructuredDetector.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -90,7 +93,9 @@ public:
   }
 
   void testNameParentValueConstructor() {
-    CompAssembly *parent = new CompAssembly("Parent");
+    // An instrument holding Parent -> Child, so that a map can be attached
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent", instrument.get());
     parent->setPos(1, 2, 3);
 
     // name and parent
@@ -119,12 +124,11 @@ public:
     TS_ASSERT_EQUALS(q->getRelativeRot(), Quat(1, 0, 0, 0));
 
     // Now test the parametrized version of that
-    ParameterMap_sptr pmap(new ParameterMap());
+    auto const pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(instrument.get());
     StructuredDetector pq(q, pmap.get());
     TS_ASSERT_EQUALS(pq.getPos(), V3D(2, 3, 4));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-
-    delete parent;
   }
 
   void testCorrectNameComparison() {
@@ -143,6 +147,7 @@ public:
   void testFullConstructor() {
     auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
 
+    auto const instrument = std::make_shared<Instrument>("Instrument");
     StructuredDetector *det = new StructuredDetector("MyStructuredDetector");
     det->setPos(1000., 2000., 3000.);
 
@@ -155,12 +160,11 @@ public:
     do_test_on(det);
 
     // --- Now make a parametrized version ----
-    ParameterMap_sptr pmap(new ParameterMap());
+    auto const pmap = attachedMap(*instrument, det);
     StructuredDetector *parDet = new StructuredDetector(det, pmap.get());
 
     do_test_on(parDet);
 
-    delete det;
     delete parDet;
   }
 
@@ -261,6 +265,23 @@ public:
   }
 
 private:
+  /// Adds the bank to the instrument, which takes ownership of it, registers its pixels as detectors and attaches a
+  /// map to the instrument
+  static ParameterMap_sptr attachedMap(Instrument &instrument, ICompAssembly *bank) {
+    instrument.add(bank);
+    std::vector<IComponent_const_sptr> children;
+    bank->getChildren(children, true);
+    for (auto const &child : children) {
+      if (auto const *pixel = dynamic_cast<const IDetector *>(child.get())) {
+        instrument.markAsDetectorIncomplete(pixel);
+      }
+    }
+    instrument.markAsDetectorFinalize();
+    auto pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(&instrument);
+    return pmap;
+  }
+
   /// A detector of a single unit-square pixel with corners at (0, 0) and (1, 1).
   static std::unique_ptr<StructuredDetector> makeOnePixelDetector() {
     auto det = std::make_unique<StructuredDetector>("structured");

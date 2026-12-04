@@ -91,9 +91,6 @@ private:
   /// Instrument to build around
   std::shared_ptr<const Mantid::Geometry::Instrument> m_instrument;
 
-  /// Parameter map to purge.
-  Mantid::Geometry::ParameterMap *m_pmap;
-
   /// Source id to look for
   Mantid::Geometry::IComponent *m_sourceId;
 
@@ -131,9 +128,6 @@ private:
   std::shared_ptr<std::map<size_t, Beamline::StructuredGridComponent>> m_structuredGridComponents;
 
   void markAsSourceOrSample(Mantid::Geometry::IComponent *componentId, const size_t componentIndex);
-
-  /// Rekey the ParameterMap's parameters from legacy component pointers to component indices.
-  std::shared_ptr<ParameterInfo> makeParameterInfo() const;
 
   /// Extract the common aspects relevant to all component types
   size_t commonRegistration(const Mantid::Geometry::IComponent &component);

@@ -25,28 +25,28 @@ using Mantid::Kernel::V3D;
 class ParObjCompAssemblyTest : public CxxTest::TestSuite {
 public:
   void testNameValueConstructor() {
-    ObjCompAssembly q("Name");
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    ObjCompAssembly pq(&q, pmap.get());
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const q = new ObjCompAssembly("Name", instrument.get());
+    auto const pmap = attachedMap(*instrument);
+    ObjCompAssembly pq(q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.nelements(), 0);
     TS_ASSERT_THROWS(pq[0], const std::runtime_error &);
 
     TS_ASSERT_EQUALS(pq.getName(), "Name");
-    TS_ASSERT(!pq.getParent());
+    TS_ASSERT_EQUALS(pq.getParent()->getName(), "Instrument");
     TS_ASSERT_EQUALS(pq.getRelativePos(), V3D(0, 0, 0));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
+    // as the instrument is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
   }
 
   void testNameParentValueConstructor() {
-    ObjCompAssembly *parent = new ObjCompAssembly("Parent");
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new ObjCompAssembly("Parent", instrument.get());
     // name and parent
-    ObjCompAssembly *q = new ObjCompAssembly("Child", parent);
-
-    ParameterMap_sptr pmap(new ParameterMap());
+    auto *const q = new ObjCompAssembly("Child", parent);
+    auto const pmap = attachedMap(*instrument);
     ObjCompAssembly pq(q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
@@ -60,7 +60,6 @@ public:
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
     // as the parent is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
-    delete parent;
   }
 
   void testAdd() {
@@ -85,9 +84,9 @@ public:
     det1copy = pbank[0];
 
     TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
-    // show that they are the same object
+    // the view reads its name from the beamline, so renaming the base component does not reach it
     det1->setName("ChangedName");
-    TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
+    TS_ASSERT_EQUALS(det1copy->getName(), "Det1Name");
 
     auto &componentInfo = pmap->mutableComponentInfo();
     componentInfo.setPosition(det2->index(), V3D(1, 1, 1));
@@ -97,24 +96,25 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
-
-    ObjCompAssembly q("Child", &parent);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    ObjCompAssembly pq(&q, pmap.get());
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent", instrument.get());
+    parent->setPos(V3D(1, 1, 1));
+    parent->setRot(Quat(90, V3D(0, 0, 1)));
+    auto *const q = new ObjCompAssembly("Child", parent);
+    auto const pmap = attachedMap(*instrument);
+    ObjCompAssembly pq(q, pmap.get());
 
     TS_ASSERT(pq.getParent());
-    TS_ASSERT_EQUALS(pq.getParent()->getName(), parent.getName());
+    TS_ASSERT_EQUALS(pq.getParent()->getName(), parent->getName());
     TS_ASSERT_EQUALS(pq.getParent()->getPos(), V3D(1, 1, 1));
-    TS_ASSERT_EQUALS(pq.getParent()->getRelativeRot(), Quat(1, 1, 1, 1));
+    TS_ASSERT_EQUALS(pq.getParent()->getRelativeRot(), Quat(90, V3D(0, 0, 1)));
   }
 
   void testType() {
-    ObjCompAssembly comp("name");
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    ObjCompAssembly pcomp(&comp, pmap.get());
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const comp = new ObjCompAssembly("name", instrument.get());
+    auto const pmap = attachedMap(*instrument);
+    ObjCompAssembly pcomp(comp, pmap.get());
 
     TS_ASSERT_EQUALS(pcomp.type(), "ObjCompAssembly");
   }
@@ -129,7 +129,8 @@ public:
     obj_str << "</cylinder>";
     std::shared_ptr<IObject> s = Mantid::Geometry::ShapeFactory().createShape(obj_str.str());
 
-    ObjCompAssembly bank("BankName");
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto &bank = *new ObjCompAssembly("BankName", instrument.get());
     Component *det1 = new ObjComponent("Det1Name", s);
     det1->setPos(V3D(0, -0.1, 0));
     Component *det2 = new ObjComponent("Det2Name", s);
@@ -153,9 +154,17 @@ public:
     TS_ASSERT_EQUALS(radius, 0.1);
     TS_ASSERT_EQUALS(height, 0.6);
 
-    ParameterMap_sptr pmap(new ParameterMap());
+    auto const pmap = attachedMap(*instrument);
     std::shared_ptr<ObjCompAssembly> pcomp(new ObjCompAssembly(&bank, pmap.get()));
     std::shared_ptr<Component> ic = std::dynamic_pointer_cast<Component>(pcomp);
     std::shared_ptr<ICompAssembly> ica = std::dynamic_pointer_cast<ICompAssembly>(ic);
+  }
+
+private:
+  /// Attaches a map to the instrument, which owns the components under test
+  static ParameterMap_sptr attachedMap(Instrument const &instrument) {
+    auto pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(&instrument);
+    return pmap;
   }
 };

@@ -360,7 +360,8 @@ public:
     TS_ASSERT_EQUALS(inst->getValidFromDate(), validFrom);
     TS_ASSERT_EQUALS(inst->getValidToDate(), validTo);
     // Try the parametrized copy constructor
-    ParameterMap_sptr map(new ParameterMap());
+    auto const map = std::make_shared<ParameterMap>();
+    map->setInstrument(inst.get());
     Instrument inst2(std::dynamic_pointer_cast<Instrument>(inst), map);
     TS_ASSERT_EQUALS(inst2.getValidFromDate(), validFrom);
     TS_ASSERT_EQUALS(inst2.getValidToDate(), validTo);
@@ -553,7 +554,9 @@ public:
     TS_ASSERT_EQUALS(detector->index(), 1);
 
     // A parametrized component has the index of its base component
-    auto const parametrized = std::make_shared<Instrument>(instrument, std::make_shared<ParameterMap>());
+    auto const map = std::make_shared<ParameterMap>();
+    map->setInstrument(instrument.get());
+    auto const parametrized = std::make_shared<Instrument>(instrument, map);
     TS_ASSERT_EQUALS(parametrized->getComponentByName("bank2")->index(), bank->index());
     TS_ASSERT_EQUALS(parametrized->getDetector(detectorInfo->detectorIDs()[1])->index(), 1);
   }
@@ -768,6 +771,7 @@ public:
   void test_getMemorySize_parametrized_larger_than_base() {
     auto base = ComponentCreationHelper::createTestInstrumentCylindrical(5);
     auto pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(base.get());
     auto parametrized = std::make_shared<Instrument>(base, pmap);
     TS_ASSERT_LESS_THAN(base->getMemorySize(), parametrized->getMemorySize());
   }

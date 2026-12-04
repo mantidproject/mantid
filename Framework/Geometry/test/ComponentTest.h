@@ -152,11 +152,15 @@ public:
   }
 
   void testGetAncestors_Parametrized() {
-    Component parent("Parent", V3D(1, 1, 1));
-    // name and parent
-    Component q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
-    ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    // An instrument holding Parent -> Child, so that the map can be attached
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent", instrument.get());
+    parent->setPos(V3D(1, 1, 1));
+    auto *const child = new Component("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), parent);
+    parent->add(child);
+    auto const pmap = std::make_shared<ParameterMap>();
+    pmap->setInstrument(instrument.get());
+    Component pq(child, pmap.get());
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     TS_ASSERT(pq.isParametrized());
@@ -165,9 +169,11 @@ public:
     TS_ASSERT(pq.getParent()->isParametrized());
 
     std::vector<std::shared_ptr<const IComponent>> ancs = pq.getAncestors();
-    TS_ASSERT(ancs.size() == 1);
-    TS_ASSERT_EQUALS(ancs[0]->getName(), parent.getName());
+    TS_ASSERT_EQUALS(ancs.size(), 2);
+    TS_ASSERT_EQUALS(ancs[0]->getName(), parent->getName());
+    TS_ASSERT_EQUALS(ancs[1]->getName(), instrument->getName());
     TS_ASSERT(ancs[0]->isParametrized());
+    TS_ASSERT(ancs[1]->isParametrized());
   }
   void testDescription() {
     // An instrument holding Parent -> Child, so that the map can be attached
