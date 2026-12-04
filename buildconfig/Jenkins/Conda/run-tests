@@ -99,6 +99,10 @@ if [[ $OSTYPE == "msys"* ]]; then
     WINDOWS_UNITTEST_TIMEOUT_OPTIONS="--timeout 500"
     export PYTHONHOME=$CONDA_PREFIX
     SYSTEM_TEST_EXECUTABLE=$WORKSPACE/build/systemtest.bat
+
+    # The Windows CI runners have no GPU, and Windows' built-in OpenGL 1.1 is too old for VTK (new instrument view).
+    # Put Qt's Mesa software renderer next to python.exe: Windows loads DLLs from the program's folder first.
+    cp "$CONDA_PREFIX/Library/bin/opengl32sw.dll" "$CONDA_PREFIX/opengl32.dll"
 else
     SYSTEM_TEST_EXECUTABLE=$WORKSPACE/build/systemtest
 fi
