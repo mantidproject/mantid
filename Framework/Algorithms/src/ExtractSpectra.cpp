@@ -382,11 +382,20 @@ void ExtractSpectra::computeXIndices() {
     m_croppingInX = true;
     if (m_commonBoundaries && !std::dynamic_pointer_cast<EventWorkspace>(m_inputWorkspace) &&
         (m_minXIndex == m_maxXIndex || (m_isHistogramData && m_maxXIndex == m_minXIndex + 1))) {
-      m_minXIndex--;
-      m_maxXIndex = m_minXIndex + 1;
-      if (m_isHistogramData) {
-        m_maxXIndex += 1;
-      }
+      // The X range does not contain a whole bin (or point), so keep the single bin (or point)
+      // that contains XMin. Find it directly rather than stepping back from m_minXIndex, which
+      // would underflow when the range starts in the first bin.
+      const auto &X = m_inputWorkspace->x(0);
+      double minX_val = getProperty("XMin");
+      if (isEmpty(minX_val))
+        minX_val = X.front();
+      // Treat a value within rounding error of a bin boundary as being on that boundary.
+      minX_val += std::abs(minX_val * xBoundaryTolerance);
+      const auto upper = static_cast<size_t>(std::upper_bound(X.begin(), X.end(), minX_val) - X.begin());
+      const size_t pointsPerBin = m_isHistogramData ? 2 : 1;
+      const size_t lastStart = X.size() >= pointsPerBin ? X.size() - pointsPerBin : 0;
+      m_minXIndex = std::min(upper > 0 ? upper - 1 : 0, lastStart);
+      m_maxXIndex = m_minXIndex + pointsPerBin;
     }
   }
   if (!m_commonBoundaries) {
