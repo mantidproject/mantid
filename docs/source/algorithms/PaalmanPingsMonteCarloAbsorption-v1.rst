@@ -59,6 +59,88 @@ The corrections should be applied by the :ref:`ApplyPaalmanPingsCorrection <algm
 
   All the shape arguments are supposed to be in centimeters.
 
+Sample environment corrections
+##############################
+
+A sample environment, such as a cryostat or a pressure cell, can have components other than the container, for example
+heat shields or anvils. By default these are treated as part of the container, so the container factors describe the
+container and the rest of the environment together. That is right when the empty container is measured inside the
+environment, and that measurement is subtracted.
+
+The other components can instead be corrected for separately, using a measurement of the empty sample environment as
+well. Set *CalculateEnvironmentCorrections* to calculate the extra factors this needs. It requires the *Preset* shape,
+and a sample environment with at least one component other than the container, for example one set by
+:ref:`SetSample <algm-SetSample>` from an environment definition.
+
+Writing :math:`A_{i,jk}` for the attenuation of neutrons scattered in :math:`i` by :math:`j` and :math:`k`, where
+:math:`s` is the sample, :math:`c` the container and :math:`e` the other components of the environment, the output
+group contains:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Workspace suffix
+     - Factor
+     - Scattering in
+     - Attenuated by
+   * - ``ass``
+     - :math:`A_{s,s}`
+     - sample
+     - sample
+   * - ``assc``
+     - :math:`A_{s,sce}`
+     - sample
+     - sample, container and environment
+   * - ``acsc``
+     - :math:`A_{ce,sce}`
+     - container and environment
+     - sample, container and environment
+   * - ``acc``
+     - :math:`A_{ce,ce}`
+     - container and environment
+     - container and environment
+   * - ``acsce``
+     - :math:`A_{c,sce}`
+     - container
+     - sample, container and environment
+   * - ``aesce``
+     - :math:`A_{e,sce}`
+     - environment
+     - sample, container and environment
+   * - ``acce``
+     - :math:`A_{c,ce}`
+     - container
+     - container and environment
+   * - ``aece``
+     - :math:`A_{e,ce}`
+     - environment
+     - container and environment
+   * - ``aee``
+     - :math:`A_{e,e}`
+     - environment
+     - environment
+
+The last five are only calculated with *CalculateEnvironmentCorrections*. The others are the same whether or not it is
+set, and are the factors :ref:`ApplyPaalmanPingsCorrection <algm-ApplyPaalmanPingsCorrection>` uses.
+
+With :math:`I_{SCE}` the measurement of the sample in the container and environment, :math:`I_{CE}` of the empty
+container in the environment and :math:`I_E` of the empty environment, the scattering from the environment
+:math:`I_e`, the container :math:`I_c` and the sample :math:`I_s` are
+
+.. math::
+
+   I_e = \frac{I_E}{A_{e,e}}
+
+   I_c = \frac{I_{CE} - I_e A_{e,ce}}{A_{c,ce}}
+
+   I_s = \frac{I_{SCE} - I_c A_{c,sce} - I_e A_{e,sce}}{A_{s,sce}}
+
+.. note::
+
+  When the environment has several components other than the container, the scattering points are shared between
+  them in proportion to the volume of each that is illuminated by the beam, not weighted by their scattering cross
+  sections. See :ref:`MonteCarloAbsorption <algm-MonteCarloAbsorption>`.
+
 
 Usage
 -----
@@ -281,6 +363,54 @@ Usage
     Y-Unit Label of annulus_corr_assc: Attenuation factor
     Y-Unit Label of annulus_corr_acsc: Attenuation factor
     Y-Unit Label of annulus_corr_acc: Attenuation factor
+
+**Example - Sample Environment Corrections**
+
+.. testcode:: Environment
+
+    from mantid.geometry import Container, SampleEnvironment
+
+    def create_shape(geometry, material):
+        # SetSample makes the shape on a scratch workspace
+        scratch_ws = CreateSampleWorkspace(NumBanks=1, BankPixelWidth=1)
+        SetSample(scratch_ws, Geometry=geometry, Material=material)
+        shape = scratch_ws.sample().getShape()
+        DeleteWorkspace(scratch_ws)
+        return shape
+
+    sample_ws = CreateSampleWorkspace(XUnit="Wavelength", XMin=0.5, XMax=3.0, BinWidth=0.5,
+                                      NumBanks=1, BankPixelWidth=2)
+    SetSample(sample_ws, Geometry={'Shape': 'Cylinder', 'Height': 4.0, 'Radius': 1.0},
+              Material={'ChemicalFormula': 'Ni'})
+
+    # a vanadium can inside an aluminium heat shield
+    can = create_shape({'Shape': 'HollowCylinder', 'Height': 4.0, 'InnerRadius': 1.0, 'OuterRadius': 1.2},
+                       {'ChemicalFormula': 'V'})
+    heat_shield = create_shape({'Shape': 'HollowCylinder', 'Height': 6.0, 'InnerRadius': 2.0, 'OuterRadius': 2.2},
+                               {'ChemicalFormula': 'Al'})
+    environment = SampleEnvironment('can_and_heat_shield', Container(can))
+    environment.add(heat_shield)
+    sample_ws.sample().setEnvironment(environment)
+
+    corrections = PaalmanPingsMonteCarloAbsorption(
+            InputWorkspace=sample_ws,
+            Shape='Preset',
+            BeamHeight=3.0,
+            BeamWidth=3.0,
+            EventsPerPoint=200,
+            CalculateEnvironmentCorrections=True,
+            CorrectionsWorkspace='environment_corr'
+        )
+
+    print(", ".join(corrections.getNames()))
+
+.. testcleanup:: Environment
+
+    mtd.clear()
+
+.. testoutput:: Environment
+
+    environment_corr_ass, environment_corr_assc, environment_corr_acsc, environment_corr_acc, environment_corr_acsce, environment_corr_aesce, environment_corr_acce, environment_corr_aece, environment_corr_aee
 
 References
 ----------

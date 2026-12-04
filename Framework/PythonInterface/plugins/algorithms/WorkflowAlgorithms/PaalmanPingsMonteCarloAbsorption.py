@@ -14,6 +14,7 @@ from mantid.api import (
     WorkspaceProperty,
     Sample,
 )
+from mantid.geometry import Container, SampleEnvironment
 from mantid.kernel import (
     VisibleWhenProperty,
     PropertyCriterion,
@@ -41,6 +42,8 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
     _isis_instrument = None
     _has_container = None
     _progress_step = None
+    _calculate_environment_corrections = None
+    _environment_without_container = None
 
     # Sample variables
     _sample_angle = None
@@ -166,6 +169,16 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
 
         self.setPropertyGroup("Shape", "Shape Options")
         self.setPropertyGroup("Height", "Shape Options")
+
+        self.declareProperty(
+            name="CalculateEnvironmentCorrections",
+            defaultValue=False,
+            doc="Also calculate separate correction factors for the container and for the other components of the sample "
+            "environment, such as the walls of a cryostat, for use with a measurement of the empty sample environment. "
+            "Requires the Preset shape and a sample environment with components other than the container.",
+        )
+        self.setPropertySettings("CalculateEnvironmentCorrections", EnabledWhenProperty("Shape", PropertyCriterion.IsEqualTo, "Preset"))
+        self.setPropertyGroup("CalculateEnvironmentCorrections", "Shape Options")
 
         # Sample Shape
         # Flat Plate
@@ -388,6 +401,8 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
 
     def PyExec(self):
         number_of_runs = 4 if self._has_can else 1
+        if self._calculate_environment_corrections:
+            number_of_runs += 5
         self._progress_step = 1.0 / number_of_runs
         input_wave_ws = self._convert_to_wavelength(self._input_ws)
         self._set_beam(input_wave_ws)
@@ -395,6 +410,8 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
         self._sample_shape = input_wave_ws.sample().getShape()
         if input_wave_ws.sample().hasEnvironment():
             self._sample_env = input_wave_ws.sample().getEnvironment()
+            if self._calculate_environment_corrections:
+                self._environment_without_container = self._create_environment_without_container(self._sample_env)
         # make sure there is no container defined at this point
         self._set_sample(input_wave_ws, ["Sample"])
         ass_ws = self._run_monte_carlo(input_wave_ws, self._ass_ws_name, "SampleOnly", run_index=0)
@@ -410,9 +427,51 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
             self._set_sample(input_wave_ws, ["Sample", "Container"])
             acsc_ws = self._run_monte_carlo(input_wave_ws, self._acsc_ws_name, "EnvironmentOnly", run_index=3)
 
-            self._output_ws = self._group_ws([ass_ws, assc_ws, acsc_ws, acc_ws])
+            corrections = [ass_ws, assc_ws, acsc_ws, acc_ws]
+            # the environment factors go after the others, which ApplyPaalmanPingsCorrection finds by name in this order
+            if self._calculate_environment_corrections:
+                corrections += self._run_environment_corrections(input_wave_ws, first_run_index=len(corrections))
+            self._output_ws = self._group_ws(corrections)
 
         self.setProperty("CorrectionsWorkspace", self._output_ws)
+
+    def _run_environment_corrections(self, workspace, first_run_index):
+        """
+        Calculates the factors that treat the container (c) and the other components of the sample environment (e)
+        separately, rather than as one container. The other factors already cover scattering in the sample, since assc
+        is the attenuation of scattering in the sample by the sample, container and environment.
+
+        :param workspace:       The workspace, in wavelength, to calculate the correction factors for.
+        :param first_run_index: The run index of the first of these runs, which sets its share of the progress.
+        :return:                The correction factor workspaces acsce, aesce, acce, aece and aee.
+        """
+        # in Preset mode, the Container component is the whole environment
+        runs = [
+            (["Sample", "Container"], self._acsce_ws_name, "ContainerOnly"),
+            (["Sample", "Container"], self._aesce_ws_name, "EnvironmentExcludingContainer"),
+            (["Container"], self._acce_ws_name, "ContainerOnly"),
+            (["Container"], self._aece_ws_name, "EnvironmentExcludingContainer"),
+            (["EnvironmentWithoutContainer"], self._aee_ws_name, "EnvironmentOnly"),
+        ]
+        correction_workspaces = []
+        for run_index, (components, output_name, scatter_points_in) in enumerate(runs, start=first_run_index):
+            self._set_sample(workspace, components)
+            correction_workspaces.append(self._run_monte_carlo(workspace, output_name, scatter_points_in, run_index))
+        return correction_workspaces
+
+    @staticmethod
+    def _create_environment_without_container(environment):
+        """
+        Returns a copy of the environment with its container removed, as needed to calculate aee for a measurement of
+        the empty environment. The first of the other components takes the place of the container.
+
+        :param environment: The sample environment, which must have components other than the container.
+        :return:            The environment without its container.
+        """
+        without_container = SampleEnvironment(environment.name(), Container(environment.getComponentPtr(1)))
+        for index in range(2, environment.nelements()):
+            without_container.add(environment.getComponentPtr(index))
+        return without_container
 
     def _run_monte_carlo(self, workspace, output_name, scatter_points_in, run_index):
         """
@@ -512,6 +571,9 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
 
                 container_material = self._set_material_dict("container")
 
+        if "EnvironmentWithoutContainer" in components:
+            ws.sample().setEnvironment(self._environment_without_container)
+
         if sample_geometry or sample_material or container_geometry or container_material:
             set_sample_alg = self.createChildAlgorithm("SetSample", enableLogging=False)
             set_sample_alg.setProperty("InputWorkspace", ws)
@@ -595,6 +657,7 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
         self._container_density = self.getProperty("ContainerDensity").value
 
         self._shape = self.getProperty("Shape").value
+        self._calculate_environment_corrections = self.getProperty("CalculateEnvironmentCorrections").value
 
         if self._shape != "Preset":
             self._height = self.getProperty("Height").value
@@ -629,6 +692,11 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
         self._acc_ws_name = output_ws_name + "_acc"
         self._assc_ws_name = output_ws_name + "_assc"
         self._acsc_ws_name = output_ws_name + "_acsc"
+        self._acsce_ws_name = output_ws_name + "_acsce"
+        self._aesce_ws_name = output_ws_name + "_aesce"
+        self._acce_ws_name = output_ws_name + "_acce"
+        self._aece_ws_name = output_ws_name + "_aece"
+        self._aee_ws_name = output_ws_name + "_aee"
         self._transposed = False
         self._indirect_elastic = False
 
@@ -658,6 +726,16 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
                     issues["ContainerInnerRadius"] = "Must be less than SampleInnerRadius"
                 if self._container_outer_radius <= self._sample_outer_radius:
                     issues["ContainerOuterRadius"] = "Must be greater than SampleOuterRadius"
+
+        if self._calculate_environment_corrections:
+            if self._shape != "Preset":
+                issues["CalculateEnvironmentCorrections"] = (
+                    "Requires the Preset shape, as the sample environment is taken from the input workspace."
+                )
+            elif not self._ws_has_container() or self._input_ws.sample().getEnvironment().nelements() < 2:
+                issues["CalculateEnvironmentCorrections"] = (
+                    "Requires the input workspace to have a sample environment with components other than the container."
+                )
 
         return issues
 

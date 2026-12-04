@@ -4,9 +4,31 @@
 #   NScD Oak Ridge National Laboratory, European Spallation Source,
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 # SPDX - License - Identifier: GPL - 3.0 +
-from mantid.simpleapi import Load, PaalmanPingsMonteCarloAbsorption, mtd, SetSample
+from mantid.simpleapi import (
+    ApplyPaalmanPingsCorrection,
+    CloneWorkspace,
+    CreateSampleWorkspace,
+    DeleteWorkspace,
+    Load,
+    PaalmanPingsMonteCarloAbsorption,
+    mtd,
+    SetSample,
+)
 from mantid.api import WorkspaceGroup
+from mantid.geometry import Container, SampleEnvironment
+import numpy as np
 import unittest
+
+ENVIRONMENT_FACTORS = ["ass", "assc", "acsc", "acc", "acsce", "aesce", "acce", "aece", "aee"]
+
+
+def _create_shape(geometry, material):
+    """Returns a shape with the given geometry and material, made by SetSample on a scratch workspace."""
+    ws = CreateSampleWorkspace(NumBanks=1, BankPixelWidth=1, OutputWorkspace="__paalman_pings_test_shape")
+    SetSample(ws, Geometry=geometry, Material=material)
+    shape = ws.sample().getShape()
+    DeleteWorkspace(ws)
+    return shape
 
 
 class PaalmanPingsMonteCarloAbsorptionTest(unittest.TestCase):
@@ -30,6 +52,24 @@ class PaalmanPingsMonteCarloAbsorptionTest(unittest.TestCase):
             Material={"ChemicalFormula": "Ni"},
             ContainerGeometry={"Shape": "HollowCylinder", "Height": 4.0, "InnerRadius": 2.0, "OuterRadius": 3.5},
         )
+        # a sample in a vanadium can, inside an aluminium heat shield
+        Load("irs26176_graphite002_red.nxs", OutputWorkspace="environment_ws")
+        SetSample(
+            "environment_ws",
+            Geometry={"Shape": "Cylinder", "Height": 4.0, "Radius": 1.0, "Center": [0.0, 0.0, 0.0]},
+            Material={"ChemicalFormula": "Ni"},
+        )
+        can = _create_shape(
+            {"Shape": "HollowCylinder", "Height": 4.0, "InnerRadius": 1.0, "OuterRadius": 1.2, "Center": [0.0, 0.0, 0.0]},
+            {"ChemicalFormula": "V"},
+        )
+        heat_shield = _create_shape(
+            {"Shape": "HollowCylinder", "Height": 6.0, "InnerRadius": 2.0, "OuterRadius": 2.2, "Center": [0.0, 0.0, 0.0]},
+            {"ChemicalFormula": "Al"},
+        )
+        environment = SampleEnvironment("can_and_heat_shield", Container(can))
+        environment.add(heat_shield)
+        mtd["environment_ws"].sample().setEnvironment(environment)
 
     def setUp(self):
         self._red_ws = mtd["red_ws"]
@@ -38,6 +78,7 @@ class PaalmanPingsMonteCarloAbsorptionTest(unittest.TestCase):
         self._elastic_ws = mtd["elastic_ws"]
         self._direct_ws = mtd["direct_ws"]
         self._geoms_ws = mtd["geoms_ws"]
+        self._environment_ws = mtd["environment_ws"]
 
         self._expected_unit = self._red_ws.getAxis(0).getUnit().unitID()
         self._expected_hist = 10
@@ -185,6 +226,87 @@ class PaalmanPingsMonteCarloAbsorptionTest(unittest.TestCase):
         self._expected_hist = 285
         self._expected_blocksize = 294
         self._run_correction_and_test(shape, self._direct_ws, "Label")
+
+    def _run_environment_corrections(self, output_name, calculate_environment_corrections=True, sample_ws=None):
+        return PaalmanPingsMonteCarloAbsorption(
+            InputWorkspace=self._environment_ws if sample_ws is None else sample_ws,
+            Shape="Preset",
+            EventsPerPoint=200,
+            BeamHeight=3.5,
+            BeamWidth=4.0,
+            CalculateEnvironmentCorrections=calculate_environment_corrections,
+            CorrectionsWorkspace=output_name,
+        )
+
+    def test_environment_corrections_are_added_after_the_other_factors(self):
+        corrections = self._run_environment_corrections("environment_corrections")
+
+        self.assertEqual(["environment_corrections_" + factor for factor in ENVIRONMENT_FACTORS], list(corrections.getNames()))
+        for correction in corrections:
+            self._test_corrections_workspace(correction)
+
+    def test_environment_corrections_do_not_change_the_other_factors(self):
+        with_environment = self._run_environment_corrections("with_environment")
+        without_environment = self._run_environment_corrections("without_environment", calculate_environment_corrections=False)
+
+        self.assertEqual(4, without_environment.getNumberOfEntries())
+        for index in range(4):
+            np.testing.assert_array_equal(with_environment[index].extractY(), without_environment[index].extractY())
+
+    def test_environment_corrections_are_ordered_by_attenuation(self):
+        self._run_environment_corrections("ordered")
+        factors = {factor: mtd["ordered_" + factor].extractY() for factor in ENVIRONMENT_FACTORS}
+
+        # each pair is simulated with the same tracks, so adding the sample, or the container, can only attenuate more
+        self.assertTrue(np.all(factors["acsce"] <= factors["acce"]))
+        self.assertTrue(np.all(factors["aesce"] <= factors["aece"]))
+        self.assertTrue(np.all(factors["aece"] <= factors["aee"]))
+        self.assertTrue(np.all(factors["aee"] < 1.0))
+
+    def test_environment_corrections_leave_input_environment_unchanged(self):
+        self._run_environment_corrections("unchanged")
+
+        environment = self._environment_ws.sample().getEnvironment()
+        self.assertEqual("can_and_heat_shield", environment.name())
+        self.assertEqual(2, environment.nelements())
+
+    def test_apply_paalman_pings_correction_uses_the_same_factors_with_environment_corrections(self):
+        with_environment = self._run_environment_corrections("apply_with_environment")
+        without_environment = self._run_environment_corrections("apply_without_environment", calculate_environment_corrections=False)
+        can_ws = CloneWorkspace(self._environment_ws, OutputWorkspace="environment_can")
+
+        corrected_with = ApplyPaalmanPingsCorrection(
+            SampleWorkspace=self._environment_ws,
+            CorrectionsWorkspace=with_environment,
+            CanWorkspace=can_ws,
+            OutputWorkspace="corrected_with",
+        )
+        corrected_without = ApplyPaalmanPingsCorrection(
+            SampleWorkspace=self._environment_ws,
+            CorrectionsWorkspace=without_environment,
+            CanWorkspace=can_ws,
+            OutputWorkspace="corrected_without",
+        )
+
+        np.testing.assert_array_equal(corrected_with.extractY(), corrected_without.extractY())
+
+    def test_environment_corrections_require_preset_shape(self):
+        self._test_arguments["SampleRadius"] = 0.5
+        arguments = self._arguments.copy()
+        arguments.update(self._test_arguments)
+
+        with self.assertRaisesRegex(RuntimeError, "CalculateEnvironmentCorrections"):
+            PaalmanPingsMonteCarloAbsorption(
+                InputWorkspace=self._environment_ws, Shape="Cylinder", CalculateEnvironmentCorrections=True, **arguments
+            )
+
+    def test_environment_corrections_require_environment_components_other_than_container(self):
+        with self.assertRaisesRegex(RuntimeError, "CalculateEnvironmentCorrections"):
+            self._run_environment_corrections("container_only", sample_ws=self._geoms_ws)
+
+    def test_environment_corrections_require_environment(self):
+        with self.assertRaisesRegex(RuntimeError, "CalculateEnvironmentCorrections"):
+            self._run_environment_corrections("no_environment", sample_ws=self._red_ws)
 
     def test_material_with_cross_section(self):
         self._material_with_cross_section_test(self._run_correction_and_test)
