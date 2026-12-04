@@ -465,6 +465,41 @@ public:
     params.testWorkspaceIndexList(*ws);
   }
 
+  void test_x_range_and_single_spectrum_from_ragged_workspace_is_cropped() {
+    // The input workspace does not have common bins, but the single extracted
+    // spectrum does, so it should be cropped rather than zero-padded (#42727).
+    // Spectrum 2 of the ragged workspace has X = {2, 3, 4, 5, 6, 7, 8} and Y = 3.
+    Parameters params("histo-ragged");
+    params.WorkspaceIndexList = {2};
+    params.XMin = 4.0;
+    params.XMax = 6.0;
+
+    auto ws = runAlgorithm(params);
+    TS_ASSERT(ws);
+
+    TS_ASSERT_EQUALS(ws->getNumberHistograms(), 1);
+    TS_ASSERT_EQUALS(ws->x(0), HistogramX({4, 5, 6}));
+    TS_ASSERT_EQUALS(ws->y(0), HistogramY({3, 3}));
+    TS_ASSERT_EQUALS(ws->e(0), HistogramE({sqrt(3.0), sqrt(3.0)}));
+  }
+
+  void test_narrow_range_in_first_bin_of_single_spectrum_from_ragged_workspace() {
+    // Spectrum 2 of the ragged workspace has X = {2, 3, 4, 5, 6, 7, 8} and Y = 3. Once extracted it
+    // has common bins, and a range inside its first bin must not underflow the start index.
+    Parameters params("histo-ragged");
+    params.WorkspaceIndexList = {2};
+    params.XMin = 2.0;
+    params.XMax = 2.5;
+
+    auto ws = runAlgorithm(params);
+    TS_ASSERT(ws);
+
+    TS_ASSERT_EQUALS(ws->getNumberHistograms(), 1);
+    TS_ASSERT_EQUALS(ws->x(0), HistogramX({2, 3}));
+    TS_ASSERT_EQUALS(ws->y(0), HistogramY({3}));
+    TS_ASSERT_EQUALS(ws->e(0), HistogramE({sqrt(3.0)}));
+  }
+
   void xtest_invalid_x_range_ragged() {
     Parameters params("histo-ragged");
     params.setInvalidXRange();
@@ -542,6 +577,41 @@ public:
     TS_ASSERT_EQUALS(ws->x(0), HistogramX({3, 4}));
     TS_ASSERT_EQUALS(ws->y(0), HistogramY({16}));
     TS_ASSERT_EQUALS(ws->e(0), HistogramE({4}));
+  }
+
+  void test_narrow_range_in_first_bin_keeps_first_bin() {
+    // XMin is on the first bin edge and XMax is inside the first bin, so no whole bin is in range.
+    auto workspace = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 3, 1);
+    const Mantid::HistogramData::Histogram histogram(BinEdges{1, 2, 3, 4}, Counts{4, 9, 16});
+    workspace->mutableY(0) = histogram.y();
+    workspace->mutableE(0) = histogram.e();
+
+    Parameters params;
+    params.XMin = 1;
+    params.XMax = 1.5;
+
+    auto ws = runAlgorithm(params, "", workspace);
+
+    TS_ASSERT_EQUALS(ws->x(0), HistogramX({1, 2}));
+    TS_ASSERT_EQUALS(ws->y(0), HistogramY({4}));
+    TS_ASSERT_EQUALS(ws->e(0), HistogramE({2}));
+  }
+
+  void test_narrow_range_starting_on_interior_bin_edge_keeps_containing_bin() {
+    auto workspace = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 3, 1);
+    const Mantid::HistogramData::Histogram histogram(BinEdges{1, 2, 3, 4}, Counts{4, 9, 16});
+    workspace->mutableY(0) = histogram.y();
+    workspace->mutableE(0) = histogram.e();
+
+    Parameters params;
+    params.XMin = 2;
+    params.XMax = 2.5;
+
+    auto ws = runAlgorithm(params, "", workspace);
+
+    TS_ASSERT_EQUALS(ws->x(0), HistogramX({2, 3}));
+    TS_ASSERT_EQUALS(ws->y(0), HistogramY({9}));
+    TS_ASSERT_EQUALS(ws->e(0), HistogramE({3}));
   }
 
   void test_points_slice_single_bin_at_start() {
