@@ -40,6 +40,7 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
     _height = None
     _isis_instrument = None
     _has_container = None
+    _progress_step = None
 
     # Sample variables
     _sample_angle = None
@@ -386,7 +387,8 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
         )
 
     def PyExec(self):
-        progess_steps = 1.0 if not self._has_can else 0.25
+        number_of_runs = 4 if self._has_can else 1
+        self._progress_step = 1.0 / number_of_runs
         input_wave_ws = self._convert_to_wavelength(self._input_ws)
         self._set_beam(input_wave_ws)
 
@@ -395,60 +397,46 @@ class PaalmanPingsMonteCarloAbsorption(DataProcessorAlgorithm):
             self._sample_env = input_wave_ws.sample().getEnvironment()
         # make sure there is no container defined at this point
         self._set_sample(input_wave_ws, ["Sample"])
-        monte_carlo_alg = self.createChildAlgorithm("MonteCarloAbsorption", enableLogging=True, startProgress=0, endProgress=progess_steps)
-        self._set_algorithm_properties(monte_carlo_alg, self._monte_carlo_kwargs)
-        monte_carlo_alg.setProperty("InputWorkspace", input_wave_ws)
-        monte_carlo_alg.setProperty("OutputWorkspace", self._ass_ws_name)
-        monte_carlo_alg.setProperty("SimulateScatteringPointIn", "SampleOnly")
-        monte_carlo_alg.execute()
-        ass_ws = monte_carlo_alg.getProperty("OutputWorkspace").value
-        ass_ws = self._convert_from_wavelength(ass_ws)
-        mtd.addOrReplace(self._ass_ws_name, ass_ws)
+        ass_ws = self._run_monte_carlo(input_wave_ws, self._ass_ws_name, "SampleOnly", run_index=0)
         self._output_ws = self._group_ws([ass_ws])
 
         if self._has_can:
             self._set_sample(input_wave_ws, ["Sample", "Container"])
-            monte_carlo_alg_ssc = self.createChildAlgorithm(
-                "MonteCarloAbsorption", enableLogging=True, startProgress=progess_steps, endProgress=2 * progess_steps
-            )
-            self._set_algorithm_properties(monte_carlo_alg_ssc, self._monte_carlo_kwargs)
-            monte_carlo_alg_ssc.setProperty("InputWorkspace", input_wave_ws)
-            monte_carlo_alg_ssc.setProperty("OutputWorkspace", self._assc_ws_name)
-            monte_carlo_alg_ssc.setProperty("SimulateScatteringPointIn", "SampleOnly")
-            monte_carlo_alg_ssc.execute()
-            assc_ws = monte_carlo_alg_ssc.getProperty("OutputWorkspace").value
-            assc_ws = self._convert_from_wavelength(assc_ws)
-            mtd.addOrReplace(self._assc_ws_name, assc_ws)
+            assc_ws = self._run_monte_carlo(input_wave_ws, self._assc_ws_name, "SampleOnly", run_index=1)
 
             self._set_sample(input_wave_ws, ["Container"])
-            monte_carlo_alg_cc = self.createChildAlgorithm(
-                "MonteCarloAbsorption", enableLogging=True, startProgress=2 * progess_steps, endProgress=3 * progess_steps
-            )
-            self._set_algorithm_properties(monte_carlo_alg_cc, self._monte_carlo_kwargs)
-            monte_carlo_alg_cc.setProperty("InputWorkspace", input_wave_ws)
-            monte_carlo_alg_cc.setProperty("OutputWorkspace", self._acc_ws_name)
-            monte_carlo_alg_cc.setProperty("SimulateScatteringPointIn", "EnvironmentOnly")
-            monte_carlo_alg_cc.execute()
-            acc_ws = monte_carlo_alg_cc.getProperty("OutputWorkspace").value
-            acc_ws = self._convert_from_wavelength(acc_ws)
-            mtd.addOrReplace(self._acc_ws_name, acc_ws)
+            acc_ws = self._run_monte_carlo(input_wave_ws, self._acc_ws_name, "EnvironmentOnly", run_index=2)
 
             self._set_sample(input_wave_ws, ["Sample", "Container"])
-            monte_carlo_alg_csc = self.createChildAlgorithm(
-                "MonteCarloAbsorption", enableLogging=True, startProgress=3 * progess_steps, endProgress=1.0
-            )
-            self._set_algorithm_properties(monte_carlo_alg_csc, self._monte_carlo_kwargs)
-            monte_carlo_alg_csc.setProperty("InputWorkspace", input_wave_ws)
-            monte_carlo_alg_csc.setProperty("OutputWorkspace", self._acsc_ws_name)
-            monte_carlo_alg_csc.setProperty("SimulateScatteringPointIn", "EnvironmentOnly")
-            monte_carlo_alg_csc.execute()
-            acsc_ws = monte_carlo_alg_csc.getProperty("OutputWorkspace").value
-            acsc_ws = self._convert_from_wavelength(acsc_ws)
-            mtd.addOrReplace(self._acsc_ws_name, acsc_ws)
+            acsc_ws = self._run_monte_carlo(input_wave_ws, self._acsc_ws_name, "EnvironmentOnly", run_index=3)
 
             self._output_ws = self._group_ws([ass_ws, assc_ws, acsc_ws, acc_ws])
 
         self.setProperty("CorrectionsWorkspace", self._output_ws)
+
+    def _run_monte_carlo(self, workspace, output_name, scatter_points_in, run_index):
+        """
+        Calculates one correction factor with MonteCarloAbsorption, using the sample and environment currently set on the
+        workspace, and adds it to the ADS in the units of the input workspace.
+
+        :param workspace:         The workspace, in wavelength, to calculate the correction factor for.
+        :param output_name:       The name of the correction factor workspace.
+        :param scatter_points_in: Where scattering points are generated, as MonteCarloAbsorption's SimulateScatteringPointIn.
+        :param run_index:         The position of this run among those made by PyExec, which sets its share of the progress.
+        :return:                  The correction factor workspace.
+        """
+        start_progress = run_index * self._progress_step
+        monte_carlo_alg = self.createChildAlgorithm(
+            "MonteCarloAbsorption", enableLogging=True, startProgress=start_progress, endProgress=start_progress + self._progress_step
+        )
+        self._set_algorithm_properties(monte_carlo_alg, self._monte_carlo_kwargs)
+        monte_carlo_alg.setProperty("InputWorkspace", workspace)
+        monte_carlo_alg.setProperty("OutputWorkspace", output_name)
+        monte_carlo_alg.setProperty("SimulateScatteringPointIn", scatter_points_in)
+        monte_carlo_alg.execute()
+        correction_ws = self._convert_from_wavelength(monte_carlo_alg.getProperty("OutputWorkspace").value)
+        mtd.addOrReplace(output_name, correction_ws)
+        return correction_ws
 
     def _set_beam(self, ws):
         set_beam_alg = self.createChildAlgorithm("SetBeam", enableLogging=False)
