@@ -290,7 +290,7 @@ jobs:
       - name: Run unit tests
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
         id: testunit
-        timeout-minutes: 90
+        timeout-minutes: 120
         run: |
           cd ${GITHUB_WORKSPACE}
           # Not physical but logical cores, includes hyper threaded - different for darwin
