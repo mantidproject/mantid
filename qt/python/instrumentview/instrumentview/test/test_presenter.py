@@ -817,7 +817,9 @@ class TestFullInstrumentViewPresenter(unittest.TestCase):
         self.assertEqual("TOF", unit)
         self.assertTrue(sum_spectra)
         np.testing.assert_array_equal(np.flatnonzero(mask), self._model.extract_spectra_for_line_plot.call_args.args[2])
-        self._mock_view.show_plot_for_detectors.assert_called_once_with(self._model.line_plot_workspace, self._model.lineplot_limits)
+        self._mock_view.show_plot_for_detectors.assert_called_once_with(
+            self._model.line_plot_workspace, self._model.lineplot_limits, keep_limits=True
+        )
         self.assertTrue(self._presenter._shape_preview_active)
 
     def test_on_shape_changed_refreshes_the_lineplot_peak_overlays(self):
