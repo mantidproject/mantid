@@ -129,6 +129,8 @@ BANNED_FILES = [
     "test_data_Iq.txt",
     "BioSANS_test_data_Iq.txt",
     "VULCAN_218062.nxs.h5",  # 1GB file for AlignAndFocusPowderSlim
+    "transmission_mask_example.xml",
+    "scattering_mask_example.xml",
 ]
 
 EXPECTED_EXT = ".expected"
@@ -153,6 +155,9 @@ BANNED_REGEXP = [
     r".*\.p2d",
     r".*\.cfg",
     r".*\.tar",
+    r".*\.csv",
+    r".*\.stl",
+    r".*\.zip",
 ]
 
 BANNED_DIRS = ["DocTest", "UnitTest", "reference"]
