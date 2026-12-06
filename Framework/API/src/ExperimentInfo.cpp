@@ -1221,14 +1221,9 @@ void ExperimentInfo::setInstrumentFromXML(const std::string &nxFilename, std::st
       instr = InstrumentDataService::Instance().retrieve(instrumentNameMangled);
     } else {
       // Really create the instrument
+      // The parser builds ComponentInfo and DetectorInfo first and caches them with the tree, so every workspace given
+      // this instrument shares them. Walking the tree again would replace them.
       instr = parser.parseXML(nullptr);
-      // Parse the instrument tree (internally create ComponentInfo and
-      // DetectorInfo). This is an optimization that avoids duplicate parsing
-      // of the instrument tree when loading multiple workspaces with the same
-      // instrument. As a consequence less time is spent and less memory is
-      // used. Note that this is only possible since the tree in `instrument`
-      // will not be modified once we add it to the IDS.
-      instr->parseTreeAndCacheBeamline();
 
       // Add to data service for later retrieval
       InstrumentDataService::Instance().add(instrumentNameMangled, instr);

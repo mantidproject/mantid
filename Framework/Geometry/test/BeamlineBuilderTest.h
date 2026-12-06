@@ -730,4 +730,176 @@ public:
     builder.addParameter(root, ParameterFactory::create("double", "a"));
     TS_ASSERT_THROWS(Instrument::fromBeamline(builder.build()), std::invalid_argument const &);
   }
+
+  void test_structured_banks_make_the_pixels_structured_detectors_make() {
+    auto const legacy = makeBankInstrument();
+    auto const expected = walk(legacy);
+
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "banks");
+    builder.setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Right, ""));
+    builder.addCopy(root, *expected.componentInfo, *expected.detectorInfo, expected.componentInfo->indexOfAny("grid"));
+    Mantid::Beamline::StructuredGridComponent grid;
+    grid.nX = 2;
+    grid.nY = 2;
+    grid.idStart = 200;
+    grid.idFillByFirstY = true;
+    grid.idStepByRow = 2;
+    grid.idStep = 1;
+    grid.xVertices = {0, 1, 2, 0, 1, 2, 0, 1, 2};
+    grid.yVertices = {0, 0, 0, 1, 1, 1, 2, 2, 2};
+    auto const bank = builder.addStructuredBank(root, "structured", V3D(1, 0, 2), Quat(), grid);
+    builder.addStructuredPixels(bank);
+    auto const built = builder.build();
+    assertSameBeamline(built, expected);
+    // And the tree made from them makes the same bank again
+    assertSameBeamline(walk(Instrument::fromBeamline(built)), expected);
+  }
+
+  void test_structured_pixels_need_a_structured_bank_and_its_vertices() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    TS_ASSERT_THROWS(builder.addStructuredPixels(builder.addAssembly(root, "plain")), std::invalid_argument const &);
+    Mantid::Beamline::StructuredGridComponent grid;
+    grid.nX = 2;
+    grid.nY = 2;
+    grid.xVertices = {0, 1, 2, 0, 1, 2};
+    grid.yVertices = {0, 0, 0, 1, 1, 1};
+    auto const bank = builder.addStructuredBank(root, "structured", V3D(), Quat(), grid);
+    TS_ASSERT_THROWS(builder.addStructuredPixels(bank), std::invalid_argument const &);
+  }
+
+  void test_nodes_can_be_read_and_placed_after_they_are_added() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    auto const bank = builder.addAssembly(root, "bank", V3D(1, 0, 0));
+    auto const shape = ComponentCreationHelper::createSphere(0.01);
+    auto const pixel = builder.addDetector(bank, "pixel", 1, V3D(0, 1, 0), Quat(), shape);
+    TS_ASSERT_EQUALS(builder.name(pixel), "pixel");
+    TS_ASSERT_EQUALS(builder.parent(root), BeamlineBuilder::noParent);
+    TS_ASSERT_EQUALS(builder.parent(pixel), bank);
+    TS_ASSERT_EQUALS(builder.children(root), std::vector<Node>{bank});
+    TS_ASSERT_EQUALS(builder.shape(pixel), shape);
+    TS_ASSERT(!builder.shape(bank));
+
+    builder.setRelativePosition(bank, V3D(0, 0, 2));
+    builder.setRelativeRotation(bank, Quat(90, V3D(0, 0, 1)));
+    TS_ASSERT_EQUALS(builder.relativePosition(bank), V3D(0, 0, 2));
+    TS_ASSERT_EQUALS(builder.relativeRotation(bank), Quat(90, V3D(0, 0, 1)));
+    TS_ASSERT_EQUALS(builder.relativePosition(pixel), V3D(0, 1, 0));
+    // The pixel moves with the bank
+    auto const built = builder.build();
+    TS_ASSERT_EQUALS(built.detectorInfo->position(0), V3D(-1, 0, 2));
+  }
+
+  void test_replacing_a_shape_retypes_the_component() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    auto const component = builder.addObjComponent(root, "component", V3D(), Quat(), std::make_shared<CSGObject>());
+    auto const outlined = builder.addOutlineAssembly(root, "outlined", V3D(), Quat(), nullptr);
+    builder.addDetector(outlined, "pixel", 1, V3D(), Quat(), nullptr);
+    auto const sphere = ComponentCreationHelper::createSphere(0.01);
+    builder.setShape(component, sphere);
+    builder.setShape(outlined, sphere);
+    auto const built = builder.build();
+    auto const &componentInfo = *built.componentInfo;
+    TS_ASSERT_EQUALS(componentInfo.componentType(componentInfo.indexOfAny("component")),
+                     Mantid::Beamline::ComponentType::Generic);
+    TS_ASSERT_EQUALS(componentInfo.componentType(componentInfo.indexOfAny("outlined")),
+                     Mantid::Beamline::ComponentType::OutlineComposite);
+    TS_ASSERT_EQUALS(&componentInfo.shape(componentInfo.indexOfAny("component")), sphere.get());
+  }
+
+  void test_only_components_with_a_shape_can_have_it_replaced() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    auto const sphere = ComponentCreationHelper::createSphere(0.01);
+    TS_ASSERT_THROWS(builder.setShape(root, sphere), std::invalid_argument const &);
+    TS_ASSERT_THROWS(builder.setShape(builder.addComponent(root, "bare"), sphere), std::invalid_argument const &);
+  }
+
+  void test_removed_detectors_and_their_parameters_are_left_out() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    auto const kept = builder.addDetector(root, "kept", 1, V3D(0, 0, 1), Quat(), nullptr);
+    auto const removed = builder.addDetector(root, "removed", 2, V3D(0, 0, 2), Quat(), nullptr);
+    std::string penaltyFactor;
+    auto const makeParameter = [&penaltyFactor](std::string const &value) {
+      return std::make_shared<XMLInstrumentParameter>(
+          /*logfileID*/ "", value, std::make_shared<Mantid::Kernel::Interpolation>(), /*formula*/ "",
+          /*formulaUnit*/ "", /*resultUnit*/ "", /*paramName*/ "a", /*type*/ "double", /*tie*/ "",
+          std::vector<std::string>(2, ""), penaltyFactor, /*fitFunc*/ "", /*extractSingleValueAs*/ "", /*eq*/ "",
+          /*comp*/ nullptr, /*angleConvertConst*/ 1.0, /*description*/ "", /*visible*/ "true");
+    };
+    auto const keptParameter = makeParameter("1.5");
+    builder.addLogfileParameter(kept, "a", keptParameter);
+    builder.addLogfileParameter(removed, "a", makeParameter("2.5"));
+    builder.removeDetector(removed);
+    TS_ASSERT_EQUALS(builder.children(root), std::vector<Node>{kept});
+    TS_ASSERT_THROWS(builder.name(removed), std::out_of_range const &);
+    auto const built = builder.build();
+    TS_ASSERT_EQUALS(built.detectorInfo->detectorIDs(), std::vector<detid_t>{1});
+    TS_ASSERT_EQUALS(built.componentInfo->size(), 2);
+    auto const &logfileParameters = built.componentInfo->logfileParameters();
+    TS_ASSERT_EQUALS(logfileParameters.size(), 1);
+    TS_ASSERT_EQUALS(logfileParameters.begin()->first, std::make_pair(size_t{0}, std::string("a")));
+    TS_ASSERT_EQUALS(logfileParameters.begin()->second, keptParameter);
+  }
+
+  void test_bank_pixels_cannot_be_removed() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    Mantid::Beamline::PixelGridComponent pixelGrid;
+    pixelGrid.nX = 1;
+    pixelGrid.nY = 1;
+    auto const bank = builder.addRectangularBank(root, "bank", V3D(), Quat(), pixelGrid);
+    auto const pixel = builder.addDetector(builder.addAssembly(bank, "column"), "pixel", 1, V3D(), Quat(), nullptr);
+    TS_ASSERT_THROWS(builder.removeDetector(pixel), std::invalid_argument const &);
+    // The bank is left whole
+    TS_ASSERT_THROWS_NOTHING(builder.build());
+  }
+
+  void test_detector_ids_and_whether_a_source_and_sample_are_set_can_be_read() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    auto const pixel = builder.addDetector(root, "pixel", 7, V3D(), Quat(), nullptr);
+    TS_ASSERT_EQUALS(builder.detectorID(pixel), 7);
+    TS_ASSERT_THROWS(builder.detectorID(root), std::invalid_argument const &);
+    TS_ASSERT(!builder.hasSource());
+    TS_ASSERT(!builder.hasSample());
+    builder.setSource(builder.addComponent(root, "source"));
+    builder.setSample(builder.addComponent(root, "sample"));
+    TS_ASSERT(builder.hasSource());
+    TS_ASSERT(builder.hasSample());
+  }
+
+  void test_only_detectors_other_than_the_source_and_sample_can_be_removed() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    TS_ASSERT_THROWS(builder.removeDetector(builder.addComponent(root, "component")), std::invalid_argument const &);
+    auto const source = builder.addDetector(root, "source", 1, V3D(), Quat(), nullptr);
+    builder.setSource(source);
+    TS_ASSERT_THROWS(builder.removeDetector(source), std::invalid_argument const &);
+  }
+
+  void test_a_tree_gives_bank_pixels_the_rotations_of_the_beamline() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
+    Mantid::Beamline::PixelGridComponent grid;
+    grid.nX = 1;
+    grid.nY = 2;
+    grid.xStep = 0.1;
+    grid.yStep = 0.1;
+    grid.idStart = 1;
+    grid.idStep = 1;
+    grid.idStepByRow = 2;
+    grid.idFillOrder = {'y', 'x', 'z'};
+    auto const bank = builder.addRectangularBank(root, "bank", V3D(0, 0, 1), Quat(), grid,
+                                                 ComponentCreationHelper::createCuboid(0.01));
+    // Faced, as a default facing in an instrument definition does
+    auto const pixel = builder.children(builder.children(bank).front()).front();
+    builder.setRelativeRotation(pixel, Quat(20, V3D(0, 1, 0)));
+    auto const built = builder.build();
+    assertSameBeamline(walk(Instrument::fromBeamline(built)), built);
+  }
 };

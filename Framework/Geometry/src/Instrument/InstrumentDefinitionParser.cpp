@@ -7,8 +7,11 @@
 #include <fstream>
 #include <sstream>
 
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/InstrumentDefinitionParser.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
@@ -59,6 +62,8 @@ namespace Mantid::Geometry {
 namespace {
 // initialize the static logger
 Kernel::Logger g_log("InstrumentDefinitionParser");
+/// The instrument, which is the first node added to the builder
+constexpr BeamlineBuilder::Node instrumentNode = 0;
 } // namespace
 //----------------------------------------------------------------------------------------------
 /** Default Constructor - not very functional in this state
@@ -125,14 +130,11 @@ void InstrumentDefinitionParser::initialise(const std::string &filename, const s
   // thereby speeding up processing
   m_sideBySideViewLocation_exists = xmlText.contains("side-by-side-view-location");
 
-  // Create our new instrument
-  // We don't want the instrument name taken out of the XML file itself, it
-  // should come from the filename (or the property)
-  m_instrument = std::make_shared<Instrument>(m_instName);
-
-  // Save the XML file path and contents
-  m_instrument->setFilename(filename);
-  m_instrument->setXmlText(xmlText);
+  // Save the XML file path and contents for the instrument. Its name is not taken out of the XML file itself; it
+  // comes from the filename (or the property).
+  m_metadata = std::make_shared<InstrumentMetadata>(Types::Core::DateAndTime(), Types::Core::DateAndTime(), filename,
+                                                    xmlText, "3D", "Z+");
+  m_referenceFrame = std::make_shared<ReferenceFrame>();
 
   // Use the filename to construct the cachefile name so that there is a 1:1 map
   // between a definition file & cache
@@ -158,7 +160,7 @@ std::string InstrumentDefinitionParser::getMangledName() {
 
   std::string retVal;
   // use the xml in preference if available
-  auto xml = Poco::trim(m_instrument->getXmlText());
+  auto xml = Poco::trim(m_metadata->xmlText());
   if (!(xml.empty())) {
     std::string checksum = Kernel::ChecksumHelper::sha1FromString(xml);
     retVal = m_instName + checksum;
@@ -177,13 +179,13 @@ std::string InstrumentDefinitionParser::getMangledName() {
 Poco::AutoPtr<Poco::XML::Document> InstrumentDefinitionParser::getDocument() {
   if (!m_pDoc) {
     // instantiate if not created
-    if (m_instrument->getXmlText().empty()) {
+    if (m_metadata->xmlText().empty()) {
       throw std::invalid_argument("Instrument XML string is empty");
     }
     // Set up the DOM parser and parse xml file
     DOMParser pParser;
     try {
-      m_pDoc = pParser.parseString(m_instrument->getXmlText());
+      m_pDoc = pParser.parseString(m_metadata->xmlText());
     } catch (Poco::Exception &exc) {
       throw std::invalid_argument(exc.displayText() + ". Unable to parse XML");
     } catch (...) {
@@ -231,6 +233,9 @@ Instrument_sptr InstrumentDefinitionParser::parseXML(Kernel::ProgressBase *progr
     throw Kernel::Exception::InstrumentDefinitionError("No root element in XML instrument");
   }
 
+  // The instrument itself, which is instrumentNode
+  m_builder.addAssembly(BeamlineBuilder::noParent, m_instName);
+
   setValidityRange(pRootElem);
   readDefaults(pRootElem->getChildElement("defaults"));
   Geometry::ShapeFactory shapeCreator;
@@ -252,7 +257,7 @@ Instrument_sptr InstrumentDefinitionParser::parseXML(Kernel::ProgressBase *progr
   createVectorOfElementsContainingAParameterElement(pRootElem);
 
   // See if any parameters set at instrument level
-  setLogfile(m_instrument.get(), pRootElem, m_instrument->getLogfileCache());
+  setLogfile(instrumentNode, pRootElem);
 
   parseLocationsForEachTopLevelComponent(progressReporter, filename, compElems);
 
@@ -263,23 +268,23 @@ Instrument_sptr InstrumentDefinitionParser::parseXML(Kernel::ProgressBase *progr
   // Read in or create the geometry cache file
   m_cachingOption = setupGeometryCache();
 
-  // Add/overwrite any instrument params with values specified in
-  // <component-link> XML elements
-  setComponentLinks(m_instrument, pRootElem);
-
-  // Instrument::markAsDetector is slow unless the detector IDs in the IDF are
-  // sorted. To circumvent this we use the 2-part interface,
-  // markAsDetectorIncomplete (which does not sort) and markAsDetectorFinalize
-  // (which does the final sorting).
-  m_instrument->markAsDetectorFinalize();
-
+  m_builder.setReferenceFrame(m_referenceFrame);
   if (m_indirectPositions) {
-    // NOTE this MUST be called on a finalized instrument, as it calls the copy constructor
+    // The instrument built so far is the physical one, which the neutronic one is made from
+    auto const physical = m_builder.build();
+    m_metadata->setPhysicalInstrument(physical.componentInfo, physical.detectorInfo);
     createNeutronicInstrument();
   }
+  m_builder.setMetadata(m_metadata);
+  Instrument_sptr instrument = Instrument::fromBeamline(m_builder.build());
+  instrument->getLogfileUnit() = m_logfileUnit;
+
+  // Add/overwrite any instrument params with values specified in
+  // <component-link> XML elements
+  setComponentLinks(instrument, pRootElem);
 
   // And give back what we created
-  return m_instrument;
+  return instrument;
 }
 
 /**
@@ -353,13 +358,13 @@ void InstrumentDefinitionParser::parseLocationsForEachTopLevelComponent(Progress
           // process differently depending on whether component is and
           // assembly or leaf
           if (isAssembly(pElem->getAttribute("type"))) {
-            appendAssembly(m_instrument.get(), pChildElem, pElem, idList);
+            appendAssembly(instrumentNode, pChildElem, pElem, idList);
           } else {
-            appendLeaf(m_instrument.get(), pChildElem, pElem, idList);
+            appendLeaf(instrumentNode, pChildElem, pElem, idList);
           }
         } else if (pChildElem->tagName() == "locations") {
           // append <locations> elements in <locations>
-          appendLocations(m_instrument.get(), pChildElem, pElem, idList);
+          appendLocations(instrumentNode, pChildElem, pElem, idList);
         }
       } // finished looping over all children of this component
 
@@ -548,7 +553,7 @@ void InstrumentDefinitionParser::getTypeAndComponentPointers(const Element *pRoo
  *component element of the location element to the CompAssembly passed as the
  *1st arg. Note this method may call itself, i.e. it may act recursively.
  *
- *  @param parent :: CompAssembly to append new component to
+ *  @param parent :: Assembly to append new component to
  *  @param pLocElems ::  Poco::XML element that points to a locations element in
  *an instrument description XML file, which optionally may be detached (meaning
  *it is not required to be part of the DOM tree of the IDF)
@@ -556,7 +561,7 @@ void InstrumentDefinitionParser::getTypeAndComponentPointers(const Element *pRoo
  *\<locations\> element
  *  @param idList :: The current IDList
  */
-void InstrumentDefinitionParser::appendLocations(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElems,
+void InstrumentDefinitionParser::appendLocations(BuilderNode const parent, const Poco::XML::Element *pLocElems,
                                                  const Poco::XML::Element *pCompElem, IdList &idList) {
   // create detached <location> elements from <locations> element
   Poco::AutoPtr<Document> pLocationsDoc = convertLocationsElement(pLocElems);
@@ -623,21 +628,60 @@ double InstrumentDefinitionParser::attrToDouble(const Poco::XML::Element *pElem,
 }
 
 //-----------------------------------------------------------------------------------------------------------------------
-/** Set location (position) of comp as specified in XML location element.
+/** Set location (position) of a node as specified in XML location element.
  *
- *  @param comp :: To set position/location off
+ *  @param node :: To set position/location of
  *  @param pElem ::  Poco::XML element that points a \<location\> element, which
  *optionally may be detached (meaning it is not required to be part of the DOM
  *tree of the IDF)
  *  @param angleConvertConst :: constant for converting deg to rad
  *  @param deltaOffsets :: radial position offsets
+ */
+void InstrumentDefinitionParser::setLocation(BuilderNode const node, const Poco::XML::Element *pElem,
+                                             const double angleConvertConst, const bool deltaOffsets) {
+  auto position = m_builder.relativePosition(node);
+  auto rotation = m_builder.relativeRotation(node);
+  auto const parent = m_builder.parent(node);
+  auto const parentRotation = parent == BeamlineBuilder::noParent ? Kernel::Quat() : absoluteRotation(parent);
+  applyLocation(position, rotation, parentRotation, node, pElem, angleConvertConst, deltaOffsets);
+  m_builder.setRelativePosition(node, position);
+  m_builder.setRelativeRotation(node, rotation);
+}
+
+/** Set location (position) of a component that is not part of the instrument, as specified in XML location element.
  *
- *  @throw logic_error Thrown if second argument is not a pointer to a
- *'location' XML element
+ *  @param comp :: To set position/location of
+ *  @param pElem ::  Poco::XML element that points a \<location\> element
+ *  @param angleConvertConst :: constant for converting deg to rad
  */
 void InstrumentDefinitionParser::setLocation(Geometry::IComponent *comp, const Poco::XML::Element *pElem,
-                                             const double angleConvertConst, const bool deltaOffsets) {
-  comp->setPos(getRelativeTranslation(comp, pElem, angleConvertConst, deltaOffsets));
+                                             const double angleConvertConst) {
+  auto position = comp->getRelativePos();
+  auto rotation = comp->getRelativeRot();
+  auto const parent = comp->getParent();
+  applyLocation(position, rotation, parent ? parent->getRotation() : Kernel::Quat(), BeamlineBuilder::noParent, pElem,
+                angleConvertConst, false);
+  comp->setPos(position);
+  comp->setRot(rotation);
+}
+
+/** Apply an XML location element to a relative position and rotation, as the legacy Component's setPos, rotate and
+ * translate would.
+ *
+ *  @param position :: The position relative to the parent, which is updated
+ *  @param rotation :: The rotation relative to the parent, which is updated
+ *  @param parentRotation :: The parent's absolute rotation
+ *  @param node :: The node placed, for spherical offsets; noParent for a component that is not part of the instrument,
+ *  which must not use them
+ *  @param pElem ::  Poco::XML element that points a \<location\> element
+ *  @param angleConvertConst :: constant for converting deg to rad
+ *  @param deltaOffsets :: radial position offsets
+ */
+void InstrumentDefinitionParser::applyLocation(Kernel::V3D &position, Kernel::Quat &rotation,
+                                               Kernel::Quat const &parentRotation, BuilderNode const node,
+                                               const Poco::XML::Element *pElem, const double angleConvertConst,
+                                               const bool deltaOffsets) {
+  position = getRelativeTranslation(node, pElem, angleConvertConst, deltaOffsets);
 
   // Rotate coordinate system of this component
   if (pElem->hasAttribute("rot")) {
@@ -654,7 +698,7 @@ void InstrumentDefinitionParser::setLocation(Geometry::IComponent *comp, const P
     if (pElem->hasAttribute("axis-z"))
       axis_z = std::stod(pElem->getAttribute("axis-z"));
 
-    comp->rotate(Kernel::Quat(rotAngle, Kernel::V3D(axis_x, axis_y, axis_z)));
+    rotation = rotation * Kernel::Quat(rotAngle, Kernel::V3D(axis_x, axis_y, axis_z));
   }
 
   // Check if sub-elements <trans> or <rot> of present - for now ignore these if
@@ -684,20 +728,15 @@ void InstrumentDefinitionParser::setLocation(Geometry::IComponent *comp, const P
       stillTransElement = false;
     }
 
-    Kernel::V3D posTrans;
-
     if (tElem) {
-      posTrans = getRelativeTranslation(comp, tElem, angleConvertConst, deltaOffsets);
-
-      // to get the change in translation relative to current rotation of comp
-      Geometry::CompAssembly compToGetRot;
-      Geometry::CompAssembly compRot;
-      compRot.setRot(comp->getRotation());
-      compToGetRot.setParent(&compRot);
-      compToGetRot.setPos(posTrans);
+      // The translation is along the component's current absolute axes
+      Kernel::V3D translation = getRelativeTranslation(node, tElem, angleConvertConst, deltaOffsets);
+      (parentRotation * rotation).rotate(translation);
+      // As the legacy code took it from a component at the origin
+      translation += Kernel::V3D();
 
       // Apply translation
-      comp->translate(compToGetRot.getPos());
+      position += translation;
 
       // for recursive action
       pRecursive = tElem;
@@ -717,7 +756,7 @@ void InstrumentDefinitionParser::setLocation(Geometry::IComponent *comp, const P
       if (rElem->hasAttribute("axis-z"))
         axis_z = std::stod(rElem->getAttribute("axis-z"));
 
-      comp->rotate(Kernel::Quat(rotAngle, Kernel::V3D(axis_x, axis_y, axis_z)));
+      rotation = rotation * Kernel::Quat(rotAngle, Kernel::V3D(axis_x, axis_y, axis_z));
 
       // for recursive action
       pRecursive = rElem;
@@ -726,7 +765,33 @@ void InstrumentDefinitionParser::setLocation(Geometry::IComponent *comp, const P
   } // end while
 }
 
-void InstrumentDefinitionParser::setSideBySideViewLocation(Geometry::IComponent *comp,
+/** The absolute position of a node, composed as Component::getPos composes it.
+ *  @param node :: The node
+ *  @return Its absolute position
+ */
+Kernel::V3D InstrumentDefinitionParser::absolutePosition(BuilderNode const node) const {
+  auto const parent = m_builder.parent(node);
+  if (parent == BeamlineBuilder::noParent) {
+    return m_builder.relativePosition(node);
+  }
+  Kernel::V3D position(m_builder.relativePosition(node));
+  absoluteRotation(parent).rotate(position);
+  return position + absolutePosition(parent);
+}
+
+/** The absolute rotation of a node, composed as Component::getRotation composes it.
+ *  @param node :: The node
+ *  @return Its absolute rotation
+ */
+Kernel::Quat InstrumentDefinitionParser::absoluteRotation(BuilderNode const node) const {
+  auto const parent = m_builder.parent(node);
+  if (parent == BeamlineBuilder::noParent) {
+    return m_builder.relativeRotation(node);
+  }
+  return absoluteRotation(parent) * m_builder.relativeRotation(node);
+}
+
+void InstrumentDefinitionParser::setSideBySideViewLocation(BuilderNode const node,
                                                            const Poco::XML::Element *pCompElem) {
   // return if no elements contain side-by-side-view-location parameter
   if (!m_sideBySideViewLocation_exists)
@@ -736,15 +801,16 @@ void InstrumentDefinitionParser::setSideBySideViewLocation(Geometry::IComponent 
   if (pViewLocElem) {
     double x = attrToDouble(pViewLocElem, "x");
     double y = attrToDouble(pViewLocElem, "y");
-    comp->setSideBySideViewPos(V2D(x, y));
+    m_builder.setSideBySideViewPosition(node, V2D(x, y));
   }
 }
 
 //-----------------------------------------------------------------------------------------------------------------------
-/** Calculate the position of comp relative to its parent from info provided by
+/** Calculate the position of a node relative to its parent from info provided by
  *\<location\> element.
  *
- *  @param comp :: To set position/location off
+ *  @param node :: To set position/location of; noParent for a component that is not part of the instrument, which
+ *  must not use spherical offsets
  *  @param pElem ::  Poco::XML element that points a \<location\> element, which
  *optionally may be detached (meaning it is not required to be part of the DOM
  *tree of the IDF)
@@ -754,8 +820,7 @@ void InstrumentDefinitionParser::setSideBySideViewLocation(Geometry::IComponent 
  *  @return  Thrown if second argument is not a pointer to a 'location' XML
  *element
  */
-Kernel::V3D InstrumentDefinitionParser::getRelativeTranslation(const Geometry::IComponent *comp,
-                                                               const Poco::XML::Element *pElem,
+Kernel::V3D InstrumentDefinitionParser::getRelativeTranslation(BuilderNode const node, const Poco::XML::Element *pElem,
                                                                const double angleConvertConst,
                                                                const bool deltaOffsets) {
   Kernel::V3D retVal; // position relative to parent
@@ -785,12 +850,14 @@ Kernel::V3D InstrumentDefinitionParser::getRelativeTranslation(const Geometry::I
       // if no parent)
       Kernel::V3D parentPos;
       // Get the parent's absolute position (if the component has a parent)
-      if (comp->getParent()) {
-        std::map<const Geometry::IComponent *, SphVec>::iterator it;
-        it = m_tempPosHolder.find(comp);
+      if (node == BeamlineBuilder::noParent) {
+        throw std::logic_error("Spherical offsets can only place a component of the instrument");
+      }
+      if (auto const parentNode = m_builder.parent(node); parentNode != BeamlineBuilder::noParent) {
+        auto const it = m_tempPosHolder.find(node);
         SphVec parent;
         if (it == m_tempPosHolder.end())
-          parent = m_tempPosHolder[comp->getParent().get()];
+          parent = m_tempPosHolder[parentNode];
         else
           parent = it->second;
 
@@ -806,8 +873,8 @@ Kernel::V3D InstrumentDefinitionParser::getRelativeTranslation(const Geometry::I
       // Needed to make things work in situation when a parent object has a phi
       // value but a theta of zero
       SphVec tmp(R, theta, phi);
-      // Add it to the map with the pointer to the Component object as key
-      m_tempPosHolder[comp] = tmp;
+      // Add it to the map with the node as key
+      m_tempPosHolder[node] = tmp;
 
       // Create a V3D and set its position to be the child's absolute position
       Kernel::V3D absPos;
@@ -915,8 +982,14 @@ void InstrumentDefinitionParser::setValidityRange(const Poco::XML::Element *pRoo
     throw Kernel::Exception::InstrumentDefinitionError("<instrument> element must contain a valid-from tag", filename);
   } else {
     try {
-      DateAndTime d(pRootElem->getAttribute("valid-from"));
-      m_instrument->setValidFromDate(d);
+      DateAndTime const validFrom(pRootElem->getAttribute("valid-from"));
+      // As Instrument::setValidFromDate requires, rejected here as the legacy parser did, before the geometry cache
+      if (validFrom < DateAndTime("1900-01-31 23:59:01")) {
+        throw Kernel::Exception::InstrumentDefinitionError("The valid-from <instrument> tag date must be from "
+                                                           "1900-01-31 23:59:01 or later",
+                                                           filename);
+      }
+      m_metadata->setValidFromDate(validFrom);
     } catch (...) {
       throw Kernel::Exception::InstrumentDefinitionError("The valid-from <instrument> tag must be a ISO8601 string",
                                                          filename);
@@ -924,15 +997,13 @@ void InstrumentDefinitionParser::setValidityRange(const Poco::XML::Element *pRoo
   }
 
   if (!pRootElem->hasAttribute("valid-to")) {
-    DateAndTime d = DateAndTime::getCurrentTime();
-    m_instrument->setValidToDate(d);
+    m_metadata->setValidToDate(DateAndTime::getCurrentTime());
     // Ticket #2335: no required valid-to date.
     // throw Kernel::Exception::InstrumentDefinitionError("<instrument> element
     // must contain a valid-to tag", filename);
   } else {
     try {
-      DateAndTime d(pRootElem->getAttribute("valid-to"));
-      m_instrument->setValidToDate(d);
+      m_metadata->setValidToDate(DateAndTime(pRootElem->getAttribute("valid-to")));
     } catch (...) {
       throw Kernel::Exception::InstrumentDefinitionError("The valid-to <instrument> tag must be a ISO8601 string",
                                                          filename);
@@ -959,7 +1030,6 @@ PointingAlong axisNameToAxisType(const std::string &label, const std::string &in
 
 //-----------------------------------------------------------------------------------------------------------------------
 /** Reads the contents of the \<defaults\> element to set member variables,
- *  requires m_instrument to be already set
  *  @param defaults :: points to the data read from the \<defaults\> element,
  * can be null.
  */
@@ -988,9 +1058,9 @@ void InstrumentDefinitionParser::readDefaults(Poco::XML::Element *defaults) {
   // display the instrument from on start up
   Element *defaultView = defaults->getChildElement("default-view");
   if (defaultView) {
-    m_instrument->setDefaultViewAxis(defaultView->getAttribute("axis-view"));
+    m_metadata->setDefaultViewAxis(defaultView->getAttribute("axis-view"));
     if (defaultView->hasAttribute("view")) {
-      m_instrument->setDefaultView(defaultView->getAttribute("view"));
+      m_metadata->setDefaultView(defaultView->getAttribute("view"));
     }
   }
 
@@ -999,8 +1069,7 @@ void InstrumentDefinitionParser::readDefaults(Poco::XML::Element *defaults) {
   if (angleUnit) {
     if (angleUnit->getAttribute("unit") == "radian") {
       m_angleConvertConst = 180.0 / M_PI;
-      std::map<std::string, std::string> &units = m_instrument->getLogfileUnit();
-      units["angle"] = "radian";
+      m_logfileUnit["angle"] = "radian";
     }
   }
 
@@ -1068,8 +1137,7 @@ void InstrumentDefinitionParser::readDefaults(Poco::XML::Element *defaults) {
     Handedness handedness = s_handedness == "right" ? Right : Left;
 
     // Overwrite the default reference frame.
-    m_instrument->setReferenceFrame(
-        std::make_shared<ReferenceFrame>(pointingUp, alongBeam, thetaSign, handedness, s_origin));
+    m_referenceFrame = std::make_shared<ReferenceFrame>(pointingUp, alongBeam, thetaSign, handedness, s_origin);
   }
 }
 
@@ -1103,7 +1171,7 @@ std::vector<std::string> InstrumentDefinitionParser::buildExcludeList(const Poco
  *\<location\> element
  *  @param idList :: The current IDList
  */
-void InstrumentDefinitionParser::appendAssembly(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
+void InstrumentDefinitionParser::appendAssembly(BuilderNode const parent, const Poco::XML::Element *pLocElem,
                                                 const Poco::XML::Element *pCompElem, IdList &idList) {
   const std::string filename = m_xmlFile->getFileFullPathStr();
   // The location element is required to be a child of a component element. Get
@@ -1130,8 +1198,6 @@ void InstrumentDefinitionParser::appendAssembly(Geometry::ICompAssembly *parent,
     }
   }
 
-  // Create the assembly that will be appended into the parent.
-  Geometry::ICompAssembly *ass;
   // The newly added component is required to have a type. Find out what this
   // type is and find all the location elements of this type. Finally loop over
   // these
@@ -1141,13 +1207,17 @@ void InstrumentDefinitionParser::appendAssembly(Geometry::ICompAssembly *parent,
   std::string category;
   if (pType->hasAttribute("is"))
     category = pType->getAttribute("is");
-  if (category == "SamplePos" || category == "samplePos") {
-    ass = new Geometry::CompAssembly(InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem), parent);
-  } else if (pType->hasAttribute("outline") && pType->getAttribute("outline") != "no") {
-    ass = new Geometry::ObjCompAssembly(InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem),
-                                        parent);
-  } else {
-    ass = new Geometry::CompAssembly(InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem), parent);
+  // Create the assembly that will be appended into the parent: an outline assembly, as ObjCompAssembly, if the type
+  // has an outline and is not the sample
+  auto const name = InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem);
+  bool const isOutlined = category != "SamplePos" && category != "samplePos" && pType->hasAttribute("outline") &&
+                          pType->getAttribute("outline") != "no";
+  checkParentCanHold(parent, isOutlined);
+  BuilderNode const ass = isOutlined ? m_builder.addOutlineAssembly(parent, name, V3D(), Quat(), nullptr)
+                                     : m_builder.addAssembly(parent, name);
+  if (isOutlined) {
+    m_objComponents.insert(ass);
+    m_outlineAssemblies.insert(ass);
   }
 
   // set location for this newly added comp and set facing if specified in
@@ -1157,17 +1227,15 @@ void InstrumentDefinitionParser::appendAssembly(Geometry::ICompAssembly *parent,
   setLocation(ass, pLocElem, m_angleConvertConst, m_deltaOffsets);
   setSideBySideViewLocation(ass, pCompElem);
   setFacing(ass, pLocElem);
-  setLogfile(ass, pCompElem,
-             m_instrument->getLogfileCache()); // params specified within <component>
-  setLogfile(ass, pLocElem,
-             m_instrument->getLogfileCache()); // params specified within specific <location>
+  setLogfile(ass, pCompElem); // params specified within <component>
+  setLogfile(ass, pLocElem);  // params specified within specific <location>
 
   // check if special Component
   if (category == "SamplePos" || category == "samplePos") {
-    m_instrument->markAsSamplePos(ass);
+    markAsSamplePos(ass);
   }
   if (category == "Source" || category == "source") {
-    m_instrument->markAsSource(ass);
+    markAsSource(ass);
   }
 
   // If enabled, check for a 'neutronic position' tag and add to cache if found
@@ -1218,28 +1286,37 @@ void InstrumentDefinitionParser::appendAssembly(Geometry::ICompAssembly *parent,
   }
 
   // create outline object for the assembly
-  if (pType->hasAttribute("outline") && pType->getAttribute("outline") != "no") {
-    auto *objAss = dynamic_cast<Geometry::ObjCompAssembly *>(ass);
-    if (!objAss) {
-      throw std::logic_error("Failed to cast ICompAssembly object to ObjCompAssembly");
-    }
+  if (!isOutlined && pType->hasAttribute("outline") && pType->getAttribute("outline") != "no") {
+    // The sample is never an outline assembly
+    throw std::logic_error("Failed to cast ICompAssembly object to ObjCompAssembly");
+  }
+  if (isOutlined) {
     if (pType->getAttribute("object_created") == "no") {
       pType->setAttribute("object_created", "yes");
-      std::shared_ptr<Geometry::IObject> obj = objAss->createOutline();
+      auto const &children = m_builder.children(ass);
+      if (children.empty()) {
+        throw Kernel::Exception::InstrumentDefinitionError("Empty ObjCompAssembly");
+      }
+      std::vector<V3D> relativePositions;
+      relativePositions.reserve(children.size());
+      std::ranges::transform(children, std::back_inserter(relativePositions),
+                             [this](BuilderNode const child) { return m_builder.relativePosition(child); });
+      std::shared_ptr<Geometry::IObject> obj =
+          ObjCompAssembly::createOutline(relativePositions, m_builder.shape(children.front()));
       if (obj) {
+        m_builder.setShape(ass, obj);
         mapTypeNameToShape[pType->getAttribute("name")] = obj;
       } else { // object failed to be created
         pType->setAttribute("outline", "no");
         g_log.warning() << "Failed to create outline object for assembly " << pType->getAttribute("name") << '\n';
       }
     } else {
-      objAss->setOutline(mapTypeNameToShape[pType->getAttribute("name")]);
+      m_builder.setShape(ass, mapTypeNameToShape[pType->getAttribute("name")]);
     }
   }
 }
 
-void InstrumentDefinitionParser::createDetectorOrMonitor(Geometry::ICompAssembly *parent,
-                                                         const Poco::XML::Element *pLocElem,
+void InstrumentDefinitionParser::createDetectorOrMonitor(BuilderNode const parent, const Poco::XML::Element *pLocElem,
                                                          const Poco::XML::Element *pCompElem,
                                                          const std::string &filename, IdList &idList,
                                                          const std::string &category) {
@@ -1270,28 +1347,6 @@ void InstrumentDefinitionParser::createDetectorOrMonitor(Geometry::ICompAssembly
 
   std::string typeName = pCompElem->getAttribute("type");
 
-  // Create detector and increment id. Finally add the detector to the parent
-  Geometry::Detector *detector =
-      new Geometry::Detector(name, idList.vec[idList.counted], mapTypeNameToShape[typeName], parent);
-  idList.counted++;
-  parent->add(detector);
-
-  // set location for this newly added comp and set facing if specified in
-  // instrument def. file. Also
-  // check if any logfiles are referred to through the <parameter> element.
-  setLocation(detector, pLocElem, m_angleConvertConst, m_deltaOffsets);
-  setFacing(detector, pLocElem);
-  setLogfile(detector, pCompElem,
-             m_instrument->getLogfileCache()); // params specified within <component>
-  setLogfile(detector, pLocElem,
-             m_instrument->getLogfileCache()); // params specified within specific <location>
-
-  // If enabled, check for a 'neutronic position' tag and add to cache
-  // (null pointer added INTENTIONALLY if not found)
-  if (m_indirectPositions) {
-    m_neutronicPos[detector] = pLocElem->getChildElement("neutronic");
-  }
-
   // mark-as is a deprecated attribute used before is="monitor" was introduced
   if (pCompElem->hasAttribute("mark-as") || pLocElem->hasAttribute("mark-as")) {
     g_log.warning() << "Attribute 'mark-as' is a deprecated attribute in "
@@ -1300,55 +1355,42 @@ void InstrumentDefinitionParser::createDetectorOrMonitor(Geometry::ICompAssembly
                        "docs.mantidproject.org/concepts/InstrumentDefinitionFile for how to remove this "
                        "warning message\n";
   }
+  // for backwards compatibility look for mark-as="monitor"
+  bool const isMonitor = category == "Monitor" || category == "monitor" ||
+                         (pCompElem->hasAttribute("mark-as") && pCompElem->getAttribute("mark-as") == "monitor") ||
+                         (pLocElem->hasAttribute("mark-as") && pLocElem->getAttribute("mark-as") == "monitor");
 
-  try {
-    if (category == "Monitor" || category == "monitor") {
-      m_instrument->markAsMonitorIncomplete(detector);
-    } else {
-      // for backwards compatibility look for mark-as="monitor"
-      if ((pCompElem->hasAttribute("mark-as") && pCompElem->getAttribute("mark-as") == "monitor") ||
-          (pLocElem->hasAttribute("mark-as") && pLocElem->getAttribute("mark-as") == "monitor")) {
-        m_instrument->markAsMonitorIncomplete(detector);
-      } else {
-        m_instrument->markAsDetectorIncomplete(detector);
-      }
-    }
-
-  } catch (Kernel::Exception::ExistsError &) {
-    std::stringstream convert;
-    convert << detector->getID();
-    throw Kernel::Exception::InstrumentDefinitionError(
-        "Detector with ID = " + convert.str() + " present more then once in XML instrument file", filename);
-  }
-
-  // Add all monitors and detectors to 'facing component' container. This is
-  // only used if the
-  // "facing" elements are defined in the instrument definition file
-  m_facingComponent.emplace_back(detector);
-
-  setSideBySideViewLocation(detector, pCompElem);
-}
-
-void InstrumentDefinitionParser::createGridDetector(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
-                                                    const Poco::XML::Element *pCompElem, const std::string &filename,
-                                                    const Poco::XML::Element *pType) {
-
-  //-------------- Create a GridDetector
-  //------------------------------------------------
-  std::string name = InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem);
-
-  // Create the bank with the given parent.
-  auto bank = new Geometry::GridDetector(name, parent);
+  // Create detector and increment id. Finally add the detector to the parent. Detector IDs used more than once are
+  // reported when the instrument is built.
+  checkParentCanHold(parent, true);
+  BuilderNode const detector = m_builder.addDetector(parent, name, idList.vec[idList.counted], V3D(), Quat(),
+                                                     mapTypeNameToShape[typeName], isMonitor);
+  m_objComponents.insert(detector);
+  idList.counted++;
 
   // set location for this newly added comp and set facing if specified in
   // instrument def. file. Also
   // check if any logfiles are referred to through the <parameter> element.
-  setLocation(bank, pLocElem, m_angleConvertConst, m_deltaOffsets);
-  setFacing(bank, pLocElem);
-  setLogfile(bank, pCompElem,
-             m_instrument->getLogfileCache()); // params specified within <component>
-  setLogfile(bank, pLocElem,
-             m_instrument->getLogfileCache()); // params specified within specific <location>
+  setLocation(detector, pLocElem, m_angleConvertConst, m_deltaOffsets);
+  setFacing(detector, pLocElem);
+  setLogfile(detector, pCompElem); // params specified within <component>
+  setLogfile(detector, pLocElem);  // params specified within specific <location>
+
+  // If enabled, check for a 'neutronic position' tag and add to cache
+  // (null pointer added INTENTIONALLY if not found)
+  if (m_indirectPositions) {
+    m_neutronicPos[detector] = pLocElem->getChildElement("neutronic");
+  }
+
+  setSideBySideViewLocation(detector, pCompElem);
+}
+
+void InstrumentDefinitionParser::createGridDetector(BuilderNode const parent, const Poco::XML::Element *pLocElem,
+                                                    const Poco::XML::Element *pCompElem,
+                                                    const Poco::XML::Element *pType) {
+  //-------------- Create a GridDetector
+  //------------------------------------------------
+  std::string name = InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem);
 
   // Extract all the parameters from the XML attributes
   int xpixels = 0;
@@ -1401,59 +1443,48 @@ void InstrumentDefinitionParser::createGridDetector(Geometry::ICompAssembly *par
   if (pCompElem->hasAttribute("idstep"))
     idstep = std::stoi(pCompElem->getAttribute("idstep"));
 
+  // As GridDetector::initialize checks it
+  if (idfillorder.size() < 3 || !std::all_of(idfillorder.cbegin(), idfillorder.cbegin() + 3,
+                                             [](char const axis) { return axis >= 'x' && axis <= 'z'; }))
+    throw std::invalid_argument(
+        "GridDetector::initialize(): order string should only comprise exactly 3 letters x, y, and z in any order.");
+  if (xpixels <= 0)
+    throw std::invalid_argument("GridDetector::initialize(): xpixels should be > 0");
+  if (ypixels <= 0)
+    throw std::invalid_argument("GridDetector::initialize(): ypixels should be > 0");
+
+  Beamline::PixelGridComponent grid;
+  grid.nX = xpixels;
+  grid.nY = ypixels;
+  grid.nZ = zpixels;
+  grid.xStart = xstart;
+  grid.yStart = ystart;
+  grid.zStart = zstart;
+  grid.xStep = xstep;
+  grid.yStep = ystep;
+  grid.zStep = zstep;
+  grid.idStart = idstart;
+  grid.idStep = idstep;
+  grid.idStepByRow = idstepbyrow;
+  grid.idFillOrder = {idfillorder[0], idfillorder[1], idfillorder[2]};
+
+  // Create the bank with all its pixels under the given parent, then place it
+  checkParentCanHold(parent, false);
+  auto const bank = m_builder.addGridBank(parent, name, V3D(), Quat(), grid, shape);
+  setLocation(bank, pLocElem, m_angleConvertConst, m_deltaOffsets);
+  setFacing(bank, pLocElem);
+  setLogfile(bank, pCompElem); // params specified within <component>
+  setLogfile(bank, pLocElem);  // params specified within specific <location>
   setSideBySideViewLocation(bank, pCompElem);
-
-  // Now, initialize all the pixels in the bank
-  bank->initialize(shape, xpixels, xstart, xstep, ypixels, ystart, ystep, zpixels, zstart, zstep, idstart, idfillorder,
-                   idstepbyrow, idstep);
-
-  // Loop through all detectors in the newly created bank and mark those in
-  // the instrument.
-  try {
-    for (int z = 0; z < bank->nelements(); ++z) {
-      auto zLayer = std::dynamic_pointer_cast<Geometry::ICompAssembly>((*bank)[z]);
-      for (int x = 0; x < zLayer->nelements(); ++x) {
-        auto xColumn = std::dynamic_pointer_cast<Geometry::ICompAssembly>((*zLayer)[x]);
-        for (int y = 0; y < xColumn->nelements(); ++y) {
-          std::shared_ptr<Geometry::Detector> detector = std::dynamic_pointer_cast<Geometry::Detector>((*xColumn)[y]);
-          if (detector) {
-            // Make default facing for the pixel
-            auto *comp = static_cast<IComponent *>(detector.get());
-            if (m_haveDefaultFacing)
-              makeXYplaneFaceComponent(comp, m_defaultFacing);
-            // Mark it as a detector (add to the instrument cache)
-            m_instrument->markAsDetectorIncomplete(detector.get());
-          }
-        }
-      }
-    }
-  } catch (Kernel::Exception::ExistsError &) {
-    throw Kernel::Exception::InstrumentDefinitionError("Duplicate detector ID found when adding GridDetector " + name +
-                                                       " in XML instrument file" + filename);
-  }
+  makePixelsFaceDefault(bank);
 }
 
-void InstrumentDefinitionParser::createRectangularDetector(Geometry::ICompAssembly *parent,
-                                                           const Poco::XML::Element *pLocElem,
+void InstrumentDefinitionParser::createRectangularDetector(BuilderNode const parent, const Poco::XML::Element *pLocElem,
                                                            const Poco::XML::Element *pCompElem,
-                                                           const std::string &filename,
                                                            const Poco::XML::Element *pType) {
   //-------------- Create a RectangularDetector
   //------------------------------------------------
   std::string name = InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem);
-
-  // Create the bank with the given parent.
-  auto bank = new Geometry::RectangularDetector(name, parent);
-
-  // set location for this newly added comp and set facing if specified in
-  // instrument def. file. Also
-  // check if any logfiles are referred to through the <parameter> element.
-  setLocation(bank, pLocElem, m_angleConvertConst, m_deltaOffsets);
-  setFacing(bank, pLocElem);
-  setLogfile(bank, pCompElem,
-             m_instrument->getLogfileCache()); // params specified within <component>
-  setLogfile(bank, pLocElem,
-             m_instrument->getLogfileCache()); // params specified within specific <location>
 
   // Extract all the parameters from the XML attributes
   int xpixels = 0;
@@ -1498,37 +1529,37 @@ void InstrumentDefinitionParser::createRectangularDetector(Geometry::ICompAssemb
   if (pCompElem->hasAttribute("idstep"))
     idstep = std::stoi(pCompElem->getAttribute("idstep"));
 
+  // As GridDetector::initialize checks it
+  if (xpixels <= 0)
+    throw std::invalid_argument("GridDetector::initialize(): xpixels should be > 0");
+  if (ypixels <= 0)
+    throw std::invalid_argument("GridDetector::initialize(): ypixels should be > 0");
+
+  // As RectangularDetector::initialize describes it
+  Beamline::PixelGridComponent grid;
+  grid.nX = xpixels;
+  grid.nY = ypixels;
+  grid.xStart = xstart;
+  grid.yStart = ystart;
+  grid.xStep = xstep;
+  grid.yStep = ystep;
+  grid.idStart = idstart;
+  grid.idStep = idstep;
+  grid.idStepByRow = idstepbyrow;
+  grid.idFillOrder = idfillbyfirst_y ? std::array<char, 3>{'y', 'x', 'z'} : std::array<char, 3>{'x', 'y', 'z'};
+
+  // Create the bank with all its pixels under the given parent, then place it
+  checkParentCanHold(parent, false);
+  auto const bank = m_builder.addRectangularBank(parent, name, V3D(), Quat(), grid, shape);
+  setLocation(bank, pLocElem, m_angleConvertConst, m_deltaOffsets);
+  setFacing(bank, pLocElem);
+  setLogfile(bank, pCompElem); // params specified within <component>
+  setLogfile(bank, pLocElem);  // params specified within specific <location>
   setSideBySideViewLocation(bank, pCompElem);
-
-  // Now, initialize all the pixels in the bank
-  bank->initialize(shape, xpixels, xstart, xstep, ypixels, ystart, ystep, idstart, idfillbyfirst_y, idstepbyrow,
-                   idstep);
-
-  // Loop through all detectors in the newly created bank and mark those in
-  // the instrument.
-  try {
-    for (int x = 0; x < bank->nelements(); x++) {
-      std::shared_ptr<Geometry::ICompAssembly> xColumn = std::dynamic_pointer_cast<Geometry::ICompAssembly>((*bank)[x]);
-      for (int y = 0; y < xColumn->nelements(); y++) {
-        std::shared_ptr<Geometry::Detector> detector = std::dynamic_pointer_cast<Geometry::Detector>((*xColumn)[y]);
-        if (detector) {
-          // Make default facing for the pixel
-          auto *comp = static_cast<IComponent *>(detector.get());
-          if (m_haveDefaultFacing)
-            makeXYplaneFaceComponent(comp, m_defaultFacing);
-          // Mark it as a detector (add to the instrument cache)
-          m_instrument->markAsDetectorIncomplete(detector.get());
-        }
-      }
-    }
-  } catch (Kernel::Exception::ExistsError &) {
-    throw Kernel::Exception::InstrumentDefinitionError("Duplicate detector ID found when adding RectangularDetector " +
-                                                       name + " in XML instrument file" + filename);
-  }
+  makePixelsFaceDefault(bank);
 }
 
-void InstrumentDefinitionParser::createStructuredDetector(Geometry::ICompAssembly *parent,
-                                                          const Poco::XML::Element *pLocElem,
+void InstrumentDefinitionParser::createStructuredDetector(BuilderNode const parent, const Poco::XML::Element *pLocElem,
                                                           const Poco::XML::Element *pCompElem,
                                                           const std::string &filename,
                                                           const Poco::XML::Element *pType) {
@@ -1536,17 +1567,8 @@ void InstrumentDefinitionParser::createStructuredDetector(Geometry::ICompAssembl
   //------------------------------------------------
   std::string name = InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem);
 
-  // Create the bank with the given parent.
-  auto bank = new Geometry::StructuredDetector(name, parent);
-
-  // set location for this newly added comp and set facing if specified in
-  // instrument def. file. Also
-  // check if any logfiles are referred to through the <parameter> element.
-  setLocation(bank, pLocElem, m_angleConvertConst, m_deltaOffsets);
-  setLogfile(bank, pCompElem,
-             m_instrument->getLogfileCache()); // params specified within <component>
-  setLogfile(bank, pLocElem,
-             m_instrument->getLogfileCache()); // params specified within specific <location>
+  // The bank is created once its vertices are read
+  checkParentCanHold(parent, false);
 
   // Extract all the parameters from the XML attributes
   int xpixels = 0;
@@ -1627,32 +1649,35 @@ void InstrumentDefinitionParser::createStructuredDetector(Geometry::ICompAssembl
   }
 
   V3D zVector(0, 0, 1); // Z aligned beam
-  ALLOW_DEPRECATED(bool isZBeam = m_instrument->getReferenceFrame()->isVectorPointingAlongBeam(zVector));
-  // Now, initialize all the pixels in the bank
-  bank->initialize(xpixels, ypixels, std::move(xValues), std::move(yValues), isZBeam, idstart, idfillbyfirst_y,
-                   idstepbyrow, idstep);
+  ALLOW_DEPRECATED(bool const isZBeam = m_referenceFrame->isVectorPointingAlongBeam(zVector));
+  // StructuredDetector::initialize allows only z-axis aligned beams, which it checks after the grid itself
+  bool const validGrid = xpixels > 0 && ypixels > 0 && xValues.size() == yValues.size() &&
+                         xValues.size() == (static_cast<size_t>(xpixels) + 1) * (static_cast<size_t>(ypixels) + 1);
+  if (validGrid && !isZBeam)
+    throw std::invalid_argument("Expecting reference_frame to provide z as "
+                                "beam axis. StructuredDetecor only allows "
+                                "z-axis aligned beams.");
 
-  // Loop through all detectors in the newly created bank and mark those in
-  // the instrument.
-  try {
-    for (int x = 0; x < bank->nelements(); x++) {
-      std::shared_ptr<Geometry::ICompAssembly> xColumn = std::dynamic_pointer_cast<Geometry::ICompAssembly>((*bank)[x]);
-      for (int y = 0; y < xColumn->nelements(); y++) {
-        std::shared_ptr<Geometry::Detector> detector = std::dynamic_pointer_cast<Geometry::Detector>((*xColumn)[y]);
-        if (detector) {
-          // Make default facing for the pixel
-          auto *comp = static_cast<IComponent *>(detector.get());
-          if (m_haveDefaultFacing)
-            makeXYplaneFaceComponent(comp, m_defaultFacing);
-          // Mark it as a detector (add to the instrument cache)
-          m_instrument->markAsDetectorIncomplete(detector.get());
-        }
-      }
-    }
-  } catch (Kernel::Exception::ExistsError &) {
-    throw Kernel::Exception::InstrumentDefinitionError("Duplicate detector ID found when adding StructuredDetector " +
-                                                       name + " in XML instrument file" + filename);
-  }
+  Beamline::StructuredGridComponent grid;
+  grid.nX = xpixels;
+  grid.nY = ypixels;
+  grid.idStart = idstart;
+  grid.idStep = idstep;
+  grid.idStepByRow = idstepbyrow;
+  grid.idFillByFirstY = idfillbyfirst_y;
+  grid.xVertices = std::move(xValues);
+  grid.yVertices = std::move(yValues);
+  auto const bank = m_builder.addStructuredBank(parent, name, V3D(), Quat(), std::move(grid));
+
+  // set location for this newly added comp. Also
+  // check if any logfiles are referred to through the <parameter> element.
+  setLocation(bank, pLocElem, m_angleConvertConst, m_deltaOffsets);
+  setLogfile(bank, pCompElem); // params specified within <component>
+  setLogfile(bank, pLocElem);  // params specified within specific <location>
+
+  // Now, add all the pixels to the bank
+  m_builder.addStructuredPixels(bank);
+  makePixelsFaceDefault(bank);
 }
 
 //-----------------------------------------------------------------------------------------------------------------------
@@ -1674,7 +1699,7 @@ void InstrumentDefinitionParser::createStructuredDetector(Geometry::ICompAssembl
  *  @throw InstrumentDefinitionError Thrown if issues with the content of XML
  *instrument file
  */
-void InstrumentDefinitionParser::appendLeaf(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
+void InstrumentDefinitionParser::appendLeaf(BuilderNode const parent, const Poco::XML::Element *pLocElem,
                                             const Poco::XML::Element *pCompElem, IdList &idList) {
   const std::string filename = m_xmlFile->getFileFullPathStr();
 
@@ -1715,9 +1740,9 @@ void InstrumentDefinitionParser::appendLeaf(Geometry::ICompAssembly *parent, con
 
   // do stuff a bit differently depending on which category the type belong to
   if (GridDetector::compareName(category)) {
-    createGridDetector(parent, pLocElem, pCompElem, filename, pType);
+    createGridDetector(parent, pLocElem, pCompElem, pType);
   } else if (RectangularDetector::compareName(category)) {
-    createRectangularDetector(parent, pLocElem, pCompElem, filename, pType);
+    createRectangularDetector(parent, pLocElem, pCompElem, pType);
   } else if (StructuredDetector::compareName(category)) {
     createStructuredDetector(parent, pLocElem, pCompElem, filename, pType);
   } else if (boost::regex_match(category, exp)) {
@@ -1725,22 +1750,22 @@ void InstrumentDefinitionParser::appendLeaf(Geometry::ICompAssembly *parent, con
   } else {
     //-------------- Not a Detector, RectangularDetector or Structured Detector
     //------------------------------
-    IComponent *comp;
-    if (category == "SamplePos" || category == "samplePos") {
-      // check if special SamplePos Component
-      std::string name = InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem);
-      comp = new Geometry::Component(name, parent);
-      m_instrument->markAsSamplePos(comp);
+    std::string name = InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem);
+    // check if special SamplePos Component, which has no shape
+    bool const isSample = category == "SamplePos" || category == "samplePos";
+    checkParentCanHold(parent, !isSample);
+    BuilderNode comp;
+    if (isSample) {
+      comp = m_builder.addComponent(parent, name);
+      markAsSamplePos(comp);
     } else {
-      std::string name = InstrumentDefinitionParser::getNameOfLocationElement(pLocElem, pCompElem);
-
-      comp = new Geometry::ObjComponent(name, mapTypeNameToShape[typeName], parent);
+      comp = m_builder.addObjComponent(parent, name, V3D(), Quat(), mapTypeNameToShape[typeName]);
+      m_objComponents.insert(comp);
     }
-    parent->add(comp);
 
     // check if special Source Component
     if (category == "Source" || category == "source") {
-      m_instrument->markAsSource(comp);
+      markAsSource(comp);
     }
 
     // set location for this newly added comp and set facing if specified in
@@ -1749,11 +1774,8 @@ void InstrumentDefinitionParser::appendLeaf(Geometry::ICompAssembly *parent, con
 
     setLocation(comp, pLocElem, m_angleConvertConst, m_deltaOffsets);
     setFacing(comp, pLocElem);
-    setLogfile(comp, pCompElem,
-               m_instrument->getLogfileCache()); // params specified within <component>
-    setLogfile(comp, pLocElem,
-               m_instrument->getLogfileCache()); // params specified within
-                                                 // specific <location>
+    setLogfile(comp, pCompElem); // params specified within <component>
+    setLogfile(comp, pLocElem);  // params specified within specific <location>
   }
 }
 
@@ -1909,32 +1931,14 @@ bool InstrumentDefinitionParser::isAssembly(const std::string &type) const {
 }
 
 //-----------------------------------------------------------------------------------------------------------------------
-/** Make the shape defined in 1st argument face the component in the second
- *argument,
- *  by rotating the z-axis of the component passed in 1st argument so that it
- *points in the
- *  direction: from the component as specified 2nd argument to the component as
- *specified in 1st argument.
+/** Make the shape of a node face a position, by rotating its z-axis so that it points in the direction from the
+ * position to the node.
  *
- *  @param in ::  Component to be rotated
- *  @param facing :: Object to face
- */
-void InstrumentDefinitionParser::makeXYplaneFaceComponent(Geometry::IComponent *&in,
-                                                          const Geometry::ObjComponent *facing) {
-  makeXYplaneFaceComponent(in, facing->getPos());
-}
-
-//-----------------------------------------------------------------------------------------------------------------------
-/** Make the shape defined in 1st argument face the position in the second
- * argument, by rotating the z-axis of the component passed in 1st argument so
- * that it points in the direction: from the position (as specified 2nd
- * argument) to the component (1st argument).
- *
- *  @param in ::  Component to be rotated
+ *  @param node ::  Node to be rotated
  *  @param facingPoint :: position to face
  */
-void InstrumentDefinitionParser::makeXYplaneFaceComponent(Geometry::IComponent *&in, const Kernel::V3D &facingPoint) {
-  Kernel::V3D pos = in->getPos();
+void InstrumentDefinitionParser::makeXYplaneFaceComponent(BuilderNode const node, const Kernel::V3D &facingPoint) {
+  Kernel::V3D pos = absolutePosition(node);
 
   // vector from facing object to component we want to rotate
   Kernel::V3D facingDirection = pos - facingPoint;
@@ -1947,7 +1951,7 @@ void InstrumentDefinitionParser::makeXYplaneFaceComponent(Geometry::IComponent *
   // rotate points in the direction of facingDirection. That way the XY plane
   // faces the 'facing object'.
   constexpr Kernel::V3D z(0, 0, 1);
-  Kernel::Quat R = in->getRotation();
+  Kernel::Quat R = absoluteRotation(node);
   R.inverse();
   R.rotate(facingDirection);
 
@@ -1960,13 +1964,67 @@ void InstrumentDefinitionParser::makeXYplaneFaceComponent(Geometry::IComponent *
   }
   double theta = (180.0 / M_PI) * facingDirection.angle(z);
 
+  auto const &rotation = m_builder.relativeRotation(node);
   if (normal.norm() > 0.0)
-    in->rotate(Kernel::Quat(-theta, normal));
+    m_builder.setRelativeRotation(node, rotation * Kernel::Quat(-theta, normal));
   else {
     // To take into account the case where the facing direction is in the
     // (0,0,1) or (0,0,-1) direction.
-    in->rotate(Kernel::Quat(-theta, Kernel::V3D(0, 1, 0)));
+    m_builder.setRelativeRotation(node, rotation * Kernel::Quat(-theta, Kernel::V3D(0, 1, 0)));
   }
+}
+
+/** Make each pixel of a bank face the default facing position, if one is set, as the banks' own pixels are faced.
+ *  @param bank :: The bank
+ */
+void InstrumentDefinitionParser::makePixelsFaceDefault(BuilderNode const bank) {
+  if (!m_haveDefaultFacing)
+    return;
+  // The pixels are the bank's only childless descendants
+  std::vector<BuilderNode> pending{bank};
+  while (!pending.empty()) {
+    auto const node = pending.back();
+    pending.pop_back();
+    auto const &children = m_builder.children(node);
+    if (children.empty()) {
+      makeXYplaneFaceComponent(node, m_defaultFacing);
+    }
+    pending.insert(pending.end(), children.cbegin(), children.cend());
+  }
+}
+
+/** Check that a parent can hold a new child: an outline assembly, as ObjCompAssembly, holds only components that a
+ * legacy ObjComponent would be.
+ *  @param parent :: The parent
+ *  @param isObjComponent :: Whether the child is a detector, a component with a shape or an outline assembly
+ */
+void InstrumentDefinitionParser::checkParentCanHold(BuilderNode const parent, bool const isObjComponent) const {
+  if (!isObjComponent && m_outlineAssemblies.contains(parent)) {
+    throw Kernel::Exception::InstrumentDefinitionError(
+        "ObjCompAssembly cannot contain components of non-ObjComponent type");
+  }
+}
+
+/** Mark a node as the source. As in Instrument::markAsSource, only the first source is kept, and only it must have a
+ *  name.
+ *  @param node :: The source
+ */
+void InstrumentDefinitionParser::markAsSource(BuilderNode const node) {
+  if (!m_builder.hasSource() && m_builder.name(node).empty()) {
+    throw Kernel::Exception::InstrumentDefinitionError("The source component is required to have a name.");
+  }
+  m_builder.setSource(node);
+}
+
+/** Mark a node as the sample. As in Instrument::markAsSamplePos, only the first sample is kept, and only it must have a
+ *  name.
+ *  @param node :: The sample
+ */
+void InstrumentDefinitionParser::markAsSamplePos(BuilderNode const node) {
+  if (!m_builder.hasSample() && m_builder.name(node).empty()) {
+    throw Kernel::Exception::InstrumentDefinitionError("The sample component is required to have a name.");
+  }
+  m_builder.setSample(node);
 }
 
 //-----------------------------------------------------------------------------------------------------------------------
@@ -2005,10 +2063,10 @@ Kernel::V3D InstrumentDefinitionParser::parseFacingElementToV3D(Poco::XML::Eleme
 }
 
 //-----------------------------------------------------------------------------------------------------------------------
-/** Set facing of comp as specified in XML facing element (which must be
+/** Set facing of a node as specified in XML facing element (which must be
  *sub-element of a location element).
  *
- *  @param comp :: To set facing of
+ *  @param node :: To set facing of
  *  @param pElem ::  Poco::XML element that points a \<location\> element,
  *which
  *optionally may be detached (meaning it is not required to be part of the DOM
@@ -2018,7 +2076,7 @@ Kernel::V3D InstrumentDefinitionParser::parseFacingElementToV3D(Poco::XML::Eleme
  *'location'
  *XML element
  */
-void InstrumentDefinitionParser::setFacing(Geometry::IComponent *comp, const Poco::XML::Element *pElem) {
+void InstrumentDefinitionParser::setFacing(BuilderNode const node, const Poco::XML::Element *pElem) {
   // Require that pElem points to an element with tag name 'location'
 
   if ((pElem->tagName()) != "location") {
@@ -2035,7 +2093,8 @@ void InstrumentDefinitionParser::setFacing(Geometry::IComponent *comp, const Poc
 
     if (facingElem->hasAttribute("rot")) {
       double rotAngle = m_angleConvertConst * attrToDouble(facingElem, "rot"); // assumed to be in degrees
-      comp->rotate(Kernel::Quat(rotAngle, Kernel::V3D(0, 0, 1)));
+      m_builder.setRelativeRotation(node,
+                                    m_builder.relativeRotation(node) * Kernel::Quat(rotAngle, Kernel::V3D(0, 0, 1)));
     }
 
     // For now assume that if has val attribute it means facing = none. This
@@ -2054,12 +2113,12 @@ void InstrumentDefinitionParser::setFacing(Geometry::IComponent *comp, const Poc
     // towards
     // the component
 
-    makeXYplaneFaceComponent(comp, parseFacingElementToV3D(facingElem));
+    makeXYplaneFaceComponent(node, parseFacingElementToV3D(facingElem));
 
   } else // so if no facing element associated with location element apply
          // default facing if set
     if (m_haveDefaultFacing)
-      makeXYplaneFaceComponent(comp, m_defaultFacing);
+      makeXYplaneFaceComponent(node, m_defaultFacing);
 }
 
 //-----------------------------------------------------------------------------------------------------------------------
@@ -2075,6 +2134,42 @@ void InstrumentDefinitionParser::setFacing(Geometry::IComponent *comp, const Poc
  */
 void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, const Poco::XML::Element *pElem,
                                             InstrumentParameterCache &logfileCache, const std::string &requestedDate) {
+  readParameters(
+      comp->getName(), comp, pElem, requestedDate,
+      [&logfileCache, comp](std::string const &cacheKey, std::shared_ptr<XMLInstrumentParameter> const &parameter) {
+        logfileCache.insert_or_assign(std::make_pair(cacheKey, comp), parameter);
+      });
+}
+
+/** Set parameter/logfile info (if any) associated with a node of the instrument being built
+ *
+ *  @param node :: The node
+ *  @param pElem ::  Poco::XML element that may hold \<parameter\> elements
+ *  @throw InstrumentDefinitionError Thrown if issues with the content of XML
+ *instrument file
+ */
+void InstrumentDefinitionParser::setLogfile(BuilderNode const node, const Poco::XML::Element *pElem) {
+  readParameters(m_builder.name(node), nullptr, pElem, std::string(),
+                 [this, node](std::string const &cacheKey, std::shared_ptr<XMLInstrumentParameter> const &parameter) {
+                   m_builder.addLogfileParameter(node, cacheKey, parameter);
+                 });
+}
+
+/** Read the \<parameter\> elements of an element, passing each to `add` with its cache key. Later parameters with
+ * the same key replace earlier ones.
+ *
+ *  @param componentName :: The name of the component they are for, for messages
+ *  @param comp :: The component they are for, which the parameters record; null for a node
+ *  @param pElem ::  Poco::XML element that may hold \<parameter\> elements
+ *  @param requestedDate :: Reference date to check the validity of the parameter against
+ *  @param add :: Called with the cache key and the parameter for each
+ *  @throw InstrumentDefinitionError Thrown if issues with the content of XML
+ *instrument file
+ */
+void InstrumentDefinitionParser::readParameters(
+    std::string const &componentName, const Geometry::IComponent *comp, const Poco::XML::Element *pElem,
+    const std::string &requestedDate,
+    std::function<void(std::string const &, std::shared_ptr<XMLInstrumentParameter> const &)> const &add) {
   const std::string filename = m_xmlFile->getFileFullPathStr();
 
   // The purpose below is to have a quicker way to judge if pElem contains a
@@ -2097,7 +2192,7 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
 
     if (!pParamElem->hasAttribute("name"))
       throw Kernel::Exception::InstrumentDefinitionError(
-          "XML element with name or type = " + comp->getName() +
+          "XML element with name or type = " + componentName +
               " contain <parameter> element with no name attribute in XML "
               "instrument file",
           filename);
@@ -2105,7 +2200,7 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
     std::string paramName = pParamElem->getAttribute("name");
 
     if (paramName == "rot" || paramName == "pos") {
-      g_log.error() << "XML element with name or type = " << comp->getName()
+      g_log.error() << "XML element with name or type = " << componentName
                     << " contains <parameter> element with name=\"" << paramName << "\"."
                     << " This is a reserved Mantid keyword. Please use other name, "
                     << "and see docs.mantidproject.org/concepts/InstrumentDefinitionFile for list of reserved "
@@ -2153,7 +2248,7 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
 
     if ((numberValueEle > 0 && numberLogfileEle + numberLookUp + numberFormula > 0) ||
         (numberValueEle == 0 && numberLogfileEle + numberLookUp + numberFormula > 1)) {
-      g_log.warning() << "XML element with name or type = " << comp->getName()
+      g_log.warning() << "XML element with name or type = " << componentName
                       << " contains <parameter> element where the value of the "
                       << "parameter has been specified more than once. See "
                       << "docs.mantidproject.org/concepts/InstrumentDefinitionFile for how the value of the "
@@ -2161,7 +2256,7 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
     }
 
     if (numberValueEle + numberLogfileEle + numberLookUp + numberFormula == 0) {
-      g_log.error() << "XML element with name or type = " << comp->getName()
+      g_log.error() << "XML element with name or type = " << componentName
                     << " contains <parameter> for which no value is specified."
                     << " See docs.mantidproject.org/concepts/InstrumentDefinitionFile for how to set the value"
                     << " of a parameter. This parameter is ignored.";
@@ -2205,7 +2300,7 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
 
       if (!hasValue) {
         throw Kernel::Exception::InstrumentDefinitionError(
-            "XML element with name or type = " + comp->getName() +
+            "XML element with name or type = " + componentName +
                 " contains <parameter> element with invalid syntax for its "
                 "subelement <value>. Correct syntax is <value val=\"\"/>",
             filename);
@@ -2216,7 +2311,7 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
       pLogfileElem = static_cast<Element *>(pNLlogfile->item(0));
       if (!pLogfileElem->hasAttribute("id"))
         throw Kernel::Exception::InstrumentDefinitionError(
-            "XML element with name or type = " + comp->getName() +
+            "XML element with name or type = " + componentName +
                 " contains <parameter> element with invalid syntax for its "
                 "subelement logfile>." +
                 " Correct syntax is <logfile id=\"\"/>",
@@ -2380,14 +2475,10 @@ void InstrumentDefinitionParser::setLogfile(const Geometry::IComponent *comp, co
     // IkedaCarpenterMD:Alpha0) do not overwrite each other. The stored XMLInstrumentParameter
     // still keeps the unqualified paramName so downstream lookups by short name continue to work.
     const std::string cacheParamKey = fittingFunction.empty() ? paramName : fittingFunction + ":" + paramName;
-    auto cacheKey = std::make_pair(cacheParamKey, comp);
-    auto cacheValue = std::make_shared<XMLInstrumentParameter>(
-        logfileID, value, interpolation, formula, formulaUnit, resultUnit, paramName, type, tie, constraint,
-        penaltyFactor, fittingFunction, extractSingleValueAs, eq, comp, m_angleConvertConst, description, visible);
-    auto inserted = logfileCache.emplace(cacheKey, cacheValue);
-    if (!inserted.second) {
-      logfileCache[cacheKey] = cacheValue;
-    }
+    add(cacheParamKey, std::make_shared<XMLInstrumentParameter>(logfileID, value, interpolation, formula, formulaUnit,
+                                                                resultUnit, paramName, type, tie, constraint,
+                                                                penaltyFactor, fittingFunction, extractSingleValueAs,
+                                                                eq, comp, m_angleConvertConst, description, visible));
   } // end element loop
 }
 
@@ -2452,10 +2543,14 @@ void InstrumentDefinitionParser::setComponentLinks(const std::shared_ptr<const G
       std::string name = curElem->getAttribute("name");
       std::vector<std::shared_ptr<const Geometry::IComponent>> sharedIComp;
 
-      // If available, use the detector id as it's the most specific.
-      if (id.length() > 0) {
-        int detid;
+      int detid = 0;
+      if (!id.empty()) {
         std::stringstream(id) >> detid;
+      }
+      if (!id.empty() && m_removedDetectorIDs.contains(static_cast<detid_t>(detid))) {
+        // Neutronic mode removed the detector. The legacy parser linked it before removing it, to no effect.
+      } else if (!id.empty()) {
+        // If available, use the detector id as it's the most specific.
         std::shared_ptr<const Geometry::IComponent> detector = instrument->getDetector(static_cast<detid_t>(detid));
 
         // If we didn't find anything with the detector id, explain why to the
@@ -2625,28 +2720,20 @@ InstrumentDefinitionParser::CachingOption InstrumentDefinitionParser::getApplied
 }
 
 void InstrumentDefinitionParser::createNeutronicInstrument() {
-  // Create a copy of the instrument
-  auto physical = std::make_unique<Instrument>(*m_instrument);
-  // Store the physical instrument 'inside' the neutronic instrument
-  m_instrument->setPhysicalInstrument(std::move(physical));
-
-  // Now we manipulate the original instrument (m_instrument) to hold
-  // neutronic positions
-  for (const auto &component : m_neutronicPos) {
-    if (component.second) {
-      setLocation(component.first, component.second, m_angleConvertConst, m_deltaOffsets);
+  // The physical instrument has been built from the nodes as they are; now move them to their neutronic positions
+  for (const auto &[node, neutronic] : m_neutronicPos) {
+    if (neutronic) {
+      setLocation(node, neutronic, m_angleConvertConst, m_deltaOffsets);
       // TODO: Do we need to deal with 'facing'???
 
       // Check for a 'type' attribute, indicating that we want to set the
       // neutronic shape
-      if (component.second->hasAttribute("type") && dynamic_cast<ObjComponent *>(component.first)) {
-        const Poco::XML::XMLString shapeName = component.second->getAttribute("type");
+      if (neutronic->hasAttribute("type") && m_objComponents.contains(node)) {
+        const Poco::XML::XMLString shapeName = neutronic->getAttribute("type");
         auto shapeIt = mapTypeNameToShape.find(shapeName);
         if (shapeIt != mapTypeNameToShape.end()) {
           // Change the shape on the current component to the one requested
-          auto objCmpt = dynamic_cast<ObjComponent *>(component.first);
-          if (objCmpt)
-            objCmpt->setShape(shapeIt->second);
+          m_builder.setShape(node, shapeIt->second);
         } else {
           throw Exception::InstrumentDefinitionError("Requested type " + shapeName + " not defined in IDF");
         }
@@ -2657,9 +2744,8 @@ void InstrumentDefinitionParser::createNeutronicInstrument() {
       // can give neutronic positions for the analysed detectors alone while diffraction,
       // graphite and monitor detectors stay where they are. Otherwise it is removed.
       if (!m_mixedNeutronicPositions) {
-        auto *det = dynamic_cast<Detector *>(component.first);
-        if (det)
-          m_instrument->removeDetector(det);
+        m_removedDetectorIDs.insert(m_builder.detectorID(node));
+        m_builder.removeDetector(node);
       }
     }
   }

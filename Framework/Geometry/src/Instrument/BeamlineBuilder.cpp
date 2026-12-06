@@ -11,6 +11,7 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Objects/CSGObject.h"
+#include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidKernel/EmptyValues.h"
 #include "MantidKernel/Exception.h"
@@ -52,7 +53,7 @@ public:
     // Detectors take the leading indices, in detector ID order
     std::vector<Node> detectors;
     std::ranges::copy_if(std::views::iota(Node{0}, nodes.size()), std::back_inserter(detectors),
-                         [&nodes](Node const node) { return nodes[node].isDetector; });
+                         [&nodes](Node const node) { return nodes[node].isDetector && !nodes[node].isRemoved; });
     std::sort(detectors.begin(), detectors.end(),
               [&nodes](Node const a, Node const b) { return nodes[a].id < nodes[b].id; });
     auto const duplicate =
@@ -156,9 +157,9 @@ private:
     auto const detectorStart = m_assemblySortedDetectorIndices->size();
     auto const componentStart = m_assemblySortedComponentIndices->size();
     auto const &childNodes = m_builder.m_children[node];
-    std::vector<size_t> children(childNodes.size());
+    std::vector<size_t> childIndices(childNodes.size());
     for (size_t i = 0; i < childNodes.size(); ++i) {
-      children[i] = visit(childNodes[i]);
+      childIndices[i] = visit(childNodes[i]);
     }
     auto const detectorStop = m_assemblySortedDetectorIndices->size();
     auto const componentIndex = commonRegistration(node);
@@ -168,10 +169,10 @@ private:
     auto const componentStop = m_assemblySortedComponentIndices->size();
     m_detectorRanges->emplace_back(detectorStart, detectorStop);
     m_componentRanges->emplace_back(componentStart, componentStop);
-    for (auto const child : children) {
+    for (auto const child : childIndices) {
       (*m_parentIndices)[child] = componentIndex;
     }
-    m_children->emplace_back(std::move(children));
+    m_children->emplace_back(std::move(childIndices));
     if (record.pixelGrid) {
       (*m_pixelGridComponents)[componentIndex] = *record.pixelGrid;
     }
@@ -302,21 +303,22 @@ BeamlineBuilder::Node BeamlineBuilder::addGridBank(Node const parent, std::strin
 /// Fills a grid bank as GridDetector::createLayer does: z-layers (if any), each of x-columns of y-pixels.
 void BeamlineBuilder::addGridPixels(Node const bank, std::shared_ptr<const IObject> const &pixelShape) {
   // Copied, because adding nodes reallocates m_nodes
-  auto const name = m_nodes[bank].name;
+  auto const bankName = m_nodes[bank].name;
   auto grid = *m_nodes[bank].pixelGrid;
   if (grid.nX <= 0 || grid.nY <= 0 || grid.nZ < 0) {
-    throw std::invalid_argument("BeamlineBuilder: grid bank " + name + " needs at least one pixel in x and y");
+    throw std::invalid_argument("BeamlineBuilder: grid bank " + bankName + " needs at least one pixel in x and y");
   }
   if (!std::ranges::all_of(grid.idFillOrder, [](char const axis) { return axis >= 'x' && axis <= 'z'; })) {
-    throw std::invalid_argument("BeamlineBuilder: grid bank " + name + " has an ID fill order other than x, y and z");
+    throw std::invalid_argument("BeamlineBuilder: grid bank " + bankName +
+                                " has an ID fill order other than x, y and z");
   }
   auto const layered = grid.nZ > 0;
   grid.minDetectorID = grid.idStart;
   grid.maxDetectorID = grid.idStart;
   for (int iz = 0; iz < std::max(grid.nZ, 1); ++iz) {
-    auto const layer = layered ? addAssembly(bank, name + "(z=" + std::to_string(iz) + ")") : bank;
+    auto const layer = layered ? addAssembly(bank, bankName + "(z=" + std::to_string(iz) + ")") : bank;
     auto const z = grid.zStart + iz * grid.zStep;
-    auto const columnPrefix = layered ? name + "(z=" + std::to_string(iz) + ",x=" : name + "(x=";
+    auto const columnPrefix = layered ? bankName + "(z=" + std::to_string(iz) + ",x=" : bankName + "(x=";
     auto const pixelSuffix = layered ? "," + std::to_string(iz) + ")" : std::string(")");
     for (int ix = 0; ix < grid.nX; ++ix) {
       auto const column = addAssembly(layer, columnPrefix + std::to_string(ix) + ")");
@@ -326,8 +328,8 @@ void BeamlineBuilder::addGridPixels(Node const bank, std::shared_ptr<const IObje
         grid.minDetectorID = std::min(grid.minDetectorID, id);
         grid.maxDetectorID = std::max(grid.maxDetectorID, id);
         auto const y = grid.yStart + iy * grid.yStep;
-        addDetector(column, name + "(" + std::to_string(ix) + "," + std::to_string(iy) + pixelSuffix, id, V3D(x, y, z),
-                    Quat(), pixelShape);
+        addDetector(column, bankName + "(" + std::to_string(ix) + "," + std::to_string(iy) + pixelSuffix, id,
+                    V3D(x, y, z), Quat(), pixelShape);
       }
     }
   }
@@ -340,6 +342,54 @@ BeamlineBuilder::Node BeamlineBuilder::addStructuredBank(Node const parent, std:
   NodeRecord record{Beamline::ComponentType::Structured, true, std::move(name), parent, position, rotation};
   record.structuredGrid = std::move(structuredGrid);
   return add(std::move(record));
+}
+
+void BeamlineBuilder::addStructuredPixels(Node const bank) {
+  checkNode(bank);
+  if (!m_nodes[bank].structuredGrid) {
+    throw std::invalid_argument("BeamlineBuilder: " + m_nodes[bank].name + " is not a structured bank");
+  }
+  // Copied, because adding nodes reallocates m_nodes
+  auto const bankName = m_nodes[bank].name;
+  auto const grid = *m_nodes[bank].structuredGrid;
+  if (grid.nX <= 0) {
+    throw std::invalid_argument("StructuredDetector::initialize(): xPixels should be > 0");
+  }
+  if (grid.nY <= 0) {
+    throw std::invalid_argument("StructuredDetector::initialize(): yPixels should be > 0");
+  }
+  if (grid.xVertices.size() != grid.yVertices.size()) {
+    throw std::invalid_argument("StructuredDetector::initialize(): x.size() should be = y.size()");
+  }
+  auto const w = static_cast<size_t>(grid.nX) + 1;
+  if (grid.xVertices.size() != w * (static_cast<size_t>(grid.nY) + 1)) {
+    throw std::invalid_argument("StructuredDetector::initialize(): x.size() should be = (xPixels+1)*(yPixels+1)");
+  }
+  ShapeFactory shapeFactory;
+  for (size_t ix = 0; ix < static_cast<size_t>(grid.nX); ++ix) {
+    auto const column = addAssembly(bank, bankName + "(x=" + std::to_string(ix) + ")");
+    for (size_t iy = 0; iy < static_cast<size_t>(grid.nY); ++iy) {
+      // As StructuredDetector::getDetectorIDAtXY numbers them
+      auto const id =
+          static_cast<detid_t>(grid.idFillByFirstY ? grid.idStart + ix * grid.idStepByRow + iy * grid.idStep
+                                                   : grid.idStart + iy * grid.idStepByRow + ix * grid.idStep);
+      // The pixel's vertices: left back, left front, right front and right back
+      auto const lb = iy * w + ix;
+      auto const lf = lb + w;
+      auto const rf = lb + w + 1;
+      auto const rb = lb + 1;
+      auto const &x = grid.xVertices;
+      auto const &y = grid.yVertices;
+      // The pixel sits at the midpoint of its vertices, and its shape is centred on it
+      auto const xpos = (x[lb] + x[lf] + x[rf] + x[rb]) / 4;
+      auto const ypos = (y[lb] + y[lf] + y[rf] + y[rb]) / 4;
+      auto const pixelShape =
+          shapeFactory.createHexahedralShape(x[lb] - xpos, x[lf] - xpos, x[rf] - xpos, x[rb] - xpos, y[lb] - ypos,
+                                             y[lf] - ypos, y[rf] - ypos, y[rb] - ypos);
+      addDetector(column, bankName + "(" + std::to_string(ix) + "," + std::to_string(iy) + ")", id, V3D(xpos, ypos, 0),
+                  Quat(), pixelShape);
+    }
+  }
 }
 
 BeamlineBuilder::Node BeamlineBuilder::addComponent(Node const parent, std::string name, V3D const &position,
@@ -369,43 +419,44 @@ BeamlineBuilder::Node BeamlineBuilder::addDetector(Node const parent, std::strin
 
 BeamlineBuilder::Node BeamlineBuilder::addCopy(Node const parent, ComponentInfo const &componentInfo,
                                                DetectorInfo const &detectorInfo, size_t const index) {
-  auto const &name = componentInfo.name(index);
+  auto const &componentName = componentInfo.name(index);
   auto const hasParent = componentInfo.hasParent(index);
   auto const position = hasParent ? componentInfo.relativePosition(index) : componentInfo.position(index);
   auto const rotation = hasParent ? componentInfo.relativeRotation(index) : componentInfo.rotation(index);
-  auto const &shape = (*componentInfo.m_shapes)[index];
+  auto const &componentShape = (*componentInfo.m_shapes)[index];
   Node node;
   if (componentInfo.isDetector(index)) {
-    node = addDetector(parent, name, detectorInfo.detectorIDs()[index], position, rotation, shape,
+    node = addDetector(parent, componentName, detectorInfo.detectorIDs()[index], position, rotation, componentShape,
                        detectorInfo.isMonitor(index));
   } else {
     switch (componentInfo.componentType(index)) {
     case Beamline::ComponentType::Unstructured:
       // An outline assembly without an outline holds no shape at all
-      node = shape ? addAssembly(parent, name, position, rotation)
-                   : addOutlineAssembly(parent, name, position, rotation, nullptr);
+      node = componentShape ? addAssembly(parent, componentName, position, rotation)
+                            : addOutlineAssembly(parent, componentName, position, rotation, nullptr);
       break;
     case Beamline::ComponentType::OutlineComposite:
-      node = addOutlineAssembly(parent, name, position, rotation, shape);
+      node = addOutlineAssembly(parent, componentName, position, rotation, componentShape);
       break;
     case Beamline::ComponentType::Rectangular:
-      node = addRectangularBank(parent, name, position, rotation, componentInfo.pixelGridComponent(index));
+      node = addRectangularBank(parent, componentName, position, rotation, componentInfo.pixelGridComponent(index));
       break;
     case Beamline::ComponentType::Grid:
-      node = addGridBank(parent, name, position, rotation, componentInfo.pixelGridComponent(index));
+      node = addGridBank(parent, componentName, position, rotation, componentInfo.pixelGridComponent(index));
       break;
     case Beamline::ComponentType::Structured:
-      node = addStructuredBank(parent, name, position, rotation, componentInfo.structuredGridComponent(index));
+      node = addStructuredBank(parent, componentName, position, rotation, componentInfo.structuredGridComponent(index));
       break;
     case Beamline::ComponentType::Generic:
-      node = shape == ComponentInfo::noShape() ? addComponent(parent, name, position, rotation)
-                                               : addObjComponent(parent, name, position, rotation, shape);
+      node = componentShape == ComponentInfo::noShape()
+                 ? addComponent(parent, componentName, position, rotation)
+                 : addObjComponent(parent, componentName, position, rotation, componentShape);
       break;
     case Beamline::ComponentType::Infinite:
-      node = addObjComponent(parent, name, position, rotation, shape);
+      node = addObjComponent(parent, componentName, position, rotation, componentShape);
       break;
     default:
-      throw std::invalid_argument("BeamlineBuilder: cannot copy " + name + ", which has an unexpected type");
+      throw std::invalid_argument("BeamlineBuilder: cannot copy " + componentName + ", which has an unexpected type");
     }
   }
   // Side-by-side view positions are held absolute; a component holds its own relative to its parent's, and one equal
@@ -455,7 +506,7 @@ BeamlineBuilder::Node BeamlineBuilder::add(NodeRecord record) {
 }
 
 void BeamlineBuilder::checkNode(Node const node) const {
-  if (node >= m_nodes.size()) {
+  if (node >= m_nodes.size() || m_nodes[node].isRemoved) {
     throw std::out_of_range("BeamlineBuilder: no node " + std::to_string(node));
   }
 }
@@ -513,6 +564,98 @@ void BeamlineBuilder::addLogfileParameter(Node const node, std::string const &ca
   m_logfileParameters.emplace_back(node, cacheKey, std::move(parameter));
 }
 
+std::string const &BeamlineBuilder::name(Node const node) const {
+  checkNode(node);
+  return m_nodes[node].name;
+}
+
+BeamlineBuilder::Node BeamlineBuilder::parent(Node const node) const {
+  checkNode(node);
+  return m_nodes[node].parent;
+}
+
+std::vector<BeamlineBuilder::Node> const &BeamlineBuilder::children(Node const node) const {
+  checkNode(node);
+  return m_children[node];
+}
+
+V3D const &BeamlineBuilder::relativePosition(Node const node) const {
+  checkNode(node);
+  return m_nodes[node].position;
+}
+
+Quat const &BeamlineBuilder::relativeRotation(Node const node) const {
+  checkNode(node);
+  return m_nodes[node].rotation;
+}
+
+std::shared_ptr<const IObject> BeamlineBuilder::shape(Node const node) const {
+  checkNode(node);
+  auto const &shape = m_nodes[node].shape;
+  return shape ? *shape : nullptr;
+}
+
+detid_t BeamlineBuilder::detectorID(Node const node) const {
+  checkNode(node);
+  if (!m_nodes[node].isDetector) {
+    throw std::invalid_argument("BeamlineBuilder: " + m_nodes[node].name + " is not a detector, so has no ID");
+  }
+  return m_nodes[node].id;
+}
+
+void BeamlineBuilder::setRelativePosition(Node const node, V3D const &position) {
+  checkNode(node);
+  m_nodes[node].position = position;
+}
+
+void BeamlineBuilder::setRelativeRotation(Node const node, Quat const &rotation) {
+  checkNode(node);
+  m_nodes[node].rotation = rotation;
+}
+
+void BeamlineBuilder::setShape(Node const node, std::shared_ptr<const IObject> shape) {
+  checkNode(node);
+  auto &record = m_nodes[node];
+  if (!record.isDetector) {
+    // Only components added with a shape have one to replace; for an outline assembly that may be none
+    if (!record.shape) {
+      throw std::invalid_argument("BeamlineBuilder: " + record.name + " has no shape to replace");
+    }
+    if (record.isAssembly) {
+      record.type = shape && shape->hasValidShape() ? Beamline::ComponentType::OutlineComposite
+                                                    : Beamline::ComponentType::Unstructured;
+    } else {
+      record.type =
+          shape && shape->isFiniteGeometry() ? Beamline::ComponentType::Generic : Beamline::ComponentType::Infinite;
+    }
+  }
+  record.shape = std::move(shape);
+}
+
+void BeamlineBuilder::removeDetector(Node const node) {
+  checkNode(node);
+  auto &record = m_nodes[node];
+  if (!record.isDetector) {
+    throw std::invalid_argument("BeamlineBuilder: " + record.name + " is not a detector, so cannot be removed");
+  }
+  if (node == m_source || node == m_sample) {
+    throw std::invalid_argument("BeamlineBuilder: " + record.name + " is the source or sample, so cannot be removed");
+  }
+  // A bank must keep its whole grid of pixels
+  for (auto ancestor = record.parent; ancestor != noParent; ancestor = m_nodes[ancestor].parent) {
+    if (m_nodes[ancestor].pixelGrid || m_nodes[ancestor].structuredGrid) {
+      throw std::invalid_argument("BeamlineBuilder: " + record.name + " is a pixel of bank " + m_nodes[ancestor].name +
+                                  ", so cannot be removed");
+    }
+  }
+  std::erase(m_children[record.parent], node);
+  record.isRemoved = true;
+}
+
+bool BeamlineBuilder::hasSource() const { return m_source.has_value(); }
+
+bool BeamlineBuilder::hasSample() const { return m_sample.has_value(); }
+
 size_t BeamlineBuilder::size() const { return m_nodes.size(); }
 
 /// True if the node is an assembly of `columns` columns, each holding `pixels` detectors.
@@ -563,12 +706,17 @@ BeamlineRef BeamlineBuilder::build() const {
   checkBanks();
   Layout layout(*this);
 
+  // The parameters of removed detectors go with them
   auto parameterInfo = std::make_shared<ParameterInfo>();
   for (auto const &[node, parameter] : m_parameters) {
-    parameterInfo->add(layout.index(node), parameter);
+    if (!m_nodes[node].isRemoved) {
+      parameterInfo->add(layout.index(node), parameter);
+    }
   }
   for (auto const &[node, cacheKey, parameter] : m_logfileParameters) {
-    parameterInfo->addLogfileParameter(layout.index(node), cacheKey, parameter);
+    if (!m_nodes[node].isRemoved) {
+      parameterInfo->addLogfileParameter(layout.index(node), cacheKey, parameter);
+    }
   }
 
   auto beamlineComponentInfo = layout.componentInfo();

@@ -7,11 +7,17 @@
 #pragma once
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/IDFObject.h"
+#include "MantidKernel/Quat.h"
 #include "MantidKernel/V3D.h"
+#include "MantidTypes/Core/DateAndTime.h"
 #include <Poco/AutoPtr.h>
 #include <Poco/DOM/Document.h>
+#include <functional>
+#include <map>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace Poco {
@@ -29,9 +35,11 @@ namespace Geometry {
 class ICompAssembly;
 class IComponent;
 class Instrument;
-class ObjComponent;
+class InstrumentMetadata;
 class IObject;
+class ReferenceFrame;
 class ShapeFactory;
+class XMLInstrumentParameter;
 
 /** Creates an instrument data from a XML instrument description file
 
@@ -83,6 +91,8 @@ public:
   const std::string createVTPFileName();
 
 private:
+  using BuilderNode = BeamlineBuilder::Node;
+
   /// shared Constructor logic
   void initialise(const std::string &filename, const std::string &instName, const std::string &xmlText,
                   const std::string &vtpFilename);
@@ -90,16 +100,32 @@ private:
   /// lazy loads the document and returns a pointer
   Poco::AutoPtr<Poco::XML::Document> getDocument();
 
-  /// Set location (position) of comp as specified in XML location element
-  void setLocation(Geometry::IComponent *comp, const Poco::XML::Element *pElem, const double angleConvertConst,
+  /// Set location (position) of a node as specified in XML location element
+  void setLocation(BuilderNode const node, const Poco::XML::Element *pElem, const double angleConvertConst,
                    const bool deltaOffsets = false);
-  /// Set location (position) of comp as specified in XML side-by-side-view-location element
-  void setSideBySideViewLocation(Geometry::IComponent *comp, const Poco::XML::Element *pCompElem);
+  /// Set location (position) of comp, which is not part of the instrument, as specified in XML location element
+  void setLocation(Geometry::IComponent *comp, const Poco::XML::Element *pElem, const double angleConvertConst);
+  /// Apply an XML location element to a relative position and rotation, whose parent has the given absolute rotation
+  void applyLocation(Kernel::V3D &position, Kernel::Quat &rotation, Kernel::Quat const &parentRotation,
+                     BuilderNode const node, const Poco::XML::Element *pElem, const double angleConvertConst,
+                     const bool deltaOffsets);
+  /// Set location (position) of a node as specified in XML side-by-side-view-location element
+  void setSideBySideViewLocation(BuilderNode const node, const Poco::XML::Element *pCompElem);
 
-  /// Calculate the position of comp relative to its parent from info provided
+  /// Calculate the position of a node relative to its parent from info provided
   /// by \<location\> element
-  Kernel::V3D getRelativeTranslation(const Geometry::IComponent *comp, const Poco::XML::Element *pElem,
+  Kernel::V3D getRelativeTranslation(BuilderNode const node, const Poco::XML::Element *pElem,
                                      const double angleConvertConst, const bool deltaOffsets = false);
+
+  /// The absolute position of a node, composed as Component::getPos composes it
+  Kernel::V3D absolutePosition(BuilderNode const node) const;
+  /// The absolute rotation of a node, composed as Component::getRotation composes it
+  Kernel::Quat absoluteRotation(BuilderNode const node) const;
+  /// Check that a parent can hold a new child, as an ObjCompAssembly holds only ObjComponents
+  void checkParentCanHold(BuilderNode const parent, bool const isObjComponent) const;
+  /// Mark a node as the source or sample, as Instrument::markAsSource and markAsSamplePos do
+  void markAsSource(BuilderNode const node);
+  void markAsSamplePos(BuilderNode const node);
 
   /// Check the validity range and add it to the instrument object
   void setValidityRange(const Poco::XML::Element *pRootElem);
@@ -136,57 +162,60 @@ private:
 
   /// Add XML element to parent assuming the element contains other component
   /// elements
-  void appendAssembly(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
-                      const Poco::XML::Element *pCompElem, IdList &idList);
+  void appendAssembly(BuilderNode const parent, const Poco::XML::Element *pLocElem, const Poco::XML::Element *pCompElem,
+                      IdList &idList);
   /// Return true if assembly, false if not assembly and throws exception if
   /// string not in assembly
   bool isAssembly(const std::string &) const;
 
   /// Add XML element to parent assuming the element contains no other component
   /// elements
-  void appendLeaf(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
-                  const Poco::XML::Element *pCompElem, IdList &idList);
+  void appendLeaf(BuilderNode const parent, const Poco::XML::Element *pLocElem, const Poco::XML::Element *pCompElem,
+                  IdList &idList);
 
-  void createDetectorOrMonitor(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
+  void createDetectorOrMonitor(BuilderNode const parent, const Poco::XML::Element *pLocElem,
                                const Poco::XML::Element *pCompElem, const std::string &filename, IdList &idList,
                                const std::string &category);
 
-  void createGridDetector(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
-                          const Poco::XML::Element *pCompElem, const std::string &filename,
-                          const Poco::XML::Element *pType);
+  void createGridDetector(BuilderNode const parent, const Poco::XML::Element *pLocElem,
+                          const Poco::XML::Element *pCompElem, const Poco::XML::Element *pType);
 
-  void createRectangularDetector(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
-                                 const Poco::XML::Element *pCompElem, const std::string &filename,
-                                 const Poco::XML::Element *pType);
+  void createRectangularDetector(BuilderNode const parent, const Poco::XML::Element *pLocElem,
+                                 const Poco::XML::Element *pCompElem, const Poco::XML::Element *pType);
 
-  void createStructuredDetector(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
+  void createStructuredDetector(BuilderNode const parent, const Poco::XML::Element *pLocElem,
                                 const Poco::XML::Element *pCompElem, const std::string &filename,
                                 const Poco::XML::Element *pType);
 
   /// Append \<locations\> in a locations element
-  void appendLocations(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElems,
+  void appendLocations(BuilderNode const parent, const Poco::XML::Element *pLocElems,
                        const Poco::XML::Element *pCompElem, IdList &idList);
 
   /// Set parameter/logfile info (if any) associated with component
   void setLogfile(const Geometry::IComponent *comp, const Poco::XML::Element *pElem,
                   InstrumentParameterCache &logfileCache, const std::string &requestedDate = std::string());
+  /// Set parameter/logfile info (if any) associated with a node
+  void setLogfile(BuilderNode const node, const Poco::XML::Element *pElem);
+  /// Read the \<parameter\> elements of pElem, passing each to `add` with its cache key
+  void
+  readParameters(std::string const &componentName, const Geometry::IComponent *comp, const Poco::XML::Element *pElem,
+                 const std::string &requestedDate,
+                 std::function<void(std::string const &, std::shared_ptr<XMLInstrumentParameter> const &)> const &add);
 
   /// Parse position of facing element to V3D
   Kernel::V3D parseFacingElementToV3D(Poco::XML::Element *pElem);
-  /// Set facing of comp as specified in XML facing element
-  void setFacing(Geometry::IComponent *comp, const Poco::XML::Element *pElem);
-  /// Make the shape defined in 1st argument face the component in the second
-  /// argument
-  void makeXYplaneFaceComponent(Geometry::IComponent *&in, const Geometry::ObjComponent *facing);
-  /// Make the shape defined in 1st argument face the position in the second
-  /// argument
-  void makeXYplaneFaceComponent(Geometry::IComponent *&in, const Kernel::V3D &facingPoint);
+  /// Set facing of a node as specified in XML facing element
+  void setFacing(BuilderNode const node, const Poco::XML::Element *pElem);
+  /// Make the shape of a node face the position in the second argument
+  void makeXYplaneFaceComponent(BuilderNode const node, const Kernel::V3D &facingPoint);
+  /// Make each pixel of a bank face the default facing position, if there is one
+  void makePixelsFaceDefault(BuilderNode const bank);
 
   /// Reads in or creates the geometry cache ('vtp') file
   CachingOption setupGeometryCache();
 
-  /// If appropriate, creates a second instrument containing neutronic detector
-  /// positions
+  /// If appropriate, moves the components to their neutronic positions, the instrument as built so far being the
+  /// physical one
   void createNeutronicInstrument();
 
   /// Takes as input a \<type\> element containing a
@@ -309,10 +338,6 @@ private:
   std::map<std::string, bool> isTypeAssembly;
   /// map which maps the type name to a shared pointer to a geometric shape
   std::map<std::string, std::shared_ptr<Geometry::IObject>> mapTypeNameToShape;
-  /// Container to hold all detectors and monitors added to the instrument. Used
-  /// for 'facing' these to component specified under \<defaults\>. NOTE: Seems
-  /// unused, ever.
-  std::vector<Geometry::ObjComponent *> m_facingComponent;
   /// True if defaults->components-are-facing is set in instrument def. file
   bool m_haveDefaultFacing;
   /// Hold default facing position
@@ -321,8 +346,17 @@ private:
   /// retrieval in code
   std::map<std::string, Poco::XML::Element *> getTypeElement;
 
-  /// For convenience added pointer to instrument here
-  std::shared_ptr<Geometry::Instrument> m_instrument;
+  /// Builds the instrument. Its first node is the instrument itself.
+  BeamlineBuilder m_builder;
+  /// Nodes that a legacy ObjComponent would hold: detectors, components with a shape and outline assemblies
+  std::unordered_set<BuilderNode> m_objComponents;
+  /// Nodes that would be a legacy ObjCompAssembly, which can hold only ObjComponents
+  std::unordered_set<BuilderNode> m_outlineAssemblies;
+  /// What the built instrument holds besides its components. The built instruments share it, and its XML text, rather
+  /// than copying them.
+  std::shared_ptr<InstrumentMetadata> m_metadata;
+  std::shared_ptr<const ReferenceFrame> m_referenceFrame;
+  std::map<std::string, std::string> m_logfileUnit;
 
   /// Flag to indicate whether offsets given in spherical coordinates are to be
   /// added to the current
@@ -339,7 +373,9 @@ private:
                             ///& neutronic positions
   /// A map containing the neutronic position for each detector. Used when
   /// m_indirectPositions is true.
-  std::map<Geometry::IComponent *, Poco::XML::Element *> m_neutronicPos;
+  std::map<BuilderNode, Poco::XML::Element *> m_neutronicPos;
+  /// The detectors neutronic mode removed, whose component links are ignored as the legacy parser ignored them.
+  std::unordered_set<detid_t> m_removedDetectorIDs;
 
   /// True if the IDF has \<indirect-neutronic-positions-mixed/\> tag set,
   /// allowing detectors without \<neutronic\> tags to keep their physical
@@ -360,7 +396,7 @@ private:
   };
 
   /// Map to store positions of parent components in spherical coordinates
-  std::map<const Geometry::IComponent *, SphVec> m_tempPosHolder;
+  std::map<BuilderNode, SphVec> m_tempPosHolder;
 
   /// Caching applied.
   CachingOption m_cachingOption;
