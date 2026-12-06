@@ -56,7 +56,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/eigen-abi-5.0.1.80-hf414acd_3.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/elfutils-0.197-h03e2bf6_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/epoxy-1.5.10-hb03c661_2.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/euphonic-1.6.2-py313h29aa505_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/euphonic-2.1.1-py313h12b3e8d_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/exprtk-0.0.3-ha770c72_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/fast_float-8.1.0-hb700be7_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/fmt-12.1.0-h76c4fd7_1.conda
@@ -590,7 +590,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/doxygen-1.9.8-h0e2417a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/eigen-5.0.1-hdb59ae0_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/eigen-abi-5.0.1.100-h485a483_3.conda
-      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/euphonic-1.6.2-py313hf5115c3_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/euphonic-2.1.1-py313hb54f94e_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/exprtk-0.0.3-hce30654_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/fast_float-8.1.0-ha7d2532_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/fmt-12.1.0-h99e4e11_1.conda
@@ -917,7 +917,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/doxygen-1.9.8-h849606c_0.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/eigen-5.0.1-h5112557_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/eigen-abi-5.0.1.100-hc11354d_3.conda
-      - conda: https://conda.anaconda.org/conda-forge/win-64/euphonic-1.6.2-py313h0591002_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/win-64/euphonic-2.1.1-py313h0591002_0.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/exprtk-0.0.3-h57928b3_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/fast_float-8.1.0-h49e36cd_0.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/fmt-12.1.0-h1ced75a_1.conda
@@ -2652,15 +2652,15 @@ packages:
     - epoxy >=1.5.10,<1.6.0a0
   size: 411735
   timestamp: 1758743520805
-- conda: https://conda.anaconda.org/conda-forge/linux-64/euphonic-1.6.2-py313h29aa505_0.conda
-  sha256: 15c58ba081e8998ab363261dde1b0ccf7e494b4626d5546bd161f7eeaf9f6022
-  md5: 0a2038d407996cf2b6935630e80d2709
+- conda: https://conda.anaconda.org/conda-forge/linux-64/euphonic-2.1.1-py313h12b3e8d_0.conda
+  sha256: 400d9c321ee2451d830dcfa5d99e3d78ef659d320ab4b4b7303752cb30f5aa87
+  md5: 55593828ece70bde716fa2ba48acf760
   depends:
   - __glibc >=2.17,<3.0.a0
   - _openmp_mutex >=4.5
-  - libgcc >=14
-  - numpy >=1.23,<3
+  - libgcc >=15
   - numpy >=1.24
+  - numpy >=1.25,<3
   - packaging
   - pint >=0.22
   - python >=3.13,<3.14.0a0
@@ -2674,8 +2674,8 @@ packages:
   license: GPL-3.0-only
   license_family: GPL
   run_exports: {}
-  size: 319218
-  timestamp: 1780933400453
+  size: 378201
+  timestamp: 1795601052868
 - conda: https://conda.anaconda.org/conda-forge/linux-64/exprtk-0.0.3-ha770c72_1.conda
   sha256: 0b59830a7d1df44280b0258e7d44152ac143ba0084e972df04453e49aee07240
   md5: 357ee37bbc4f1d41bd4fdddca3674542
@@ -11185,18 +11185,17 @@ packages:
   run_exports: {}
   size: 13477
   timestamp: 1788951329226
-- conda: https://conda.anaconda.org/conda-forge/osx-arm64/euphonic-1.6.2-py313hf5115c3_0.conda
-  sha256: 2dd00432ef505cf5710c523d291f9bc66f2ce64a4654e50117399b824024c011
-  md5: c75e4ee0ab327d402f68a5de574d5ead
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/euphonic-2.1.1-py313hb54f94e_0.conda
+  sha256: 939e4ab01f3776c846a79bf22bc39f6a6f30b62cf9710b7a2214e5c859c86885
+  md5: 513dab9bfb0cf58b60d3564ff1ac90f4
   depends:
   - __osx >=11.0
   - llvm-openmp >=15.0.7
-  - numpy >=1.23,<3
   - numpy >=1.24
+  - numpy >=1.25,<3
   - packaging
   - pint >=0.22
   - python >=3.13,<3.14.0a0
-  - python >=3.13,<3.14.0a0 *_cp313
   - python_abi 3.13.* *_cp313
   - scipy >=1.10
   - seekpath >=2.2.1,<3
@@ -11207,8 +11206,8 @@ packages:
   license: GPL-3.0-only
   license_family: GPL
   run_exports: {}
-  size: 319218
-  timestamp: 1780934299288
+  size: 376036
+  timestamp: 1795647861480
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/exprtk-0.0.3-hce30654_1.conda
   sha256: dddebdee30515122238e92b0d9999f247ba1a32a3a6bb14bcfe4bb5824f43ae2
   md5: 43c42665d7e6388ab096cad8427b7f34
@@ -14931,12 +14930,12 @@ packages:
   run_exports: {}
   size: 13468
   timestamp: 1788951324422
-- conda: https://conda.anaconda.org/conda-forge/win-64/euphonic-1.6.2-py313h0591002_0.conda
-  sha256: ff9d1250e0f731dc8f8a1961fe2c3816f79c422fd340fc6b477e80af1401b21f
-  md5: abbac7971a10b994d0e243f7e5fe7b25
+- conda: https://conda.anaconda.org/conda-forge/win-64/euphonic-2.1.1-py313h0591002_0.conda
+  sha256: f4f3ba665add760e88e1fd8d39f0432f9af56ccc1cd4e4777c5b6be50a7fa7e3
+  md5: 46578b3df6d273dd1323962254654534
   depends:
-  - numpy >=1.23,<3
   - numpy >=1.24
+  - numpy >=1.25,<3
   - packaging
   - pint >=0.22
   - python >=3.13,<3.14.0a0
@@ -14949,12 +14948,12 @@ packages:
   - typing_extensions >=4.0,<5
   - ucrt >=10.0.20348.0
   - vc >=14.3,<15
-  - vc14_runtime >=14.44.35208
+  - vc14_runtime >=14.44.35211
   license: GPL-3.0-only
   license_family: GPL
   run_exports: {}
-  size: 344966
-  timestamp: 1780933513127
+  size: 407239
+  timestamp: 1795601129062
 - conda: https://conda.anaconda.org/conda-forge/win-64/exprtk-0.0.3-h57928b3_1.conda
   sha256: 80d9a5cac54967e5a8f9c12a28361695928a5b711951739d4ef02cc0c314a620
   md5: 6b311958f8c84bf69eaa26ceb3d46da1
