@@ -86,6 +86,25 @@ The algorithm proceeds as follows. For each spectrum:
 
 The algorithm generates some statistics on the number of scatter points generated in the sample and each environment component if the logging level is set to debug.
 
+Scattering Point
+################
+
+The *SimulateScatteringPointIn* property controls which objects the scattering points are generated in. Tracks are
+always attenuated by the sample and every component of the environment, whichever option is chosen:
+
+- *SampleAndEnvironment*: the sample, the container and all other components of the environment
+- *SampleOnly*: the sample
+- *EnvironmentOnly*: the container and all other components of the environment
+- *ContainerOnly*: the container. The sample must have an environment.
+- *EnvironmentExcludingContainer*: all components of the environment except the container. The environment must have at
+  least one component other than the container.
+
+*ContainerOnly* and *EnvironmentExcludingContainer* cannot be used if the workspace has a gauge volume.
+
+.. note:: If scattering points can be generated in more than one object then the number of points generated in each object
+   is proportional to the volume of it that is illuminated by the beam. The points are not weighted by the scattering
+   cross sections of the objects.
+
 Interpolation
 #############
 
@@ -158,7 +177,9 @@ Interaction Region
 
 Within the algorithm, the ``SimulateScatteringPointIn`` parameter can be used to control whether scattering points are simulate from within the sample, within the environment, or both. Additionally, the volume from which scattered points are generated can be controlled by altering the beam profile (:ref:`SetSample <algm-SetSample>`) or by defining a gauge volume (:ref:`algm-DefineGaugeVolume`).
 
-.. note:: If a gauge volume is set, any definition of ``SimulateScatteringPointIn`` will be overridden to ``SampleOnly``.
+.. note:: If a gauge volume is set, ``SimulateScatteringPointIn`` is overridden to ``SampleOnly`` when it is
+   ``SampleAndEnvironment``, ``SampleOnly`` or ``EnvironmentOnly``. ``ContainerOnly`` and
+   ``EnvironmentExcludingContainer`` cannot be used with a gauge volume, and are reported as invalid instead.
 
 Sample Orientation
 ##################
