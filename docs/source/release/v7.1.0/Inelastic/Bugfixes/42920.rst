@@ -1,0 +1,1 @@
+- Fixed an intermittent crash in the :ref:`Elwin <elwin>` tab of the :ref:`Data Processor interface <interface-inelastic-data-processor>` when deleting, renaming or clearing workspaces that had been loaded into the tab.
