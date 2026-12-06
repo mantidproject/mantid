@@ -27,7 +27,13 @@ class IBeamProfile;
 */
 class MANTID_ALGORITHMS_DLL MCInteractionVolume : public IMCInteractionVolume {
 public:
-  enum class ScatteringPointVicinity { SAMPLEANDENVIRONMENT, SAMPLEONLY, ENVIRONMENTONLY };
+  enum class ScatteringPointVicinity {
+    SAMPLEANDENVIRONMENT,
+    SAMPLEONLY,
+    ENVIRONMENTONLY,
+    CONTAINERONLY,
+    ENVIRONMENTEXCLUDINGCONTAINER
+  };
   [[nodiscard]] static std::shared_ptr<IMCInteractionVolume>
   create(const API::Sample &sample, const size_t maxScatterAttempts = 5000,
          const ScatteringPointVicinity pointsIn = ScatteringPointVicinity::SAMPLEANDENVIRONMENT,

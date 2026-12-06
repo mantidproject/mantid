@@ -25,6 +25,14 @@ namespace Algorithms {
  * position.
  */
 void MCInteractionVolume::init() {
+  if (m_pointsIn == ScatteringPointVicinity::CONTAINERONLY && !m_env) {
+    throw std::invalid_argument("MCInteractionVolume() - Scattering in the container requires a sample environment.");
+  }
+  if (m_pointsIn == ScatteringPointVicinity::ENVIRONMENTEXCLUDINGCONTAINER && (!m_env || m_env->nelements() < 2)) {
+    throw std::invalid_argument("MCInteractionVolume() - Scattering in the environment excluding the container "
+                                "requires a sample environment with components other than the container.");
+  }
+
   m_activeRegion = getFullBoundingBox();
   if (m_env) {
     try {
@@ -105,13 +113,21 @@ void MCInteractionVolume::setGaugeVolume(Geometry::IObject_sptr gaugeVolume) { m
 
 /**
  * Returns the defined gauge volume if one is present, otherwise returns axis-aligned bounding box
- * for the volume including env if m_pointsIn != SampleOnly
+ * for the volume that scattering points can be generated in, as determined by m_pointsIn
  * @return The bounding box of the interaction volume
  */
 const Geometry::BoundingBox MCInteractionVolume::getFullBoundingBox() const {
   auto sampleBox = m_sample->getBoundingBox();
   if (m_gaugeVolume != nullptr) {
     sampleBox = m_gaugeVolume->getBoundingBox();
+  } else if (m_pointsIn == ScatteringPointVicinity::CONTAINERONLY) {
+    return m_env->getContainer().getBoundingBox();
+  } else if (m_pointsIn == ScatteringPointVicinity::ENVIRONMENTEXCLUDINGCONTAINER) {
+    Geometry::BoundingBox componentsBox;
+    for (size_t i = 1; i < m_env->nelements(); i++) {
+      componentsBox.grow(m_env->getComponent(i).getBoundingBox());
+    }
+    return componentsBox;
   } else if (m_pointsIn != ScatteringPointVicinity::SAMPLEONLY && m_env) {
     const auto &envBox = m_env->boundingBox();
     sampleBox.grow(envBox);
@@ -135,12 +151,18 @@ int MCInteractionVolume::getComponentIndex(Kernel::PseudoRandomNumberGenerator &
   // the sample has componentIndex -1, env components are number 0 upwards
   const int sampleIndex = -1;
   const int firstEnvIndex = sampleIndex + 1;
+  // the container is always the first component of the environment
+  const int containerIndex = firstEnvIndex;
   int startIndex = sampleIndex;
   int endIndex = m_env ? static_cast<int>(m_env->nelements()) - 1 : sampleIndex;
   if ((m_pointsIn == ScatteringPointVicinity::ENVIRONMENTONLY) || !m_sample->hasValidShape())
     startIndex = firstEnvIndex;
+  if (m_pointsIn == ScatteringPointVicinity::ENVIRONMENTEXCLUDINGCONTAINER)
+    startIndex = containerIndex + 1;
   if (m_pointsIn == ScatteringPointVicinity::SAMPLEONLY)
     endIndex = sampleIndex;
+  if (m_pointsIn == ScatteringPointVicinity::CONTAINERONLY)
+    startIndex = endIndex = containerIndex;
   if (startIndex == endIndex) {
     return startIndex;
   } else {
