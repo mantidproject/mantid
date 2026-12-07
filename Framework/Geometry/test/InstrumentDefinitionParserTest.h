@@ -1125,7 +1125,7 @@ public:
   }
 
 private:
-  /// An IDF with one bank whose roty and r-position parameters are given by the <logfile> elements passed in
+  /// An IDF with one bank whose roty and r-position parameters are given by the \<logfile\> elements passed in
   static std::string logfileDefaultIDF(const std::string &rotyLogfile, const std::string &radiusLogfile) {
     return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
            "<instrument name=\"LogfileDefaultTest\" valid-from=\"1900-01-31 23:59:59\" "

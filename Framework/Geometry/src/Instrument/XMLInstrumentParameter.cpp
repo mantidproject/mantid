@@ -172,7 +172,7 @@ double XMLInstrumentParameter::createParamValue(const TimeSeriesProperty<double>
 }
 
 /**
- * Apply the eq attribute of the <logfile> element, with every "value" in it replaced by the value given.
+ * Apply the eq attribute of the \<logfile\> element, with every "value" in it replaced by the value given.
  * @param extractedValue :: The value to put in place of "value" in the equation
  * @return The result of the equation, or the value unchanged if no equation was given
  */
