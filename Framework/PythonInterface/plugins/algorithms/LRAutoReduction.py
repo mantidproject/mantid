@@ -18,6 +18,7 @@ import time
 import mantid
 from mantid.api import AlgorithmFactory, AnalysisDataService, FileAction, FileProperty, PropertyMode, PythonAlgorithm, WorkspaceProperty
 from mantid.kernel import logger, Direction, IntArrayProperty
+from mantid.utils.deprecator import deprecated_algorithm
 from mantid.simpleapi import (
     LiquidsReflectometryReduction,
     LoadEventNexus,
@@ -30,6 +31,7 @@ from mantid.simpleapi import (
 from reduction_gui.reduction.reflectometer.refl_data_series import DataSeries
 
 
+@deprecated_algorithm(None, "2026-12-04")
 class LRAutoReduction(PythonAlgorithm):
     def category(self):
         """Return category"""

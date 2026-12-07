@@ -24,7 +24,7 @@ def get_file_path(filename):
     return alg.getProperty("OutputFilename").value
 
 
-class LiquidsReflectometryReductionTest(systemtesting.MantidSystemTest):
+class LiquidsReflectometryReductionTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def runTest(self):
         scaling_factor_file = FileFinder.getFullPath("directBeamDatabaseFall2014_IPTS_11601_2.cfg")
 
@@ -64,7 +64,7 @@ class LiquidsReflectometryReductionTest(systemtesting.MantidSystemTest):
         return "reflectivity_119814", "REFL_119814_combined_data_v2.nxs"
 
 
-class LRReflectivityOutputTest(systemtesting.MantidSystemTest):
+class LRReflectivityOutputTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     """
     Test the reflectivity output algorithm
     """
@@ -129,7 +129,7 @@ class LRReflectivityOutputTest(systemtesting.MantidSystemTest):
             mtd.remove(ws_name)
 
 
-class LRReflectivityOutputResolutionTest(systemtesting.MantidSystemTest):
+class LRReflectivityOutputResolutionTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     """
     Test the reflectivity output algorithm with resolution calculation
     """
@@ -198,7 +198,7 @@ class LRReflectivityOutputResolutionTest(systemtesting.MantidSystemTest):
             mtd.remove(ws_name)
 
 
-class LRautoreductionTest(systemtesting.MantidSystemTest):
+class LRautoreductionTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     """
     Test algorithm LiquidsReflectometryReduction with simple binning
     """
@@ -294,7 +294,7 @@ class LRautoreductionTest(systemtesting.MantidSystemTest):
             os.remove("template.xml")
 
 
-class LiquidsReflectometryReductionSimpleErrorTest(systemtesting.MantidSystemTest):
+class LiquidsReflectometryReductionSimpleErrorTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     """
     Test automated reduction
     """
