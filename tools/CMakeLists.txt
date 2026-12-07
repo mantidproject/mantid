@@ -1,4 +1,5 @@
 # Developer tooling. Only subdirectories with tests to register need to be added here.
+add_subdirectory(dependencies)
 add_subdirectory(ReleaseNotes)
 
 set(PYTHON_TYPING_TESTS python_typing/tests/test_generate_simpleapi_stubs.py
