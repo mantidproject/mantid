@@ -12,6 +12,7 @@
 #include "MantidGeometry/Instrument/InstrumentDefinitionParser.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
+#include "MantidGeometry/Instrument/XMLInstrumentParameter.h"
 #include "MantidKernel/ChecksumHelper.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/Exception.h"
@@ -1093,7 +1094,83 @@ public:
     TS_ASSERT_EQUALS(instrument->getSample()->getName(), "sample-position");
   }
 
+  void test_logfile_default_is_read() {
+    const auto instrument =
+        parseLogfileDefaultIDF("<logfile id=\"arc\" eq=\"180.0+value\" default=\"-90.0\"/>", "<logfile id=\"lin\"/>");
+    const auto bank = instrument->getComponentByName("bank");
+    TS_ASSERT(bank);
+    auto &cache = instrument->getLogfileCache();
+    const auto withDefault = cache.find({"roty", bank.get()});
+    const auto withoutDefault = cache.find({"r-position", bank.get()});
+    TS_ASSERT(withDefault != cache.end());
+    TS_ASSERT(withoutDefault != cache.end());
+    if (withDefault == cache.end() || withoutDefault == cache.end())
+      return;
+    TS_ASSERT_EQUALS(withDefault->second->m_logfileID, "arc");
+    TS_ASSERT_DELTA(withDefault->second->m_logfileDefault, -90.0, 1e-12);
+    TS_ASSERT_DELTA(withDefault->second->evaluateEquation(withDefault->second->m_logfileDefault), 90.0, 1e-12);
+    TS_ASSERT_EQUALS(withoutDefault->second->m_logfileID, "lin");
+    TS_ASSERT_DELTA(withoutDefault->second->m_logfileDefault, 0.0, 1e-12);
+  }
+
+  void test_logfile_default_that_is_not_a_number_throws() {
+    for (const std::string defaultStr : {"ninety", "90degrees", ""}) {
+      const std::string contents =
+          logfileDefaultIDF("<logfile id=\"arc\" default=\"" + defaultStr + "\"/>", "<logfile id=\"lin\"/>");
+      const std::string filename = "LogfileDefaultTest_Definition.xml";
+      ScopedFile idfFile = createIDFFileObject(filename, contents);
+      InstrumentDefinitionParser parser(filename, "LogfileDefaultTest", contents);
+      TSM_ASSERT_THROWS(defaultStr, parser.parseXML(nullptr), const Exception::InstrumentDefinitionError &);
+    }
+  }
+
 private:
+  /// An IDF with one bank whose roty and r-position parameters are given by the <logfile> elements passed in
+  static std::string logfileDefaultIDF(const std::string &rotyLogfile, const std::string &radiusLogfile) {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<instrument name=\"LogfileDefaultTest\" valid-from=\"1900-01-31 23:59:59\" "
+           "valid-to=\"2100-01-31 23:59:59\" last-modified=\"2026-12-07 15:00:00\">"
+           "<defaults/>"
+           "<component type=\"moderator\"><location z=\"-10.0\"/></component>"
+           "<type name=\"moderator\" is=\"Source\"/>"
+           "<component type=\"sample-position\"><location/></component>"
+           "<type name=\"sample-position\" is=\"SamplePos\"/>"
+           "<component type=\"bank\" idlist=\"dets\">"
+           "  <location name=\"bank\">"
+           "    <parameter name=\"roty\">" +
+           rotyLogfile +
+           "</parameter>"
+           "    <parameter name=\"r-position\">" +
+           radiusLogfile +
+           "</parameter>"
+           "  </location>"
+           "</component>"
+           "<type name=\"bank\">"
+           "  <component type=\"pixel\"><location z=\"1.0\"/></component>"
+           "</type>"
+           "<type name=\"pixel\" is=\"detector\">"
+           "  <cylinder id=\"some-shape\">"
+           "    <centre-of-bottom-base r=\"0.0\" t=\"0.0\" p=\"0.0\" />"
+           "    <axis x=\"0.0\" y=\"0.0\" z=\"1.0\" />"
+           "    <radius val=\"0.01\" />"
+           "    <height val=\"0.03\" />"
+           "  </cylinder>"
+           "</type>"
+           "<idlist idname=\"dets\"><id val=\"1\" /></idlist>"
+           "</instrument>";
+  }
+
+  std::shared_ptr<const Instrument> parseLogfileDefaultIDF(const std::string &rotyLogfile,
+                                                           const std::string &radiusLogfile) {
+    const std::string contents = logfileDefaultIDF(rotyLogfile, radiusLogfile);
+    const std::string filename = "LogfileDefaultTest_Definition.xml";
+    ScopedFile idfFile = createIDFFileObject(filename, contents);
+    InstrumentDefinitionParser parser(filename, "LogfileDefaultTest", contents);
+    std::shared_ptr<const Instrument> instrument;
+    TS_ASSERT_THROWS_NOTHING(instrument = parser.parseXML(nullptr));
+    return instrument;
+  }
+
   /// Parses a two detector IDF under the given neutronic positions default. Detector 1 carries a
   /// <neutronic> tag moving it from z=1 to z=2; detector 2 has none and sits at z=3.
   /// Further elements, such as component links, can be added at the end, and the valid-from date changed.
