@@ -42,7 +42,7 @@ def do_cleanup():
     return True
 
 
-class EQSANSTransmission(systemtesting.MantidSystemTest):
+class EQSANSTransmission(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def cleanup(self):
         do_cleanup()
         return True
@@ -109,7 +109,7 @@ class EQSANSTransmissionEvent(EQSANSTransmission):
         return "EQSANS_1466_event_Iq", "EQSANSTransEvent.nxs"
 
 
-class EQSANSTransmissionDC(systemtesting.MantidSystemTest):
+class EQSANSTransmissionDC(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def cleanup(self):
         do_cleanup()
         return True
@@ -217,7 +217,7 @@ class EQSANSTransmissionFS(systemtesting.MantidSystemTest):
         return "EQSANS_4061_event_frame1_Iq", "EQSANSTransmissionFS.nxs"
 
 
-class EQSANSDirectTransFS(systemtesting.MantidSystemTest):
+class EQSANSDirectTransFS(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def cleanup(self):
         do_cleanup()
         return True
