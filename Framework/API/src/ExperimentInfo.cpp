@@ -278,7 +278,15 @@ struct ParameterValue {
   operator double() {
     if (info.m_logfileID.empty())
       return boost::lexical_cast<double>(info.m_value);
-    else {
+    else if (!runData.hasProperty(info.m_logfileID)) {
+      // Without the log, use the default given in the <logfile> element (zero if none) and still apply the
+      // equation, e.g. eq="0.5+value" gives 0.5 with no default
+      const double value = info.evaluateEquation(info.m_logfileDefault);
+      g_log.information() << "Log '" << info.m_logfileID << "' for instrument parameter '" << info.m_paramName
+                          << "' is missing. Using " << info.m_logfileDefault << " for its value, which gives " << value
+                          << "\n";
+      return value;
+    } else {
       const TimeROI *roi = &runData.getTimeROI();
       return info.createParamValue(runData.getTimeSeriesProperty<double>(info.m_logfileID), roi);
     }

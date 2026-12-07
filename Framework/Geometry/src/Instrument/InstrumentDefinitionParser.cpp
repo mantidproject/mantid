@@ -2231,6 +2231,7 @@ void InstrumentDefinitionParser::readParameters(
     std::string type = "double";               // default
     std::string extractSingleValueAs = "mean"; // default
     std::string eq;
+    double logfileDefault = 0.0; // used in place of the log value when the log is missing
 
     Poco::AutoPtr<NodeList> pNLvalue = pParamElem->getElementsByTagName("value");
     size_t numberValueEle = pNLvalue->length();
@@ -2322,6 +2323,19 @@ void InstrumentDefinitionParser::readParameters(
         eq = pLogfileElem->getAttribute("eq");
       if (pLogfileElem->hasAttribute("extract-single-value-as"))
         extractSingleValueAs = pLogfileElem->getAttribute("extract-single-value-as");
+      if (pLogfileElem->hasAttribute("default")) {
+        const std::string defaultStr = Strings::strip(pLogfileElem->getAttribute("default"));
+        size_t parsed = 0;
+        try {
+          logfileDefault = std::stod(defaultStr, &parsed);
+        } catch (std::logic_error &) { // invalid_argument or out_of_range; parsed stays 0
+        }
+        if (parsed == 0 || parsed != defaultStr.size())
+          throw Kernel::Exception::InstrumentDefinitionError("XML element with name or type = " + comp->getName() +
+                                                                 " contains <logfile> element whose default (" +
+                                                                 defaultStr + ") is not a number.",
+                                                             filename);
+      }
     }
 
     if (pParamElem->hasAttribute("type"))
@@ -2475,10 +2489,11 @@ void InstrumentDefinitionParser::readParameters(
     // IkedaCarpenterMD:Alpha0) do not overwrite each other. The stored XMLInstrumentParameter
     // still keeps the unqualified paramName so downstream lookups by short name continue to work.
     const std::string cacheParamKey = fittingFunction.empty() ? paramName : fittingFunction + ":" + paramName;
-    add(cacheParamKey, std::make_shared<XMLInstrumentParameter>(logfileID, value, interpolation, formula, formulaUnit,
-                                                                resultUnit, paramName, type, tie, constraint,
-                                                                penaltyFactor, fittingFunction, extractSingleValueAs,
-                                                                eq, comp, m_angleConvertConst, description, visible));
+    auto cacheValue = std::make_shared<XMLInstrumentParameter>(
+        logfileID, value, interpolation, formula, formulaUnit, resultUnit, paramName, type, tie, constraint,
+        penaltyFactor, fittingFunction, extractSingleValueAs, eq, comp, m_angleConvertConst, description, visible);
+    cacheValue->m_logfileDefault = logfileDefault;
+    add(cacheParamKey, cacheValue);
   } // end element loop
 }
 

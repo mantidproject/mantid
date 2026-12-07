@@ -6,11 +6,12 @@
             xsi:schemaLocation="http://www.mantidproject.org/IDF/1.0 http://schema.mantidproject.org/IDF/1.0/IDFSchema.xsd"
             name="SNAP" valid-from   ="2025-01-31 10:00:00"
                         valid-to     ="2100-01-31 23:59:59"
-		        last-modified="2025-02-07 16:26:00">
+		        last-modified="2026-12-07 15:00:00">
   <!--Data taken from /SNS/SNAP/2010_2_3_CAL/calibrations/SNAP_geom_2010_03_22.xml-->
   <!--Created by Vickie Lynch, modified by Janik Zikovsky -->
   <!-- Modified by Vickie Lynch, Feb 17,2011 Bank names changed from local_name to name -->
   <!-- Modified to include 3rd monitor 202050207-->
+  <!-- Modified 2026-12-07 to give det_arc1 and det_arc2 defaults for when the logs are missing -->
   <!--DEFAULTS-->
   <defaults>
     <length unit="metre"/>
@@ -60,26 +61,26 @@
   <component type="East">
     <location >
       <parameter name="roty">
-        <logfile id="det_arc2" eq="180.0+value"/>
+        <logfile id="det_arc2" eq="180.0+value" default="90.0"/>
       </parameter>
       <parameter name="r-position">
         <logfile id="det_lin2" eq="0.5+value" />
       </parameter>
       <parameter name="t-position">
-        <logfile id="det_arc2" />
+        <logfile id="det_arc2" default="90.0"/>
       </parameter>
     </location>
   </component>
   <component type="West">
     <location >
       <parameter name="roty">
-        <logfile id="det_arc1" eq="180.0+value"/>
+        <logfile id="det_arc1" eq="180.0+value" default="-90.0"/>
       </parameter>
       <parameter name="r-position">
         <logfile id="det_lin1" eq="0.5+value" />
       </parameter>
       <parameter name="t-position">
-        <logfile id="det_arc1" />
+        <logfile id="det_arc1" default="-90.0"/>
       </parameter>
     </location>
   </component>
