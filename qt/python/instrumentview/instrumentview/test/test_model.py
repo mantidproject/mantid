@@ -1840,6 +1840,36 @@ class TestFullInstrumentViewModelUnitConversion(unittest.TestCase):
                 self.assertEqual(unit_id, model.line_plot_workspace.getAxis(0).getUnit().unitID())
                 self.assertEqual(unit_id, model.get_integration_units())
 
+    def test_line_plot_limits_follow_integration_limits_in_the_same_unit(self):
+        model = self._setup_model_with_unit("TOF")
+        model.set_integration_units("dSpacing")
+        model.calculate_and_set_full_integration_range()
+        model.integration_limits = (2.0, 5.0)
+
+        model.extract_spectra_for_line_plot("dSpacing", True, np.array([0, 1]))
+
+        self.assertEqual((2.0, 5.0), model.lineplot_limits)
+
+    def test_line_plot_limits_stay_within_the_data_range(self):
+        model = self._setup_model_with_unit("TOF")
+        model.extract_spectra_for_line_plot("TOF", True, np.array([0, 1]))
+        data_min, data_max = model.lineplot_limits
+        model.integration_limits = (data_min - 100.0, (data_min + data_max) / 2)
+
+        model.extract_spectra_for_line_plot("TOF", True, np.array([0, 1]))
+
+        self.assertEqual((data_min, (data_min + data_max) / 2), model.lineplot_limits)
+
+    def test_line_plot_limits_are_the_data_range_in_a_different_unit(self):
+        model = self._setup_model_with_unit("TOF")
+        model.extract_spectra_for_line_plot("Wavelength", True, np.array([0, 1]))
+        full_wavelength_limits = model.lineplot_limits
+        model.integration_limits = (1000.0, 2000.0)
+
+        model.extract_spectra_for_line_plot("Wavelength", True, np.array([0, 1]))
+
+        self.assertEqual(full_wavelength_limits, model.lineplot_limits)
+
 
 if __name__ == "__main__":
     unittest.main()
