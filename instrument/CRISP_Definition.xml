@@ -5,7 +5,7 @@
             name="CSP"
             valid-from   ="1900-01-31 23:59:59"
             valid-to     ="2017-05-04 15:14:59"
-            last-modified="2018-08-07 11:00:00">
+            last-modified="2026-12-08 09:00:00">
 
   <defaults>
     <length unit="meter" />
@@ -144,7 +144,7 @@
   
     <!-- Link to log file that stores the z position -->
      <parameter name="z">
-      <logfile id="linear_det_height" eq="0.001*value" extract-single-value-as="position 1" />
+      <logfile id="linear_det_height" eq="0.001*value" extract-single-value-as="position 1" default="12403" />
     </parameter>
   
     <properties> 
