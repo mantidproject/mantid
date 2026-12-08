@@ -12,7 +12,7 @@ from mantid.api import FileFinder
 from mantid.simpleapi import LRReductionWithReference
 
 
-class LRReductionWithRefrenceTest(systemtesting.MantidSystemTest):
+class LRReductionWithRefrenceTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     """
     Test the reflectivity reduction with a reference algorithm
     """

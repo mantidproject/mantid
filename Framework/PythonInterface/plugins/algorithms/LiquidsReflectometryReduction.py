@@ -57,8 +57,10 @@ from mantid.simpleapi import (
     SumSpectra,
 )
 from functools import reduce  # pylint: disable=redefined-builtin
+from mantid.utils.deprecator import deprecated_algorithm
 
 
+@deprecated_algorithm(None, "2026-12-04")
 class LiquidsReflectometryReduction(PythonAlgorithm):
     number_of_pixels_x = 0
     number_of_pixels_y = 0

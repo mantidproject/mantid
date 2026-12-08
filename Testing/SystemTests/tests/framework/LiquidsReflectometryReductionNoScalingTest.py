@@ -10,7 +10,7 @@ from mantid.api import FileFinder
 from mantid.simpleapi import LiquidsReflectometryReduction
 
 
-class ApplyScalingFactorTest(systemtesting.MantidSystemTest):
+class ApplyScalingFactorTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def runTest(self):
         scaling_factor_file = FileFinder.getFullPath("directBeamDatabaseFall2014_IPTS_11601_2.cfg")
 
