@@ -1,0 +1,1 @@
+- :ref:`SmoothNeighbours <algm-SmoothNeighbours>` now keeps smoothed intensities and detector mappings centred on their original detectors for both values of ``ExpandSumAllPixels``, fixing a diagonal shift in Instrument View.

@@ -122,6 +122,8 @@ private:
   using weightedNeighbour = std::pair<size_t, double>;
   /// Vector of list of neighbours (with weight) for each workspace index.
   std::vector<std::vector<weightedNeighbour>> m_neighbours;
+  /// Central input workspace indices for smoothing; empty when summing groups.
+  std::vector<size_t> m_centralWorkspaceIndices;
   /// Progress reporter
   std::unique_ptr<Mantid::API::Progress> m_progress = nullptr;
 };

@@ -39,6 +39,10 @@ the :py:obj:`~mantid.geometry.RectangularDetector` defined. For each
 pixel in each detector, the AdjX\*AdjY neighboring spectra are summed
 together and saved in the output workspace.
 
+Ordinary smoothing keeps each smoothed spectrum associated with its central
+detector, regardless of ``ExpandSumAllPixels``. When summing groups of pixels,
+``ExpandSumAllPixels=True`` copies the group result to every pixel in that group.
+
 WeightedSum parameter
 #####################
 

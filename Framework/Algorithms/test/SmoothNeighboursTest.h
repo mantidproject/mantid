@@ -11,6 +11,7 @@
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidTypes/Event/TofEvent.h"
 
 #include <cxxtest/TestSuite.h>
 
@@ -63,9 +64,7 @@ public:
       }
       auto inDetIDs = inWS->getSpectrum(wi).getDetectorIDs();
       auto outDetIDs = outWS->getSpectrum(wi).getDetectorIDs();
-      TS_ASSERT_LESS_THAN(inDetIDs.size(), outDetIDs.size());
-      if (!inDetIDs.empty())
-        TS_ASSERT_EQUALS(outDetIDs.count(*inDetIDs.begin()), 1);
+      TS_ASSERT_EQUALS(inDetIDs, outDetIDs);
     }
 
     AnalysisDataService::Instance().remove("testMW");
@@ -330,6 +329,147 @@ public:
   void test_workspace2D_Radius_WeightedSum() {
     double expectedY[9] = {2.2038, 2.3218, 2.2038, 2.3218, 2.5501, 2.3218, 2.2038, 2.3218, 2.2038};
     do_test_non_uniform(TOF, expectedY, "Linear", false /*PreserveEvents*/, 0.009 /* Radius */, true /*Convert2D*/);
+  }
+
+  void test_smoothing_without_expansion_preserves_intensity_centre() { check_intensity_centre(false); }
+
+  void test_smoothing_with_expansion_preserves_intensity_centre() { check_intensity_centre(true); }
+
+  void test_event_smoothing_without_expansion_preserves_intensity_centre() { check_intensity_centre(false, true); }
+
+  void test_event_smoothing_with_expansion_preserves_intensity_centre() { check_intensity_centre(true, true); }
+
+  void check_intensity_centre(const bool expand, const bool events = false) {
+    MatrixWorkspace_sptr input;
+    if (events) {
+      auto eventInput = WorkspaceCreationHelper::createEventWorkspaceWithFullInstrument(1, 5);
+      eventInput->getSpectrum(12).addEventQuickly(Types::Event::TofEvent(0.5));
+      input = eventInput;
+    } else {
+      input = WorkspaceCreationHelper::create2DWorkspaceWithRectangularInstrument(1, 5, 1);
+      for (size_t i = 0; i < input->getNumberHistograms(); ++i) {
+        input->mutableY(i)[0] = 0.0;
+        input->mutableE(i)[0] = 0.0;
+      }
+      input->mutableY(12)[0] = 1.0;
+      input->mutableE(12)[0] = 1.0;
+    }
+
+    SmoothNeighbours alg;
+    alg.initialize();
+    alg.setChild(true);
+    alg.setRethrows(true);
+    alg.setProperty("InputWorkspace", input);
+    alg.setPropertyValue("OutputWorkspace", "unused");
+    alg.setProperty("PreserveEvents", events);
+    alg.setProperty("ExpandSumAllPixels", expand);
+    TS_ASSERT(alg.execute());
+    MatrixWorkspace_sptr output = alg.getProperty("OutputWorkspace");
+
+    TS_ASSERT_EQUALS(output->getNumberHistograms(), 25);
+    // Event weights are stored as floats.
+    const double tolerance = events ? 1e-8 : 1e-12;
+    for (size_t x = 0; x < 5; ++x) {
+      for (size_t y = 0; y < 5; ++y) {
+        const size_t wi = x * 5 + y;
+        const double expected = (x >= 1 && x <= 3 && y >= 1 && y <= 3) ? 1.0 / 9.0 : 0.0;
+        TS_ASSERT_DELTA(output->y(wi)[0], expected, tolerance);
+        TS_ASSERT_DELTA(output->e(wi)[0], expected, tolerance);
+        TS_ASSERT_EQUALS(output->getSpectrum(wi).getDetectorIDs(), input->getSpectrum(wi).getDetectorIDs());
+      }
+    }
+  }
+
+  void test_nonuniform_smoothing_expansion_preserves_intensities() {
+    auto input = WorkspaceCreationHelper::create2DWorkspaceWithFullInstrument(25, 1);
+    for (size_t i = 0; i < input->getNumberHistograms(); ++i) {
+      input->mutableY(i)[0] = i == 12 ? 1.0 : 0.0;
+      input->mutableE(i)[0] = i == 12 ? 1.0 : 0.0;
+    }
+
+    SmoothNeighbours alg;
+    alg.initialize();
+    alg.setChild(true);
+    alg.setRethrows(true);
+    alg.setProperty("InputWorkspace", input);
+    alg.setPropertyValue("OutputWorkspace", "unused");
+    alg.setProperty("RadiusUnits", "NumberOfPixels");
+    alg.setProperty("Radius", 2.0);
+    TS_ASSERT(alg.execute());
+    MatrixWorkspace_sptr unexpanded = alg.getProperty("OutputWorkspace");
+    alg.setProperty("ExpandSumAllPixels", true);
+    TS_ASSERT(alg.execute());
+    MatrixWorkspace_sptr expanded = alg.getProperty("OutputWorkspace");
+
+    TS_ASSERT_LESS_THAN(0.0, unexpanded->y(12)[0]);
+    TS_ASSERT_EQUALS(expanded->getNumberHistograms(), input->getNumberHistograms());
+    for (size_t wi = 0; wi < input->getNumberHistograms(); ++wi) {
+      TS_ASSERT_EQUALS(unexpanded->getSpectrum(wi).getDetectorIDs(), input->getSpectrum(wi).getDetectorIDs());
+      TS_ASSERT_DELTA(expanded->y(wi)[0], unexpanded->y(wi)[0], 1e-12);
+      TS_ASSERT_DELTA(expanded->e(wi)[0], unexpanded->e(wi)[0], 1e-12);
+      TS_ASSERT_EQUALS(expanded->getSpectrum(wi).getDetectorIDs(), input->getSpectrum(wi).getDetectorIDs());
+    }
+  }
+
+  void test_summed_groups_are_expanded_to_their_pixels() {
+    auto input = WorkspaceCreationHelper::create2DWorkspaceWithRectangularInstrument(1, 6, 1);
+    for (size_t i = 0; i < input->getNumberHistograms(); ++i) {
+      input->mutableY(i)[0] = 0.0;
+      input->mutableE(i)[0] = 0.0;
+    }
+    input->mutableY(14)[0] = 1.0;
+    input->mutableE(14)[0] = 1.0;
+
+    SmoothNeighbours alg;
+    alg.initialize();
+    alg.setChild(true);
+    alg.setRethrows(true);
+    alg.setProperty("InputWorkspace", input);
+    alg.setPropertyValue("OutputWorkspace", "unused");
+    alg.setProperty("SumPixelsX", 2);
+    alg.setProperty("SumPixelsY", 2);
+    alg.setProperty("ExpandSumAllPixels", true);
+    TS_ASSERT(alg.execute());
+    MatrixWorkspace_sptr output = alg.getProperty("OutputWorkspace");
+
+    TS_ASSERT_EQUALS(output->getNumberHistograms(), 36);
+    for (size_t x = 0; x < 6; ++x) {
+      for (size_t y = 0; y < 6; ++y) {
+        const size_t wi = x * 6 + y;
+        const double expected = (x >= 2 && x <= 3 && y >= 2 && y <= 3) ? 0.25 : 0.0;
+        TS_ASSERT_DELTA(output->y(wi)[0], expected, 1e-12);
+        TS_ASSERT_DELTA(output->e(wi)[0], expected, 1e-12);
+        TS_ASSERT_EQUALS(output->getSpectrum(wi).getDetectorIDs(), input->getSpectrum(wi).getDetectorIDs());
+      }
+    }
+  }
+
+  void test_summed_groups_without_expansion_keep_grouped_detector_ids() {
+    auto input = WorkspaceCreationHelper::create2DWorkspaceWithRectangularInstrument(1, 6, 1);
+    SmoothNeighbours alg;
+    alg.initialize();
+    alg.setChild(true);
+    alg.setRethrows(true);
+    alg.setProperty("InputWorkspace", input);
+    alg.setPropertyValue("OutputWorkspace", "unused");
+    alg.setProperty("SumPixelsX", 2);
+    alg.setProperty("SumPixelsY", 2);
+    TS_ASSERT(alg.execute());
+    MatrixWorkspace_sptr output = alg.getProperty("OutputWorkspace");
+
+    TS_ASSERT_EQUALS(output->getNumberHistograms(), 9);
+    for (size_t x = 0; x < 3; ++x) {
+      for (size_t y = 0; y < 3; ++y) {
+        std::set<detid_t> expected;
+        for (size_t dx = 0; dx < 2; ++dx) {
+          for (size_t dy = 0; dy < 2; ++dy) {
+            const auto &ids = input->getSpectrum((2 * x + dx) * 6 + 2 * y + dy).getDetectorIDs();
+            expected.insert(ids.begin(), ids.end());
+          }
+        }
+        TS_ASSERT_EQUALS(output->getSpectrum(x * 3 + y).getDetectorIDs(), expected);
+      }
+    }
   }
 
   void test_properties_in_no_group() {

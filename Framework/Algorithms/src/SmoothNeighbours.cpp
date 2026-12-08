@@ -152,9 +152,9 @@ void SmoothNeighbours::init() {
                   "Number of pixels will be reduced. The default is false.");
 
   declareProperty("ExpandSumAllPixels", false,
-                  "OuputWorkspace will have same number of pixels as "
-                  "InputWorkspace using SumPixelsX and SumPixelsY.  Individual "
-                  "pixels will have averages.");
+                  "OutputWorkspace will have the same number of pixels as InputWorkspace. "
+                  "Summed group results are copied to every pixel in the group; "
+                  "smoothed results stay at their central detector.");
 
   setPropertyGroup("RadiusUnits", NON_UNIFORM_GROUP);
   setPropertyGroup("Radius", NON_UNIFORM_GROUP);
@@ -205,6 +205,8 @@ void SmoothNeighbours::findNeighboursRectangular() {
   const int sumX = getProperty("SumPixelsX");
   const int sumY = getProperty("SumPixelsY");
   bool sum = sumX * sumY > 1;
+  if (!sum)
+    m_centralWorkspaceIndices.resize(m_inWS->getNumberHistograms());
   if (sum) {
     startX = 0;
     startY = 0;
@@ -264,6 +266,10 @@ void SmoothNeighbours::findNeighboursRectangular() {
 
         // Save the list of neighbours for this output workspace index.
         m_neighbours[m_outWI] = neighbours;
+        if (!sum) {
+          const auto pixelID = detectorInfo.detid(componentInfo.detectorIndexAtXYZ(bankIndex, j, k, 0));
+          m_centralWorkspaceIndices[m_outWI] = pixel_to_wi.at(pixelID);
+        }
         m_outWI++;
 
         m_progress->report("Finding Neighbours");
@@ -296,6 +302,8 @@ void SmoothNeighbours::findNeighboursUbiquitous() {
   // Go through every input workspace pixel
   m_outWI = 0;
   int sum = getProperty("SumNumberOfNeighbours");
+  if (sum <= 1)
+    m_centralWorkspaceIndices.resize(m_inWS->getNumberHistograms());
   size_t parent{ComponentInfo::invalidIndex}, grandparent{ComponentInfo::invalidIndex};
   std::vector<bool> used(m_inWS->getNumberHistograms(), false);
   const auto &componentInfo = m_inWS->componentInfo();
@@ -304,6 +312,8 @@ void SmoothNeighbours::findNeighboursUbiquitous() {
     if (sum > 1)
       if (used[wi])
         continue;
+    if (sum <= 1)
+      m_centralWorkspaceIndices[m_outWI] = wi;
     // We want to skip monitors
     try {
       // Get the list of detectors in this pixel
@@ -461,6 +471,7 @@ void SmoothNeighbours::exec() {
   CallOnExit resetNeighboursOnExit([this]() {
     m_neighbours.clear();
     m_neighbours.shrink_to_fit();
+    m_centralWorkspaceIndices.clear();
   });
 
   // Run the appropriate method depending on the type of the instrument
@@ -570,6 +581,11 @@ void SmoothNeighbours::setupNewInstrument(MatrixWorkspace &outWS) const {
   for (int outWIi = 0; outWIi < int(numberOfSpectra); outWIi++) {
     auto &outSpec = outWS.getSpectrum(outWIi);
 
+    if (!m_centralWorkspaceIndices.empty()) {
+      outSpec.setDetectorIDs(m_inWS->getSpectrum(m_centralWorkspaceIndices[outWIi]).getDetectorIDs());
+      continue;
+    }
+
     // Reset detectors
     outSpec.clearDetectorIDs();
 
@@ -614,10 +630,13 @@ void SmoothNeighbours::spreadPixels(const MatrixWorkspace_sptr &outWS) {
   // Go through all the output workspace
   const size_t numberOfSpectra2 = outWS->getNumberHistograms();
   for (int outWIi = 0; outWIi < int(numberOfSpectra2); outWIi++) {
-
-    // Which are the neighbours?
-    for (const auto &neighbor : m_neighbours[outWIi]) {
-      outws2->setHistogram(neighbor.first, outWS->histogram(outWIi));
+    if (!m_centralWorkspaceIndices.empty()) {
+      // Smoothing neighbourhoods overlap: write each result only to its centre.
+      if (!m_neighbours[outWIi].empty())
+        outws2->setHistogram(m_centralWorkspaceIndices[outWIi], outWS->histogram(outWIi));
+    } else {
+      for (const auto &neighbor : m_neighbours[outWIi])
+        outws2->setHistogram(neighbor.first, outWS->histogram(outWIi));
     }
   }
   this->setProperty("OutputWorkspace", outws2);
@@ -677,6 +696,9 @@ void SmoothNeighbours::execEvent(Mantid::DataObjects::EventWorkspace_sptr &ws) {
       // Add it
       outEL += tmpEL;
     }
+
+    if (!m_centralWorkspaceIndices.empty())
+      outEL.setDetectorIDs(ws->getSpectrum(m_centralWorkspaceIndices[outWIi]).getDetectorIDs());
 
     m_progress->report("Summing");
     PARALLEL_END_INTERRUPT_REGION
