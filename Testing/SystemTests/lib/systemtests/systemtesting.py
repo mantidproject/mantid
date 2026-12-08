@@ -14,7 +14,6 @@ import os
 from contextlib import redirect_stdout, suppress
 from io import StringIO
 from pathlib import Path
-from typing import List
 
 if os.environ.get("MANTID_FRAMEWORK_CONDA_SYSTEMTEST"):
     # conda build of mantid-framework sometimes require importing matplotlib before mantid
@@ -928,7 +927,7 @@ class TestManager(object):
 
         self._tests = list_of_tests
 
-    def _get_sub_dirs(self, parent_dir: str) -> List[Path]:
+    def _get_sub_dirs(self, parent_dir: str) -> list[Path]:
         parent = Path(self._config.testDir) / parent_dir
         found = []
         for sub_dir in parent.glob("**"):
@@ -1272,13 +1271,9 @@ class MantidFrameworkConfig:
     def __getDataDirsAsString(self):
         return self._dataDirs
 
-    def __moveFile(self, src, dst):
+    def _move_if_exists(self, src, dst):
         with suppress(FileNotFoundError):
             Path(src).replace(dst)
-
-    def __copyFile(self, src, dst):
-        with suppress(FileNotFoundError):
-            shutil.copyfile(src, dst)
 
     saveDir = property(lambda self: self.__saveDir)
     testDir = property(lambda self: self.__testDir)
@@ -1289,7 +1284,7 @@ class MantidFrameworkConfig:
         self.__userPropsFile = config.getUserFilename()
         self.__userPropsFileBackup = self.__userPropsFile + ".bak"
         self.__userPropsFileSystest = self.__userPropsFile + ".systest"
-        self.__moveFile(self.__userPropsFile, self.__userPropsFileBackup)
+        self._move_if_exists(self.__userPropsFile, self.__userPropsFileBackup)
 
         # Make sure we only save these keys here
         config.reset()
@@ -1336,8 +1331,8 @@ class MantidFrameworkConfig:
         config.saveConfig(self.__userPropsFile)
 
     def restoreconfig(self):
-        self.__moveFile(self.__userPropsFile, self.__userPropsFileSystest)
-        self.__moveFile(self.__userPropsFileBackup, self.__userPropsFile)
+        self._move_if_exists(self.__userPropsFile, self.__userPropsFileSystest)
+        self._move_if_exists(self.__userPropsFileBackup, self.__userPropsFile)
 
 def exit_code_to_str(exit_code):
     if exit_code < 0:
