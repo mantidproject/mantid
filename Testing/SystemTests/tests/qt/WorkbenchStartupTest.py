@@ -5,6 +5,7 @@
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 # SPDX - License - Identifier: GPL - 3.0 +
 import os
+import psutil
 import subprocess
 import systemtesting
 
@@ -14,10 +15,26 @@ TEST_MESSAGE = "Hello Mantid!"
 SUBPROCESS_TIMEOUT_SECS = 300
 
 
+def kill_process_tree(process):
+    # The launcher starts Workbench in a child process, which shares the output pipes, so kill that too
+    for child in psutil.Process(process.pid).children(recursive=True):
+        child.kill()
+    process.kill()
+
+
 def start_and_wait_for_completion(args_list):
     process = subprocess.Popen(args_list, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    exitcode = process.wait(timeout=SUBPROCESS_TIMEOUT_SECS)
-    return exitcode, process.stderr.read().decode()
+    try:
+        # communicate() reads the output while waiting, so a full pipe cannot block Workbench
+        stdout, stderr = process.communicate(timeout=SUBPROCESS_TIMEOUT_SECS)
+    except subprocess.TimeoutExpired:
+        kill_process_tree(process)
+        stdout, stderr = process.communicate()
+        raise AssertionError(
+            f"Workbench did not exit within {SUBPROCESS_TIMEOUT_SECS} seconds.\n"
+            f"stdout:\n{stdout.decode(errors='replace')}\nstderr:\n{stderr.decode(errors='replace')}"
+        )
+    return process.returncode, stderr.decode(errors="replace")
 
 
 def write_test_script(test_script, test_file):
@@ -47,7 +64,8 @@ class WorkbenchStartupTest(systemtesting.MantidSystemTest):
         write_test_script(self._test_script, self._test_file)
 
     def runTest(self):
-        arg_list = ["python", "-m", "workbench", "--execute", self._test_script, "--quit"]
+        # Without --no-error-reporter, a crash opens the error reporter dialog, which waits for a user until the timeout
+        arg_list = ["python", "-m", "workbench", "--execute", self._test_script, "--quit", "--no-error-reporter"]
 
         exitcode, stderr = start_and_wait_for_completion(arg_list)
         # Check for no warnings or errors on startup
@@ -58,7 +76,7 @@ class WorkbenchStartupTest(systemtesting.MantidSystemTest):
             self.assertEqual(TEST_MESSAGE, file.readline())
         remove_file(self._test_file)
         # Was the process successful
-        self.assertEqual(0, exitcode)
+        self.assertEqual(0, exitcode, f"Workbench exited with {exitcode}, stderr:\n{stderr}")
 
     def cleanup(self):
         remove_file(self._test_script)
