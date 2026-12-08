@@ -131,7 +131,7 @@ def _is_grouping_file_applicable(instrument: str, grouping_path: str) -> bool:
     try:
         ws = CreateSimulationWorkspace(Instrument=instrument, BinParams="0,1,2", StoreInADS=False)
         grouped = GroupDetectors(InputWorkspace=ws, MapFile=grouping_path, StoreInADS=False)
-    except (RuntimeError, ValueError):
+    except RuntimeError, ValueError:
         return False
     spec_info = grouped.spectrumInfo()
     n_hist = grouped.getNumberHistograms()

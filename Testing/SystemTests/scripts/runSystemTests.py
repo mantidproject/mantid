@@ -141,7 +141,7 @@ def main():
     # Set the Qt version to use during the system tests
     os.environ["QT_API"] = options.qt_api
 
-    with tempfile.TemporaryDirectory() as qsettings_dir:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as qsettings_dir:
         os.environ["MANTID_QSETTINGS_DIR"] = qsettings_dir
         _run_system_tests(options)
 

@@ -268,7 +268,7 @@ class StitcherWidget(BaseWidget):
             data_object = DataSet(file_in)
             try:
                 data_object.load(True)
-            except (AttributeError, ImportError, NameError, TypeError, ValueError, Warning):
+            except AttributeError, ImportError, NameError, TypeError, ValueError, Warning:
                 data_object = None
                 util.set_valid(dataset_control.lineEdit(), False)
                 QMessageBox.warning(
@@ -327,7 +327,7 @@ class StitcherWidget(BaseWidget):
             self._high_q_data = DataSet(file_in)
             try:
                 self._high_q_data.load(True)
-            except (AttributeError, ImportError, NameError, TypeError, ValueError, Warning):
+            except AttributeError, ImportError, NameError, TypeError, ValueError, Warning:
                 self._high_q_data = None
                 util.set_valid(self._content.high_q_combo.lineEdit(), False)
                 QMessageBox.warning(

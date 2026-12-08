@@ -118,7 +118,7 @@ class SessionServer:
         return args
 
     @staticmethod
-    def _parse_file_args(server: "SessionServer", args: argparse.Namespace) -> None:
+    def _parse_file_args(server: SessionServer, args: argparse.Namespace) -> None:
         """
         Initialize `server._glob` and `server._sessions` from CLI args.
 
@@ -312,7 +312,7 @@ class SessionServer:
             try:
                 if os.getpgid(proc.pid) == pgid and proc.pid != pid:
                     os.kill(proc.pid, signum)
-            except (psutil.NoSuchProcess, PermissionError):
+            except psutil.NoSuchProcess, PermissionError:
                 continue
 
         # shutdown the server
@@ -363,8 +363,8 @@ class SessionHandler(socketserver.BaseRequestHandler):
             _logger.error(str(e))
             try:
                 self.request.close()
-            finally:
-                return
+            except Exception:
+                pass
 
 
 class SessionTCPServer(SessionServer, socketserver.ForkingMixIn, socketserver.TCPServer):

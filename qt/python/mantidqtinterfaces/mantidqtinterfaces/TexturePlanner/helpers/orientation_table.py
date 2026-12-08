@@ -32,7 +32,7 @@ class Orientation:
     pf_points: np.ndarray | None = None
     transmission: np.ndarray | None = None
 
-    def copy(self) -> "Orientation":
+    def copy(self) -> Orientation:
         return Orientation(
             gonio_strings=list(self.gonio_strings),
             gRs=list(self.gRs),

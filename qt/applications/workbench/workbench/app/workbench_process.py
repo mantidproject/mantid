@@ -91,16 +91,9 @@ def initialize():
     """Perform an initialization of the application instance.
 
         - Patches sys.exit so that it does nothing.
-        - Uses WindowsSelectorEventLoop required by Tornado
 
     :return: A reference to the existing application instance
     """
-    if mtd_env.is_windows():
-        # Tornado requires WindowsSelectorEventLoop
-        # https://www.tornadoweb.org/en/stable/#installation
-        import asyncio
-
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     if mtd_env.is_mac():
         qtutils.force_layer_backing_BigSur()
 

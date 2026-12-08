@@ -72,7 +72,7 @@ class MaskAngleTest(unittest.TestCase):
         try:
             MaskAngle(w1, 10, 20)
             self.fail("Should not have got here. Should throw because no instrument.")
-        except (RuntimeError, ValueError):
+        except RuntimeError, ValueError:
             pass
         finally:
             DeleteWorkspace(w1)
@@ -88,7 +88,7 @@ class MaskAngleTest(unittest.TestCase):
         try:
             MaskAngle(group, 10, 20)
             self.fail("Should not have gotten here. Should throw because no instrument.")
-        except (RuntimeError, ValueError, TypeError):
+        except RuntimeError, ValueError, TypeError:
             pass
         finally:
             DeleteWorkspace(group)

@@ -1,6 +1,6 @@
 # Mantid Copilot Instructions
 
-Mantid is a C++22 / Python 3.13 framework for processing materials-science data (neutron scattering, muon spectroscopy). It has a Qt6 GUI frontend called Workbench. Build system is CMake + Ninja; dependencies are managed via Conda/Pixi.
+Mantid is a C++22 / Python 3.14 framework for processing materials-science data (neutron scattering, muon spectroscopy). It has a Qt6 GUI frontend called Workbench. Build system is CMake + Ninja; dependencies are managed via Conda/Pixi.
 
 ## Environment setup
 
