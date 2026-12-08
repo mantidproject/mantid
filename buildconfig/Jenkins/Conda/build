@@ -23,6 +23,7 @@ ENABLE_UNIT_TESTS=$6
 ENABLE_SYSTEM_TESTS=$7
 ENABLE_DOC_TESTS=$8
 EXTRA_CMAKE_FLAGS=${9}
+BUILD_DIR=$WORKSPACE/build
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA_MIRROR="$("${SCRIPT_DIR}/../data_mirrors")"
 
@@ -113,9 +114,11 @@ fi
 # Build docs
 if [[ $ENABLE_DOCS == true ]]; then
     # Remove doctrees directory so it forces a full reparse. It seems that
-    # without this newly added doctests are not executed
+    # without this newly added doctests are not executed.
+    # Keep the intersphinx inventories that sphinx caches there, so a failure
+    # to download one does not fail the build when a cached copy exists.
     if [ -d $BUILD_DIR/docs/doctrees ]; then
-        rm -fr $BUILD_DIR/docs/doctrees/*
+        find $BUILD_DIR/docs/doctrees -mindepth 1 -maxdepth 1 ! -name __intersphinx_cache__ -exec rm -fr {} +
     fi
     cmake --build . --target docs-html $BUILD_OPTIONS
 fi
