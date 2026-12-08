@@ -1024,7 +1024,8 @@ public:
   }
 
   void test_indirect_neutronic_positions_removes_detectors_without_a_neutronic_tag() {
-    auto const instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions");
+    std::shared_ptr<const Instrument> instrument;
+    TS_ASSERT_THROWS_NOTHING(instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions"));
 
     // Detector 2 has no <neutronic> tag, so it is dropped from the neutronic instrument
     TS_ASSERT_EQUALS(1, instrument->getNumberDetectors());
@@ -1033,7 +1034,8 @@ public:
   }
 
   void test_indirect_neutronic_positions_mixed_keeps_detectors_without_a_neutronic_tag() {
-    auto const instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions-mixed");
+    std::shared_ptr<const Instrument> instrument;
+    TS_ASSERT_THROWS_NOTHING(instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions-mixed"));
 
     TS_ASSERT_EQUALS(2, instrument->getNumberDetectors());
 
@@ -1044,7 +1046,8 @@ public:
   }
 
   void test_indirect_neutronic_positions_mixed_retains_the_physical_instrument() {
-    auto const instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions-mixed");
+    std::shared_ptr<const Instrument> instrument;
+    TS_ASSERT_THROWS_NOTHING(instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions-mixed"));
 
     auto const physical = instrument->getPhysicalInstrument();
     TS_ASSERT(physical);
@@ -1053,12 +1056,54 @@ public:
     TS_ASSERT_EQUALS(V3D(0.0, 0.0, 3.0), physical->getDetector(2)->getPos());
   }
 
+  void test_component_links_to_detectors_neutronic_mode_removes_are_ignored() {
+    // Detector 2 has no <neutronic> tag, so it is removed; the legacy parser linked it before removing it
+    std::string const links = "<component-link id=\"1\"><parameter name=\"kept\"><value val=\"1.0\"/></parameter>"
+                              "</component-link>"
+                              "<component-link id=\"2\"><parameter name=\"removed\"><value val=\"2.0\"/>"
+                              "</parameter></component-link>";
+    std::shared_ptr<const Instrument> instrument;
+    TS_ASSERT_THROWS_NOTHING(instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions", links));
+    TS_ASSERT_EQUALS(1, instrument->getNumberDetectors());
+    TS_ASSERT_EQUALS(1, instrument->getLogfileCache().size());
+  }
+
+  void test_the_physical_instrument_has_the_validity_range_and_default_view() {
+    std::shared_ptr<const Instrument> instrument;
+    TS_ASSERT_THROWS_NOTHING(instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions"));
+    auto const physical = instrument->getPhysicalInstrument();
+    TS_ASSERT_EQUALS(physical->getValidFromDate(), instrument->getValidFromDate());
+    TS_ASSERT_EQUALS(physical->getValidToDate(), instrument->getValidToDate());
+    TS_ASSERT_EQUALS(physical->getDefaultView(), instrument->getDefaultView());
+    TS_ASSERT_EQUALS(physical->getDefaultAxis(), instrument->getDefaultAxis());
+  }
+
+  void test_a_valid_from_date_before_1900_is_rejected() {
+    TS_ASSERT_THROWS(parseNeutronicPositionsIDF("indirect-neutronic-positions", "", "1800-01-31 23:59:59"),
+                     Exception::InstrumentDefinitionError const &);
+  }
+
+  void test_only_the_first_source_and_sample_need_a_name() {
+    // As in the legacy instrument, a second source or sample is ignored with a warning, even without a name
+    std::string const second = "<component type=\"moderator\"><location z=\"-20.0\" name=\"\"/></component>"
+                               "<component type=\"sample-position\"><location z=\"0.5\" name=\"\"/></component>";
+    std::shared_ptr<const Instrument> instrument;
+    TS_ASSERT_THROWS_NOTHING(instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions", second));
+    TS_ASSERT_EQUALS(instrument->getSource()->getName(), "moderator");
+    TS_ASSERT_EQUALS(instrument->getSample()->getName(), "sample-position");
+  }
+
 private:
   /// Parses a two detector IDF under the given neutronic positions default. Detector 1 carries a
   /// <neutronic> tag moving it from z=1 to z=2; detector 2 has none and sits at z=3.
-  std::shared_ptr<const Instrument> parseNeutronicPositionsIDF(std::string const &defaultsTag) {
+  /// Further elements, such as component links, can be added at the end, and the valid-from date changed.
+  std::shared_ptr<const Instrument> parseNeutronicPositionsIDF(std::string const &defaultsTag,
+                                                               std::string const &extraElements = "",
+                                                               std::string const &validFrom = "1900-01-31 23:59:59") {
     std::string const contents = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                                 "<instrument name=\"NeutronicPositionsTest\" valid-from=\"1900-01-31 23:59:59\" "
+                                 "<instrument name=\"NeutronicPositionsTest\" valid-from=\"" +
+                                 validFrom +
+                                 "\" "
                                  "valid-to=\"2100-01-31 23:59:59\" last-modified=\"2026-09-03 11:00:00\">"
                                  "<defaults><" +
                                  defaultsTag +
@@ -1086,16 +1131,14 @@ private:
                                  "    <height val=\"0.03\" />"
                                  "  </cylinder>"
                                  "</type>"
-                                 "<idlist idname=\"dets\"><id start=\"1\" end=\"2\" /></idlist>"
-                                 "</instrument>";
+                                 "<idlist idname=\"dets\"><id start=\"1\" end=\"2\" /></idlist>" +
+                                 extraElements + "</instrument>";
 
     std::string const filename = "NeutronicPositionsTest_Definition.xml";
     ScopedFile idfFile = createIDFFileObject(filename, contents);
 
     InstrumentDefinitionParser parser(filename, "NeutronicPositionsTest", contents);
-    std::shared_ptr<const Instrument> instrument;
-    TS_ASSERT_THROWS_NOTHING(instrument = parser.parseXML(nullptr));
-    return instrument;
+    return parser.parseXML(nullptr);
   }
 };
 

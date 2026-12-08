@@ -196,20 +196,11 @@ void LoadInstrument::exec() {
         // Really create the instrument
         Progress prog(this, 0.0, 1.0, 100);
         {
+          // The parser builds ComponentInfo and DetectorInfo first and caches them with the tree, so every workspace
+          // given this instrument shares them. Walking the tree again would replace them.
           const auto timerStart = std::chrono::high_resolution_clock::now();
           instrument = parser.parseXML(&prog);
           addTimer("parseXML", timerStart, std::chrono::high_resolution_clock::now());
-        }
-        {
-          // Parse the instrument tree (internally create ComponentInfo and
-          // DetectorInfo). This is an optimization that avoids duplicate parsing
-          // of the instrument tree when loading multiple workspaces with the same
-          // instrument. As a consequence less time is spent and less memory is
-          // used. Note that this is only possible since the tree in `instrument`
-          // will not be modified once we add it to the IDS.
-          const auto timerStart = std::chrono::high_resolution_clock::now();
-          instrument->parseTreeAndCacheBeamline();
-          addTimer("parseTreeAndCacheBeamline", timerStart, std::chrono::high_resolution_clock::now());
         }
       } else {
         Instrument_const_sptr ins =

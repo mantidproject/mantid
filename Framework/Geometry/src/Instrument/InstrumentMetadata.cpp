@@ -5,8 +5,10 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
+
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include <utility>
 
 #include <stdexcept>
 
@@ -57,5 +59,17 @@ void InstrumentMetadata::setXmlText(const std::string &xmlText) { m_xmlText = xm
 void InstrumentMetadata::setDefaultView(const std::string &defaultView) { m_defaultView = defaultView; }
 
 void InstrumentMetadata::setDefaultViewAxis(const std::string &defaultAxis) { m_defaultAxis = defaultAxis; }
+
+void InstrumentMetadata::setValidFromDate(const Types::Core::DateAndTime &validFromDate) {
+  m_validFromDate = validFromDate;
+}
+
+void InstrumentMetadata::setValidToDate(const Types::Core::DateAndTime &validToDate) { m_validToDate = validToDate; }
+
+void InstrumentMetadata::setPhysicalInstrument(std::shared_ptr<const ComponentInfo> componentInfo,
+                                               std::shared_ptr<const DetectorInfo> detectorInfo) {
+  m_physicalComponentInfo = std::move(componentInfo);
+  m_physicalDetectorInfo = std::move(detectorInfo);
+}
 
 } // namespace Mantid::Geometry

@@ -126,7 +126,8 @@ void initializeGridBank(GridDetector &bank, ComponentInfo const &componentInfo, 
   }
 }
 
-/// Gives the components a bank made for itself their side-by-side view positions. Any mismatch between the bank's
+/// Gives the components a bank made for itself their side-by-side view positions, and any rotation the beamline
+/// gives them (as default facing does) where the bank made them unrotated. Any other mismatch between the bank's
 /// children and the beamline's is left for the pairing pass to report.
 void setBankSideBySideViewPositions(ICompAssembly const &assembly, ComponentInfo const &componentInfo,
                                     size_t const index) {
@@ -137,6 +138,11 @@ void setBankSideBySideViewPositions(ICompAssembly const &assembly, ComponentInfo
   for (size_t i = 0; i < children.size(); ++i) {
     auto const child = assembly[static_cast<int>(i)];
     setSideBySideViewPosition(*child, componentInfo, children[i]);
+    // Quat equality has a tolerance, so rounding in the relative rotation does not replace an unrotated one
+    Mantid::Kernel::Quat const rotation = componentInfo.relativeRotation(children[i]);
+    if (!(child->getRelativeRot() == rotation)) {
+      child->setRot(rotation);
+    }
     if (auto const childAssembly = std::dynamic_pointer_cast<ICompAssembly>(child)) {
       setBankSideBySideViewPositions(*childAssembly, componentInfo, children[i]);
     }
@@ -1687,8 +1693,13 @@ std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline
     instrument->setDefaultView(metadata->defaultView());
     instrument->setDefaultViewAxis(metadata->defaultAxis());
     if (metadata->hasPhysicalInstrument()) {
-      instrument->setPhysicalInstrument(
-          treeFromBeamline(metadata->physicalComponentInfo(), metadata->physicalDetectorInfo()));
+      // As the legacy parser's copy of the instrument had them
+      auto physical = treeFromBeamline(metadata->physicalComponentInfo(), metadata->physicalDetectorInfo());
+      physical->setValidFromDate(metadata->validFromDate());
+      physical->setValidToDate(metadata->validToDate());
+      physical->setDefaultView(metadata->defaultView());
+      physical->setDefaultViewAxis(metadata->defaultAxis());
+      instrument->setPhysicalInstrument(std::move(physical));
     }
   }
   // Last, since editing the tree drops the cache
