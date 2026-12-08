@@ -116,10 +116,12 @@ public:
     checkPosition(det1, 0.532001, 0.167548, -0.167546);
     checkRotation(det1, 0.707107, 0., -0.707107, 0.);
 
+    // bank10 is not moved by the DetCal files, so it stays where its parent puts it. Without the det_lin2 and det_arc2
+    // logs these are taken as 0, which places the parent 0.5 m along the beam and turned 180 degrees about y.
     IComponent_const_sptr det10 = ins->getComponentByName("bank10");
     TS_ASSERT(det10 != nullptr);
-    checkPosition(det10, 0.167548, 0.167548, 0.);
-    checkRotation(det10, 1., 0., 0., 0.);
+    checkPosition(det10, -0.167548, 0.167548, 0.5);
+    checkRotation(det10, 0., 0., 1., 0.);
   }
 
   void testSNAP() {
