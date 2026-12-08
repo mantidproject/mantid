@@ -118,11 +118,7 @@ epub_uid = "Mantid Reference: " + version
 # fail. Listing the default location twice retries it once, so a single network failure does not fail the build.
 _INVENTORY_WITH_RETRY = (None, None)
 intersphinx_mapping = {
-    "h5py": ("https://docs.h5py.org/en/stable/", _INVENTORY_WITH_RETRY),
-    "matplotlib": ("https://matplotlib.org/stable/", _INVENTORY_WITH_RETRY),
-    "numpy": ("https://numpy.org/doc/stable/", _INVENTORY_WITH_RETRY),
     "python": ("https://docs.python.org/3/", _INVENTORY_WITH_RETRY),
-    "SciPy": ("https://docs.scipy.org/doc/scipy/", _INVENTORY_WITH_RETRY),
     "mantid": ("https://docs.mantidproject.org/nightly/", _INVENTORY_WITH_RETRY),
 }
 # Seconds to wait for each inventory download. Without it a stalled connection waits for the operating system timeout.
