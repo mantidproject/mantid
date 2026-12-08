@@ -203,6 +203,9 @@
        <property name="text">
         <string>Apply ROIs to Experiment Settings</string>
        </property>
+       <property name="enabled">
+        <bool>false</bool>
+       </property>
       </widget>
      </item>
      <item>
