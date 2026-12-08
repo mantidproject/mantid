@@ -11,7 +11,7 @@ from mantid.kernel import logger
 from mantid.simpleapi import CreateSingleValuedWorkspace, Divide, LoadEventNexus, LiquidsReflectometryReduction, LRPrimaryFraction
 
 
-class LRPrimaryFractionTest(systemtesting.MantidSystemTest):
+class LRPrimaryFractionTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     scaling_factor = None
 
     def runTest(self):
@@ -29,7 +29,7 @@ class LRPrimaryFractionTest(systemtesting.MantidSystemTest):
         return True
 
 
-class LRPrimaryFractionWithRangeTest(systemtesting.MantidSystemTest):
+class LRPrimaryFractionWithRangeTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     scaling_factor = None
 
     def runTest(self):
@@ -47,7 +47,7 @@ class LRPrimaryFractionWithRangeTest(systemtesting.MantidSystemTest):
         return True
 
 
-class ApplyToReducedDataTest(systemtesting.MantidSystemTest):
+class ApplyToReducedDataTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def runTest(self):
         # TODO: The reduction algorithm should not require an absolute path
         scaling_factor_file = FileFinder.getFullPath("directBeamDatabaseFall2014_IPTS_11601_2.cfg")

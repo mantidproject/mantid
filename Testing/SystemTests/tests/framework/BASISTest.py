@@ -528,7 +528,7 @@ class BASISReductionOutputSEnergyASCIITest(systemtesting.MantidSystemTest, Prepp
         return "BSS_122089_divided_Xqw_e", "BASIS_122089_divided_Xqw_e.dat"
 
 
-class CrystalDiffractionTest(systemtesting.MantidSystemTest, PreppingMixin):
+class CrystalDiffractionTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest, PreppingMixin):
     r"""Reduction for a scan of runs probing different orientations of a
     crystal."""
 

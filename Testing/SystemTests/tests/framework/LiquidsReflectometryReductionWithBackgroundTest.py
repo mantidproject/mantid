@@ -10,7 +10,7 @@ from mantid.api import FileFinder
 from mantid.simpleapi import LiquidsReflectometryReduction
 
 
-class LiquidsReflectometryReductionWithBackgroundPreciseTest(systemtesting.MantidSystemTest):
+class LiquidsReflectometryReductionWithBackgroundPreciseTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     """
     This test checks that the new liquids reflectometer reduction code
     always produces the same results.
@@ -56,7 +56,7 @@ class LiquidsReflectometryReductionWithBackgroundPreciseTest(systemtesting.Manti
         return "reflectivity_precise_119816", "LiquidsReflectometryReductionTestWithBackground.nxs"
 
 
-class NoNormalizationTest(systemtesting.MantidSystemTest):
+class NoNormalizationTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def runTest(self):
         # TODO: The reduction algorithm should not require an absolute path
         scaling_factor_file = FileFinder.getFullPath("directBeamDatabaseFall2014_IPTS_11601_2.cfg")
@@ -97,7 +97,7 @@ class NoNormalizationTest(systemtesting.MantidSystemTest):
         return "reflectivity_119816", "REFL_NoNormalizationTest.nxs"
 
 
-class TOFRangeOFFTest(systemtesting.MantidSystemTest):
+class TOFRangeOFFTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def runTest(self):
         # TODO: The reduction algorithm should not require an absolute path
         scaling_factor_file = FileFinder.getFullPath("directBeamDatabaseFall2014_IPTS_11601_2.cfg")
@@ -139,7 +139,7 @@ class TOFRangeOFFTest(systemtesting.MantidSystemTest):
         return "reflectivity_119816", "TOFRangeOFFTest.nxs"
 
 
-class NoBackgroundTest(systemtesting.MantidSystemTest):
+class NoBackgroundTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def runTest(self):
         # TODO: The reduction algorithm should not require an absolute path
         scaling_factor_file = FileFinder.getFullPath("directBeamDatabaseFall2014_IPTS_11601_2.cfg")
@@ -181,7 +181,7 @@ class NoBackgroundTest(systemtesting.MantidSystemTest):
         return "reflectivity_119816", "REFL_NoBackgroundTest.nxs"
 
 
-class TOFMismatchTest(systemtesting.MantidSystemTest):
+class TOFMismatchTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     correct_exception_caught = False
 
     def runTest(self):
@@ -229,7 +229,7 @@ class TOFMismatchTest(systemtesting.MantidSystemTest):
         return self.correct_exception_caught
 
 
-class BadDataTOFRangeTest(systemtesting.MantidSystemTest):
+class BadDataTOFRangeTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     correct_exception_caught = False
 
     def runTest(self):
@@ -277,7 +277,7 @@ class BadDataTOFRangeTest(systemtesting.MantidSystemTest):
         return self.correct_exception_caught
 
 
-class BadPeakSelectionTest(systemtesting.MantidSystemTest):
+class BadPeakSelectionTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     correct_exception_caught = False
 
     def runTest(self):
