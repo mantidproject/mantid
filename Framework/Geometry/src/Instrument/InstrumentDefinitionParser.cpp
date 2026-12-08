@@ -2331,7 +2331,7 @@ void InstrumentDefinitionParser::readParameters(
         } catch (std::logic_error &) { // invalid_argument or out_of_range; parsed stays 0
         }
         if (parsed == 0 || parsed != defaultStr.size())
-          throw Kernel::Exception::InstrumentDefinitionError("XML element with name or type = " + comp->getName() +
+          throw Kernel::Exception::InstrumentDefinitionError("XML element with name or type = " + componentName +
                                                                  " contains <logfile> element whose default (" +
                                                                  defaultStr + ") is not a number.",
                                                              filename);
