@@ -67,6 +67,7 @@ public:
   // PreviewViewSubscriber overrides
   void notifyLoadWorkspaceRequested() override;
   void notifyGroupMemberSelectionChanged() override;
+  void notifySliceSelectionChanged() override;
   void notifyUpdateAngle() override;
 
   void notifyInstViewZoomRequested() override;
