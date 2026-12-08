@@ -773,7 +773,10 @@ class DirectPropertyManagerTest(unittest.TestCase):
 
         allEi = PropertyManager.incident_energy.getAllEiList()
 
-        np.testing.assert_allclose([allEi[0], allEi[1]], [8.8, 15.8], rtol=2e-2)
+        # The two "monitors" here are neighbouring detector pixels, so the refined Ei is very
+        # sensitive to small changes in the fitted peak times (see GetAllEi docs). These values
+        # changed when ExtractSpectra started cropping single spectra from ragged workspaces (#42727).
+        np.testing.assert_allclose([allEi[0], allEi[1]], [7.99, 14.55], rtol=2e-2)
 
     def test_ignore_complex_defailts_changes_fom_instrument(self):
         ws = CreateSampleWorkspace(NumBanks=1, BankPixelWidth=4, NumEvents=10)

@@ -14,6 +14,8 @@
 #include "MantidKernel/Logger.h"
 #include "MantidKernel/Matrix.h"
 #include <algorithm>
+#include <iterator>
+#include <numeric>
 #include <ostream>
 #include <stdexcept>
 #include <utility>
@@ -325,8 +327,30 @@ std::shared_ptr<IObject> ObjCompAssembly::createOutline() {
   if (m_group.empty()) {
     throw Kernel::Exception::InstrumentDefinitionError("Empty ObjCompAssembly");
   }
+  std::vector<V3D> relativePositions;
+  relativePositions.reserve(m_group.size());
+  std::ranges::transform(m_group, std::back_inserter(relativePositions),
+                         [](ObjComponent const *const child) { return child->getRelativePos(); });
+  auto outline = createOutline(relativePositions, m_group.front()->shape());
+  if (outline) {
+    setOutline(outline);
+  }
+  return outline;
+}
 
-  if (nelements() < 2) {
+/** The outline of an assembly of components at the given positions relative to the assembly, the first of which has
+ * the given shape. They must lie along a straight line, and the shape must be a box or a cylinder.
+ *  @param relativePositions :: The positions of the components, relative to the assembly
+ *  @param firstShape :: The shape of the first component
+ *  @return The shape of the outline, or null if none could be made
+ */
+std::shared_ptr<IObject> ObjCompAssembly::createOutline(std::vector<V3D> const &relativePositions,
+                                                        std::shared_ptr<const IObject> const &firstShape) {
+  if (relativePositions.empty()) {
+    throw Kernel::Exception::InstrumentDefinitionError("Empty ObjCompAssembly");
+  }
+
+  if (relativePositions.size() < 2) {
     g_log.warning("Creating outline with fewer than 2 elements. The outline "
                   "displayed may be inaccurate.");
   }
@@ -336,7 +360,7 @@ std::shared_ptr<IObject> ObjCompAssembly::createOutline() {
   detail::ShapeInfo::GeometryShape otype;
   std::vector<Kernel::V3D> vectors;
   double radius, height, innerRadius;
-  std::shared_ptr<const IObject> obj = m_group.front()->shape();
+  auto const &obj = firstShape;
   if (!obj) {
     throw Kernel::Exception::InstrumentDefinitionError("Found ObjComponent without shape");
   }
@@ -354,14 +378,10 @@ std::shared_ptr<IObject> ObjCompAssembly::createOutline() {
 
   // find the 'moments of inertia' of the assembly
   double Ixx = 0, Iyy = 0, Izz = 0, Ixy = 0, Ixz = 0, Iyz = 0;
-  V3D Cmass; // 'center of mass' of the assembly
-  for (const_comp_it it = m_group.begin(); it != m_group.end(); ++it) {
-    V3D p = (**it).getRelativePos();
-    Cmass += p;
-  }
-  Cmass /= nelements();
-  for (const_comp_it it = m_group.begin(); it != m_group.end(); ++it) {
-    V3D p = (**it).getRelativePos();
+  // 'center of mass' of the assembly
+  V3D Cmass = std::accumulate(relativePositions.cbegin(), relativePositions.cend(), V3D());
+  Cmass /= static_cast<double>(relativePositions.size());
+  for (auto const &p : relativePositions) {
     double x = p.X() - Cmass.X(), x2 = x * x;
     double y = p.Y() - Cmass.Y(), y2 = y * y;
     double z = p.Z() - Cmass.Z(), z2 = z * z;
@@ -422,9 +442,9 @@ std::shared_ptr<IObject> ObjCompAssembly::createOutline() {
   // positive displacements are positive numbers and negative ones are negative
   double hxn = 0, hyn = 0, hzn = 0;
   double hxp = 0, hyp = 0, hzp = 0;
-  for (const_comp_it it = m_group.begin(); it != m_group.end(); ++it) {
+  for (auto const &relativePosition : relativePositions) {
     // displacement vector of a detector
-    V3D p = (**it).getRelativePos() - Cmass;
+    V3D p = relativePosition - Cmass;
     // its projection on the vx axis
     double h = p.scalar_prod(vx);
     if (h > hxp)
@@ -459,7 +479,7 @@ std::shared_ptr<IObject> ObjCompAssembly::createOutline() {
   // coordinates are correct
   bool firstAtBottom; // first detector is at the bottom of the outline shape
   // the bottom end is the one with the negative displacement from the centre
-  firstAtBottom = ((**m_group.begin()).getRelativePos() - Cmass).scalar_prod(vz) < 0;
+  firstAtBottom = (relativePositions.front() - Cmass).scalar_prod(vz) < 0;
 
   // form the input string for the ShapeFactory
   std::ostringstream obj_str;
@@ -541,9 +561,7 @@ std::shared_ptr<IObject> ObjCompAssembly::createOutline() {
   }
 
   if (!obj_str.str().empty()) {
-    std::shared_ptr<IObject> s = ShapeFactory().createShape(obj_str.str());
-    setOutline(s);
-    return s;
+    return ShapeFactory().createShape(obj_str.str());
   }
   return std::shared_ptr<IObject>();
 }
