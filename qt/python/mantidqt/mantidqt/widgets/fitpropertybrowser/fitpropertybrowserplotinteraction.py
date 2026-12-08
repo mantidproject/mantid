@@ -183,7 +183,7 @@ class FitPropertyBrowserPlotInteraction(QObject):
             line.remove()
             self.update_legend()
             self.canvas.draw()
-        except (KeyError, ValueError):
+        except KeyError, ValueError:
             pass
 
     def update_guess(self):
@@ -269,7 +269,7 @@ class FitPropertyBrowserPlotInteraction(QObject):
         """
         try:
             out_ws = self.evaluate_function(workspace_name, function, output_workspace_name)
-        except (ValueError, RuntimeError):
+        except ValueError, RuntimeError:
             return
 
         ax = self.get_axes()

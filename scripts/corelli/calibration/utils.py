@@ -28,7 +28,7 @@ from mantid.simpleapi import (
 try:
     from mantidqt.widgets.instrumentview.presenter import InstrumentViewPresenter
     from mantidqt.utils.qt.qappthreadcall import QAppThreadCall
-except (ImportError, ModuleNotFoundError):
+except ImportError, ModuleNotFoundError:
     InstrumentViewPresenter, QAppThreadCall = None, None
 from Calibration import tube
 from Calibration.tube_calib_fit_params import TubeCalibFitParams
@@ -163,7 +163,7 @@ def load_banks(run: Union[int, str], bank_selection: str, output_workspace: str)
     bank_names = ",".join(["bank" + b for b in bank_numbers(bank_selection)])
     try:
         LoadEventNexus(Filename=file_descriptor, OutputWorkspace=output_workspace, BankName=bank_names, LoadMonitors=False, LoadLogs=True)
-    except (RuntimeError, ValueError):
+    except RuntimeError, ValueError:
         LoadNexusProcessed(Filename=file_descriptor, OutputWorkspace=output_workspace)
     Integration(InputWorkspace=output_workspace, OutputWorkspace=output_workspace)
     return mtd[output_workspace]

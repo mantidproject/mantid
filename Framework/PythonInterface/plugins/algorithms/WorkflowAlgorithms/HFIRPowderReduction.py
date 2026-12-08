@@ -368,7 +368,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SampleChemicalFormula: {formula} from file: {run[0]}")
                 self.setProperty("SampleChemicalFormula", formula)
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SampleChemicalFormula", SetDefaultWhenProperty("SampleFilename", checkFilenameforSampleChemicalFormula))
@@ -382,7 +382,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SampleCrystalDensity: {density} from file: {run[0]}")
                 currentProp.value = density
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SampleCrystalDensity", SetDefaultWhenProperty("SampleFilename", checkFilenameforSampleCrystalDensity))
@@ -396,7 +396,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SamplePackingFraction: {fraction} from file: {run[0]}")
                 currentProp.value = fraction
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SamplePackingFraction", SetDefaultWhenProperty("SampleFilename", checkFilenameforSamplePackingFraction))
@@ -410,7 +410,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SampleDiameter: {diameter} from file: {run[0]}")
                 currentProp.value = diameter
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SampleDiameter", SetDefaultWhenProperty("SampleFilename", checkFilenameforSampleDiameter))
@@ -424,7 +424,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SampleHeight: {height} from file: {run[0]}")
                 currentProp.value = height
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SampleHeight", SetDefaultWhenProperty("SampleFilename", checkFilenameforSampleHeight))
@@ -534,7 +534,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SampleChemicalFormula: {formula} from run numbers: {runs[0]}")
                 self.setProperty("SampleChemicalFormula", formula)
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SampleChemicalFormula", SetDefaultWhenProperty("Instrument", checkRunNumbersforSampleChemicalFormula))
@@ -552,7 +552,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SampleCrystalDensity: {density} from run numbers: {runs[0]}")
                 currentProp.value = density
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SampleCrystalDensity", SetDefaultWhenProperty("Instrument", checkRunNumbersforSampleCrystalDensity))
@@ -568,7 +568,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SamplePackingFraction: {fraction} from run numbers: {runs[0]}")
                 currentProp.value = fraction
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SamplePackingFraction", SetDefaultWhenProperty("Instrument", checkRunNumbersforSamplePackingFraction))
@@ -586,7 +586,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SampleDiameter: {diameter} from run numbers: {runs[0]}")
                 currentProp.value = diameter
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SampleDiameter", SetDefaultWhenProperty("Instrument", checkRunNumbersforSampleDiameter))
@@ -602,7 +602,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 logger.information(f"Auto-populating SampleHeight: {height} from run numbers: {runs[0]}")
                 currentProp.value = height
                 return True
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 return False
 
         self.setPropertySettings("SampleHeight", SetDefaultWhenProperty("Instrument", checkRunNumbersforSampleHeight))
@@ -799,7 +799,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 with h5py.File(files[0], "r") as f:
                     if metadata_field in f:
                         reference_value = f[metadata_field][()]
-            except (OSError, KeyError):
+            except OSError, KeyError:
                 continue
 
             if reference_value is None:
@@ -816,7 +816,7 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                                     inconsistencies.append(f"{metadata_field}: file 0 has {reference_value}, file {i} has {current_value}")
                             elif reference_value != current_value:
                                 inconsistencies.append(f"{metadata_field}: file 0 has {reference_value}, file {i} has {current_value}")
-                except (OSError, KeyError):
+                except OSError, KeyError:
                     continue
 
         if inconsistencies:

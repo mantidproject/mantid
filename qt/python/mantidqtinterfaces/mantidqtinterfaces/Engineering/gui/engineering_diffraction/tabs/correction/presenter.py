@@ -219,7 +219,7 @@ class TextureCorrectionPresenter(RbScopeConsumer, InstrumentScopeConsumer, Algor
             return old_value == new_value
         try:
             old = [round(float(x), 6) for x in old_value.split(",")]
-        except (AttributeError, ValueError):
+        except AttributeError, ValueError:
             return False  # unreadable (or unset) settings are always worth overwriting
         return old == [float(x) for x in new_value.split(",")]
 

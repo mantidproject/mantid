@@ -292,7 +292,7 @@ class FullInstrumentViewModel:
         try:
             min, max = limits
             assert int(max) > int(min)
-        except (ValueError, AssertionError):
+        except ValueError, AssertionError:
             return
         self._counts_limits = limits
 
@@ -331,7 +331,7 @@ class FullInstrumentViewModel:
         try:
             min, max = limits
             assert float(max) >= float(min)
-        except (ValueError, AssertionError):
+        except ValueError, AssertionError:
             return
         self._integration_limits = limits
         # Update the counts

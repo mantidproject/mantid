@@ -229,7 +229,7 @@ class Packet:
         _event_types_cache = nonmember(None)
 
         @classmethod
-        def EVENT_TYPES(cls) -> frozenset["Packet.Type"]:
+        def EVENT_TYPES(cls) -> frozenset[Packet.Type]:
             """
             Consolidate packet types which include event data.
             """
@@ -247,7 +247,7 @@ class Packet:
             return cls._event_types_cache
 
         @classmethod
-        def is_event_type(cls, t: "Packet.Type") -> bool:
+        def is_event_type(cls, t: Packet.Type) -> bool:
             return t in cls.EVENT_TYPES()
 
     def __init__(self, header: bytes, payload: bytes = b"", source: str | None = None):
@@ -297,7 +297,7 @@ class Packet:
         return self._size
 
     @property
-    def packet_type(self) -> "Packet.Type":
+    def packet_type(self) -> Packet.Type:
         return self._packet_type
 
     @property
@@ -329,11 +329,11 @@ class Packet:
         return header
 
     @classmethod
-    def to_file(cls, dest: BinaryIO, packet: "Packet"):
+    def to_file(cls, dest: BinaryIO, packet: Packet):
         dest.write(packet.header + packet.payload)
 
     @classmethod
-    def from_file(cls, src: BinaryIO, source: str = None) -> "Packet":
+    def from_file(cls, src: BinaryIO, source: str = None) -> Packet:
         """Read a single packet from a file object."""
         header = src.read(cls.HEADER_BYTES)
         if not header:
@@ -353,11 +353,11 @@ class Packet:
         return cls(header=header, payload=payload, source=source)
 
     @classmethod
-    def to_socket(cls, dest: socket.socket, packet: "Packet"):
+    def to_socket(cls, dest: socket.socket, packet: Packet):
         cls._send_all(dest, packet.header + packet.payload)
 
     @classmethod
-    def from_socket(cls, src: socket.socket) -> "Packet":
+    def from_socket(cls, src: socket.socket) -> Packet:
         # Read the header:
         header = cls._recv_exact(src, cls.HEADER_BYTES)
         payload_len = struct.unpack("<I", header[0:4])[0]
@@ -586,7 +586,7 @@ class _PacketFileSummary:
     )
 
     @classmethod
-    def sorted_for_playback(cls, summaries: list["_PacketFileSummary"]) -> list["_PacketFileSummary"]:
+    def sorted_for_playback(cls, summaries: list[_PacketFileSummary]) -> list[_PacketFileSummary]:
         """
         Suggested playback ordering.
 
@@ -600,7 +600,7 @@ class _PacketFileSummary:
         - Tertiary key: filename (for tie-breaking)
         """
 
-        def sort_key(s: "_PacketFileSummary") -> tuple:
+        def sort_key(s: _PacketFileSummary) -> tuple:
             # Primary: unified timestamp
             ts = s.sort_ts
 

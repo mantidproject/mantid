@@ -23,7 +23,7 @@ else:
     try:
         # the presenter is not a widget, so visibility is queried on its view
         visible = TexturePlanner.view.isVisible()
-    except (RuntimeError, AttributeError):
+    except RuntimeError, AttributeError:
         # when the window is closed, the python object can linger while the underlying Qt object has
         # been deleted. In this case, we create a new one from scratch
         visible = False

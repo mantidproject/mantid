@@ -1515,7 +1515,7 @@ class SANSDataProcessorGui(QMainWindow, Ui_SansDataProcessorWindow):
         fit_type_as_string = self.fit_sample_fit_type_combo_box.currentText()
         try:
             return FitType(fit_type_as_string)
-        except (RuntimeError, ValueError):
+        except RuntimeError, ValueError:
             return
 
     @transmission_sample_fit_type.setter
@@ -1530,7 +1530,7 @@ class SANSDataProcessorGui(QMainWindow, Ui_SansDataProcessorWindow):
         fit_type_as_string = self.fit_can_fit_type_combo_box.currentText()
         try:
             return FitType(fit_type_as_string)
-        except (RuntimeError, ValueError):
+        except RuntimeError, ValueError:
             return None
 
     @transmission_can_fit_type.setter

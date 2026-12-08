@@ -85,8 +85,8 @@ class BayesQuasi2(QuickBayesTemplate):
 
     def make_results(
         self,
-        results: Dict["str", ndarray],
-        results_errors: Dict["str", ndarray],
+        results: Dict[str, ndarray],
+        results_errors: Dict[str, ndarray],
         x_data: ndarray,
         x_unit: str,
         max_features: int,
