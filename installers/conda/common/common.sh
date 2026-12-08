@@ -20,12 +20,13 @@ function trim_conda() {
   cp "$bundle_conda_prefix"/bin_tmp/python* "$bundle_conda_prefix"/bin/
   cp "$bundle_conda_prefix"/bin_tmp/Mantid.properties "$bundle_conda_prefix"/bin/
   cp "$bundle_conda_prefix"/bin_tmp/mantid-scripts.pth "$bundle_conda_prefix"/bin/
-  cp "$bundle_conda_prefix"/bin_tmp/workbench "$bundle_conda_prefix"/bin/
-  if [ -f "$bundle_conda_prefix"/bin_tmp/launch_mantidworkbench.standalone ]; then
-    # Keep handwritten startup script used on Linux so that we use jemalloc
+  # Pick the launcher by platform: the noarch mantidworkbench package ships the Linux launcher everywhere
+  if [ "$(uname)" = "Linux" ]; then
+    # Preloads tbbmalloc
     cp "$bundle_conda_prefix"/bin_tmp/launch_mantidworkbench.standalone "$bundle_conda_prefix"/bin/mantidworkbench
-    # We don't use this workbench script in the Linux standalone, so remove it to avoid confusion
-    rm "$bundle_conda_prefix"/bin/workbench
+  else
+    # Run by the macOS BundleExecutable
+    cp "$bundle_conda_prefix"/bin_tmp/workbench "$bundle_conda_prefix"/bin/
   fi
 
   # Removals
