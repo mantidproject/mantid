@@ -76,6 +76,9 @@ public:
   /// A structured bank. Its pixels are added under it as for any assembly: nX columns, each of nY detectors.
   Node addStructuredBank(Node const parent, std::string name, Kernel::V3D const &position, Kernel::Quat const &rotation,
                          Beamline::StructuredGridComponent structuredGrid);
+  /// Adds to a structured bank the pixels StructuredDetector::initialize makes from its grid: columns and hexahedral
+  /// pixels named, placed and numbered as StructuredDetector does.
+  void addStructuredPixels(Node const bank);
   /// A component without a shape, which has no children.
   Node addComponent(Node const parent, std::string name, Kernel::V3D const &position = Kernel::V3D(),
                     Kernel::Quat const &rotation = Kernel::Quat());
@@ -86,13 +89,13 @@ public:
   Node addDetector(Node const parent, std::string name, detid_t const id, Kernel::V3D const &position,
                    Kernel::Quat const &rotation, std::shared_ptr<const IObject> shape, bool const isMonitor = false);
 
-  /// The source. As in the legacy instrument, only the first source set is kept; later ones are warned about.
   /// A copy of the component at `index` of an existing beamline, and of everything under it, added under `parent`.
   /// Each copied component keeps its position, rotation and side-by-side view position relative to its own parent,
   /// as a cloned legacy component does. Returns the copy.
   Node addCopy(Node const parent, ComponentInfo const &componentInfo, DetectorInfo const &detectorInfo,
                size_t const index);
 
+  /// The source. As in the legacy instrument, only the first source set is kept; later ones are warned about.
   void setSource(Node const node);
   /// The sample. As in the legacy instrument, only the first sample set is kept; later ones are warned about.
   void setSample(Node const node);
@@ -108,7 +111,34 @@ public:
   void addLogfileParameter(Node const node, std::string const &cacheKey,
                            std::shared_ptr<const XMLInstrumentParameter> parameter);
 
-  /// The number of nodes added.
+  std::string const &name(Node const node) const;
+  /// The node's parent, or noParent for the root.
+  Node parent(Node const node) const;
+  /// The node's children, in the order they were added.
+  std::vector<Node> const &children(Node const node) const;
+  /// The node's position relative to its parent.
+  Kernel::V3D const &relativePosition(Node const node) const;
+  /// The node's rotation relative to its parent.
+  Kernel::Quat const &relativeRotation(Node const node) const;
+  /// The node's shape, or null if it has none.
+  std::shared_ptr<const IObject> shape(Node const node) const;
+  /// The detector ID of a detector.
+  detid_t detectorID(Node const node) const;
+  void setRelativePosition(Node const node, Kernel::V3D const &position);
+  void setRelativeRotation(Node const node, Kernel::Quat const &rotation);
+  /// Replaces the shape of a detector, a component added with a shape or an outline assembly, as
+  /// ObjComponent::setShape and ObjCompAssembly::setOutline do. The component's type follows the new shape, as it does
+  /// when the node is added with it.
+  void setShape(Node const node, std::shared_ptr<const IObject> shape);
+  /// Removes a detector, as Instrument::removeDetector does. Its handle must not be used again. The pixels of a bank
+  /// cannot be removed, since the bank must hold its whole grid.
+  void removeDetector(Node const node);
+  /// Whether a source has been set.
+  bool hasSource() const;
+  /// Whether a sample has been set.
+  bool hasSample() const;
+
+  /// The number of nodes added, including any removed since.
   size_t size() const;
 
   /// Lay out the nodes and make the Infos. The builder can be built again; the builds share their parameters.
@@ -125,6 +155,7 @@ private:
     bool isAssembly;
     bool isDetector{false};
     bool isMonitor{false};
+    bool isRemoved{false};
     std::string name;
     Node parent;
     Kernel::V3D position;
