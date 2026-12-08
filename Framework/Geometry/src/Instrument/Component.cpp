@@ -480,77 +480,42 @@ bool Component::hasParameter(const std::string &name, bool recursive) const {
   return m_beamline.componentInfo->hasParameter(index(), name, recursive);
 }
 
-/** Get a parameter defined as a double
- * @param pname :: The name of the parameter
- * @param recursive :: If true the search will walk up through the parent components
- * @returns A list of size 0 or 1 holding the value
- */
 std::vector<double> Component::getNumberParameter(const std::string &pname, bool recursive) const {
   if (!m_map)
     return {};
   return m_beamline.componentInfo->getNumberParameter(index(), pname, recursive);
 }
 
-/** Get a parameter defined as an int
- * @param pname :: The name of the parameter
- * @param recursive :: If true the search will walk up through the parent components
- * @returns A list of size 0 or 1 holding the value
- */
 std::vector<int> Component::getIntParameter(const std::string &pname, bool recursive) const {
   if (!m_map)
     return {};
   return m_beamline.componentInfo->getIntParameter(index(), pname, recursive);
 }
 
-/** Get a parameter defined as a bool
- * @param pname :: The name of the parameter
- * @param recursive :: If true the search will walk up through the parent components
- * @returns A list of size 0 or 1 holding the value
- */
 std::vector<bool> Component::getBoolParameter(const std::string &pname, bool recursive) const {
   if (!m_map)
     return {};
   return m_beamline.componentInfo->getBoolParameter(index(), pname, recursive);
 }
 
-/** Get a parameter defined as a Kernel::V3D
- * @param pname :: The name of the parameter
- * @param recursive :: If true the search will walk up through the parent components
- * @returns A list of size 0 or 1 holding the value
- */
 std::vector<V3D> Component::getPositionParameter(const std::string &pname, bool recursive) const {
   if (!m_map)
     return {};
   return m_beamline.componentInfo->getPositionParameter(index(), pname, recursive);
 }
 
-/** Get a parameter defined as a Kernel::Quat
- * @param pname :: The name of the parameter
- * @param recursive :: If true the search will walk up through the parent components
- * @returns A list of size 0 or 1 holding the value
- */
 std::vector<Quat> Component::getRotationParameter(const std::string &pname, bool recursive) const {
   if (!m_map)
     return {};
   return m_beamline.componentInfo->getRotationParameter(index(), pname, recursive);
 }
 
-/** Get a parameter defined as a string
- * @param pname :: The name of the parameter
- * @param recursive :: If true the search will walk up through the parent components
- * @returns A list of size 0 or 1 holding the value
- */
 std::vector<std::string> Component::getStringParameter(const std::string &pname, bool recursive) const {
   if (!m_map)
     return {};
   return m_beamline.componentInfo->getStringParameter(index(), pname, recursive);
 }
 
-/** Get a parameter's type
- * @param pname :: The name of the parameter
- * @param recursive :: If true the search will walk up through the parent components
- * @returns The parameter's type, or an empty string if it is not found
- */
 std::string Component::getParameterType(const std::string &pname, bool recursive) const {
   if (!m_map)
     return {};
@@ -568,11 +533,6 @@ std::string Component::getParameterAsString(const std::string &pname, bool recur
   return m_beamline.componentInfo->getParameterAsString(index(), pname, recursive);
 }
 
-/** Get the visibility attribute of a parameter
- * @param p_name :: The name of the parameter
- * @param recursive :: If true the search will walk up through the parent components
- * @returns The visibility attribute, or false if the parameter is not found
- */
 bool Component::getParameterVisible(const std::string &p_name, bool recursive) const {
   if (!m_map)
     return false;
