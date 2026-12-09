@@ -206,6 +206,10 @@ Mantid::Geometry::Instrument_sptr createTestInstrumentCylindrical(
 void addRectangularBank(Mantid::Geometry::Instrument &testInstrument, int idStart, int pixels, double pixelSpacing,
                         const std::string &bankName, const Mantid::Kernel::V3D &bankPos,
                         const Mantid::Kernel::Quat &bankRot);
+/// Adds a rectangular bank of capped-cylinder pixels under `parent` of an instrument being built.
+void addRectangularBank(Mantid::Geometry::BeamlineBuilder &builder, Mantid::Geometry::BeamlineBuilder::Node parent,
+                        int idStart, int pixels, double pixelSpacing, const std::string &bankName,
+                        const Mantid::Kernel::V3D &bankPos, const Mantid::Kernel::Quat &bankRot);
 
 /// Create a test instrument with n panels of rectangular detectors,
 /// pixels*pixels in size, a source and spherical sample shape.

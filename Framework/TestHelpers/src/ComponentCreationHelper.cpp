@@ -590,6 +590,13 @@ void addRectangularBank(Instrument &testInstrument, int idStart, int pixels, dou
   bank->setRot(bankRot);
 }
 
+/// Adds a rectangular bank of capped-cylinder pixels to an instrument being built.
+void addRectangularBank(BeamlineBuilder &builder, BeamlineBuilder::Node const parent, int idStart, int pixels,
+                        double pixelSpacing, const std::string &bankName, const V3D &bankPos, const Quat &bankRot) {
+  builder.addRectangularBank(parent, bankName, bankPos, bankRot, squareGrid(pixels, 0.0, pixelSpacing, idStart),
+                             rectangularPixelShape(pixelSpacing));
+}
+
 namespace {
 /// The instrument createTestInstrumentRectangular makes, still to be built.
 BeamlineBuilder rectangularBuilder(int num_banks, int pixels, double pixelSpacing, double bankDistanceFromSample,

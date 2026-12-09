@@ -409,8 +409,8 @@ private:
 
     Geometry::BeamlineBuilder builder;
     auto const root = builder.addAssembly(Geometry::BeamlineBuilder::noParent, "basic_ring");
-    builder.setSource(builder.addObjComponent(root, "source", V3D(0.0, 0.0, -10.0), Kernel::Quat(), nullptr));
-    builder.setSample(builder.addComponent(root, "sample", V3D(0.0, 0.0, -2)));
+    builder.setSource(builder.addObjComponent(root, "source", Kernel::V3D(0.0, 0.0, -10.0), Kernel::Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "sample", Kernel::V3D(0.0, 0.0, -2)));
 
     std::vector<detid_t> detectorIDs;
     for (size_t i = 0; i < NDET; i++) {
