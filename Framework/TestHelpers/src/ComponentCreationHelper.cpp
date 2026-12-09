@@ -703,14 +703,8 @@ Instrument_sptr createTestUnnamedRectangular2(int num_banks, int pixels, double 
   return createFacingRectangularBanks("", "", false, num_banks, pixels, pixelSpacing);
 }
 
-std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers(Instrument const &instrument,
-                                                                                      ParameterMap *pmap) {
-  if (!pmap) {
-    return instrument.makeBaseBeamline();
-  }
-  pmap->setInstrument(&instrument);
-  auto const [componentInfo, detectorInfo] = instrument.cachedBeamline();
-  return instrument.makeWrappers(*pmap, *componentInfo, *detectorInfo);
+std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers(Instrument const &instrument) {
+  return instrument.makeBaseBeamline();
 }
 
 /**
