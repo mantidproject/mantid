@@ -8,8 +8,11 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidKernel/DateAndTime.h"
@@ -17,13 +20,16 @@
 #include "MantidKernel/Exception.h"
 #include <cxxtest/BenchmarkUtil.h>
 #include <cxxtest/TestSuite.h>
+#include <functional>
 #include <memory>
-#include <ranges>
 
 using namespace Mantid;
 using namespace Mantid::Kernel;
 using namespace Mantid::Geometry;
+using Node = BeamlineBuilder::Node;
 
+/** Instrument is a view of the root of a beamline.
+ */
 class InstrumentTest : public CxxTest::TestSuite {
 public:
   // This pair of boilerplate methods prevent the suite being created statically
@@ -31,282 +37,150 @@ public:
   static InstrumentTest *createSuite() { return new InstrumentTest(); }
   static void destroySuite(InstrumentTest *suite) { delete suite; }
 
-  InstrumentTest() {
-    instrument.setName("TestInst");
-    ObjComponent *source = new ObjComponent("source");
-    source->setPos(0.0, 0.0, -10.0);
-    instrument.add(source);
-    instrument.markAsSource(source);
-    Component *sample = new Component("sample");
-    instrument.add(sample);
-    instrument.markAsSamplePos(sample);
-    det = new Detector("det1", 1, nullptr);
-    det->setPos(1.0, 0.0, 0.0);
-    instrument.add(det);
-    instrument.markAsDetector(det);
-    det2 = new Detector("det2", 10, nullptr);
-    det2->setPos(0.0, 1.0, 0.0);
-    instrument.add(det2);
-    instrument.markAsDetector(det2);
-    det3 = new Detector("det3", 11, nullptr);
-    det->setPos(0.0, 0.0, 1.0);
-    instrument.add(det3);
-    instrument.markAsMonitor(det3);
+  InstrumentTest() : m_instrument(makeTestInstrument()) {}
 
-    // instrument.setDefaultViewAxis("X-");
-    instrument.getLogfileCache().insert(
-        std::make_pair(std::make_pair("apple", det3), std::shared_ptr<XMLInstrumentParameter>()));
-    instrument.getLogfileUnit()["banana"] = "yellow";
+  void testType() { TS_ASSERT_EQUALS(m_instrument->type(), "Instrument"); }
+
+  void test_a_view_of_a_built_instrument() {
+    TS_ASSERT_EQUALS(m_instrument->getName(), "TestInst");
+    TS_ASSERT_EQUALS(m_instrument->nelements(), 5);
+    TS_ASSERT_EQUALS(m_instrument->index(), m_instrument->beamline()->componentInfo->root());
+    TS_ASSERT(m_instrument->hasSource());
+    TS_ASSERT_EQUALS(m_instrument->getSource()->getName(), "source");
+    TS_ASSERT_EQUALS(m_instrument->getSource()->getPos(), V3D(0, 0, -10));
+    TS_ASSERT(m_instrument->hasSample());
+    TS_ASSERT_EQUALS(m_instrument->getSample()->getName(), "sample");
+    TS_ASSERT_EQUALS(m_instrument->getSample()->getPos(), V3D(0, 0, 0));
+    TS_ASSERT(!m_instrument->isParametrized());
+    TS_ASSERT_THROWS(m_instrument->baseInstrument(), const std::runtime_error &);
   }
 
-  void testType() { TS_ASSERT_EQUALS(instrument.type(), "Instrument"); }
-
-  void testConstructor() {
-    Instrument i;
-    TS_ASSERT(!i.getSource());
-    TS_ASSERT(!i.getSample());
-    TS_ASSERT(!i.isParametrized());
-    TS_ASSERT_THROWS(i.baseInstrument(), const std::runtime_error &);
-    TS_ASSERT_THROWS(i.getParameterMap(), const std::runtime_error &);
-
-    Instrument ii("anInstrument");
-    TS_ASSERT(!ii.getSource());
-    TS_ASSERT(!ii.getSample());
-    TS_ASSERT_EQUALS(ii.getName(), "anInstrument");
+  void test_an_instrument_without_a_source_or_sample() {
+    BeamlineBuilder builder;
+    builder.addAssembly(BeamlineBuilder::noParent, "anInstrument");
+    auto const instrument = Instrument::fromBeamline(builder.build());
+    TS_ASSERT_EQUALS(instrument->getName(), "anInstrument");
+    TS_ASSERT(!instrument->hasSource());
+    TS_ASSERT(!instrument->getSource());
+    TS_ASSERT(!instrument->hasSample());
+    TS_ASSERT(!instrument->getSample());
   }
 
-  void testCopyConstructor() {
-    Instrument i = instrument;
-    TS_ASSERT_EQUALS(i.getName(), instrument.getName());
-    TS_ASSERT_EQUALS(i.nelements(), instrument.nelements());
-    TS_ASSERT_EQUALS(i.getLogfileCache(), instrument.getLogfileCache());
-    TS_ASSERT_EQUALS(i.getLogfileUnit(), instrument.getLogfileUnit());
-    TS_ASSERT_EQUALS(i.getMonitorIDs(), instrument.getMonitorIDs());
-    TS_ASSERT_EQUALS(i.getDefaultView(), instrument.getDefaultView());
-    TS_ASSERT_EQUALS(i.getDefaultAxis(), instrument.getDefaultAxis());
-    // Should not be parameterized - there's a different constructor for that
-    TS_ASSERT_THROWS(i.baseInstrument(), const std::runtime_error &);
-    TS_ASSERT_THROWS(i.getParameterMap(), const std::runtime_error &);
-    TS_ASSERT_EQUALS(i.getValidFromDate(), instrument.getValidFromDate());
-    TS_ASSERT_EQUALS(i.getValidToDate(), instrument.getValidToDate());
-
-    // Check source and sample copied correctly, but different objects
-    TS_ASSERT_EQUALS(i.getSource()->getName(), instrument.getSource()->getName());
-    TS_ASSERT_EQUALS(i.getSource()->getPos(), instrument.getSource()->getPos());
-    TS_ASSERT_DIFFERS(i.getSource(), instrument.getSource());
-    TS_ASSERT_EQUALS(i.getSample()->getName(), instrument.getSample()->getName());
-    TS_ASSERT_EQUALS(i.getSample()->getPos(), instrument.getSample()->getPos());
-    TS_ASSERT_DIFFERS(i.getSample(), instrument.getSample());
-
-    // Ditto for the detectors
-    detid2det_map origMap, copyMap;
-    instrument.getDetectors(origMap);
-    i.getDetectors(copyMap);
-    TS_ASSERT_EQUALS(copyMap.size(), origMap.size());
-    for (const auto &[orig, copy] : std::views::zip(origMap, copyMap)) {
-      TS_ASSERT_EQUALS(copy.first, orig.first);
-      TS_ASSERT_DIFFERS(copy.second.get(), orig.second.get());
-      TS_ASSERT_EQUALS(copy.second->getName(), orig.second->getName());
-      TS_ASSERT_EQUALS(copy.second->getPos(), orig.second->getPos());
-    }
+  void test_only_the_first_source_and_sample_are_kept() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    builder.setSource(builder.addComponent(root, "source"));
+    builder.setSource(builder.addComponent(root, "source2"));
+    builder.setSample(builder.addComponent(root, "sample"));
+    builder.setSample(builder.addComponent(root, "sample2"));
+    auto const instrument = Instrument::fromBeamline(builder.build());
+    TS_ASSERT_EQUALS(instrument->getSource()->getName(), "source");
+    TS_ASSERT_EQUALS(instrument->getSample()->getName(), "sample");
   }
 
   void testClone() {
-    Instrument *instr = new Instrument("Inst");
-    instr->setDefaultViewAxis("Y");
-    IComponent *inst = instr;
-    IComponent *copy(nullptr);
-    TS_ASSERT_THROWS_NOTHING(copy = inst->clone());
-    TS_ASSERT_DIFFERS(&*copy, &*inst);
-    TS_ASSERT_EQUALS(copy->getName(), inst->getName());
-    Instrument *copyI = dynamic_cast<Instrument *>(copy);
-    TS_ASSERT(copyI);
-    TS_ASSERT_EQUALS(instr->getDefaultView(), copyI->getDefaultView());
-    TS_ASSERT_EQUALS(instr->getDefaultAxis(), copyI->getDefaultAxis());
-    delete instr;
-    delete copy;
+    std::unique_ptr<IComponent> const copy(m_instrument->clone());
+    auto const *const copyInstrument = dynamic_cast<Instrument *>(copy.get());
+    TS_ASSERT(copyInstrument);
+    TS_ASSERT_DIFFERS(copyInstrument, m_instrument.get());
+    // A clone is another view of the same beamline
+    TS_ASSERT_EQUALS(copyInstrument->beamline(), m_instrument->beamline());
+    TS_ASSERT_EQUALS(copyInstrument->index(), m_instrument->index());
+    TS_ASSERT_EQUALS(copyInstrument->getName(), m_instrument->getName());
+    TS_ASSERT_EQUALS(copyInstrument->getDefaultView(), m_instrument->getDefaultView());
+    TS_ASSERT_EQUALS(copyInstrument->getDefaultAxis(), m_instrument->getDefaultAxis());
   }
 
-  void testSource() {
-    Instrument i;
-    TS_ASSERT(!i.getSource());
-    ObjComponent *s = new ObjComponent("");
-    // Cannot have an unnamed source
-    TS_ASSERT_THROWS(i.markAsSource(s), const Exception::InstrumentDefinitionError &);
-    s->setName("source");
-    TS_ASSERT_THROWS_NOTHING(i.markAsSource(s));
-    TS_ASSERT_EQUALS(i.getSource().get(), s);
-    ObjComponent *ss = new ObjComponent("source2");
-    // Trying to add source a second time does nothing
-    TS_ASSERT_THROWS_NOTHING(i.markAsSource(ss));
-    TS_ASSERT_EQUALS(i.getSource().get(), s);
-    delete s;
-    delete ss;
+  void test_a_writable_copy_has_a_base_and_the_same_detectors() {
+    auto const copy = ComponentCreationHelper::writableCopy(*m_instrument);
+    TS_ASSERT(copy->isParametrized());
+    TS_ASSERT_EQUALS(copy->baseInstrument()->beamline(), m_instrument->beamline());
+    TS_ASSERT_EQUALS(copy->getName(), m_instrument->getName());
+    TS_ASSERT_EQUALS(copy->getLogfileUnit(), m_instrument->getLogfileUnit());
+    TS_ASSERT_EQUALS(copy->getMonitorIDs(), m_instrument->getMonitorIDs());
+    TS_ASSERT_EQUALS(copy->getDefaultView(), m_instrument->getDefaultView());
+    TS_ASSERT_EQUALS(copy->getValidFromDate(), m_instrument->getValidFromDate());
+    TS_ASSERT_EQUALS(copy->getValidToDate(), m_instrument->getValidToDate());
+    TS_ASSERT_EQUALS(copy->getSource()->getPos(), m_instrument->getSource()->getPos());
+
+    detid2det_map baseDetectors, copyDetectors;
+    m_instrument->getDetectors(baseDetectors);
+    copy->getDetectors(copyDetectors);
+    TS_ASSERT_EQUALS(copyDetectors.size(), baseDetectors.size());
+    for (auto const &[id, detector] : baseDetectors) {
+      TS_ASSERT_EQUALS(copyDetectors.at(id)->getName(), detector->getName());
+      TS_ASSERT_EQUALS(copyDetectors.at(id)->getPos(), detector->getPos());
+    }
   }
 
-  void testSamplePos() {
-    Instrument i;
-    TS_ASSERT(!i.getSample());
-    Component *s = new Component("");
-    // Cannot have an unnamed source
-    TS_ASSERT_THROWS(i.markAsSamplePos(s), const Exception::InstrumentDefinitionError &);
-    s->setName("sample");
-    TS_ASSERT_THROWS_NOTHING(i.markAsSamplePos(s));
-    TS_ASSERT_EQUALS(i.getSample().get(), s);
-    Component *ss = new Component("sample2");
-    // Trying to add sample a second time does nothing
-    TS_ASSERT_THROWS_NOTHING(i.markAsSamplePos(ss));
-    TS_ASSERT_EQUALS(i.getSample().get(), s);
-    // Try adding a component that supports a shape
-    ObjComponent *sss = new ObjComponent("");
-    TS_ASSERT_THROWS(i.markAsSamplePos(sss), const std::runtime_error &);
-    delete s;
-    delete ss;
-    delete sss;
-  }
+  void testBeamDirection() { TS_ASSERT_EQUALS(m_instrument->getBeamDirection(), V3D(0, 0, 1)); }
 
-  void testBeamDirection() { TS_ASSERT_EQUALS(instrument.getBeamDirection(), V3D(0, 0, 1)); }
-
-  void testNumberDetectors() { // THIS MUST BE RUN BEFORE testDetector!!!!!!!
-    // that test adds a detector to the instrument
-    std::size_t ndets(3);
-    TS_ASSERT_EQUALS(instrument.getDetectorIDs(false).size(), ndets);
-    TS_ASSERT_EQUALS(instrument.getNumberDetectors(false), ndets);
-    TS_ASSERT_EQUALS(instrument.getNumberDetectors(true),
-                     ndets - 1); // skipMonitors
+  void testNumberDetectors() {
+    std::size_t const ndets(3);
+    TS_ASSERT_EQUALS(m_instrument->getDetectorIDs(false).size(), ndets);
+    TS_ASSERT_EQUALS(m_instrument->getNumberDetectors(false), ndets);
+    TS_ASSERT_EQUALS(m_instrument->getNumberDetectors(true), ndets - 1); // skipMonitors
+    TS_ASSERT_EQUALS(m_instrument->getMonitorIDs(), std::vector<detid_t>{11});
+    TS_ASSERT(m_instrument->isMonitor(11));
+    TS_ASSERT(!m_instrument->isMonitor(1));
   }
 
   void testDetector() {
-    TS_ASSERT_THROWS(instrument.getDetector(0), const Exception::NotFoundError &);
-    TS_ASSERT_EQUALS(instrument.getDetector(1).get(), det);
-    TS_ASSERT_THROWS(instrument.getDetector(2), const Exception::NotFoundError &);
-    Detector *d = new Detector("det", 2, nullptr);
-    TS_ASSERT_THROWS_NOTHING(instrument.markAsDetector(d));
-    TS_ASSERT_EQUALS(instrument.getDetector(2).get(), d);
-    delete d;
-  }
-
-  void testRemoveDetector() {
-    Instrument i;
-    Detector *d = new Detector("det", 1, &i);
-    TS_ASSERT_THROWS_NOTHING(i.markAsDetector(d));
-    TS_ASSERT_EQUALS(i.getDetector(1).get(), d);
-    // Next 2 lines demonstrate what can happen if detector cache and
-    // CompAssembly tree are inconsistent
-    // Unfortunately, the way things were written means that this can happen
-    TS_ASSERT_THROWS(i.removeDetector(d), const std::runtime_error &);
-    TS_ASSERT_THROWS(i.getDetector(1), const Exception::NotFoundError &);
-    // Now make the 2 calls necessary to do it properly
-    TS_ASSERT_THROWS_NOTHING(i.add(d));
-    TS_ASSERT_THROWS_NOTHING(i.markAsDetector(d));
-    TS_ASSERT_EQUALS(i.getDetectorIDs(false).size(), 1);
-    TS_ASSERT_EQUALS(i.nelements(), 1);
-    TS_ASSERT_THROWS_NOTHING(i.removeDetector(d));
-    TS_ASSERT_THROWS(i.getDetector(1), const Exception::NotFoundError &);
-    TS_ASSERT_EQUALS(i.nelements(), 0);
-
-    // Now check it does the right thing for a monitor as well
-    Detector *m = new Detector("mon", 1, &i);
-    TS_ASSERT_THROWS_NOTHING(i.add(m));
-    TS_ASSERT_THROWS_NOTHING(i.markAsMonitor(m));
-    TS_ASSERT_EQUALS(i.getMonitorIDs().size(), 1);
-    TS_ASSERT_THROWS_NOTHING(i.removeDetector(m));
-    TS_ASSERT(i.getMonitorIDs().empty());
-    TS_ASSERT(i.getDetectorIDs(false).empty());
-  }
-
-  void testRemoveDetectorIncomplete() {
-    Instrument i;
-    Detector *d = new Detector("det", 1, &i);
-    TS_ASSERT_THROWS_NOTHING(i.add(d));
-    TS_ASSERT_THROWS_NOTHING(i.markAsDetector(d));
-    TS_ASSERT_EQUALS(i.getDetector(1).get(), d);
-    TS_ASSERT_EQUALS(i.getDetectorIDs(false).size(), 1);
-    TS_ASSERT_EQUALS(i.nelements(), 1);
-    // Remove the detector incomplete; verify Instrument is set to unfinalized state
-    TS_ASSERT_THROWS_NOTHING(i.removeDetectorIncomplete(d));
-    TS_ASSERT_THROWS(i.getDetector(1), std::runtime_error const &);
-    // NOTE: getDetectorIDs will still return the ID, and nelements will still return 1, until the instrument is
-    // finalized Finalize the instrument; ensure the detector is gone
-    TS_ASSERT_THROWS_NOTHING(i.removeDetectorFinalize());
-    TS_ASSERT_THROWS(i.getDetector(1), Exception::NotFoundError const &);
-    TS_ASSERT(i.getDetectorIDs(false).empty());
-    // NOTE removeDetectorFinalize does not change the CompAssembly tree, so still one element
-    // This is because removeDetectorIncomplete is used when entire banks are being deleted,
-    // which will have the effect of removing all form the component tree in bulk.
-    TS_ASSERT_EQUALS(i.nelements(), 1);
+    TS_ASSERT_THROWS(m_instrument->getDetector(0), const Exception::NotFoundError &);
+    auto const detector = m_instrument->getDetector(1);
+    TS_ASSERT_EQUALS(detector->getName(), "det1");
+    TS_ASSERT_EQUALS(detector->getPos(), V3D(1, 0, 0));
+    TS_ASSERT_EQUALS(detector->index(), m_instrument->detectorIndex(1));
+    TS_ASSERT_THROWS(m_instrument->getDetector(2), const Exception::NotFoundError &);
   }
 
   void test_GetDetectors_With_All_Valid_IDs() {
-    const size_t ndets(3);
-    std::vector<detid_t> detIDs(ndets);
-    detIDs[0] = 1;
-    detIDs[1] = 10;
-    detIDs[2] = 11;
-
+    std::vector<detid_t> const detIDs{1, 10, 11};
     std::vector<IDetector_const_sptr> dets;
-    TS_ASSERT_THROWS_NOTHING(dets = instrument.getDetectors(detIDs));
-    TS_ASSERT_EQUALS(dets.size(), ndets);
-    for (size_t i = 0; i < ndets; ++i) {
+    TS_ASSERT_THROWS_NOTHING(dets = m_instrument->getDetectors(detIDs));
+    TS_ASSERT_EQUALS(dets.size(), detIDs.size());
+    for (size_t i = 0; i < detIDs.size(); ++i) {
       TS_ASSERT_EQUALS(dets[i]->getID(), detIDs[i]);
     }
   }
 
   void test_GetDetectors_Throws_With_Invalid_IDs() {
-    std::set<detid_t> detIDs{10000};
-
-    std::vector<IDetector_const_sptr> dets;
-    TS_ASSERT_THROWS(dets = instrument.getDetectors(detIDs), const Kernel::Exception::NotFoundError &);
+    std::set<detid_t> const detIDs{10000};
+    TS_ASSERT_THROWS(m_instrument->getDetectors(detIDs), const Kernel::Exception::NotFoundError &);
   }
 
-  void testCasts() {
-    Instrument *i = new Instrument;
-    TS_ASSERT(dynamic_cast<CompAssembly *>(i));
-    TS_ASSERT(dynamic_cast<Component *>(i));
-    delete i;
-  }
-
-  void testIDs() {
-    ComponentID id1 = det->getComponentID();
-    TS_ASSERT_EQUALS(det->getName(), instrument.getComponentByID(id1)->getName());
-
-    ComponentID id2 = det2->getComponentID();
-    TS_ASSERT_EQUALS(det2->getName(), instrument.getComponentByID(id2)->getName());
-
-    ComponentID id3 = det3->getComponentID();
-    TS_ASSERT_EQUALS(det3->getName(), instrument.getComponentByID(id3)->getName());
+  void test_views_are_at_the_index_of_their_component() {
+    auto const &componentInfo = *m_instrument->beamline()->componentInfo;
+    for (auto const *const name : {"det1", "det2", "det3", "source", "sample"}) {
+      auto const component = m_instrument->getComponentByName(name);
+      TS_ASSERT(component);
+      TS_ASSERT_EQUALS(componentInfo.name(component->index()), name);
+      TS_ASSERT_EQUALS(component->getParent()->index(), m_instrument->index());
+    }
   }
 
   void testGetByName() {
-    Instrument *i = new Instrument;
-    i->setName("TestInstrument");
-
-    CompAssembly *bank = new CompAssembly("bank");
-    bank->setPos(1., 0, 1.);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
     Quat q(0.9, 0, 0, 0.2);
     q.normalize();
-    bank->setRot(q);
-    i->add(bank);
-
-    Detector *det = new Detector("det1", 1, nullptr);
-    det->setPos(1.0, 0.0, 0.0);
-    bank->add(det);
-    i->markAsDetector(det);
+    auto const bank = builder.addAssembly(root, "bank", V3D(1., 0, 1.), q);
+    builder.addDetector(bank, "det1", 1, V3D(1.0, 0.0, 0.0), Quat(), nullptr);
+    auto const i = Instrument::fromBeamline(builder.build());
 
     // Instrument name
-    TS_ASSERT(i->getComponentByName("TestInstrument").get());
+    TS_ASSERT(i->getComponentByName("TestInstrument"));
     // Bank
-    TS_ASSERT(i->getComponentByName("bank").get());
+    TS_ASSERT(i->getComponentByName("bank"));
     // Det 1
-    TS_ASSERT(i->getComponentByName("det1").get());
+    TS_ASSERT(i->getComponentByName("det1"));
     // Whole path
-    TS_ASSERT(i->getComponentByName("TestInstrument/bank/det1").get());
+    TS_ASSERT(i->getComponentByName("TestInstrument/bank/det1"));
     // Path with 'bank' skipped
-    TS_ASSERT(i->getComponentByName("TestInstrument/det1").get());
+    TS_ASSERT(i->getComponentByName("TestInstrument/det1"));
     // Path starting from 'bank'
-    TS_ASSERT(i->getComponentByName("bank/det1").get());
-
-    delete i;
+    TS_ASSERT(i->getComponentByName("bank/det1"));
+    TS_ASSERT(!i->getComponentByName("nothing"));
   }
 
   void test_getDetectorsInBank() {
@@ -343,8 +217,7 @@ public:
   void test_getDetectorIDs() {
     // 5 banks with 6x6 pixels in them.
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentRectangular(5, 6);
-    std::vector<detid_t> dets;
-    dets = inst->getDetectorIDs();
+    auto const dets = inst->getDetectorIDs();
     TS_ASSERT_EQUALS(dets.size(), 36 * 5);
 
     TS_ASSERT_EQUALS(inst->getNumberDetectors(false), 5 * 6 * 6);
@@ -352,108 +225,85 @@ public:
   }
 
   void test_getValidFromDate() {
-    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentRectangular(5, 6);
-    Types::Core::DateAndTime validFrom("1900-01-31T23:59:59");
-    Types::Core::DateAndTime validTo("2100-01-31 23:59:59");
-    inst->setValidFromDate(validFrom);
-    inst->setValidToDate(validTo);
-    TS_ASSERT_EQUALS(inst->getValidFromDate(), validFrom);
-    TS_ASSERT_EQUALS(inst->getValidToDate(), validTo);
-    // Try the parametrized copy constructor
-    ParameterMap_sptr map(new ParameterMap());
-    Instrument inst2(std::dynamic_pointer_cast<Instrument>(inst), map);
-    TS_ASSERT_EQUALS(inst2.getValidFromDate(), validFrom);
-    TS_ASSERT_EQUALS(inst2.getValidToDate(), validTo);
+    TS_ASSERT_EQUALS(m_instrument->getValidFromDate(), validFrom());
+    TS_ASSERT_EQUALS(m_instrument->getValidToDate(), validTo());
+    // A workspace's copy has the dates of its base
+    auto const copy = ComponentCreationHelper::writableCopy(*m_instrument);
+    TS_ASSERT_EQUALS(copy->getValidFromDate(), validFrom());
+    TS_ASSERT_EQUALS(copy->getValidToDate(), validTo());
   }
 
   void test_getMinMaxDetectorIDs() {
     detid_t min = 0;
     detid_t max = 0;
-    TS_ASSERT_THROWS_NOTHING(instrument.getMinMaxDetectorIDs(min, max));
+    TS_ASSERT_THROWS_NOTHING(m_instrument->getMinMaxDetectorIDs(min, max));
     TS_ASSERT_EQUALS(min, 1);
     TS_ASSERT_EQUALS(max, 11);
   }
 
   void test_default_view() {
-    Instrument i;
-    TS_ASSERT_EQUALS(i.getDefaultView(), "3D");
-    TS_ASSERT_EQUALS(i.getDefaultAxis(), "Z+");
+    // Without metadata
+    BeamlineBuilder builder;
+    builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    auto const plain = Instrument::fromBeamline(builder.build());
+    TS_ASSERT_EQUALS(plain->getDefaultView(), "3D");
+    TS_ASSERT_EQUALS(plain->getDefaultAxis(), "Z+");
 
-    i.setDefaultView("CYLINDRICAL_Y");
-    TS_ASSERT_EQUALS(i.getDefaultView(), "CYLINDRICAL_Y");
-    i.setDefaultView("spherical_y");
-    TS_ASSERT_EQUALS(i.getDefaultView(), "SPHERICAL_Y");
-    i.setDefaultView("inside-out");
-    TS_ASSERT_EQUALS(i.getDefaultView(), "3D");
+    TS_ASSERT_EQUALS(m_instrument->getDefaultView(), "CYLINDRICAL_Y");
+    TS_ASSERT_EQUALS(m_instrument->getDefaultAxis(), "X-");
+
+    InstrumentMetadata metadata(validFrom(), validTo(), "", "", "3D", "Z+");
+    metadata.setDefaultView("spherical_y");
+    TS_ASSERT_EQUALS(metadata.defaultView(), "SPHERICAL_Y");
+    metadata.setDefaultView("inside-out");
+    TS_ASSERT_EQUALS(metadata.defaultView(), "3D");
+  }
+
+  void test_logfile_units() {
+    TS_ASSERT_EQUALS(m_instrument->getLogfileUnit().size(), 1);
+    TS_ASSERT_EQUALS(m_instrument->getLogfileUnit().at("banana"), "yellow");
   }
 
   void testContainsRectDetectors() {
-    Instrument_sptr instrFull = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
+    TS_ASSERT_EQUALS(rectangularInstrument()->containsRectDetectors(), Instrument::ContainsState::Full);
 
-    TS_ASSERT_EQUALS(instrFull->containsRectDetectors(), Instrument::ContainsState::Full);
+    // Some non-rectangular component
+    auto const partial = rectangularInstrument(
+        [](BeamlineBuilder &builder, Node const root) { builder.addComponent(root, "Component"); });
+    TS_ASSERT_EQUALS(partial->containsRectDetectors(), Instrument::ContainsState::Partial);
 
-    Instrument_sptr instrPartial = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
-
-    // Add some non-rectangular component
-    instrPartial->add(new Component("Component"));
-
-    TS_ASSERT_EQUALS(instrPartial->containsRectDetectors(), Instrument::ContainsState::Partial);
-
-    Instrument_sptr instrNone = ComponentCreationHelper::createTestInstrumentCylindrical(5);
-
-    TS_ASSERT_EQUALS(instrNone->containsRectDetectors(), Instrument::ContainsState::None);
+    auto const none = ComponentCreationHelper::createTestInstrumentCylindrical(5);
+    TS_ASSERT_EQUALS(none->containsRectDetectors(), Instrument::ContainsState::None);
   }
 
   void testContainsRectDetectorsRecursive() {
-    Instrument_sptr instrRect = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
+    TS_ASSERT_EQUALS(rectangularInstrument(addNestedBanks)->containsRectDetectors(), Instrument::ContainsState::Full);
 
-    CompAssembly *newAssembly1 = new CompAssembly("Assembly 1");
-    CompAssembly *newAssembly2 = new CompAssembly("Assembly 2");
-
-    RectangularDetector *rectDet1 = new RectangularDetector("Rect Detector 1");
-    RectangularDetector *rectDet2 = new RectangularDetector("Rect Detector 2");
-
-    newAssembly2->add(rectDet2);
-
-    newAssembly1->add(rectDet1);
-    newAssembly1->add(newAssembly2);
-
-    instrRect->add(newAssembly1);
-
-    TS_ASSERT_EQUALS(instrRect->containsRectDetectors(), Instrument::ContainsState::Full);
-
-    instrRect->add(new Component("Component"));
-
-    TS_ASSERT_EQUALS(instrRect->containsRectDetectors(), Instrument::ContainsState::Partial);
+    auto const partial = rectangularInstrument([](BeamlineBuilder &builder, Node const root) {
+      addNestedBanks(builder, root);
+      builder.addComponent(root, "Component");
+    });
+    TS_ASSERT_EQUALS(partial->containsRectDetectors(), Instrument::ContainsState::Partial);
   }
 
   void testContainsRectDetectorsIgnoresSlits() {
-    Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
-    instr->add(new ObjComponent("slit1"));
-    instr->add(new ObjComponent("slitA"));
-    TS_ASSERT_EQUALS(instr->containsRectDetectors(), Instrument::ContainsState::Full);
+    TS_ASSERT_EQUALS(withComponents({"slit1", "slitA"})->containsRectDetectors(), Instrument::ContainsState::Full);
   }
 
   void testContainsRectDetectorsWithMisnamedSlit() {
-    Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
     // Slits are identified by the first 4 letters being "slit"; check it works ok with fewer letters than this.
-    instr->add(new ObjComponent("sli"));
     // If it's not identified as a slit, it will count as a non-rectangular
-    TS_ASSERT_EQUALS(instr->containsRectDetectors(), Instrument::ContainsState::Partial);
+    TS_ASSERT_EQUALS(withComponents({"sli"})->containsRectDetectors(), Instrument::ContainsState::Partial);
   }
 
   void testContainsRectDetectorsIgnoresSupermirrors() {
-    Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
-    instr->add(new ObjComponent("supermirror"));
-    TS_ASSERT_EQUALS(instr->containsRectDetectors(), Instrument::ContainsState::Full);
+    TS_ASSERT_EQUALS(withComponents({"supermirror"})->containsRectDetectors(), Instrument::ContainsState::Full);
   }
 
   void testContainsRectDetectorsWithMisnamedSupermirror() {
-    Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
     // We currently look for an exact match on the text "supermirror"
-    instr->add(new ObjComponent("supermirror1"));
     // If it's not identified as a supermirror it will count as non-rectangular
-    TS_ASSERT_EQUALS(instr->containsRectDetectors(), Instrument::ContainsState::Partial);
+    TS_ASSERT_EQUALS(withComponents({"supermirror1"})->containsRectDetectors(), Instrument::ContainsState::Partial);
   }
 
   void testContainsRectDetectorsIgnoresMonitors() {
@@ -462,58 +312,26 @@ public:
   }
 
   void testFindRectDetectors() {
-    Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
+    std::vector<std::string> const expected{"bank1", "bank2", "bank3"};
+    TS_ASSERT_EQUALS(names(rectangularInstrument()->findRectDetectors()), expected);
 
-    std::vector<RectangularDetector_const_sptr> expectedDetectors{
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(0)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(1)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(2)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(3)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(4))};
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
+    // Some non-rectangular component
+    auto const partial = rectangularInstrument(
+        [](BeamlineBuilder &builder, Node const root) { builder.addComponent(root, "Component"); });
+    TS_ASSERT_EQUALS(names(partial->findRectDetectors()), expected);
 
-    // Add some non-rectangular component
-    instr->add(new Component("Component"));
-
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
-
-    Instrument_sptr instrNone = ComponentCreationHelper::createTestInstrumentCylindrical(5);
-
-    std::vector<RectangularDetector_const_sptr> expected{};
-    TS_ASSERT_EQUALS(instrNone->findRectDetectors(), expected);
+    auto const none = ComponentCreationHelper::createTestInstrumentCylindrical(5);
+    TS_ASSERT(none->findRectDetectors().empty());
   }
 
   void testFindRectDetectorsRecursive() {
-    Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
-
-    auto rectDet1 = new RectangularDetector("Rect Detector 1");
-    auto rectDet2 = new RectangularDetector("Rect Detector 2");
-
-    CompAssembly *newAssembly1 = new CompAssembly("Assembly 1");
-    CompAssembly *newAssembly2 = new CompAssembly("Assembly 2");
-
-    newAssembly2->add(rectDet2);
-
-    newAssembly1->add(rectDet1);
-    newAssembly1->add(newAssembly2);
-
-    instr->add(newAssembly1);
-
-    std::vector<RectangularDetector_const_sptr> expectedDetectors{
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(0)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(1)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(2)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(3)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(4)),
-        std::dynamic_pointer_cast<const RectangularDetector>(newAssembly1->getChild(0)),
-        std::dynamic_pointer_cast<const RectangularDetector>(newAssembly2->getChild(0))};
-    TS_ASSERT_EQUALS(instr->findRectDetectors().size(), 7);
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
-
-    instr->add(new Component("Component"));
-
-    TS_ASSERT_EQUALS(instr->findRectDetectors().size(), 7);
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
+    // Breadth first
+    std::vector<std::string> const expected{"bank1", "bank2", "bank3", "Rect Detector 1", "Rect Detector 2"};
+    auto const instr = rectangularInstrument([](BeamlineBuilder &builder, Node const root) {
+      addNestedBanks(builder, root);
+      builder.addComponent(root, "Component");
+    });
+    TS_ASSERT_EQUALS(names(instr->findRectDetectors()), expected);
   }
 
   void testFindRectDetectorsIgnoresSlits() { checkFindRectDetectorsIgnoresIrrelevantComponents({"slit1", "slitA"}); }
@@ -534,28 +352,21 @@ public:
 
   void testFindRectDetectorsIgnoresMonitors() {
     Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3, 0.008, 5.0, true);
-    std::vector<RectangularDetector_const_sptr> expectedDetectors{
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(0)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(1)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(2)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(3)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(4))};
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
+    std::vector<std::string> const expected{"bank1", "bank2", "bank3", "bank4", "bank5"};
+    TS_ASSERT_EQUALS(names(instr->findRectDetectors()), expected);
   }
 
-  void test_component_index_is_set_when_the_beamline_is_cached() {
+  void test_a_writable_copy_has_the_indices_of_its_base() {
     auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(2, 2);
-    auto const [componentInfo, detectorInfo] = instrument->makeBaseBeamline();
-
+    auto const &detectorInfo = *instrument->beamline()->detectorInfo;
     auto const bank = instrument->getComponentByName("bank2");
-    TS_ASSERT_EQUALS(componentInfo->name(bank->index()), "bank2");
-    auto const detector = instrument->getDetector(detectorInfo->detectorIDs()[1]);
-    TS_ASSERT_EQUALS(detector->index(), 1);
+    TS_ASSERT_EQUALS(instrument->beamline()->componentInfo->name(bank->index()), "bank2");
+    TS_ASSERT_EQUALS(instrument->getDetector(detectorInfo.detectorIDs()[1])->index(), 1);
 
-    // A parametrized component has the index of its base component
-    auto const parametrized = std::make_shared<Instrument>(instrument, std::make_shared<ParameterMap>());
-    TS_ASSERT_EQUALS(parametrized->getComponentByName("bank2")->index(), bank->index());
-    TS_ASSERT_EQUALS(parametrized->getDetector(detectorInfo->detectorIDs()[1])->index(), 1);
+    auto const copy = ComponentCreationHelper::writableCopy(*instrument);
+    TS_ASSERT(copy->beamline()->componentInfo->hasSameBase(*instrument->beamline()->componentInfo));
+    TS_ASSERT_EQUALS(copy->getComponentByName("bank2")->index(), bank->index());
+    TS_ASSERT_EQUALS(copy->getDetector(detectorInfo.detectorIDs()[1])->index(), 1);
   }
 
   void test_beamline_of_a_map_attached_elsewhere_has_the_same_base_and_no_parameters() {
@@ -574,14 +385,6 @@ public:
     TS_ASSERT(pmap.empty());
   }
 
-  void test_ignored_mark_as_source_keeps_the_cached_beamline() {
-    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(2, 2);
-    auto const [componentInfo, detectorInfo] = instrument->makeBaseBeamline();
-    // The source is already marked, so this is ignored
-    instrument->markAsSource(instrument->getSource().get());
-    TS_ASSERT(instrument->makeBaseBeamline().first->hasSameBase(*componentInfo));
-  }
-
   void test_detectorIndex() {
     auto i = ComponentCreationHelper::createTestInstrumentRectangular(1, 2);
     TS_ASSERT_EQUALS(i->detectorIndex(4), 0);
@@ -590,22 +393,24 @@ public:
     TS_ASSERT_EQUALS(i->detectorIndex(7), 3);
   }
 
+  void test_a_base_instrument_has_only_its_own_parameters_as_legacy_parameters() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    TS_ASSERT(instrument->legacyParameters().empty());
+  }
+
   void test_legacyParameters() {
-    const auto &baseInstrument = ComponentCreationHelper::createTestInstrumentCylindrical(3);
-    const auto bank1 = baseInstrument->getComponentByName("bank1");
-    const auto bank2 = baseInstrument->getComponentByName("bank2");
-    const auto bank3 = baseInstrument->getComponentByName("bank3");
+    auto const instr =
+        ComponentCreationHelper::writableCopy(*ComponentCreationHelper::createTestInstrumentCylindrical(3));
+    const auto bank1 = instr->getComponentByName("bank1");
+    const auto bank2 = instr->getComponentByName("bank2");
+    const auto bank3 = instr->getComponentByName("bank3");
     const V3D bankOffset{0.1, 0.2, 0.3};
     const V3D bankEpsilon{5e-10, 5e-10, 5e-10};
     const V3D bankAxis{0, 0, 1};
     const Quat bankRot(90.0, bankAxis);
     const V3D bankScale{1, 2, 3};
-    // Set instrument in ParameterMap to create DetectorInfo
-    auto pmap = std::make_shared<ParameterMap>();
-    pmap->setInstrument(baseInstrument.get());
-    auto instr = std::make_shared<Instrument>(baseInstrument, pmap);
-    auto &detInfo = pmap->mutableDetectorInfo();
-    auto &compInfo = pmap->mutableComponentInfo();
+    auto &detInfo = instr->beamline()->mutableDetectorInfo();
+    auto &compInfo = instr->beamline()->mutableComponentInfo();
     // The instrument is at the origin, unrotated, so absolute and relative bank positions coincide
     auto const bank1Index = bank1->index();
     auto const bank2Index = bank2->index();
@@ -641,9 +446,6 @@ public:
     const V3D newScaleFactor{2, 2, 2};
     compInfo.setScaleFactor(bank3Index, newScaleFactor);
 
-    // All position information should be purged
-    TS_ASSERT_EQUALS(pmap->size(), 0);
-
     const auto legacy = instr->legacyParameters();
     // 3 bank parameters + 2 det parameters + 1 scale parameter. The shifts by epsilon, of detectors 1 and 9 and the
     // rotation of detector 19, are below tolerance and give none.
@@ -665,18 +467,16 @@ public:
   }
 
   void test_legacyParameters_scaled_RectangularDetector() {
-    const auto &baseInstrument = ComponentCreationHelper::createTestInstrumentRectangular(1, 2);
-    const auto bank1 = baseInstrument->getComponentByName("bank1");
+    auto const instr =
+        ComponentCreationHelper::writableCopy(*ComponentCreationHelper::createTestInstrumentRectangular(1, 2));
+    auto const bank1Index = instr->getComponentByName("bank1")->index();
     double scalex = 1.7;
     double scaley = 1.3;
 
-    // Set instrument in ParameterMap to create DetectorInfo
-    auto pmap = std::make_shared<ParameterMap>();
-    pmap->setInstrument(baseInstrument.get());
-    auto instr = std::make_shared<Instrument>(baseInstrument, pmap);
-    auto &detInfo = pmap->mutableDetectorInfo();
-    pmap->addDouble(bank1->getComponentID(), "scalex", scalex);
-    pmap->addDouble(bank1->getComponentID(), "scaley", scaley);
+    auto &detInfo = instr->beamline()->mutableDetectorInfo();
+    auto &compInfo = instr->beamline()->mutableComponentInfo();
+    compInfo.addDouble(bank1Index, "scalex", scalex);
+    compInfo.addDouble(bank1Index, "scaley", scaley);
     // Scale the pixel positions as ExperimentInfo does for these parameters. The bank is centred on the beam axis.
     for (size_t i = 0; i < detInfo.size(); ++i) {
       auto const position = detInfo.position(i);
@@ -694,8 +494,6 @@ public:
     const V3D detEpsilon{5e-10, 5e-10, 5e-10};
 
     detInfo.setPosition(2, detInfo.position(2) + detEpsilon);
-    // 2 bank parameters, det pos/rot is in DetectorInfo
-    TS_ASSERT_EQUALS(pmap->size(), 2);
 
     const auto legacy = instr->legacyParameters();
 
@@ -707,54 +505,32 @@ public:
 
     // 2 bank parameters + 0 det parameters: the scaled pixels are where the scale factors put them
     TS_ASSERT_EQUALS(legacy.size(), 2);
-    auto const bank1Index = bank1->index();
     TS_ASSERT_EQUALS(legacyValue<double>(legacy, bank1Index, "scalex"), scalex);
     TS_ASSERT_EQUALS(legacyValue<double>(legacy, bank1Index, "scaley"), scaley);
   }
 
   void test_empty_Instrument() {
-    Instrument emptyInstrument{};
-    TS_ASSERT(emptyInstrument.isEmptyInstrument());
+    BeamlineBuilder builder;
+    builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    TS_ASSERT(Instrument::fromBeamline(builder.build())->isEmptyInstrument());
   }
 
   void test_not_empty_Instrument() {
-
-    Instrument instrument{};
-    TS_ASSERT(instrument.isEmptyInstrument());
-    instrument.add(new CompAssembly{});
-    TS_ASSERT(!instrument.isEmptyInstrument());
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    builder.addAssembly(root, "assembly");
+    TS_ASSERT(!Instrument::fromBeamline(builder.build())->isEmptyInstrument());
   }
 
-  void test_duplicate_detectors_throw_via_mark_as_detector() {
-
-    // Create a very basic instrument to visit
-    auto instrument =
-        ComponentCreationHelper::createMinimalInstrument(V3D(0, 0, 0) /*source pos*/, V3D(10, 0, 0) /*sample pos*/
-                                                         ,
-                                                         V3D(11, 0, 0) /*detector position*/);
-
-    // Create an add a duplicate detector
-    Detector *det = new Detector("invalid_detector", 1 /*DUPLICATE detector id*/, nullptr);
-    instrument->add(det);
-    TSM_ASSERT_THROWS("Duplicate ID, should throw", instrument->markAsDetector(det), std::runtime_error &);
+  void test_duplicate_detector_ids_throw() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    builder.addDetector(root, "detector", 1, V3D(11, 0, 0), Quat(), nullptr);
+    builder.addDetector(root, "invalid_detector", 1 /*DUPLICATE detector id*/, V3D(12, 0, 0), Quat(), nullptr);
+    TSM_ASSERT_THROWS("Duplicate ID, should throw", builder.build(), std::runtime_error &);
   }
 
-  void test_duplicate_detectors_throw_via_mark_as_detector_finalize() {
-
-    // Create a very basic instrument to visit
-    auto instrument =
-        ComponentCreationHelper::createMinimalInstrument(V3D(0, 0, 0) /*source pos*/, V3D(10, 0, 0) /*sample pos*/
-                                                         ,
-                                                         V3D(11, 0, 0) /*detector position*/);
-
-    // Create an add a duplicate detector
-    Detector *det = new Detector("invalid_detector", 1 /*DUPLICATE detector id*/, nullptr);
-    instrument->add(det);
-    instrument->markAsDetectorIncomplete(det);
-    TSM_ASSERT_THROWS("Duplicate ID, should throw", instrument->markAsDetectorFinalize(), std::runtime_error &);
-  }
-
-  void test_getMemorySize_nonzero() { TS_ASSERT_LESS_THAN(size_t{0}, instrument.getMemorySize()); }
+  void test_getMemorySize_nonzero() { TS_ASSERT_LESS_THAN(size_t{0}, m_instrument->getMemorySize()); }
 
   void test_getMemorySize_scales_with_instrument_size() {
     auto small = ComponentCreationHelper::createTestInstrumentCylindrical(1);
@@ -765,14 +541,91 @@ public:
     TS_ASSERT_LESS_THAN(medium->getMemorySize(), large->getMemorySize());
   }
 
-  void test_getMemorySize_parametrized_larger_than_base() {
-    auto base = ComponentCreationHelper::createTestInstrumentCylindrical(5);
-    auto pmap = std::make_shared<ParameterMap>();
-    auto parametrized = std::make_shared<Instrument>(base, pmap);
-    TS_ASSERT_LESS_THAN(base->getMemorySize(), parametrized->getMemorySize());
+private:
+  using AddComponents = std::function<void(BeamlineBuilder &, Node const)>;
+
+  static Types::Core::DateAndTime validFrom() { return Types::Core::DateAndTime("1900-01-31T23:59:59"); }
+  static Types::Core::DateAndTime validTo() { return Types::Core::DateAndTime("2100-01-31 23:59:59"); }
+
+  /// "TestInst": a source, a sample, detectors 1 and 10, and monitor 11. It has metadata and a logfile unit.
+  static Instrument_sptr makeTestInstrument() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInst");
+    auto const pixel = ComponentCreationHelper::createSphere(0.01);
+    builder.setSource(builder.addObjComponent(root, "source", V3D(0, 0, -10), Quat(), pixel));
+    builder.setSample(builder.addComponent(root, "sample"));
+    builder.addDetector(root, "det1", 1, V3D(1, 0, 0), Quat(), pixel);
+    builder.addDetector(root, "det2", 10, V3D(0, 1, 0), Quat(), pixel);
+    builder.addDetector(root, "det3", 11, V3D(0, 0, 1), Quat(), pixel, true);
+    auto metadata = std::make_shared<InstrumentMetadata>(validFrom(), validTo(), "", "", "CYLINDRICAL_Y", "X-");
+    metadata->setLogfileUnits({{"banana", "yellow"}});
+    builder.setMetadata(std::move(metadata));
+    return Instrument::fromBeamline(builder.build());
   }
 
-private:
+  /// A rectangular bank of 2x2 pixels, numbered from firstID
+  static void addBank(BeamlineBuilder &builder, Node const parent, std::string const &name, detid_t const firstID,
+                      V3D const &position) {
+    Mantid::Beamline::PixelGridComponent grid;
+    grid.nX = 2;
+    grid.xStart = -0.01;
+    grid.xStep = 0.01;
+    grid.nY = 2;
+    grid.yStart = -0.01;
+    grid.yStep = 0.01;
+    grid.idStart = firstID;
+    grid.idFillOrder = {'y', 'x', 'z'};
+    grid.idStepByRow = 2;
+    grid.idStep = 1;
+    builder.addRectangularBank(parent, name, position, Quat(), grid, ComponentCreationHelper::createCuboid(0.004));
+  }
+
+  /// Two assemblies, one in the other, each holding a rectangular bank
+  static void addNestedBanks(BeamlineBuilder &builder, Node const root) {
+    auto const assembly1 = builder.addAssembly(root, "Assembly 1");
+    addBank(builder, assembly1, "Rect Detector 1", 1000, V3D(0, 1, 5));
+    auto const assembly2 = builder.addAssembly(assembly1, "Assembly 2");
+    addBank(builder, assembly2, "Rect Detector 2", 2000, V3D(0, 2, 5));
+  }
+
+  /// A source, a sample and three rectangular banks, bank1 to bank3, then whatever else is added
+  static Instrument_sptr rectangularInstrument(AddComponents const &addComponents = {}) {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "basic_rect");
+    auto const pixel = ComponentCreationHelper::createSphere(0.01);
+    builder.setSource(builder.addObjComponent(root, "source", V3D(0, 0, -10), Quat(), pixel));
+    builder.setSample(builder.addComponent(root, "sample"));
+    for (int bank = 1; bank <= 3; ++bank) {
+      addBank(builder, root, "bank" + std::to_string(bank), 100 * bank, V3D(bank, 0, 5));
+    }
+    if (addComponents) {
+      addComponents(builder, root);
+    }
+    return Instrument::fromBeamline(builder.build());
+  }
+
+  /// rectangularInstrument with infinite shaped components of the given names
+  static Instrument_sptr withComponents(std::vector<std::string> const &componentNames) {
+    return rectangularInstrument([&componentNames](BeamlineBuilder &builder, Node const root) {
+      for (auto const &componentName : componentNames) {
+        builder.addObjComponent(root, componentName, V3D(), Quat(), nullptr);
+      }
+    });
+  }
+
+  static std::vector<std::string> names(std::vector<RectangularDetector_const_sptr> const &detectors) {
+    std::vector<std::string> result;
+    for (auto const &detector : detectors) {
+      result.push_back(detector->getName());
+    }
+    return result;
+  }
+
+  void checkFindRectDetectorsIgnoresIrrelevantComponents(std::vector<std::string> const &componentNames) {
+    std::vector<std::string> const expected{"bank1", "bank2", "bank3"};
+    TS_ASSERT_EQUALS(names(withComponents(componentNames)->findRectDetectors()), expected);
+  }
+
   /// The value of the named legacy parameter of a component. Fails the test if there is no such parameter.
   template <typename T>
   static T legacyValue(const std::vector<ParameterMap::Entry> &entries, size_t const index, const std::string &name) {
@@ -785,34 +638,7 @@ private:
     return T{};
   }
 
-  Instrument_sptr createInstrumentWithSource() {
-    using Mantid::Kernel::V3D;
-    Instrument_sptr instr(new Instrument);
-    ObjComponent *source = new ObjComponent("source");
-    source->setPos(V3D(0., 0., -10.));
-    instr->add(source);
-    instr->markAsSource(source);
-
-    return instr;
-  }
-
-  void checkFindRectDetectorsIgnoresIrrelevantComponents(std::vector<std::string> const &componentNames) {
-    Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
-    std::vector<RectangularDetector_const_sptr> expectedDetectors{
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(0)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(1)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(2)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(3)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(4))};
-    for (auto const &componentName : componentNames) {
-      instr->add(new ObjComponent(componentName));
-    }
-    // If it's not identified as a supermirror it will count as non-rectangular
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
-  }
-
-  Instrument instrument;
-  Detector *det, *det2, *det3;
+  Instrument_sptr m_instrument;
 };
 
 class InstrumentTestPerformance : public CxxTest::TestSuite {
@@ -830,9 +656,7 @@ public:
 
     m_instrumentNotParameterized =
         ComponentCreationHelper::sansInstrument(sourcePos, samplePos, trolley1Pos, trolley2Pos);
-
-    auto map = std::make_shared<ParameterMap>();
-    m_instrumentParameterized = std::make_shared<Instrument>(m_instrumentNotParameterized, map);
+    m_instrumentParameterized = ComponentCreationHelper::writableCopy(*m_instrumentNotParameterized);
   }
 
   void test_access_pos_non_parameterized() {

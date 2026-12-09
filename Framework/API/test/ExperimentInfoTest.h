@@ -10,11 +10,13 @@
 #include "MantidAPI/Sample.h"
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument/XMLInstrumentParameter.h"
 #include "MantidKernel/ConfigService.h"
@@ -46,6 +48,53 @@ using namespace Mantid::Kernel;
 using namespace Mantid::Geometry;
 using Mantid::Types::Core::DateAndTime;
 
+namespace {
+/// Instrument metadata with the given file name and XML text
+std::shared_ptr<InstrumentMetadata> makeMetadata(std::string const &filename, std::string const &xmlText) {
+  return std::make_shared<InstrumentMetadata>(DateAndTime(), DateAndTime(), filename, xmlText, "3D", "Z+");
+}
+
+/// An instrument with nothing but a named root
+Instrument_sptr makeNamedInstrument(std::string const &name,
+                                    std::shared_ptr<const InstrumentMetadata> const &metadata = nullptr,
+                                    std::shared_ptr<const ReferenceFrame> const &frame = nullptr) {
+  BeamlineBuilder builder;
+  builder.addAssembly(BeamlineBuilder::noParent, name);
+  if (metadata) {
+    builder.setMetadata(metadata);
+  }
+  if (frame) {
+    builder.setReferenceFrame(frame);
+  }
+  return Instrument::fromBeamline(builder.build());
+}
+
+/// An empty instrument whose metadata holds an empty physical instrument
+Instrument_sptr makeInstrumentWithPhysicalInstrument(std::string const &name, std::string const &physicalName) {
+  BeamlineBuilder physicalBuilder;
+  physicalBuilder.addAssembly(BeamlineBuilder::noParent, physicalName);
+  auto const physical = physicalBuilder.build();
+  return makeNamedInstrument(name,
+                             std::make_shared<InstrumentMetadata>(DateAndTime(), DateAndTime(), "", "", "3D", "Z+",
+                                                                  physical.componentInfo, physical.detectorInfo));
+}
+
+/// A source, a sample and a bank "bank1" of one detector, with the given logfile parameters on the bank
+Instrument_sptr makeInstrumentWithLogfileParameters(
+    std::vector<std::pair<std::string, std::shared_ptr<const XMLInstrumentParameter>>> const &parameters) {
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "inst");
+  ComponentCreationHelper::addSourceToInstrument(builder, root, V3D(0, 0, -10), "source");
+  ComponentCreationHelper::addSampleToInstrument(builder, root, V3D());
+  auto const bank = builder.addAssembly(root, "bank1", V3D(0, 0, 5));
+  builder.addDetector(bank, "pixel", 1, V3D(), Quat(), ComponentCreationHelper::createSphere(0.01));
+  for (auto const &[cacheKey, parameter] : parameters) {
+    builder.addLogfileParameter(bank, cacheKey, parameter);
+  }
+  return Instrument::fromBeamline(builder.build());
+}
+} // namespace
+
 class ExperimentInfoTest : public CxxTest::TestSuite {
 public:
   // This pair of boilerplate methods prevent the suite being created statically
@@ -63,13 +112,12 @@ public:
     TS_ASSERT_EQUALS(ws.getInstrument()->type(), "Instrument");
 
     // Should be set even though we have just an empty instrument.
-    TS_ASSERT(i->getParameterMap()->hasDetectorInfo(i->baseInstrument().get()));
+    TS_ASSERT_THROWS_NOTHING(ws.detectorInfo());
   }
 
   void test_GetSetInstrument_default() {
     ExperimentInfo ws;
-    std::shared_ptr<Instrument> inst1 = std::make_shared<Instrument>();
-    inst1->setName("MyTestInst");
+    std::shared_ptr<Instrument> inst1 = makeNamedInstrument("MyTestInst");
     ws.setInstrument(inst1);
 
     // Instruments don't point to the same base place since you get back a
@@ -85,14 +133,11 @@ public:
 
   void test_GetInstrumentMetadata() {
     ExperimentInfo ws;
-    auto inst1 = std::make_shared<Instrument>();
-    inst1->setName("MyTestInst");
-    inst1->setFilename("/some/path/MyTestInst_Definition.xml");
-    inst1->setXmlText("<instrument/>");
     const DateAndTime validFrom("2020-01-01T00:00:00");
-    inst1->setValidFromDate(validFrom);
-    inst1->setDefaultView("3D");
-    inst1->setDefaultViewAxis("Z-");
+    auto const inst1 =
+        makeNamedInstrument("MyTestInst", std::make_shared<InstrumentMetadata>(validFrom, DateAndTime(),
+                                                                               "/some/path/MyTestInst_Definition.xml",
+                                                                               "<instrument/>", "3D", "Z-"));
     ws.setInstrument(inst1);
 
     const auto &metadata = ws.instrumentMetadata();
@@ -108,11 +153,7 @@ public:
 
   void test_GetInstrumentMetadata_physicalInstrument() {
     ExperimentInfo ws;
-    auto inst1 = std::make_shared<Instrument>();
-    inst1->setName("MyTestInst");
-    auto physInst = std::make_unique<Instrument>();
-    physInst->setName("MyPhysicalInst");
-    inst1->setPhysicalInstrument(std::move(physInst));
+    auto const inst1 = makeInstrumentWithPhysicalInstrument("MyTestInst", "MyPhysicalInst");
     ws.setInstrument(inst1);
 
     const auto &metadata = ws.instrumentMetadata();
@@ -124,14 +165,10 @@ public:
 
   void test_GetInstrumentMetadata_physicalInstrument_leaves_neutronic_parameters_intact() {
     ExperimentInfo ws;
-    auto inst1 = std::make_shared<Instrument>();
-    inst1->setName("MyTestInst");
-    auto physInst = std::make_unique<Instrument>();
-    physInst->setName("MyPhysicalInst");
-    inst1->setPhysicalInstrument(std::move(physInst));
+    auto const inst1 = makeInstrumentWithPhysicalInstrument("MyTestInst", "MyPhysicalInst");
     ws.setInstrument(inst1);
     auto &pmap = ws.instrumentParameters();
-    pmap.addDouble(inst1->getComponentID(), "neutronicParam", 1.5);
+    pmap.addDouble(inst1.get(), "neutronicParam", 1.5);
 
     // Building the physical wrappers must not have rekeyed the workspace's own map
     // into the physical instrument's index domain
@@ -267,8 +304,7 @@ public:
     ws.mutableRun().setProtonCharge(1.234);
     ws.mutableSample().setName("test");
     ws.mutableSample().setOrientedLattice(std::make_unique<OrientedLattice>(1, 2, 3, 90, 90, 90));
-    std::shared_ptr<Instrument> inst1 = std::make_shared<Instrument>();
-    inst1->setName("MyTestInst");
+    std::shared_ptr<Instrument> inst1 = makeNamedInstrument("MyTestInst");
     ws.setInstrument(inst1);
 
     ExperimentInfo ws2;
@@ -281,8 +317,7 @@ public:
     ws.mutableRun().setProtonCharge(1.234);
     ws.mutableSample().setName("test");
     ws.mutableSample().setOrientedLattice(std::make_unique<OrientedLattice>(1, 2, 3, 90, 90, 90));
-    std::shared_ptr<Instrument> inst1 = std::make_shared<Instrument>();
-    inst1->setName("MyTestInst");
+    std::shared_ptr<Instrument> inst1 = makeNamedInstrument("MyTestInst");
     ws.setInstrument(inst1);
 
     ExperimentInfo *ws2 = ws.cloneExperimentInfo();
@@ -330,9 +365,8 @@ public:
   }
 
   void test_componentInfo_has_the_instruments_reference_frame() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
     const auto frame = std::make_shared<ReferenceFrame>(X, Y, Left, "source");
-    instrument->setReferenceFrame(frame);
+    auto const instrument = makeNamedInstrument("inst", nullptr, frame);
     ExperimentInfo expInfo;
     expInfo.setInstrument(instrument);
 
@@ -436,8 +470,7 @@ public:
     ws.mutableRun().setProtonCharge(1.234);
     ws.mutableSample().setName("test");
     ws.mutableSample().setOrientedLattice(std::make_unique<OrientedLattice>(1, 2, 3, 90, 90, 90));
-    std::shared_ptr<Instrument> inst1 = std::make_shared<Instrument>();
-    inst1->setName("MyTestInst");
+    std::shared_ptr<Instrument> inst1 = makeNamedInstrument("MyTestInst");
     ws.setInstrument(inst1);
 
     ExperimentInfo *ws2 = ws.cloneExperimentInfo();
@@ -455,8 +488,7 @@ public:
     ws.mutableRun().setProtonCharge(1.234);
     ws.mutableSample().setName("test");
     ws.mutableSample().setOrientedLattice(std::make_unique<OrientedLattice>(1, 2, 3, 90, 90, 90));
-    std::shared_ptr<Instrument> inst1 = std::make_shared<Instrument>();
-    inst1->setName("MyTestInst");
+    std::shared_ptr<Instrument> inst1 = makeNamedInstrument("MyTestInst");
     ws.setInstrument(inst1);
 
     ExperimentInfo copiedWs = ws;
@@ -559,10 +591,7 @@ public:
     NexusTestHelper th(true);
     th.createFile(filename);
     ExperimentInfo ws;
-    std::shared_ptr<Instrument> inst1 = std::make_shared<Instrument>();
-    inst1->setName("GEM");
-    inst1->setFilename("GEM_Definition.xml");
-    inst1->setXmlText("");
+    std::shared_ptr<Instrument> inst1 = makeNamedInstrument("GEM", makeMetadata("GEM_Definition.xml", ""));
     ws.setInstrument(inst1);
 
     TS_ASSERT_THROWS_NOTHING(ws.saveExperimentInfoNexus(th.file.get()););
@@ -583,10 +612,7 @@ public:
     NexusTestHelper th(true);
     th.createFile(filename);
     ExperimentInfo ws;
-    std::shared_ptr<Instrument> inst1 = std::make_shared<Instrument>();
-    inst1->setName("");
-    inst1->setFilename("");
-    inst1->setXmlText("");
+    std::shared_ptr<Instrument> inst1 = makeNamedInstrument("", makeMetadata("", ""));
     ws.setInstrument(inst1);
 
     TS_ASSERT_THROWS_NOTHING(ws.saveExperimentInfoNexus(th.file.get()););
@@ -765,15 +791,14 @@ public:
     const auto &detInfo = expInfo.detectorInfo();
     // Test the single bank
     auto bank = inst->getComponentByName("bank1");
-    auto bankID = bank->getComponentID();
+    auto bankID = bank;
     auto allBankDetectorIndexes = compInfo.detectorsInSubtree(bankID->index());
 
     TSM_ASSERT_EQUALS("Should have all detectors under this bank", allBankDetectorIndexes.size(),
                       detInfo.size()); //
 
     // Test one of the bank rows
-    auto bankRowID =
-        std::dynamic_pointer_cast<const Mantid::Geometry::ICompAssembly>(bank)->getChild(0)->getComponentID();
+    auto bankRowID = std::dynamic_pointer_cast<const Mantid::Geometry::ICompAssembly>(bank)->getChild(0);
     auto allRowDetectorIndexes = compInfo.detectorsInSubtree(bankRowID->index());
 
     TSM_ASSERT_EQUALS("Should have all detectors under this row", allRowDetectorIndexes.size(),
@@ -813,11 +838,11 @@ public:
     const Mantid::Geometry::ComponentInfo &compInfo = expInfo.componentInfo();
 
     // Test non-detector, non-assembly components
-    auto sampleId = inst->getComponentByName("sample")->getComponentID();
+    auto sampleId = inst->getComponentByName("sample");
     TSM_ASSERT_EQUALS("Sample should not report any nested detector indexes",
                       compInfo.detectorsInSubtree(sampleId->index()).size(), 0);
 
-    auto sourceId = inst->getComponentByName("source")->getComponentID();
+    auto sourceId = inst->getComponentByName("source");
     TSM_ASSERT_EQUALS("Source should not report any nested detector indexes",
                       compInfo.detectorsInSubtree(sourceId->index()).size(), 0);
   }
@@ -849,17 +874,17 @@ public:
     const Mantid::Geometry::ComponentInfo &compInfo = expInfo.componentInfo();
 
     // Test non-detector, non-assembly components
-    auto sampleId = inst->getComponentByName("sample")->getComponentID();
+    auto sampleId = inst->getComponentByName("sample");
     TS_ASSERT_EQUALS(compInfo.componentsInSubtree(sampleId->index()).size(), 1);
 
-    auto sourceId = inst->getComponentByName("source")->getComponentID();
+    auto sourceId = inst->getComponentByName("source");
     TS_ASSERT_EQUALS(compInfo.componentsInSubtree(sourceId->index()).size(), 1);
 
-    auto bankId = inst->getComponentByName("bank1")->getComponentID();
+    auto bankId = inst->getComponentByName("bank1");
     TSM_ASSERT_EQUALS("Bank should yield entire sub-tree of component indices",
                       compInfo.componentsInSubtree(bankId->index()).size(), (nPixels * nPixels) + nPixels + 1);
 
-    auto instrumentId = inst->getComponentID();
+    auto instrumentId = inst;
     size_t nComponents = nPixels * nPixels;
     nComponents += nPixels; // One additional CompAssembly per row.
     nComponents += 1;       // Rectangular Detector (bank)
@@ -910,9 +935,6 @@ public:
     // same parameter short name (e.g. Bk2BkExpConvPV:Gamma and IkedaCarpenterPV:Gamma) used to
     // collide in the IDF cache; the fix function-qualifies the cache key, while the runtime
     // ParameterMap still stores entries under the short name "Gamma".
-    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-
-    const auto comp = inst->getChild(0).get();
     auto makeXMLParam = [&](const std::string &fittingFunction, const std::string &value) {
       auto interp = std::make_shared<Mantid::Kernel::Interpolation>();
       std::string penaltyFactor;
@@ -922,15 +944,17 @@ public:
       return std::make_shared<XMLInstrumentParameter>(
           /*logfileID*/ "", /*value*/ value, interp, /*formula*/ "", /*formulaUnit*/ "", /*resultUnit*/ "",
           /*paramName*/ "Gamma", /*type*/ "fitting", /*tie*/ "", constraint, penaltyFactor,
-          /*fitFunc*/ fittingFunction, /*extractSingleValueAs*/ "", /*eq*/ "", comp, /*angleConvertConst*/ 1.0,
-          /*description*/ "", /*visible*/ "true");
+          /*fitFunc*/ fittingFunction, /*extractSingleValueAs*/ "", /*eq*/ "", /*comp*/ nullptr,
+          /*angleConvertConst*/ 1.0, /*description*/ "", /*visible*/ "true");
     };
 
     // Insert into the cache under function-qualified keys, mirroring what InstrumentDefinitionParser
     // now does. The parser fills the cache before the instrument is given to any workspace.
-    auto &cache = inst->getLogfileCache();
-    cache.insert({{"Bk2BkExpConvPV:Gamma", comp}, makeXMLParam("Bk2BkExpConvPV", "1.5")});
-    cache.insert({{"IkedaCarpenterPV:Gamma", comp}, makeXMLParam("IkedaCarpenterPV", "2.5")});
+    Instrument_sptr const inst =
+        makeInstrumentWithLogfileParameters({{"Bk2BkExpConvPV:Gamma", makeXMLParam("Bk2BkExpConvPV", "1.5")},
+                                             {"IkedaCarpenterPV:Gamma", makeXMLParam("IkedaCarpenterPV", "2.5")}});
+    auto const compView = inst->getComponentByName("bank1");
+    auto const *const comp = compView.get();
     ExperimentInfo expt;
     expt.setInstrument(inst);
 
@@ -958,9 +982,10 @@ public:
   }
 
   void test_logfile_parameters_are_taken_from_the_instrument_by_component_index() {
-    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    const auto comp = inst->getChild(0).get();
-    inst->getLogfileCache().insert({{"a-double", comp}, makeLogfileParameter("a-double", "1.5", comp)});
+    Instrument_sptr const inst =
+        makeInstrumentWithLogfileParameters({{"a-double", makeLogfileParameter("a-double", "1.5", nullptr)}});
+    auto const compView = inst->getComponentByName("bank1");
+    auto const *const comp = compView.get();
     ExperimentInfo expt;
     expt.setInstrument(inst);
 
@@ -976,7 +1001,8 @@ public:
 
   void test_logfile_parameters_added_to_one_workspace_are_not_seen_by_another_sharing_its_instrument() {
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    const auto comp = inst->getChild(0).get();
+    auto const compView = inst->getChild(0);
+    auto const *const comp = compView.get();
     ExperimentInfo withParameter;
     withParameter.setInstrument(inst);
     ExperimentInfo without;
@@ -992,12 +1018,13 @@ public:
     TS_ASSERT(!without.componentInfo().hasParameter(compIndex, "a-double", false));
     TS_ASSERT(without.componentInfo().logfileParameters().empty());
     // The instrument itself is untouched, so a workspace given it later does not see the parameter either.
-    TS_ASSERT(inst->getLogfileCache().empty());
+    TS_ASSERT(inst->beamline()->componentInfo->logfileParameters().empty());
   }
 
   void test_logfile_parameters_are_copied_with_the_workspace() {
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    const auto comp = inst->getChild(0).get();
+    auto const compView = inst->getChild(0);
+    auto const *const comp = compView.get();
     ExperimentInfo original;
     original.setInstrument(inst);
     const auto compIndex = comp->index();
@@ -1026,8 +1053,7 @@ public:
   void test_getInstrumentName_WithInstrument() {
     std::string instrName = "MyTestInst";
     ExperimentInfo expInfo;
-    std::shared_ptr<Instrument> inst1 = std::make_shared<Instrument>();
-    inst1->setName(instrName);
+    std::shared_ptr<Instrument> inst1 = makeNamedInstrument(instrName);
     expInfo.setInstrument(inst1);
     TS_ASSERT_EQUALS(expInfo.getInstrumentName(), instrName);
   }

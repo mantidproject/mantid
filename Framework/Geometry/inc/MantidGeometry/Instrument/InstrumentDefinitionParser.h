@@ -50,6 +50,12 @@ class XMLInstrumentParameter;
 */
 class MANTID_GEOMETRY_DLL InstrumentDefinitionParser {
 public:
+  /// The coordinate system of a component: its absolute position and rotation
+  struct CoordinateFrame {
+    Kernel::V3D position;
+    Kernel::Quat rotation;
+  };
+
   InstrumentDefinitionParser();
   InstrumentDefinitionParser(const std::string &filename, const std::string &instName, const std::string &xmlText);
   InstrumentDefinitionParser(const IDFObject_const_sptr &xmlFile, const IDFObject_const_sptr &expectedCacheFile,
@@ -62,13 +68,8 @@ public:
   /// Parse XML contents
   std::shared_ptr<Instrument> parseXML(Kernel::ProgressBase *progressReporter);
 
-  /// Add/overwrite any parameters specified in instrument with param values
-  /// specified in <component-link> XML elements
-  void setComponentLinks(std::shared_ptr<Geometry::Instrument> &instrument, Poco::XML::Element *pRootElem,
-                         Kernel::ProgressBase *progress = nullptr, const std::string &requestedDate = std::string());
-
-  /// As above, but collect the parameters into 'logfileCache' rather than into the instrument's own
-  /// cache, so that the instrument is not modified
+  /// Collect the parameters specified in <component-link> XML elements into 'logfileCache', so that the instrument
+  /// is not modified
   void setComponentLinks(const std::shared_ptr<const Geometry::Instrument> &instrument, Poco::XML::Element *pRootElem,
                          InstrumentParameterCache &logfileCache, Kernel::ProgressBase *progress = nullptr,
                          const std::string &requestedDate = std::string());
@@ -104,7 +105,8 @@ private:
   void setLocation(BuilderNode const node, const Poco::XML::Element *pElem, const double angleConvertConst,
                    const bool deltaOffsets = false);
   /// Set location (position) of comp, which is not part of the instrument, as specified in XML location element
-  void setLocation(Geometry::IComponent *comp, const Poco::XML::Element *pElem, const double angleConvertConst);
+  CoordinateFrame setLocation(CoordinateFrame const &parent, const Poco::XML::Element *pElem,
+                              const double angleConvertConst);
   /// Apply an XML location element to a relative position and rotation, whose parent has the given absolute rotation
   void applyLocation(Kernel::V3D &position, Kernel::Quat &rotation, Kernel::Quat const &parentRotation,
                      BuilderNode const node, const Poco::XML::Element *pElem, const double angleConvertConst,
@@ -123,7 +125,7 @@ private:
   Kernel::Quat absoluteRotation(BuilderNode const node) const;
   /// Check that a parent can hold a new child, as an ObjCompAssembly holds only ObjComponents
   void checkParentCanHold(BuilderNode const parent, bool const isObjComponent) const;
-  /// Mark a node as the source or sample, as Instrument::markAsSource and markAsSamplePos do
+  /// Mark a node as the source or sample. Only the first of each is kept, and it must have a name.
   void markAsSource(BuilderNode const node);
   void markAsSamplePos(BuilderNode const node);
 
@@ -273,8 +275,8 @@ private:
 
 public: // for testing
   /// return absolute position of point which is set relative to the
-  /// coordinate system of the input component
-  Kernel::V3D getAbsolutPositionInCompCoorSys(Geometry::ICompAssembly *comp, Kernel::V3D);
+  /// coordinate system given
+  Kernel::V3D getAbsolutPositionInCompCoorSys(CoordinateFrame const &frame, Kernel::V3D);
 
 private:
   /// Reads from a cache file. Returns false, and deletes the cache file, if it
@@ -286,15 +288,15 @@ private:
 
   /// This method returns the parent appended which its child components and
   /// also name of type of the last child component
-  std::string getShapeCoorSysComp(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
+  std::string getShapeCoorSysComp(CoordinateFrame const &parent, const Poco::XML::Element *pLocElem,
                                   std::map<std::string, Poco::XML::Element *> &getTypeElement,
-                                  Geometry::ICompAssembly *&endAssembly);
+                                  CoordinateFrame &endFrame);
 
   /// Returns a translated and rotated \<cuboid\> element
-  std::string translateRotateXMLcuboid(Geometry::ICompAssembly *comp, const Poco::XML::Element *cuboidEle,
+  std::string translateRotateXMLcuboid(CoordinateFrame const &frame, const Poco::XML::Element *cuboidEle,
                                        const std::string &cuboidName);
   /// Returns a translated and rotated \<cuboid\> element
-  std::string translateRotateXMLcuboid(Geometry::ICompAssembly *comp, const std::string &cuboidXML,
+  std::string translateRotateXMLcuboid(CoordinateFrame const &frame, const std::string &cuboidXML,
                                        const std::string &cuboidName);
 
   /// Return a subelement of an XML element

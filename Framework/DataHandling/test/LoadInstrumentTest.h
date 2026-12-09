@@ -601,8 +601,9 @@ public:
 
     // Physical instrument obtained via workspace: Make sure we do *not* get
     // positions from DetectorInfo.
+    // It is a view of the physical beamline itself, which the workspace does not clone
     auto physInstFromWS = ws->getInstrument()->getPhysicalInstrument();
-    TS_ASSERT(physInstFromWS->isParametrized());
+    TS_ASSERT(!physInstFromWS->isParametrized());
     TS_ASSERT_DIFFERS(physInstFromWS->getDetector(1003)->getPos(), detectorInfo.position(detectorInfo.indexOf(1003)));
     TS_ASSERT_EQUALS(physInstFromWS->getDetector(1000)->getPos(), V3D(0, 0, 0));
     TS_ASSERT_EQUALS(physInstFromWS->getDetector(1001)->getPos(), V3D(0, 1, 0));

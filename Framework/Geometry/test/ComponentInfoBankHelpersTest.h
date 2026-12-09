@@ -13,7 +13,6 @@
 #include "MantidGeometry/Instrument/ComponentInfoBankHelpers.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/GridDetector.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidKernel//EigenConversionHelpers.h"
 #include <algorithm>
 #include <memory>
@@ -32,7 +31,7 @@ public:
 
   void test_DetectorFixedInBankTrueForRectangularBank() {
     auto rectInstr = ComponentCreationHelper::createTestInstrumentRectangular(1, 2);
-    auto wrappers = InstrumentVisitor::makeWrappers(*rectInstr);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*rectInstr);
     const auto &componentInfo = *wrappers.first;
 
     TS_ASSERT(isDetectorFixedInBank(componentInfo, 0));
@@ -40,34 +39,25 @@ public:
 
   void test_DetectorFixedInBankFalseForNonStructuredBank() {
     auto instr = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instr);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instr);
     const auto &componentInfo = *wrappers.first;
 
     TS_ASSERT(!isDetectorFixedInBank(componentInfo, 0));
   }
 
   void test_DetectorFixedInBankFalseForMonitor() {
-    auto instr = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    auto det = new Detector("MyTestMonitor", 10, instr.get());
-    auto shape = ComponentCreationHelper::createCuboid(0.001, 0.001, 0.001);
-    det->setShape(shape);
-    det->setPos(V3D(0, 0, 0));
-    det->setRot(Quat());
-
-    instr->add(det);
-    instr->markAsMonitor(det);
-
-    auto wrappers = InstrumentVisitor::makeWrappers(*instr);
+    auto instr = ComponentCreationHelper::createMinimalInstrumentWithMonitor(V3D(0, 0, 0), Quat());
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instr);
     const auto &componentInfo = *wrappers.first;
 
-    auto index = componentInfo.indexOfAny("MyTestMonitor");
+    auto index = componentInfo.indexOfAny("test-monitor");
 
     TS_ASSERT(!isDetectorFixedInBank(componentInfo, index));
   }
 
   void test_DetectorFixedInBankFalseForNonDetectorComponent() {
     auto instr = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instr);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instr);
     const auto &componentInfo = *wrappers.first;
 
     TS_ASSERT(!isDetectorFixedInBank(componentInfo, componentInfo.root()));
@@ -76,7 +66,7 @@ public:
   void test_any_non_root_assembly_containing_detectors_considered_saveable() {
     // test instrument with detector tubes.
     auto instr = ComponentCreationHelper::createInstrumentWithPSDTubes(2 /*number of tubes*/, 2 /*pixels per tube*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instr);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instr);
     const auto &compInfo = (*wrappers.first);
     const auto &detInfo = (*wrappers.second);
     const size_t tubeIdx = 5; // index of a tube in component info
@@ -88,7 +78,7 @@ public:
   void test_monitors_in_bank_make_it_unsaveable() {
     // Instrument which has NO monitors
     auto instr = ComponentCreationHelper::createInstrumentWithPSDTubes(2 /*number of tubes*/, 2 /*pixels per tube*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instr);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instr);
     {
       const auto &compInfo = (*wrappers.first);
       const auto &detInfo = (*wrappers.second);
@@ -101,7 +91,7 @@ public:
         Mantid::Kernel::V3D{} /*monitor position, uninteresting*/,
         Mantid::Kernel::Quat{} /*monitor rotation uninteresting*/);
 
-    wrappers = InstrumentVisitor::makeWrappers(*instr);
+    wrappers = ComponentCreationHelper::makeWrappers(*instr);
     {
       const auto &compInfo = (*wrappers.first);
       const auto &detInfo = (*wrappers.second);
@@ -115,7 +105,7 @@ public:
     // return false for detectors
     auto instr = ComponentCreationHelper::createMinimalInstrument(
         V3D(0.0, 0.0, -10.0) /*source pos*/, V3D(0.0, 0.0, 0.0) /*sample pos*/, V3D(0.0, 0.0, 10.0) /*bank pos*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instr);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instr);
     const auto &compInfo = (*wrappers.first);
 
     const auto &detInfo = (*wrappers.second);
@@ -126,7 +116,7 @@ public:
     // create an instrument with a rectangular detector bank
     auto instr =
         ComponentCreationHelper::createTestInstrumentRectangular2(2 /*number of banks*/, 2 /*number of pixels*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instr);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instr);
     const auto &compInfo = (*wrappers.first);
     const auto &detInfo = (*wrappers.second);
     // index of rectangular bank
@@ -165,7 +155,7 @@ public:
         Quat(45.0, V3D(0.0, 1.0, 0.0)) /* bank rotation*/, Quat(45.0, V3D(0.0, 1.0, 0.0)) /* detector position*/,
         detectorOffset); // detector offset which is expected back.
 
-    auto wrappers = InstrumentVisitor::makeWrappers(*instr);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instr);
     const auto &compInfo = (*wrappers.first);
     const size_t bankIdx = 3; // bank index
     const size_t detIdx = 0;  // detector index
@@ -185,7 +175,7 @@ public:
 
     // test instrument with arbitrary geometry
     auto instrument = ComponentCreationHelper::createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 10));
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
 
     // instrument cache to be used with call offsetFromAncestor
     const auto &compInfo = (*wrappers.first);
@@ -200,7 +190,7 @@ public:
     // NOTE: as defined in isAncestorOf, the root index is not included.
 
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1 /*number of banks*/, 2 /*pixels*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
 
     // instrument cache to be used with call offsetFromAncestor
     const auto &compInfo = (*wrappers.first);
@@ -233,7 +223,7 @@ public:
     // NOTE: as defined in isAncestorOf, the root index is not included.
 
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1 /*number of banks*/, 2 /*pixels*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
 
     // instrument cache to be used with call offsetFromAncestor
     const auto &compInfo = (*wrappers.first);
@@ -259,7 +249,7 @@ public:
     // NOTE: as defined in isAncestorOf, the root index is not included.
 
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1 /*number of banks*/, 2 /*pixels*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
 
     // instrument cache to be used with call offsetFromAncestor
     const auto &compInfo = (*wrappers.first);
@@ -291,7 +281,7 @@ public:
     // NOTE: as defined in isAncestorOf, the root index is not included.
 
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1 /*number of banks*/, 2 /*pixels*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
 
     // instrument cache to be used with call offsetFromAncestor
     const auto &compInfo = (*wrappers.first);

@@ -48,35 +48,34 @@ public:
   void testGetSourceComponent() {
     TestablePoldiSourceSpectrum spectrum;
 
-    std::shared_ptr<const PoldiAbstractFakeInstrument> goodInstrument(new PoldiValidSourceFakeInstrument);
+    auto const goodInstrument = makeFakePoldiInstrument("source", false);
     TS_ASSERT_THROWS_NOTHING(spectrum.getSourceComponent(goodInstrument));
     IComponent_const_sptr source = spectrum.getSourceComponent(goodInstrument);
-    TS_ASSERT_EQUALS(source->getFullName(), "FakePoldiSource");
+    TS_ASSERT_EQUALS(source->getName(), "source");
 
-    std::shared_ptr<const PoldiAbstractFakeInstrument> badInstrument(new PoldiInvalidSourceFakeInstrument);
+    auto const badInstrument = makeFakePoldiInstrument("not-a-source", false);
     TS_ASSERT_THROWS(spectrum.getSourceComponent(badInstrument), const std::runtime_error &);
   }
 
   void testGetSpectrumParameter() {
     TestablePoldiSourceSpectrum spectrum;
 
-    auto const instrument = makeFakePoldiSourceInstrument();
-    auto const source = instrument->getComponentByName("FakePoldiSource");
-    ParameterMap_sptr goodParameterMap(new PoldiValidFakeParameterMap(instrument.get(), source.get()));
+    auto const goodInstrument = makeFakePoldiInstrument("source", true);
+    auto const goodSource = goodInstrument->getComponentByName("source");
+    TS_ASSERT_THROWS_NOTHING(spectrum.getSpectrumParameter(goodSource, *goodInstrument->beamline()->componentInfo));
 
-    TS_ASSERT_THROWS_NOTHING(spectrum.getSpectrumParameter(source, goodParameterMap));
-
-    ParameterMap_sptr badParameterMap(new PoldiInvalidFakeParameterMap);
-    TS_ASSERT_THROWS(spectrum.getSpectrumParameter(source, badParameterMap), const std::runtime_error &);
+    auto const badInstrument = makeFakePoldiInstrument("source", false);
+    auto const badSource = badInstrument->getComponentByName("source");
+    TS_ASSERT_THROWS(spectrum.getSpectrumParameter(badSource, *badInstrument->beamline()->componentInfo),
+                     const std::runtime_error &);
   }
 
   void testSetSpectrum() {
     TestablePoldiSourceSpectrum spectrum;
 
-    auto const instrument = makeFakePoldiSourceInstrument();
-    auto const source = instrument->getComponentByName("FakePoldiSource");
-    ParameterMap_sptr goodParameterMap(new PoldiValidFakeParameterMap(instrument.get(), source.get()));
-    Parameter_sptr goodParameter = spectrum.getSpectrumParameter(source, goodParameterMap);
+    auto const instrument = makeFakePoldiInstrument("source", true);
+    auto const source = instrument->getComponentByName("source");
+    auto const goodParameter = spectrum.getSpectrumParameter(source, *instrument->beamline()->componentInfo);
     TS_ASSERT_THROWS_NOTHING(spectrum.setSpectrum(goodParameter));
 
     TS_ASSERT_THROWS(spectrum.setSpectrum(Parameter_sptr()), const std::runtime_error &);

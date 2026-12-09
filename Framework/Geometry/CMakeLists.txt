@@ -1,5 +1,4 @@
 set(SRC_FILES
-    src/ComponentParser.cpp
     src/Crystal/BasicHKLFilters.cpp
     src/Crystal/BraggScatterer.cpp
     src/Crystal/BraggScattererFactory.cpp
@@ -62,7 +61,6 @@ set(SRC_FILES
     src/Instrument/IDFObject.cpp
     src/Instrument/InstrumentDefinitionParser.cpp
     src/Instrument/InstrumentMetadata.cpp
-    src/Instrument/InstrumentVisitor.cpp
     src/Instrument/ObjCompAssembly.cpp
     src/Instrument/ObjComponent.cpp
     src/Instrument/ParComponentFactory.cpp
@@ -137,7 +135,6 @@ set(SRC_FILES
 )
 
 set(INC_FILES
-    inc/MantidGeometry/ComponentParser.h
     inc/MantidGeometry/Crystal/BasicHKLFilters.h
     inc/MantidGeometry/Crystal/BraggScatterer.h
     inc/MantidGeometry/Crystal/BraggScattererFactory.h
@@ -201,7 +198,6 @@ set(INC_FILES
     inc/MantidGeometry/Instrument/ComponentInfoBankHelpers.h
     inc/MantidGeometry/Instrument/ComponentInfoItem.h
     inc/MantidGeometry/Instrument/ComponentInfoIterator.h
-    inc/MantidGeometry/Instrument/ComponentVisitor.h
     inc/MantidGeometry/Instrument/Container.h
     inc/MantidGeometry/Instrument/Detector.h
     inc/MantidGeometry/Instrument/DetectorGroup.h
@@ -216,7 +212,6 @@ set(INC_FILES
     inc/MantidGeometry/Instrument/InfoIteratorBase.h
     inc/MantidGeometry/Instrument/InstrumentDefinitionParser.h
     inc/MantidGeometry/Instrument/InstrumentMetadata.h
-    inc/MantidGeometry/Instrument/InstrumentVisitor.h
     inc/MantidGeometry/Instrument/ObjCompAssembly.h
     inc/MantidGeometry/Instrument/ObjComponent.h
     inc/MantidGeometry/Instrument/ParComponentFactory.h
@@ -317,7 +312,6 @@ set(TEST_FILES
     ComponentInfoBankHelpersTest.h
     ComponentInfoIteratorTest.h
     ComponentInfoTest.h
-    ComponentParserTest.h
     ComponentTest.h
     CompositeBraggScattererTest.h
     CompositeImplicitFunctionTest.h
@@ -352,7 +346,6 @@ set(TEST_FILES
     InstrumentMetadataTest.h
     InstrumentRayTracerTest.h
     InstrumentTest.h
-    InstrumentVisitorTest.h
     IsotropicAtomBraggScattererTest.h
     LineIntersectVisitTest.h
     LineTest.h
@@ -376,15 +369,9 @@ set(TEST_FILES
     ObjCompAssemblyTest.h
     ObjComponentTest.h
     OrientedLatticeTest.h
-    ParCompAssemblyTest.h
     ParComponentFactoryTest.h
-    ParDetectorTest.h
-    ParInstrumentTest.h
-    ParObjCompAssemblyTest.h
-    ParObjComponentTest.h
     ParameterInfoTest.h
     ParameterMapTest.h
-    ParametrizedComponentTest.h
     PeakTransformHKLTest.h
     PeakTransformQLabTest.h
     PeakTransformQSampleTest.h

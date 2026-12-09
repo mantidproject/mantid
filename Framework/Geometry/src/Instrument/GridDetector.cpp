@@ -6,9 +6,9 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/GridDetector.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/GridDetectorPixel.h"
+#include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/IObject.h"
@@ -30,30 +30,16 @@ namespace Mantid::Geometry {
 using Kernel::Matrix;
 using Kernel::V3D;
 
-/** Constructor for a parametrized GridDetector
- * @param base: the base (un-parametrized) GridDetector
- * @param map: pointer to the ParameterMap
- * */
-GridDetector::GridDetector(const GridDetector *base, const ParameterMap *map)
-    : CompAssembly(base, map), IObjComponent(nullptr), m_gridBase(base), m_minDetId(0), m_maxDetId(0) {
-  init();
+GridDetector::GridDetector(std::shared_ptr<BeamlineRef> beamline, std::size_t index)
+    : CompAssembly(std::move(beamline), index), IObjComponent(nullptr) {
   setGeometryHandler(new GeometryHandler(this));
 }
 
-/** Valued constructor
- *  @param n :: name of the assembly
- *  @param reference :: the parent Component
- *
- * 	If the reference is an object of class Component,
- *  normal parenting apply. If the reference object is
- *  an assembly itself, then in addition to parenting
- *  this is registered as a children of reference.
- */
-GridDetector::GridDetector(const std::string &n, IComponent *reference)
-    : CompAssembly(n, reference), IObjComponent(nullptr), m_gridBase(nullptr), m_minDetId(0), m_maxDetId(0) {
-  init();
-  this->setName(n);
-  setGeometryHandler(new GeometryHandler(this));
+Beamline::PixelGridComponent GridDetector::grid() const { return componentInfo().pixelGridComponent(index()); }
+
+double GridDetector::scale(char const axis) const {
+  auto const value = componentInfo().getNumberParameter(index(), std::string("scale") + axis, false);
+  return value.empty() ? 1.0 : value.front();
 }
 
 bool GridDetector::compareName(const std::string &proposedMatch) {
@@ -61,23 +47,11 @@ bool GridDetector::compareName(const std::string &proposedMatch) {
   return boost::regex_match(proposedMatch, exp);
 }
 
-void GridDetector::init() {
-  m_xpixels = m_ypixels = m_zpixels = 0;
-  m_xsize = m_ysize = m_zsize = 0;
-  m_xstart = m_ystart = m_zstart = 0;
-  m_xstep = m_ystep = m_zstep = 0;
-  m_minDetId = m_maxDetId = 0;
-  m_idstart = 0;
-  m_idfillbyfirst_y = false;
-  m_idstepbyrow = 0;
-  m_idstep = 0;
-}
-
 /** Clone method
  *  Make a copy of the component assembly
  *  @return new(*this)
  */
-GridDetector *GridDetector::clone() const { return new GridDetector(*this); }
+GridDetector *GridDetector::clone() const { return new GridDetector(beamline(), index()); }
 
 bool GridDetector::inBoundsXYZ(const int x, const int y, const int z) const {
   if ((xpixels() <= 0) || (ypixels() <= 0))
@@ -106,7 +80,7 @@ bool GridDetector::inBoundsXYZ(const int x, const int y, const int z) const {
  * @throw runtime_error if the x/y/z pixel width is not set, or x/y/z are out of
  *range
  */
-std::shared_ptr<Detector> GridDetector::getAtXYZ(const int x, const int y, const int z) const {
+size_t GridDetector::pixelIndexAtXYZ(const int x, const int y, const int z) const {
   if ((xpixels() <= 0) || (ypixels() <= 0))
     throw std::runtime_error("GridDetector::getAtXY: invalid X or Y "
                              "width set in the object.");
@@ -118,22 +92,14 @@ std::shared_ptr<Detector> GridDetector::getAtXYZ(const int x, const int y, const
     if ((z < 0) || (z >= zpixels()))
       throw std::runtime_error("GridDetector::getAtXYZ: z specified is out of range.");
   }
+  auto const &info = componentInfo();
+  auto const layer = zpixels() > 0 ? info.children(index())[z] : index();
+  auto const column = info.children(layer)[x];
+  return info.children(column)[y];
+}
 
-  // Find the index and return that.
-  std::shared_ptr<ICompAssembly> xCol;
-  // Get to layer
-  if (this->zpixels() > 0) {
-    auto zLayer = std::dynamic_pointer_cast<ICompAssembly>(this->getChild(z));
-    if (!zLayer)
-      throw std::runtime_error("GridDetector::getAtXYZ: z specified is out of range.");
-
-    xCol = std::dynamic_pointer_cast<ICompAssembly>(zLayer->getChild(x));
-  } else
-    xCol = std::dynamic_pointer_cast<ICompAssembly>(this->getChild(x));
-
-  if (!xCol)
-    throw std::runtime_error("GridDetector::getAtXYZ: x specified is out of range.");
-  return std::dynamic_pointer_cast<Detector>(xCol->getChild(y));
+std::shared_ptr<Detector> GridDetector::getAtXYZ(const int x, const int y, const int z) const {
+  return std::dynamic_pointer_cast<Detector>(makeDetectorView(beamline(), pixelIndexAtXYZ(x, y, z)));
 }
 
 namespace {
@@ -150,7 +116,7 @@ int const &orderXYZ(char const order, int const &x, int const &y, int const &z) 
   }
 }
 
-int const &pixelsXYZ(char const order, GridDetector const *const me) {
+int pixelsXYZ(char const order, GridDetector const *const me) {
   switch (order) {
   case 'x':
     return me->xpixels();
@@ -233,204 +199,89 @@ std::tuple<int, int, int> getXYZFillFirstX(const GridDetector *me, int col, int 
  * @return tuple of (x,y,z)
  */
 std::tuple<int, int, int> GridDetector::getXYZForDetectorID(const detid_t detectorID) const {
-  const GridDetector *me = this;
-  if (isParametrized())
-    me = this->m_gridBase;
-
-  int id = detectorID - me->m_idstart;
-  if ((me->m_idstepbyrow == 0) || (me->m_idstep == 0))
+  auto const record = grid();
+  int id = detectorID - record.idStart;
+  if ((record.idStepByRow == 0) || (record.idStep == 0))
     return std::tuple<int, int, int>(-1, -1, -1);
-  int col = (id % me->m_idstepbyrow) / me->m_idstep;
+  int col = (id % record.idStepByRow) / record.idStep;
 
-  if (me->m_idFillOrder[0] == 'z')
-    return getXYZFillFirstZ(me, col, id);
-  else if (me->m_idFillOrder[0] == 'y')
-    return getXYZFillFirstY(me, col, id);
+  if (record.idFillOrder[0] == 'z')
+    return getXYZFillFirstZ(this, col, id);
+  else if (record.idFillOrder[0] == 'y')
+    return getXYZFillFirstY(this, col, id);
   else
-    return getXYZFillFirstX(me, col, id);
+    return getXYZFillFirstX(this, col, id);
 }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the number of pixels in the X direction.
 /// @return number of X pixels
-int const &GridDetector::xpixels() const {
-  if (isParametrized())
-    return m_gridBase->xpixels();
-  else
-    return this->m_xpixels;
-}
+int GridDetector::xpixels() const { return grid().nX; }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the number of pixels in the Y direction.
 /// @return number of y pixels
-int const &GridDetector::ypixels() const {
-  if (isParametrized())
-    return m_gridBase->ypixels();
-  else
-    return this->m_ypixels;
-}
+int GridDetector::ypixels() const { return grid().nY; }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the number of pixels in the Z direction.
 /// @return number of z pixels
-int const &GridDetector::zpixels() const {
-  if (isParametrized())
-    return m_gridBase->zpixels();
-  else
-    return this->m_zpixels;
-}
+int GridDetector::zpixels() const { return grid().nZ; }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the step size in the X direction
-double GridDetector::xstep() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scaling = m_map->get(m_gridBase, "scalex")->value<double>();
-    return m_gridBase->xstep() * scaling;
-  } else
-    return this->m_xstep;
-}
+double GridDetector::xstep() const { return grid().xStep * scale('x'); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the step size in the Y direction
-double GridDetector::ystep() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaling = m_map->get(m_gridBase, "scaley")->value<double>();
-    return m_gridBase->ystep() * scaling;
-  } else
-    return this->m_ystep;
-}
+double GridDetector::ystep() const { return grid().yStep * scale('y'); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the step size in the Z direction
-double GridDetector::zstep() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalez"))
-      scaling = m_map->get(m_gridBase, "scalez")->value<double>();
-    return m_gridBase->zstep() * scaling;
-  } else
-    return this->m_zstep;
-}
+double GridDetector::zstep() const { return grid().zStep * scale('z'); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the start position in the X direction
-double GridDetector::xstart() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scaling = m_map->get(m_gridBase, "scalex")->value<double>();
-    return m_gridBase->xstart() * scaling;
-  } else
-    return this->m_xstart;
-}
+double GridDetector::xstart() const { return grid().xStart * scale('x'); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the start position in the Y direction
-double GridDetector::ystart() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaling = m_map->get(m_gridBase, "scaley")->value<double>();
-    return m_gridBase->ystart() * scaling;
-  } else
-    return this->m_ystart;
-}
+double GridDetector::ystart() const { return grid().yStart * scale('y'); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the start position in the Z direction
-double GridDetector::zstart() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalez"))
-      scaling = m_map->get(m_gridBase, "scalez")->value<double>();
-    return m_gridBase->zstart() * scaling;
-  } else
-    return this->m_zstart;
-}
+double GridDetector::zstart() const { return grid().zStart * scale('z'); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the size in the X direction
-double GridDetector::xsize() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scaling = m_map->get(m_gridBase, "scalex")->value<double>();
-    return m_gridBase->xsize() * scaling;
-  } else
-    return this->m_xsize;
-}
+double GridDetector::xsize() const { return xpixels() * xstep(); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the size in the Y direction
-double GridDetector::ysize() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaling = m_map->get(m_gridBase, "scaley")->value<double>();
-    return m_gridBase->ysize() * scaling;
-  } else
-    return this->m_ysize;
-}
+double GridDetector::ysize() const { return ypixels() * ystep(); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the size in the Z direction
-double GridDetector::zsize() const {
-  if (isParametrized()) {
-    double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalez"))
-      scaling = m_map->get(m_gridBase, "scalez")->value<double>();
-    return m_gridBase->zsize() * scaling;
-  } else
-    return this->m_zsize;
-}
+double GridDetector::zsize() const { return zpixels() * zstep(); }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the idstart
-int const &GridDetector::idstart() const {
-  if (isParametrized())
-    return m_gridBase->idstart();
-  else
-    return this->m_idstart;
-}
+int GridDetector::idstart() const { return grid().idStart; }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the idfillbyfirst_y
-bool const &GridDetector::idfillbyfirst_y() const {
-  if (isParametrized())
-    return m_gridBase->idfillbyfirst_y();
-  else
-    return this->m_idfillbyfirst_y;
-}
+bool GridDetector::idfillbyfirst_y() const { return grid().idFillOrder[0] == 'y'; }
 
 /// Returns the id fill order
-std::array<char, 3UL> const &GridDetector::idFillOrder() const {
-  if (isParametrized())
-    return m_gridBase->idFillOrder();
-  else
-    return this->m_idFillOrder;
-}
+std::array<char, 3UL> GridDetector::idFillOrder() const { return grid().idFillOrder; }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the idstepbyrow
-int const &GridDetector::idstepbyrow() const {
-  if (isParametrized())
-    return m_gridBase->idstepbyrow();
-  else
-    return this->m_idstepbyrow;
-}
+int GridDetector::idstepbyrow() const { return grid().idStepByRow; }
 
 //-------------------------------------------------------------------------------------------------
 /// Returns the idstep
-int const &GridDetector::idstep() const {
-  if (isParametrized())
-    return m_gridBase->idstep();
-  else
-    return this->m_idstep;
-}
+int GridDetector::idstep() const { return grid().idStep; }
 
 //-------------------------------------------------------------------------------------------------
 /** Returns the position of the center of the pixel at x,y, relative to the
@@ -461,198 +312,29 @@ V3D GridDetector::getPosAtXYZ(int x, int y, int z) const {
  * @return a V3D vector of the relative position
  */
 V3D GridDetector::getRelativePosAtXYZ(int x, int y, int z) const {
-  if (isParametrized()) {
-    double scalex = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scalex = m_map->get(m_gridBase, "scalex")->value<double>();
-    double scaley = 1.0;
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaley = m_map->get(m_gridBase, "scaley")->value<double>();
-    double scalez = 1.0;
-    if (m_map->contains(m_gridBase, "scalez"))
-      scalez = m_map->get(m_gridBase, "scalez")->value<double>();
-    return m_gridBase->getRelativePosAtXYZ(x, y, z) * V3D(scalex, scaley, scalez);
-  } else
-    return V3D(m_xstart + m_xstep * x, m_ystart + m_ystep * y, m_zstart + m_zstep * z);
-}
-
-void GridDetector::createLayer(const std::string &name, CompAssembly *parent, int iz, int &minDetID, int &maxDetID) {
-  const double z = m_zstart + iz * m_zstep;
-  const std::string z_pixel_str = (m_zpixels > 0) ? "," + std::to_string(iz) + ")" : ")";
-  const std::string z_layer_str = (m_zpixels > 0) ? name + "(z=" + std::to_string(iz) + ",x=" : name + "(x=";
-  for (int ix = 0; ix < m_xpixels; ++ix) {
-    const std::string x_pixel_str = name + "(" + std::to_string(ix) + ",";
-    const std::string name_layer = z_layer_str + std::to_string(ix) + ")";
-
-    // Create an ICompAssembly for each x-column
-    auto *xColumn = new CompAssembly(name_layer, parent);
-
-    const double x = m_xstart + ix * m_xstep;
-    for (int iy = 0; iy < m_ypixels; ++iy) {
-      // Make the name
-      const std::string name_pixel = x_pixel_str + std::to_string(iy) + z_pixel_str;
-
-      // Calculate its id and set it.
-      const auto id = this->getDetectorIDAtXYZ(ix, iy, iz);
-
-      // minimum grid detector id
-      if (id < minDetID) {
-        minDetID = id;
-      }
-      // maximum grid detector id
-      if (id > maxDetID) {
-        maxDetID = id;
-      }
-      // Create the detector from the given id & shape and with xColumn as the parent
-      auto *detector =
-          new GridDetectorPixel(name_pixel, id, m_shape, xColumn, this, size_t(ix), size_t(iy), size_t(iz));
-
-      const double y = m_ystart + iy * m_ystep;
-      // Translate (relative to parent). This gives the un-parametrized position
-      detector->translate(x, y, z);
-
-      // Add it to the x-column
-      xColumn->add(detector);
-    }
-  }
-}
-
-namespace {
-bool checkValidOrderString(std::array<char, 3UL> const &order) {
-  return std::all_of(order.cbegin(), order.cend(), [](char const &c) { return (c >= 'x') && (c <= 'z'); });
-}
-} // end namespace
-
-void GridDetector::validateInput() const {
-  // Some safety checks
-  if (!checkValidOrderString(m_idFillOrder))
-    throw std::invalid_argument(
-        "GridDetector::initialize(): order string should only comprise exactly 3 letters x, y, and z in any order.");
-  if (m_xpixels <= 0)
-    throw std::invalid_argument("GridDetector::initialize(): xpixels should be > 0");
-  if (m_ypixels <= 0)
-    throw std::invalid_argument("GridDetector::initialize(): ypixels should be > 0");
-}
-
-void GridDetector::initializeValues(std::shared_ptr<IObject> shape, int xpixels, double xstart, double xstep,
-                                    int ypixels, double ystart, double ystep, int zpixels, double zstart, double zstep,
-                                    int idstart, const std::string &idFillOrder, int idstepbyrow, int idstep) {
-
-  m_xpixels = xpixels;
-  m_ypixels = ypixels;
-  m_zpixels = zpixels;
-  m_xsize = xpixels * xstep;
-  m_ysize = ypixels * ystep;
-  m_zsize = zpixels * zstep;
-  m_xstart = xstart;
-  m_ystart = ystart;
-  m_zstart = zstart;
-  m_xstep = xstep;
-  m_ystep = ystep;
-  m_zstep = zstep;
-  m_shape = std::move(shape);
-
-  /// IDs start here
-  m_idstart = idstart;
-  /// IDs are filled in Y fastest
-  m_idfillbyfirst_y = idFillOrder[0] == 'y';
-  /// IDs are filled by Y fastest
-  m_idFillOrder = std::array<char, 3>{idFillOrder[0], idFillOrder[1], idFillOrder[2]};
-  /// Step size in ID in each row
-  m_idstepbyrow = idstepbyrow;
-  /// Step size in ID in each col
-  m_idstep = idstep;
-
-  validateInput();
-}
-
-//-------------------------------------------------------------------------------------------------
-/** Initialize a GridDetector by creating all of the pixels
- * contained within it. You should have set the name, position
- * and rotation and facing of this object BEFORE calling this.
- *
- * @param shape :: a geometry Object containing the shape of each (individual)
- *pixel in the assembly.
- *              All pixels must have the same shape.
- * @param xpixels :: number of pixels in X
- * @param xstart :: x-position of the 0-th pixel (in length units, normally
- *meters)
- * @param xstep :: step size between pixels in the horizontal direction (in
- *length units, normally meters)
- * @param ypixels :: number of pixels in Y
- * @param ystart :: y-position of the 0-th pixel (in length units, normally
- *meters)
- * @param ystep :: step size between pixels in the vertical direction (in length
- *units, normally meters)
- * @param zpixels :: number of pixels in Z
- * @param zstart :: z-position of the 0-th pixel (in length units, normally
- *meters)
- * @param zstep :: step size between pixels in the beam direction (in length
- *units, normally meters)
- * @param idstart :: detector ID of the first pixel
- * @param idFillOrder :: string of size 3 which contains axis order e.g "xyz"
- * @param idstepbyrow :: amount to increase the ID number on each row. e.g, if
- *you fill by Y first,
- *            and set  idstepbyrow = 100, and have 50 Y pixels, you would get:
- *            (0,0)=0; (0,1)=1; ... (0,49)=49; (1,0)=100; (1,1)=101; etc.
- * @param idstep :: amount to increase each individual ID number with a row.
- *e.g, if you fill by Y first,
- *            and idstep=100 and idstart=1 then (0,0)=1; (0,1)=101; and so on
- *
- */
-void GridDetector::initialize(std::shared_ptr<IObject> shape, int xpixels, double xstart, double xstep, int ypixels,
-                              double ystart, double ystep, int zpixels, double zstart, double zstep, int idstart,
-                              const std::string &idFillOrder, int idstepbyrow, int idstep) {
-
-  if (isParametrized())
-    throw std::runtime_error("GridDetector::initialize() called for a parametrized GridDetector");
-
-  initializeValues(std::move(shape), xpixels, xstart, xstep, ypixels, ystart, ystep, zpixels, zstart, zstep, idstart,
-                   idFillOrder, idstepbyrow, idstep);
-
-  std::string name = this->getName();
-  int minDetId = idstart, maxDetId = idstart;
-  // Loop through all the pixels
-  if (m_zpixels > 0) {
-    for (int iz = 0; iz < m_zpixels; ++iz) {
-      // Create an ICompAssembly for each z-layer
-      std::ostringstream oss_layer;
-      oss_layer << name << "(z=" << iz << ")";
-      createLayer(name, new CompAssembly(oss_layer.str(), this), iz, minDetId, maxDetId);
-    }
-  } else
-    createLayer(name, this, 0, minDetId, maxDetId);
-
-  m_minDetId = minDetId;
-  m_maxDetId = maxDetId;
+  auto const record = grid();
+  return V3D(record.xStart + record.xStep * x, record.yStart + record.yStep * y, record.zStart + record.zStep * z) *
+         V3D(scale('x'), scale('y'), scale('z'));
 }
 
 //-------------------------------------------------------------------------------------------------
 /** Returns the minimum detector id
  * @return minimum detector id
  */
-detid_t const &GridDetector::minDetectorID() const {
-  if (isParametrized())
-    return m_gridBase->minDetectorID();
-  return m_minDetId;
-}
+detid_t GridDetector::minDetectorID() const { return grid().minDetectorID; }
 
 //-------------------------------------------------------------------------------------------------
 /** Returns the maximum detector id
  * @return maximum detector id
  */
-detid_t const &GridDetector::maxDetectorID() const {
-  if (isParametrized())
-    return m_gridBase->maxDetectorID();
-  return m_maxDetId;
-}
+detid_t GridDetector::maxDetectorID() const { return grid().maxDetectorID; }
 
 //-------------------------------------------------------------------------------------------------
 /// @copydoc Mantid::Geometry::CompAssembly::getComponentByName
 std::shared_ptr<const IComponent> GridDetector::getComponentByName(const std::string &cname, int nlevels) const {
   // exact matches
   if (cname == this->getName())
-    return std::shared_ptr<const IComponent>(this, NoDeleting());
+    return makeComponentView(beamline(), index());
 
   // cache the detector's name as all the other names are longer
   // The extra ( is because all children of this have that as the next character
@@ -733,17 +415,13 @@ void GridDetector::testIntersectionWithChildren(Track &testRay,
 
   // All pixels share the same pixel shape stored on the detector.
   // The parametrized form delegates to the base detector's shape.
-  std::shared_ptr<IObject> const &pixelShape = isParametrized() ? m_gridBase->m_shape : m_shape;
+  auto const pixelShape = componentInfo().sharedShape(pixelIndexAtXYZ(0, 0, 0));
 
-  auto comp = getAtXYZ(xIndex, yIndex, 0);
-  testRay.addLink(intersec, intersec, 0.0, *pixelShape, comp->index());
+  testRay.addLink(intersec, intersec, 0.0, *pixelShape, pixelIndexAtXYZ(xIndex, yIndex, 0));
 }
 
 //-------------------------------------------------------------------------------------------------
-//-------------------------------------------------------------------------------------------------
 // ------------ IObjComponent methods ----------------
-//-------------------------------------------------------------------------------------------------
-//-------------------------------------------------------------------------------------------------
 
 //-------------------------------------------------------------------------------------------------
 /// Does the point given lie within this object component?
@@ -782,7 +460,7 @@ void GridDetector::getBoundingBoxAtXYZ(int const x, int const y, int const z, Bo
   // (m_shape) and inherits the GridDetector's rotation with no additional per-pixel rotation.
 
   // For a parametrized detector the shape lives on the base.
-  std::shared_ptr<IObject> const &pixelShape = isParametrized() ? m_gridBase->m_shape : m_shape;
+  auto const pixelShape = componentInfo().sharedShape(pixelIndexAtXYZ(0, 0, 0));
   if (!pixelShape || !pixelShape->hasValidShape()) {
     box = BoundingBox();
     return;
@@ -799,14 +477,8 @@ void GridDetector::getBoundingBoxAtXYZ(int const x, int const y, int const z, Bo
 
   // 1a. For parametrized detectors, scale the shape extents by scalex/scaley/scalez
   //     so the per-pixel box matches the scaled pixel size (consistent with getPosAtXYZ).
-  if (isParametrized()) {
-    double scalex = 1.0, scaley = 1.0, scalez = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scalex = m_map->get(m_gridBase, "scalex")->value<double>();
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaley = m_map->get(m_gridBase, "scaley")->value<double>();
-    if (m_map->contains(m_gridBase, "scalez"))
-      scalez = m_map->get(m_gridBase, "scalez")->value<double>();
+  {
+    double const scalex = scale('x'), scaley = scale('y'), scalez = scale('z');
     box.xMin() *= scalex;
     box.xMax() *= scalex;
     box.yMin() *= scaley;
@@ -836,32 +508,7 @@ void GridDetector::getBoundingBoxAtXYZ(int const x, int const y, int const z, Bo
  * @param assemblyBox :: A BoundingBox object that will be overwritten
  */
 void GridDetector::getBoundingBox(BoundingBox &assemblyBox) const {
-  if (isParametrized()) {
-    if (hasComponentInfo()) {
-      assemblyBox = m_map->componentInfo().boundingBox(index(), &assemblyBox);
-      return;
-    }
-  }
-  BoundingBox bb;
-  BoundingBox compBox;
-  getBoundingBoxAtXYZ(0, 0, 0, compBox);
-  bb.grow(compBox);
-  getBoundingBoxAtXYZ(this->xpixels() - 1, 0, 0, compBox);
-  bb.grow(compBox);
-  getBoundingBoxAtXYZ(this->xpixels() - 1, this->ypixels() - 1, 0, compBox);
-  bb.grow(compBox);
-  getBoundingBoxAtXYZ(0, this->ypixels() - 1, 0, compBox);
-  bb.grow(compBox);
-  getBoundingBoxAtXYZ(0, 0, this->zpixels() - 1, compBox);
-  bb.grow(compBox);
-  getBoundingBoxAtXYZ(this->xpixels() - 1, 0, this->zpixels() - 1, compBox);
-  bb.grow(compBox);
-  getBoundingBoxAtXYZ(this->xpixels() - 1, this->ypixels() - 1, this->zpixels() - 1, compBox);
-  bb.grow(compBox);
-  getBoundingBoxAtXYZ(0, this->ypixels() - 1, this->zpixels() - 1, compBox);
-  bb.grow(compBox);
-
-  assemblyBox = bb;
+  assemblyBox = componentInfo().boundingBox(index(), &assemblyBox);
 }
 
 /**
@@ -913,14 +560,8 @@ const std::shared_ptr<const IObject> GridDetector::shape() const {
 
 const Kernel::Material GridDetector::material() const { return Kernel::Material(); }
 
-size_t GridDetector::registerContents(ComponentVisitor &componentVisitor) const {
-  return componentVisitor.registerGridBank(*this);
-}
-
-//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 // ------------ END OF IObjComponent methods ----------------
-//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 
 /** Print information about elements in the assembly to a stream

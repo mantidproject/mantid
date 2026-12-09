@@ -29,47 +29,24 @@ namespace Geometry {
     CompAssembly inherits from component.
 */
 class MANTID_GEOMETRY_DLL CompAssembly : public ICompAssembly, public Component {
-protected:
-  using comp_it = std::vector<IComponent *>::iterator;             ///< Iterator type
-  using const_comp_it = std::vector<IComponent *>::const_iterator; ///< Const iterator type
-
 public:
   /// String description of the type of component
   std::string type() const override { return "CompAssembly"; }
-  //! Empty constructor
-  CompAssembly();
-  /// Constructor for parametrized version
-  CompAssembly(const IComponent *base, const ParameterMap *map);
-  //! Constructor with a name and parent reference
-  CompAssembly(const std::string &, IComponent *reference = nullptr);
-  //! Copy constructor
-  CompAssembly(const CompAssembly &);
-  CompAssembly &operator=(const CompAssembly &other);
-  ~CompAssembly() override;
+
+  /// A view of the assembly at the given index of the beamline
+  CompAssembly(std::shared_ptr<BeamlineRef> beamline, std::size_t index);
+
   //! Make a clone of the present component
   IComponent *clone() const override;
   //! Return the number of elements in the assembly
   int nelements() const override;
-  //! Add a component to the assembly
-  int add(IComponent *) override;
-  //! Add a copy (clone) of a component
-
-  void addChildren(IComponent *comp);
-
-  int addCopy(IComponent *) override;
-  //! Add a copy (clone) of a component and rename it
-  int addCopy(IComponent *, const std::string &) override;
-  /// Remove a component from the assembly
-  int remove(IComponent *);
-  //! Get a pointer to the ith component within the assembly. Easier to use than
-  //[] when you have a pointer
+  //! Get a view of the ith component within the assembly
   std::shared_ptr<IComponent> getChild(const int i) const override;
-  //! Get a pointer to the ith component in the assembly
+  //! Get a view of the ith component in the assembly
   std::shared_ptr<IComponent> operator[](int i) const override;
-  /// Returns a pointer to the first component of assembly encountered with the
+  /// Returns a view of the first component of assembly encountered with the
   /// given name
   std::shared_ptr<const IComponent> getComponentByName(const std::string &cname, int nlevels = 0) const override;
-
   /// Get the bounding box for this component and store it in the given argument
   void getBoundingBox(BoundingBox &assemblyBox) const override;
 
@@ -81,20 +58,8 @@ public:
    * assembly, for InstrumentRayTracer  */
   void testIntersectionWithChildren(Track &testRay, std::deque<IComponent_const_sptr> &searchQueue) const override;
 
-  virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
-
-private:
-  /// Private copy assignment operator
-  CompAssembly &operator=(const ICompAssembly &);
-
-protected:
   //! Returns a vector of all children contained.
   void getChildren(std::vector<IComponent_const_sptr> &outVector, bool recursive) const override;
-  /// the group of child components
-  std::vector<IComponent *> m_children;
-
-  /// A cached bounding box
-  mutable BoundingBox *m_cachedBoundingBox;
 };
 
 MANTID_GEOMETRY_DLL std::ostream &operator<<(std::ostream &, const CompAssembly &);

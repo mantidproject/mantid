@@ -89,7 +89,7 @@ DetectorParams ConvertToYSpace::getDetectorParameters(const API::MatrixWorkspace
  */
 double ConvertToYSpace::getComponentParameter(const Geometry::IComponent &comp, const Geometry::ParameterMap &pmap,
                                               const std::string &name) {
-  auto const param = pmap.getRecursive(comp.getComponentID(), name);
+  auto const param = pmap.getRecursive(&comp, name);
   if (!param)
     throw std::invalid_argument("ComptonProfile - Unable to find component parameter \"" + name + "\".");
   return param->value<double>();

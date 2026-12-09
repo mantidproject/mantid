@@ -38,12 +38,6 @@ public:
   IComponent *clone() const override = 0;
   /// Return the number of elements in the assembly
   virtual int nelements() const = 0;
-  /// Add a component to the assembly
-  virtual int add(IComponent *) = 0;
-  /// Add a copy (clone) of a component
-  virtual int addCopy(IComponent *) = 0;
-  /// Add a copy (clone) of a component and rename it
-  virtual int addCopy(IComponent *, const std::string &) = 0;
   /// Get a pointer to the ith component within the assembly. Easier to use than
   /// [] when you have a pointer
   virtual std::shared_ptr<IComponent> getChild(const int i) const = 0;

@@ -6,11 +6,12 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
+#include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidKernel/Logger.h"
@@ -30,15 +31,6 @@ using Kernel::Quat;
 using Kernel::V3D;
 
 namespace {
-/// The root of the unparametrized tree a component belongs to
-const IComponent *baseRoot(const IComponent &comp) {
-  const IComponent *root = comp.getBaseComponent();
-  while (auto const parent = root->getBareParent()) {
-    root = parent;
-  }
-  return root;
-}
-
 // names of common parameter types
 const std::string POS_PARAM_NAME = "pos";
 const std::string POSX_PARAM_NAME = "x";
@@ -93,7 +85,7 @@ void ParameterMap::rebuildBeamlineFrom(const ParameterMap &source) {
   if (!m_instrument) {
     return;
   }
-  auto [newComponentInfo, newDetectorInfo] = m_instrument->makeBeamline(*this, &source);
+  auto [newComponentInfo, newDetectorInfo] = Instrument(m_instrument).makeBeamline(*this, &source);
   m_componentInfo = std::move(newComponentInfo);
   m_detectorInfo = std::move(newDetectorInfo);
   // Deliberately does NOT adopt m_componentInfo's store here, unlike setInstrument().
@@ -115,8 +107,15 @@ ParameterMap::~ParameterMap() = default;
 //--------------------------------------------------------------------------------------------
 
 size_t ParameterMap::indexOf(const IComponent *comp) const {
-  // A detached map has no instrument, so no component's root matches it
-  return comp && baseRoot(*comp) == m_domain ? comp->index() : ComponentInfo::invalidIndex;
+  // A component's index is in this map's domain if it views a beamline with the same base. A detached map has no
+  // domain, so no component's index is in it.
+  auto const *view = dynamic_cast<const Component *>(comp);
+  if (!view || !m_domain) {
+    return ComponentInfo::invalidIndex;
+  }
+  auto const &viewed = *view->beamline()->componentInfo;
+  auto const &domain = m_componentInfo ? *m_componentInfo : *m_domain->componentInfo;
+  return viewed.hasSameBase(domain) ? comp->index() : ComponentInfo::invalidIndex;
 }
 
 size_t ParameterMap::indexForWrite(const IComponent *comp) {
@@ -151,13 +150,13 @@ std::vector<ParameterMap::Entry> ParameterMap::entries() const {
 //--------------------------------------------------------------------------------------------
 
 std::shared_ptr<ParameterInfo> ParameterMap::rekey(const Instrument &domain) {
-  if (&domain == m_domain) {
+  if (m_domain && domain.beamline()->componentInfo == m_domain->componentInfo) {
     return m_parameterInfo;
   }
   // Start afresh in this instrument's index domain, so that this map and the ComponentInfo built alongside it
   // share one set of parameters from here on
   m_parameterInfo = std::make_shared<ParameterInfo>();
-  m_domain = &domain;
+  m_domain = domain.beamline();
   return m_parameterInfo;
 }
 
@@ -865,13 +864,13 @@ Parameter_sptr ParameterMap::getRecursive(const IComponent *comp, const std::str
  */
 Parameter_sptr ParameterMap::getRecursive(const IComponent *comp, const char *name, const char *type) const {
   checkIsNotMaskingParameter(name);
-  Parameter_sptr result = this->get(comp->getComponentID(), name, type);
+  Parameter_sptr result = this->get(comp, name, type);
   if (result)
     return result;
 
   auto parent = comp->getParent();
   while (parent) {
-    result = this->get(parent->getComponentID(), name, type);
+    result = this->get(parent.get(), name, type);
     if (result)
       return result;
     parent = parent->getParent();
@@ -1066,8 +1065,12 @@ std::shared_ptr<Parameter> ParameterMap::create(const std::string &className, co
  The `instrument` argument is needed for the special case of having a neutronic
  *and* a physical instrument. `Instrument` uses the same parameter map for both,
  but the DetectorInfo is only for the neutronic instrument. */
+bool ParameterMap::isOwner(const Instrument *instrument) const {
+  return instrument && m_instrument && instrument->beamline()->componentInfo == m_instrument->componentInfo;
+}
+
 bool ParameterMap::hasDetectorInfo(const Instrument *instrument) const {
-  if (instrument != m_instrument)
+  if (!isOwner(instrument))
     return false;
   return static_cast<bool>(m_detectorInfo);
 }
@@ -1076,28 +1079,28 @@ bool ParameterMap::hasDetectorInfo(const Instrument *instrument) const {
  contains a ComponentInfo.
 */
 bool ParameterMap::hasComponentInfo(const Instrument *instrument) const {
-  if (instrument != m_instrument)
+  if (!isOwner(instrument))
     return false;
   return static_cast<bool>(m_componentInfo);
 }
 
 /// Only for use by ExperimentInfo. Returns a reference to the DetectorInfo.
 const Geometry::DetectorInfo &ParameterMap::detectorInfo() const {
-  if (!hasDetectorInfo(m_instrument))
+  if (!m_detectorInfo)
     throw std::runtime_error("Cannot return reference to NULL DetectorInfo");
   return *m_detectorInfo;
 }
 
 /// Only for use by ExperimentInfo. Returns a reference to the DetectorInfo.
 Geometry::DetectorInfo &ParameterMap::mutableDetectorInfo() {
-  if (!hasDetectorInfo(m_instrument))
+  if (!m_detectorInfo)
     throw std::runtime_error("Cannot return reference to NULL DetectorInfo");
   return *m_detectorInfo;
 }
 
 /// Only for use by ExperimentInfo. Returns a reference to the ComponentInfo.
 const Geometry::ComponentInfo &ParameterMap::componentInfo() const {
-  if (!hasComponentInfo(m_instrument)) {
+  if (!m_componentInfo) {
     throw std::runtime_error("Cannot return reference to NULL ComponentInfo");
   }
   return *m_componentInfo;
@@ -1105,7 +1108,7 @@ const Geometry::ComponentInfo &ParameterMap::componentInfo() const {
 
 /// Only for use by ExperimentInfo. Returns a reference to the ComponentInfo.
 Geometry::ComponentInfo &ParameterMap::mutableComponentInfo() {
-  if (!hasComponentInfo(m_instrument)) {
+  if (!m_componentInfo) {
     throw std::runtime_error("Cannot return reference to NULL ComponentInfo");
   }
   return *m_componentInfo;
@@ -1121,7 +1124,7 @@ const Geometry::InstrumentMetadata &ParameterMap::instrumentMetadata() const {
 
 /// Only for use by Instrument. Sets the pointer to the owning instrument.
 void ParameterMap::setInstrument(const Instrument *instrument) {
-  if (instrument == m_instrument)
+  if (isOwner(instrument))
     return;
   if (!instrument) {
     m_componentInfo = nullptr;
@@ -1135,10 +1138,10 @@ void ParameterMap::setInstrument(const Instrument *instrument) {
   if (instrument->isParametrized())
     throw std::logic_error("ParameterMap::setInstrument must be called with "
                            "base instrument, not a parametrized instrument");
-  m_instrument = instrument;
+  m_instrument = instrument->beamline();
   // Assigned one at a time rather than through std::tie: the members are shared_ptr while
   // makeBeamline returns unique_ptr, and the conversion is clearer spelled out.
-  auto [newComponentInfo, newDetectorInfo] = m_instrument->makeBeamline(*this);
+  auto [newComponentInfo, newDetectorInfo] = instrument->makeBeamline(*this);
   m_componentInfo = std::move(newComponentInfo);
   m_detectorInfo = std::move(newDetectorInfo);
   // makeBeamline() called rekey() while building the beamline, so this map and the new
@@ -1150,28 +1153,45 @@ void ParameterMap::setInstrument(const Instrument *instrument) {
   buildInstrumentMetadata();
 }
 
+void ParameterMap::setInstrument(const Instrument *instrument, const Instrument &workspace) {
+  if (m_instrument)
+    throw std::logic_error("ParameterMap::setInstrument: Cannot change "
+                           "instrument once it has been set.");
+  if (instrument->isParametrized())
+    throw std::logic_error("ParameterMap::setInstrument must be called with "
+                           "base instrument, not a parametrized instrument");
+  auto const [componentInfo, detectorInfo] = workspace.cachedBeamline();
+  // A deep copy, so that writes to either workspace are not seen by the other. It already holds the logfile
+  // parameters.
+  auto const &parameters = componentInfo->sharedParameterInfo();
+  m_parameterInfo = parameters ? std::make_shared<ParameterInfo>(*parameters) : std::make_shared<ParameterInfo>();
+  m_domain = instrument->beamline();
+  m_instrument = instrument->beamline();
+  auto [newComponentInfo, newDetectorInfo] = instrument->makeWrappers(*this, *componentInfo, *detectorInfo);
+  m_componentInfo = std::move(newComponentInfo);
+  m_detectorInfo = std::move(newDetectorInfo);
+  buildInstrumentMetadata();
+}
+
 /// Copies the instrument definition's logfile parameters into this map's store, by component index.
 /// Only a newly attached map is seeded; a copied map already carries its source's logfile parameters,
 /// including any added since from a parameter file.
 void ParameterMap::seedLogfileParameters() {
-  for (auto const &[key, parameter] : m_instrument->getLogfileCache()) {
-    auto const index = indexOf(key.second);
-    if (index != ComponentInfo::invalidIndex) {
-      m_parameterInfo->addLogfileParameter(index, key.first, parameter);
-    }
+  for (auto const &[key, parameter] : m_instrument->componentInfo->logfileParameters()) {
+    m_parameterInfo->addLogfileParameter(key.first, key.second, parameter);
   }
 }
 
 /// Builds m_instrumentMetadata from m_instrument. Requires m_instrument to be set.
 void ParameterMap::buildInstrumentMetadata() {
-  std::shared_ptr<const ComponentInfo> physicalComponentInfo;
-  std::shared_ptr<const DetectorInfo> physicalDetectorInfo;
-  if (const auto &basePhysicalInstrument = m_instrument->getPhysicalInstrument()) {
-    // This map's parameters are keyed by the neutronic instrument's components, so none apply to the
-    // physical one and it is walked unparametrized.
-    InstrumentVisitor visitor(basePhysicalInstrument);
-    visitor.walkInstrument();
-    std::tie(physicalComponentInfo, physicalDetectorInfo) = visitor.makeWrappers();
+  // The metadata is read-only, so this map shares the instrument's
+  if (auto const &metadata = m_instrument->metadata) {
+    m_instrumentMetadata = std::const_pointer_cast<InstrumentMetadata>(metadata);
+  } else {
+    Instrument const instrument(m_instrument);
+    m_instrumentMetadata = std::make_shared<InstrumentMetadata>(
+        instrument.getValidFromDate(), instrument.getValidToDate(), instrument.getFilename(), instrument.getXmlText(),
+        instrument.getDefaultView(), instrument.getDefaultAxis());
   }
   m_instrumentMetadata = std::make_shared<InstrumentMetadata>(
       m_instrument->getValidFromDate(), m_instrument->getValidToDate(), m_instrument->getFilename(),
@@ -1195,8 +1215,8 @@ size_t ParameterMap::getMemorySize() const {
   // m_detectorInfo and m_componentInfo: owned by ParameterMap for parametrized instruments
   const size_t detectorInfoMem = m_detectorInfo ? m_detectorInfo->getMemorySize() : 0;
   const size_t componentInfoMem = m_componentInfo ? m_componentInfo->getMemorySize() : 0;
-  // m_instrument is a non-owning raw pointer to the base Instrument; its memory is counted in
-  // Instrument::getMemorySize() and excluded here to avoid double-counting.
+  // m_instrument is the base Instrument's beamline; its memory is counted in Instrument::getMemorySize() and
+  // excluded here to avoid double-counting.
   return sizeof(*this) + mapMem + fileNamesMem + detectorInfoMem + componentInfoMem;
 }
 

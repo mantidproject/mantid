@@ -529,12 +529,10 @@ public:
   }
 
   void testGetAbsolutPositionInCompCoorSys() {
-    CompAssembly base("base");
-    base.setPos(1.0, 1.0, 1.0);
-    base.rotate(Quat(90.0, V3D(0, 0, 1)));
+    InstrumentDefinitionParser::CoordinateFrame const base{V3D(1.0, 1.0, 1.0), Quat(90.0, V3D(0, 0, 1))};
 
     InstrumentDefinitionParser helper;
-    V3D test = helper.getAbsolutPositionInCompCoorSys(&base, V3D(1, 0, 0));
+    V3D test = helper.getAbsolutPositionInCompCoorSys(base, V3D(1, 0, 0));
 
     TS_ASSERT_DELTA(test.X(), 1.0, 0.0001);
     TS_ASSERT_DELTA(test.Y(), 2.0, 0.0001);
@@ -1066,7 +1064,7 @@ public:
     std::shared_ptr<const Instrument> instrument;
     TS_ASSERT_THROWS_NOTHING(instrument = parseNeutronicPositionsIDF("indirect-neutronic-positions", links));
     TS_ASSERT_EQUALS(1, instrument->getNumberDetectors());
-    TS_ASSERT_EQUALS(1, instrument->getLogfileCache().size());
+    TS_ASSERT_EQUALS(1, instrument->beamline()->componentInfo->logfileParameters().size());
   }
 
   void test_the_physical_instrument_has_the_validity_range_and_default_view() {

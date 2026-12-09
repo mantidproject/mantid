@@ -7,6 +7,8 @@
 #pragma once
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/StructuredDetector.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -23,18 +25,17 @@ using Mantid::Kernel::V3D;
 
 class StructuredDetectorTest : public CxxTest::TestSuite {
 public:
-  void test_getComponentByName_of_its_own_name_does_not_take_ownership() {
-    auto det = makeOnePixelDetector();
-    {
-      auto const self = det->getComponentByName("structured");
-      TS_ASSERT_EQUALS(self.get(), det.get());
-    }
-    // The returned pointer has gone; the detector must still be alive.
-    TS_ASSERT_EQUALS(det->getName(), "structured");
+  void test_getComponentByName_of_its_own_name_gives_a_view_of_itself() {
+    auto const instrument = makeOnePixelInstrument();
+    auto const det = instrument->getComponentByName("structured");
+    auto const self = std::dynamic_pointer_cast<const ICompAssembly>(det)->getComponentByName("structured");
+    TS_ASSERT(self);
+    TS_ASSERT_EQUALS(self->index(), det->index());
   }
 
-  void test_getBoundingBox_of_an_unparametrized_detector() {
-    auto det = makeOnePixelDetector();
+  void test_getBoundingBox() {
+    auto const instrument = makeOnePixelInstrument();
+    auto const det = instrument->getComponentByName("structured");
     BoundingBox box;
     TS_ASSERT_THROWS_NOTHING(det->getBoundingBox(box));
     TS_ASSERT_DELTA(box.xMin(), 0.0, 1e-9);
@@ -43,88 +44,16 @@ public:
     TS_ASSERT_DELTA(box.yMax(), 1.0, 1e-9);
   }
 
-  void testEmptyConstructor() {
-    StructuredDetector q;
-    TS_ASSERT_EQUALS(q.nelements(), 0);
+  void test_the_bank_is_a_view_of_its_beamline() {
+    auto const instrument = makeInstrument(V3D(1, 2, 3), V3D(1, 1, 1));
+    auto const det = detectorOf(*instrument);
 
-    // test no vertices
-    TS_ASSERT_EQUALS(q.getXValues().size(), 0);
-    TS_ASSERT_EQUALS(q.getYValues().size(), 0);
-
-    // test no colours
-    TS_ASSERT_EQUALS(q.getR().size(), 0);
-    TS_ASSERT_EQUALS(q.getG().size(), 0);
-    TS_ASSERT_EQUALS(q.getB().size(), 0);
-    TS_ASSERT_THROWS(q[0], const std::runtime_error &);
-
-    TS_ASSERT_EQUALS(q.getName(), "");
-    TS_ASSERT(!q.getParent());
-    TS_ASSERT_EQUALS(q.getRelativePos(), V3D(0, 0, 0));
-    TS_ASSERT_EQUALS(q.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
-    TS_ASSERT_EQUALS(q.getRelativePos(), q.getPos());
-  }
-
-  void testNameValueConstructor() {
-    StructuredDetector q("Name");
-    TS_ASSERT_EQUALS(q.nelements(), 0);
-
-    // test no vertices
-    TS_ASSERT_EQUALS(q.getXValues().size(), 0);
-    TS_ASSERT_EQUALS(q.getYValues().size(), 0);
-
-    // test no colours
-    TS_ASSERT_EQUALS(q.getR().size(), 0);
-    TS_ASSERT_EQUALS(q.getG().size(), 0);
-    TS_ASSERT_EQUALS(q.getB().size(), 0);
-
-    TS_ASSERT_THROWS(q[0], const std::runtime_error &);
-    TS_ASSERT_THROWS(q[0], const std::runtime_error &);
-
-    TS_ASSERT_EQUALS(q.getName(), "Name");
-    TS_ASSERT(!q.getParent());
-    TS_ASSERT_EQUALS(q.getRelativePos(), V3D(0, 0, 0));
-    TS_ASSERT_EQUALS(q.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
-    TS_ASSERT_EQUALS(q.getRelativePos(), q.getPos());
-  }
-
-  void testNameParentValueConstructor() {
-    CompAssembly *parent = new CompAssembly("Parent");
-    parent->setPos(1, 2, 3);
-
-    // name and parent
-    StructuredDetector *q = new StructuredDetector("Child", parent);
-    q->setPos(1, 1, 1);
-
-    TS_ASSERT_EQUALS(q->getName(), "Child");
-    TS_ASSERT_EQUALS(q->nelements(), 0);
-
-    // test no vertices
-    TS_ASSERT_EQUALS(q->getXValues().size(), 0);
-    TS_ASSERT_EQUALS(q->getYValues().size(), 0);
-
-    // test no colours
-    TS_ASSERT_EQUALS(q->getR().size(), 0);
-    TS_ASSERT_EQUALS(q->getG().size(), 0);
-    TS_ASSERT_EQUALS(q->getB().size(), 0);
-
-    TS_ASSERT_THROWS((*q)[0], const std::runtime_error &);
-    // check the parent
-    TS_ASSERT(q->getParent());
-    TS_ASSERT_EQUALS(q->getParent()->getName(), parent->getName());
-
+    TS_ASSERT_EQUALS(det->getName(), "MyStructuredDetector");
+    TS_ASSERT_EQUALS(det->nelements(), 2);
+    TS_ASSERT_EQUALS(det->getParent()->getName(), "parent");
     // 1,1,1 is added to (1,2,3)
-    TS_ASSERT_EQUALS(q->getPos(), V3D(2, 3, 4));
-    TS_ASSERT_EQUALS(q->getRelativeRot(), Quat(1, 0, 0, 0));
-
-    // Now test the parametrized version of that
-    ParameterMap_sptr pmap(new ParameterMap());
-    StructuredDetector pq(q, pmap.get());
-    TS_ASSERT_EQUALS(pq.getPos(), V3D(2, 3, 4));
-    TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-
-    delete parent;
+    TS_ASSERT_EQUALS(det->getPos(), V3D(2, 3, 4));
+    TS_ASSERT_EQUALS(det->getRelativeRot(), Quat(1, 0, 0, 0));
   }
 
   void testCorrectNameComparison() {
@@ -141,79 +70,26 @@ public:
   }
 
   void testFullConstructor() {
-    auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
-
-    StructuredDetector *det = new StructuredDetector("MyStructuredDetector");
-    det->setPos(1000., 2000., 3000.);
-
-    std::vector<double> x{0, 1, 2, 0, 1, 2, 0, 1, 2};
-    std::vector<double> y{0, 0, 0, 1, 1, 1, 2, 2, 2};
-
-    // Initialize with these parameters
-    det->initialize(2, 2, std::move(x), std::move(y), true, 0, true, 2, 1);
-
-    do_test_on(det);
-
-    // --- Now make a parametrized version ----
-    ParameterMap_sptr pmap(new ParameterMap());
-    StructuredDetector *parDet = new StructuredDetector(det, pmap.get());
-
-    do_test_on(parDet);
-
-    delete det;
-    delete parDet;
-  }
-
-  void testBeamDirectionIsZ() {
-    StructuredDetector *det = new StructuredDetector("Detector");
-
-    std::vector<double> x{0, 1, 2, 0, 1, 2, 0, 1, 2};
-    std::vector<double> y{0, 0, 0, 1, 1, 1, 2, 2, 2};
-
-    TSM_ASSERT_THROWS("StructuredDetectors created with beams not aligned "
-                      "along the z-axis should fail.",
-                      det->initialize(2, 2, std::move(x), std::move(y), false, 0, true, 2, 1),
-                      const std::invalid_argument &);
-
-    delete det;
+    auto const instrument = makeInstrument(V3D(), V3D(1000., 2000., 3000.));
+    do_test_on(*detectorOf(*instrument));
+    // A workspace's view of the same bank is the same until it is moved
+    do_test_on(*detectorOf(*ComponentCreationHelper::writableCopy(*instrument)));
   }
 
   void testIncorrectVertexArraySize() {
-    auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
-
-    StructuredDetector *det = new StructuredDetector("MyStructuredDetector");
-    det->setPos(1000., 2000., 3000.);
-
-    std::vector<double> x{0, 1, 2, 0, 1, 2};
-    std::vector<double> y{0, 0, 0, 1, 1, 1};
-
-    auto x2 = x;
-    auto y2 = y;
-
-    // Initialize with these parameters
-    TS_ASSERT_THROWS(det->initialize(2, 2, std::move(x), std::move(y), true, 0, true, 2, 1),
-                     const std::invalid_argument &);
-
-    x2.resize(3);
-    auto x3 = x2;
-    auto y3 = y2;
-
-    TS_ASSERT_THROWS(det->initialize(2, 2, std::move(x2), std::move(y2), true, 0, true, 2, 1),
-                     const std::invalid_argument &);
-
-    x3.resize(0);
-    y3.resize(0);
-
-    TS_ASSERT_THROWS(det->initialize(2, 2, std::move(x3), std::move(y3), true, 0, true, 2, 1),
-                     const std::invalid_argument &);
-
-    delete det;
+    // Vertices of a 2 x 1 grid, not the 2 x 2 grid asked for
+    TS_ASSERT_THROWS(makePixels({0, 1, 2, 0, 1, 2}, {0, 0, 0, 1, 1, 1}), const std::invalid_argument &);
+    // Fewer x than y
+    TS_ASSERT_THROWS(makePixels({0, 1, 2}, {0, 0, 0, 1, 1, 1}), const std::invalid_argument &);
+    // None
+    TS_ASSERT_THROWS(makePixels({}, {}), const std::invalid_argument &);
   }
 
   /** Test on a structured detector that will be
-   * repeated on an un-moved parametrized version.
+   * repeated on an un-moved writable view of it.
    */
-  void do_test_on(StructuredDetector *det) {
+  void do_test_on(StructuredDetector const &detector) {
+    auto const *const det = &detector;
     TS_ASSERT_EQUALS(det->xPixels(), 2);
     TS_ASSERT_EQUALS(det->yPixels(), 2);
 
@@ -261,12 +137,54 @@ public:
   }
 
 private:
-  /// A detector of a single unit-square pixel with corners at (0, 0) and (1, 1).
-  static std::unique_ptr<StructuredDetector> makeOnePixelDetector() {
-    auto det = std::make_unique<StructuredDetector>("structured");
-    std::vector<double> x{0, 1, 0, 1};
-    std::vector<double> y{0, 0, 1, 1};
-    det->initialize(1, 1, std::move(x), std::move(y), true, 0, true, 1, 1);
+  /// A bank of 2 x 2 pixels on a unit grid named MyStructuredDetector, numbered from 0 up y first, at `position` in
+  /// an assembly named parent at `parentPosition`
+  static Instrument_sptr makeInstrument(V3D const &parentPosition, V3D const &position) {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "Instrument");
+    auto const parent = builder.addAssembly(root, "parent", parentPosition);
+    auto const bank = builder.addStructuredBank(parent, "MyStructuredDetector", position, Quat(),
+                                                grid(2, 2, {0, 1, 2, 0, 1, 2, 0, 1, 2}, {0, 0, 0, 1, 1, 1, 2, 2, 2}));
+    builder.addStructuredPixels(bank);
+    return Instrument::fromBeamline(builder.build());
+  }
+
+  /// A bank of a single unit-square pixel with corners at (0, 0) and (1, 1), named structured
+  static Instrument_sptr makeOnePixelInstrument() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "Instrument");
+    auto const bank =
+        builder.addStructuredBank(root, "structured", V3D(), Quat(), grid(1, 1, {0, 1, 0, 1}, {0, 0, 1, 1}));
+    builder.addStructuredPixels(bank);
+    return Instrument::fromBeamline(builder.build());
+  }
+
+  /// Adds the pixels of a 2 x 2 structured bank with these vertices
+  static void makePixels(std::vector<double> x, std::vector<double> y) {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "Instrument");
+    builder.addStructuredPixels(
+        builder.addStructuredBank(root, "MyStructuredDetector", V3D(), Quat(), grid(2, 2, std::move(x), std::move(y))));
+  }
+
+  static Mantid::Beamline::StructuredGridComponent grid(int const nX, int const nY, std::vector<double> x,
+                                                        std::vector<double> y) {
+    Mantid::Beamline::StructuredGridComponent grid;
+    grid.nX = nX;
+    grid.nY = nY;
+    grid.xVertices = std::move(x);
+    grid.yVertices = std::move(y);
+    grid.idStart = 0;
+    grid.idFillByFirstY = true;
+    grid.idStepByRow = nY;
+    grid.idStep = 1;
+    return grid;
+  }
+
+  static std::shared_ptr<const StructuredDetector> detectorOf(Instrument const &instrument) {
+    auto const det =
+        std::dynamic_pointer_cast<const StructuredDetector>(instrument.getComponentByName("MyStructuredDetector"));
+    TS_ASSERT(det);
     return det;
   }
 };

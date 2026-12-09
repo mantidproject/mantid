@@ -8,9 +8,9 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/GridDetector.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidKernel/Quat.h"
@@ -26,45 +26,6 @@ using Mantid::Kernel::V3D;
 
 class GridDetectorTest : public CxxTest::TestSuite {
 public:
-  void testNameValueConstructor() {
-    GridDetector q("Name");
-    TS_ASSERT_EQUALS(q.nelements(), 0);
-    TS_ASSERT_THROWS(q[0], const std::runtime_error &);
-
-    TS_ASSERT_EQUALS(q.getName(), "Name");
-    TS_ASSERT(!q.getParent());
-    TS_ASSERT_EQUALS(q.getRelativePos(), V3D(0, 0, 0));
-    TS_ASSERT_EQUALS(q.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
-    TS_ASSERT_EQUALS(q.getRelativePos(), q.getPos());
-  }
-
-  void testNameParentValueConstructor() {
-    auto parent = std::make_unique<CompAssembly>("Parent");
-    parent->setPos(1, 2, 3);
-
-    // name and parent - parent takes ownership
-    auto q = new GridDetector("Child", parent.get());
-    q->setPos(1, 1, 1);
-
-    TS_ASSERT_EQUALS(q->getName(), "Child");
-    TS_ASSERT_EQUALS(q->nelements(), 0);
-    TS_ASSERT_THROWS((*q)[0], const std::runtime_error &);
-    // check the parent
-    TS_ASSERT(q->getParent());
-    TS_ASSERT_EQUALS(q->getParent()->getName(), parent->getName());
-
-    // 1,1,1 is added to (1,2,3)
-    TS_ASSERT_EQUALS(q->getPos(), V3D(2, 3, 4));
-    TS_ASSERT_EQUALS(q->getRelativeRot(), Quat(1, 0, 0, 0));
-
-    // Now test the parametrized version of that
-    ParameterMap_sptr pmap(new ParameterMap());
-    GridDetector pq(q, pmap.get());
-    TS_ASSERT_EQUALS(pq.getPos(), V3D(2, 3, 4));
-    TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-  }
-
   void testCorrectNameComparison() {
     // Test allowed names
     TS_ASSERT(GridDetector::compareName("GridDetector"));
@@ -78,49 +39,43 @@ public:
     TS_ASSERT(!GridDetector::compareName("Detector"));
   }
 
+  void test_the_bank_is_a_view_of_its_beamline() {
+    auto const instrument = makeInstrument(V3D(1, 2, 3), V3D(1, 1, 1));
+    auto const det = gridOf(*instrument);
+
+    TS_ASSERT_EQUALS(det->getName(), "MyGrid");
+    // One layer per z
+    TS_ASSERT_EQUALS(det->nelements(), 3);
+    TS_ASSERT_EQUALS(det->getParent()->getName(), "parent");
+    // 1,1,1 is added to (1,2,3)
+    TS_ASSERT_EQUALS(det->getPos(), V3D(2, 3, 4));
+    TS_ASSERT_EQUALS(det->getRelativeRot(), Quat(1, 0, 0, 0));
+  }
+
   void testConstructorThrowsWithInvalidFillOrderString() {
-    auto det = std::make_unique<GridDetector>("MyGrid");
-    auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
-    // Initialize with these parameters
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "Instrument");
+    auto grid = makeGrid();
+    grid.idFillOrder = {'a', 'b', 'c'};
     TS_ASSERT_THROWS(
-        det->initialize(cuboidShape, 100, -50.0, 1.0, 200, -100.0, 1.0, 300, -20, 1.0, 1000000, "abc", 1000, 1),
+        builder.addGridBank(root, "MyGrid", V3D(), Quat(), grid, ComponentCreationHelper::createCuboid(0.5)),
         const std::invalid_argument &);
   }
 
   void testFullConstructor() {
-    auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
-
-    auto det = std::make_unique<GridDetector>("MyGrid");
-    det->setPos(0, 0, 0);
-
-    // Initialize with these parameters
-    det->initialize(cuboidShape, 5, -2.5, 1.0, 7, -3.5, 1.0, 3, -1.5, 1.0, 1000000, "zyx", 3, 1);
-
-    do_test_on(*det);
-
-    // --- Now make a parametrized version ----
-    ParameterMap_sptr pmap(new ParameterMap());
-    auto parDet = std::make_unique<GridDetector>(det.get(), pmap.get());
-
-    do_test_on(*parDet);
+    auto const instrument = makeInstrument(V3D(), V3D());
+    do_test_on(*gridOf(*instrument));
+    // A workspace's view of the same bank is the same until it is moved
+    do_test_on(*gridOf(*ComponentCreationHelper::writableCopy(*instrument)));
   }
 
-  /** Create a parametrized GridDetector with a parameter that
-   * resizes it.
+  /** A workspace's view of a GridDetector with parameters that resize it.
    */
   void testResizingParameter() {
-    auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
-
-    auto const instrument = std::make_shared<Instrument>("Instrument");
-    auto *const det = new GridDetector("MyGrid");
-    det->setPos(1, 2, 1);
-    det->initialize(cuboidShape, 5, -2.5, 1.0, 7, -3.5, 1.0, 3, -1.5, 1.0, 1000000, "zyx", 3, 1);
-    auto const pmap = attachedMap(*instrument, det);
-
-    // --- Now make a parametrized version ----
-    auto parDet = std::make_unique<GridDetector>(det, pmap.get());
-    auto &componentInfo = pmap->mutableComponentInfo();
-    auto const detIndex = det->index();
+    auto const workspace = ComponentCreationHelper::writableCopy(*makeInstrument(V3D(), V3D(1, 2, 1)));
+    auto const parDet = gridOf(*workspace);
+    auto &componentInfo = workspace->beamline()->mutableComponentInfo();
+    auto const detIndex = parDet->index();
     componentInfo.addDouble(detIndex, "scalex", 3.0);
     componentInfo.addDouble(detIndex, "scaley", 5.0);
     componentInfo.addDouble(detIndex, "scalez", 2.0);
@@ -147,7 +102,7 @@ public:
     pos = parDet->getPosAtXYZ(1, 1, 2);
     TS_ASSERT_EQUALS(pos, V3D(-3.5, -10.5, 2.0));
 
-    // Pixel bounding box for parametrized detector: shape extents should be
+    // Pixel bounding box for a resized detector: shape extents should be
     // scaled by (scalex, scaley, scalez). Cuboid half-size 0.5 becomes
     // (1.5, 2.5, 1.0). Pixel (1,1,1) is at getPosAtXYZ(1,1,1) =
     // (1,2,1) + (-4.5,-12.5,-1.0) = (-3.5,-10.5, 0.0) (no rotation).
@@ -162,25 +117,43 @@ public:
   }
 
 private:
-  /// Adds the bank to the instrument, which takes ownership of it, registers its pixels as detectors and attaches a
-  /// map to the instrument
-  static ParameterMap_sptr attachedMap(Instrument &instrument, ICompAssembly *bank) {
-    instrument.add(bank);
-    std::vector<IComponent_const_sptr> children;
-    bank->getChildren(children, true);
-    for (auto const &child : children) {
-      if (auto const *pixel = dynamic_cast<const IDetector *>(child.get())) {
-        instrument.markAsDetectorIncomplete(pixel);
-      }
-    }
-    instrument.markAsDetectorFinalize();
-    auto pmap = std::make_shared<ParameterMap>();
-    pmap->setInstrument(&instrument);
-    return pmap;
+  /// A 5 x 7 x 3 grid of unit pixels from (-2.5, -3.5, -1.5), numbered from 1000000 z first, then y, then x
+  static Mantid::Beamline::PixelGridComponent makeGrid() {
+    Mantid::Beamline::PixelGridComponent grid;
+    grid.nX = 5;
+    grid.xStart = -2.5;
+    grid.xStep = 1.0;
+    grid.nY = 7;
+    grid.yStart = -3.5;
+    grid.yStep = 1.0;
+    grid.nZ = 3;
+    grid.zStart = -1.5;
+    grid.zStep = 1.0;
+    grid.idStart = 1000000;
+    grid.idFillOrder = {'z', 'y', 'x'};
+    grid.idStepByRow = 3;
+    grid.idStep = 1;
+    return grid;
+  }
+
+  /// The grid of makeGrid, of cuboid pixels, named MyGrid, at `position` in an assembly named parent at
+  /// `parentPosition`
+  static Instrument_sptr makeInstrument(V3D const &parentPosition, V3D const &position) {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "Instrument");
+    auto const parent = builder.addAssembly(root, "parent", parentPosition);
+    builder.addGridBank(parent, "MyGrid", position, Quat(), makeGrid(), ComponentCreationHelper::createCuboid(0.5));
+    return Instrument::fromBeamline(builder.build());
+  }
+
+  static std::shared_ptr<const GridDetector> gridOf(Instrument const &instrument) {
+    auto const grid = std::dynamic_pointer_cast<const GridDetector>(instrument.getComponentByName("MyGrid"));
+    TS_ASSERT(grid);
+    return grid;
   }
 
   /** Test on a grid detector that will be
-   * repeated on an un-moved parametrized version.
+   * repeated on an un-moved writable view of it.
    */
   void do_test_on(const GridDetector &det) {
     do_test_basics(det);

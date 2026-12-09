@@ -16,7 +16,11 @@
 #include <gmock/gmock.h>
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
+#include "MantidGeometry/Instrument/ParameterFactory.h"
+#include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidKernel/Interpolation.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include "MantidSINQ/PoldiUtilities/PoldiConversions.h"
@@ -106,61 +110,17 @@ public:
   const std::vector<double> &slitPositions() override { return m_slitPositions; }
   const std::vector<double> &slitTimes() override { return m_slitTimes; }
 };
-class PoldiFakeSourceComponent : public ObjComponent {
-public:
-  PoldiFakeSourceComponent() : ObjComponent("FakePoldiSource", nullptr) {}
-};
-
-class PoldiAbstractFakeInstrument : public Instrument {
-public:
-  PoldiAbstractFakeInstrument() {}
-
-  std::shared_ptr<const IComponent> getComponentByName([[maybe_unused]] const std::string &cname,
-                                                       [[maybe_unused]] int nlevels = 0) const override {
-    return getComponentByNameFake();
+/// An instrument with a component of the given name, carrying a WavelengthDistribution parameter if asked for
+inline Instrument_sptr makeFakePoldiInstrument(std::string const &sourceName, bool const withSpectrum) {
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "FakePoldi");
+  auto const source =
+      builder.addObjComponent(root, sourceName, Kernel::V3D(), Kernel::Quat(), std::make_shared<CSGObject>());
+  if (withSpectrum) {
+    builder.addParameter(source, ParameterFactory::create("fitting", "WavelengthDistribution"));
   }
-
-  virtual std::shared_ptr<const IComponent> getComponentByNameFake() const = 0;
-};
-
-class PoldiValidSourceFakeInstrument : public PoldiAbstractFakeInstrument {
-public:
-  PoldiValidSourceFakeInstrument() : PoldiAbstractFakeInstrument() {}
-
-  std::shared_ptr<const IComponent> getComponentByNameFake() const override {
-    return std::make_shared<PoldiFakeSourceComponent>();
-  }
-};
-
-class PoldiInvalidSourceFakeInstrument : public PoldiAbstractFakeInstrument {
-public:
-  PoldiInvalidSourceFakeInstrument() : PoldiAbstractFakeInstrument() {}
-
-  std::shared_ptr<const IComponent> getComponentByNameFake() const override {
-    return std::shared_ptr<const IComponent>();
-  }
-};
-
-/// A map attached to the given instrument, with a WavelengthDistribution on one of its components
-class PoldiValidFakeParameterMap : public ParameterMap {
-public:
-  PoldiValidFakeParameterMap(const Instrument *instrument, const IComponent *component) : ParameterMap() {
-    setInstrument(instrument);
-    add("fitting", component, "WavelengthDistribution", FitParameter());
-  }
-};
-
-/// An instrument holding only a PoldiFakeSourceComponent
-inline std::shared_ptr<Instrument> makeFakePoldiSourceInstrument() {
-  auto instrument = std::make_shared<Instrument>("FakePoldi");
-  instrument->add(new PoldiFakeSourceComponent);
-  return instrument;
+  return Instrument::fromBeamline(builder.build());
 }
-
-class PoldiInvalidFakeParameterMap : public ParameterMap {
-public:
-  PoldiInvalidFakeParameterMap() : ParameterMap() {}
-};
 
 class ConfiguredSpectrum : public PoldiSourceSpectrum {
 public:
