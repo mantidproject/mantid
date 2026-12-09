@@ -16,6 +16,8 @@
 #include "MantidAPI/Workspace.h"
 #include "MantidAPI/WorkspaceGroup.h"
 #include "MantidDataObjects/TableWorkspace.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidKernel/PhysicalConstants.h"
 
 using namespace Mantid;
@@ -23,6 +25,12 @@ using namespace Mantid::Kernel;
 using namespace Mantid::API;
 
 namespace MuonWorkspaceCreationHelper {
+
+Geometry::Instrument_sptr emptyInstrument(std::string const &name) {
+  Geometry::BeamlineBuilder builder;
+  builder.addAssembly(Geometry::BeamlineBuilder::noParent, name);
+  return Geometry::Instrument::fromBeamline(builder.build());
+}
 
 // Generate y-values which increment by 1 each time the function is called
 yDataCounts::yDataCounts() : m_count(-1) {}
@@ -84,9 +92,7 @@ MatrixWorkspace_sptr createCountsWorkspace(size_t nspec, size_t maxt, double see
   // Add number of good frames (required for Asymmetry calculation)
   ws->mutableRun().addProperty("goodfrm", 10);
   // Add instrument and run number
-  std::shared_ptr<Geometry::Instrument> inst1 = std::make_shared<Geometry::Instrument>();
-  inst1->setName("EMU");
-  ws->setInstrument(inst1);
+  ws->setInstrument(emptyInstrument("EMU"));
   ws->mutableRun().addProperty("run_number", 12345);
 
   return ws;
@@ -116,9 +122,6 @@ WorkspaceGroup_sptr createMultiPeriodWorkspaceGroup(const int &nPeriods, size_t 
 
   std::string wsNameStem = "MuonDataPeriod_";
 
-  std::shared_ptr<Geometry::Instrument> inst1 = std::make_shared<Geometry::Instrument>();
-  inst1->setName("EMU");
-
   for (int period = 1; period < nPeriods + 1; period++) {
     // Period 1 yvalues : 1,2,3,4,5,6,7,8,9,10
     // Period 2 yvalues : 2,3,4,5,6,7,8,9,10,11 etc..
@@ -138,9 +141,6 @@ Mantid::API::WorkspaceGroup_sptr createMultiPeriodAsymmetryData(const int &nPeri
   Mantid::API::AnalysisDataService::Instance().addOrReplace(wsGroupName, wsGroup);
 
   std::string wsNameStem = "MuonDataPeriod_";
-
-  std::shared_ptr<Mantid::Geometry::Instrument> inst1 = std::make_shared<Mantid::Geometry::Instrument>();
-  inst1->setName("EMU");
 
   for (int period = 1; period < nPeriods + 1; period++) {
     Mantid::API::MatrixWorkspace_sptr ws =
@@ -216,7 +216,7 @@ ITableWorkspace_sptr createTimeZeroTable(const size_t &numSpec, const std::vecto
  */
 MatrixWorkspace_sptr createWorkspaceWithInstrumentandRun(const std::string &instrName, int runNumber, size_t nSpectra) {
 
-  Geometry::Instrument_const_sptr instr = std::make_shared<Geometry::Instrument>(instrName);
+  Geometry::Instrument_const_sptr instr = emptyInstrument(instrName);
   MatrixWorkspace_sptr ws = WorkspaceFactory::Instance().create("Workspace2D", nSpectra, 1, 1);
   ws->setInstrument(instr);
   ws->mutableRun().addProperty("run_number", runNumber);

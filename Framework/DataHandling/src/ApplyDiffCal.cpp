@@ -193,9 +193,9 @@ void ApplyDiffCal::exec() {
       if (std::binary_search(detids.begin(), detids.end(), detid)) {
         // found the detector
         auto det = instrument->getDetector(detid);
-        paramMap.addDouble(det->getComponentID(), "DIFC", difc);
-        paramMap.addDouble(det->getComponentID(), "DIFA", difa);
-        paramMap.addDouble(det->getComponentID(), "TZERO", tzero);
+        paramMap.addDouble(det.get(), "DIFC", difc);
+        paramMap.addDouble(det.get(), "DIFA", difa);
+        paramMap.addDouble(det.get(), "TZERO", tzero);
       } else {
         // cannot find the detector, use default zero for difc, difa, and tzero
         g_log.information() << "Cannot find det " << detid << ", skipping.\n";

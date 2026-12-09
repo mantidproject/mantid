@@ -432,9 +432,9 @@ public:
     for (std::size_t i = 0; i < Npixels; i++) {
       auto det = instrument->getDetector(detids[i]);
       // adding i to the DIFC value ensures a proper order for combining
-      paramMap.addDouble(det->getComponentID(), "DIFC", difcarb + double(i));
-      paramMap.addDouble(det->getComponentID(), "DIFA", 0.0);
-      paramMap.addDouble(det->getComponentID(), "TZERO", 0.0);
+      paramMap.addDouble(det.get(), "DIFC", difcarb + double(i));
+      paramMap.addDouble(det.get(), "DIFA", 0.0);
+      paramMap.addDouble(det.get(), "TZERO", 0.0);
     }
 
     // set up and run the algorithm
@@ -524,9 +524,9 @@ public:
     std::sort(detids.begin(), detids.end());
     for (detid_t detid : detids) {
       auto det = instrument->getDetector(detid);
-      paramMap.addDouble(det->getComponentID(), "DIFC", double(detid));
-      paramMap.addDouble(det->getComponentID(), "DIFA", 0.0);
-      paramMap.addDouble(det->getComponentID(), "TZERO", 0.0);
+      paramMap.addDouble(det.get(), "DIFC", double(detid));
+      paramMap.addDouble(det.get(), "DIFA", 0.0);
+      paramMap.addDouble(det.get(), "TZERO", 0.0);
     }
 
     // set up and run algorithm
@@ -590,9 +590,9 @@ public:
     std::sort(detids.begin(), detids.end());
     for (detid_t detid : detids) {
       auto det = instrument->getDetector(detid);
-      paramMap.addDouble(det->getComponentID(), "DIFC", difc_arb);
-      paramMap.addDouble(det->getComponentID(), "DIFA", 0.0);
-      paramMap.addDouble(det->getComponentID(), "TZERO", 0.0);
+      paramMap.addDouble(det.get(), "DIFC", difc_arb);
+      paramMap.addDouble(det.get(), "DIFA", 0.0);
+      paramMap.addDouble(det.get(), "TZERO", 0.0);
     }
 
     // set up and run algorithm

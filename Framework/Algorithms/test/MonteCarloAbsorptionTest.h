@@ -464,9 +464,9 @@ public:
     auto inst = testWS->getInstrument();
     auto &pmap = testWS->instrumentParameters();
     auto source = inst->getSource();
-    pmap.addString(source->getComponentID(), "beam-shape", "Slit");
-    pmap.addDouble(source->getComponentID(), "beam-width", 0.01);
-    pmap.addDouble(source->getComponentID(), "beam-height", 0.01);
+    pmap.addString(source.get(), "beam-shape", "Slit");
+    pmap.addDouble(source.get(), "beam-width", 0.01);
+    pmap.addDouble(source.get(), "beam-height", 0.01);
 
     // calculate expected value of the att factor as integral exp(-mu*t)p(t)dt
     // where t = 2(1-y), p(t) = 8(1-y)/3
@@ -498,8 +498,8 @@ public:
     auto inst = testWS->getInstrument();
     auto &pmap = testWS->instrumentParameters();
     auto source = inst->getSource();
-    pmap.addString(source->getComponentID(), "beam-shape", "Circle");
-    pmap.addDouble(source->getComponentID(), "beam-radius", 0.01);
+    pmap.addString(source.get(), "beam-shape", "Circle");
+    pmap.addDouble(source.get(), "beam-radius", 0.01);
 
     auto mcAbsorb = createAlgorithm();
     constexpr int NEVENTS = 500000;

@@ -135,14 +135,14 @@ public:
     Instrument_const_sptr inst = m_ws->getInstrument();
     ParameterMap &paramMap = m_ws->instrumentParameters();
     std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    paramMap.addString(comp->getComponentID(), pName, value);
+    paramMap.addString(comp.get(), pName, value);
   }
 
   void setParam(const std::string &cName, const std::string &pName, double value) {
     Instrument_const_sptr inst = m_ws->getInstrument();
     ParameterMap &paramMap = m_ws->instrumentParameters();
     std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    paramMap.addDouble(comp->getComponentID(), pName, value);
+    paramMap.addDouble(comp.get(), pName, value);
   }
 
   void checkEmpty(const std::string &cName, const std::string &pName) {

@@ -57,7 +57,7 @@ public:
 
     auto instFromWS = instrumentWS->getInstrument();
     auto det = instFromWS->getDetector(3);
-    auto pmap = instFromWS->getParameterMap();
+    auto *pmap = &instrumentWS->instrumentParameters();
     auto par = pmap->getRecursive(det.get(), "DIFC");
     double difc{0.};
     if (par)
@@ -75,7 +75,7 @@ public:
     TS_ASSERT_EQUALS(tzero, 2);
 
     ApplyDiffCal appDiffCalClear;
-    pmap->addDouble(det->getComponentID(), "extraparam", 1.23);
+    pmap->addDouble(det.get(), "extraparam", 1.23);
     TS_ASSERT_THROWS_NOTHING(appDiffCalClear.initialize());
     TS_ASSERT(appDiffCalClear.isInitialized());
     TS_ASSERT_THROWS_NOTHING(appDiffCalClear.setProperty("InstrumentWorkspace", testWorkspaceName));
@@ -85,7 +85,7 @@ public:
 
     instFromWS = instrumentWS->getInstrument();
     det = instFromWS->getDetector(3);
-    pmap = instFromWS->getParameterMap();
+    pmap = &instrumentWS->instrumentParameters();
     par = pmap->getRecursive(det.get(), "DIFC");
     TS_ASSERT(!par);
     par = pmap->getRecursive(det.get(), "extraparam");
@@ -96,10 +96,7 @@ public:
 
 private:
   Mantid::Geometry::Instrument_sptr createInstrument() {
-    auto instr = ComponentCreationHelper::createTestInstrumentCylindrical(NUM_BANK);
-    auto pmap = std::make_shared<Mantid::Geometry::ParameterMap>();
-    instr = std::make_shared<Mantid::Geometry::Instrument>(instr, pmap);
-    return instr;
+    return ComponentCreationHelper::createTestInstrumentCylindrical(NUM_BANK);
   }
 
   TableWorkspace_sptr createCalibration(const size_t numRows) {

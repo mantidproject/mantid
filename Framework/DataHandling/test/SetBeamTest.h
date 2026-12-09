@@ -44,11 +44,11 @@ public:
 
     auto source = testInst->getSource();
     const auto &instParams = inputWS->constInstrumentParameters();
-    auto beamWidth = instParams.get(source->getComponentID(), "beam-width");
+    auto beamWidth = instParams.get(source.get(), "beam-width");
     TS_ASSERT(beamWidth);
     const double widthValue = beamWidth->value<double>();
     TS_ASSERT_DELTA(0.01, widthValue, 1e-10);
-    auto beamHeight = instParams.get(source->getComponentID(), "beam-height");
+    auto beamHeight = instParams.get(source.get(), "beam-height");
     TS_ASSERT(beamHeight);
     const double heightValue = beamHeight->value<double>();
     TS_ASSERT_DELTA(0.0075, heightValue, 1e-10);
@@ -66,7 +66,7 @@ public:
 
     auto source = testInst->getSource();
     const auto &instParams = inputWS->constInstrumentParameters();
-    auto beamRadius = instParams.get(source->getComponentID(), "beam-radius");
+    auto beamRadius = instParams.get(source.get(), "beam-radius");
     TS_ASSERT(beamRadius);
     const double radiusValue = beamRadius->value<double>();
     TS_ASSERT_DELTA(0.01, radiusValue, 1e-10);

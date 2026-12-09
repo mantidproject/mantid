@@ -576,9 +576,9 @@ void LoadRawHelper::runLoadInstrument(const std::string &fileName, const DataObj
   } else {
     // If requested update the instrument to positions in the raw file
     const auto &pmap = localWorkspace->constInstrumentParameters();
-    if (pmap.contains(localWorkspace->getInstrument()->getComponentID(), "det-pos-source")) {
+    if (pmap.contains(localWorkspace->getInstrument().get(), "det-pos-source")) {
       std::shared_ptr<Geometry::Parameter> updateDets =
-          pmap.get(localWorkspace->getInstrument()->getComponentID(), "det-pos-source");
+          pmap.get(localWorkspace->getInstrument().get(), "det-pos-source");
       std::string value = updateDets->value<std::string>();
       if (value.starts_with("datafile")) {
         auto updateInst = createChildAlgorithm("UpdateInstrumentFromFile");

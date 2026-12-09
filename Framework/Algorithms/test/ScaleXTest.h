@@ -104,7 +104,7 @@ public:
 
     const double instFactor(100);
     auto inst = inputWS->getInstrument();
-    pmap.addDouble(inst->getComponentID(), parname, instFactor);
+    pmap.addDouble(inst.get(), parname, instFactor);
 
     auto result = runScaleX(inputWS, "Multiply", -1.0, parname);
 
@@ -146,7 +146,7 @@ public:
 
     const double instFactor(100);
     auto inst = inputWS->getInstrument();
-    pmap.addDouble(inst->getComponentID(), parname, instFactor);
+    pmap.addDouble(inst.get(), parname, instFactor);
 
     auto result = runScaleX(inputWS, "Multiply", -1, parname);
     auto resultEventWS = std::dynamic_pointer_cast<Mantid::API::IEventWorkspace>(result);
@@ -183,7 +183,7 @@ public:
     const std::string parname("factor");
     const double instFactor(10);
     auto inst = inputWS->getInstrument();
-    pmap.addDouble(inst->getComponentID(), parname, instFactor);
+    pmap.addDouble(inst.get(), parname, instFactor);
 
     double algFactor(2.0);
     bool combine(true);
@@ -201,7 +201,7 @@ public:
     const std::string parname("factor");
     const double instFactor(10);
     auto inst = inputWS->getInstrument();
-    pmap.addDouble(inst->getComponentID(), parname, instFactor);
+    pmap.addDouble(inst.get(), parname, instFactor);
 
     double algFactor(2.0);
     bool combine(true);

@@ -14,6 +14,7 @@
 #include "MantidCurveFitting/Functions/Gaussian.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 
 #include <cmath>
@@ -496,31 +497,24 @@ private:
     auto ws = WorkspaceCreationHelper::create2DWorkspace(1, M);
 
     // Create the instrument
-    std::shared_ptr<Instrument> inst = std::make_shared<Instrument>("BASIS");
-    inst->setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Left, ""));
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "BASIS");
+    builder.setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Left, ""));
 
     // Add the source position
-    ObjComponent *source =
-        new ObjComponent("moderator", ComponentCreationHelper::createSphere(0.1, V3D(0, 0, 0), "1"), inst.get());
-    source->setPos(V3D(0.0, 0.0, -84.0));
-    inst->add(source);
-    inst->markAsSource(source);
+    builder.setSource(builder.addObjComponent(root, "moderator", V3D(0.0, 0.0, -84.0), Quat(),
+                                              ComponentCreationHelper::createSphere(0.1, V3D(0, 0, 0), "1")));
 
     // Add the sample position
-    Component *sample = new Component("samplePos", inst.get());
-    inst->setPos(0.0, 0.0, 0.0);
-    inst->add(sample);
-    inst->markAsSamplePos(sample);
+    builder.setSample(builder.addComponent(root, "samplePos"));
 
     // Add a detector
     auto pixelShape =
         ComponentCreationHelper::createCappedCylinder(0.05, 0.02, V3D(0.0, 0.0, 0.0), V3D(0., 1.0, 0.), "tube");
-    Detector *det = new Detector("pixel-1", 1, pixelShape,
-                                 inst.get()); // ID 5 is a valid detector for BASIS
-    det->setPos(0.942677, 0.0171308,
-                4.63343); // Position of first detector on BASIS
-    inst->add(det);
-    inst->markAsDetector(det);
+    // ID 5 is a valid detector for BASIS; position of first detector on BASIS
+    builder.addDetector(root, "pixel-1", 1, V3D(0.942677, 0.0171308, 4.63343), Quat(), pixelShape);
+    Instrument_const_sptr const inst = Instrument::fromBeamline(builder.build());
+    auto const det = inst->getDetector(1);
 
     // Set the instrument and spec-det mapping
     ws->setInstrument(inst);

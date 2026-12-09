@@ -544,11 +544,10 @@ bool LoadEventNexus::runLoadInstrument(const std::string &nexusfilename, T local
   // Ticket #2049: Cleanup all loadinstrument members to a single instance
   // If requested update the instrument to positions in the data file
   const auto &pmap = localWorkspace->constInstrumentParameters();
-  if (!pmap.contains(localWorkspace->getInstrument()->getComponentID(), "det-pos-source"))
+  if (!pmap.contains(localWorkspace->getInstrument().get(), "det-pos-source"))
     return executionSuccessful;
 
-  std::shared_ptr<Geometry::Parameter> updateDets =
-      pmap.get(localWorkspace->getInstrument()->getComponentID(), "det-pos-source");
+  std::shared_ptr<Geometry::Parameter> updateDets = pmap.get(localWorkspace->getInstrument().get(), "det-pos-source");
   std::string value = updateDets->value<std::string>();
   if (value.substr(0, 8) == "datafile") {
     auto updateInst = alg->createChildAlgorithm("UpdateInstrumentFromFile");

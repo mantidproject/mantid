@@ -21,10 +21,14 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorGroup.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
+#include "MantidGeometry/Instrument/ParComponentFactory.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -234,18 +238,19 @@ std::shared_ptr<CSGObject> createCuboid(double xHalfLength, double yHalfLength, 
  * Create a component assembly at the origin made up of 4 cylindrical detectors
  */
 std::shared_ptr<CompAssembly> createTestAssemblyOfFourCylinders() {
-  std::shared_ptr<CompAssembly> bank = std::make_shared<CompAssembly>("BankName");
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+  auto const bank = builder.addAssembly(root, "BankName");
   // One object
   auto pixelShape =
       ComponentCreationHelper::createCappedCylinder(0.5, 1.5, V3D(0.0, 0.0, 0.0), V3D(0., 1.0, 0.), "tube");
   // Four object components
   for (size_t i = 1; i < 5; ++i) {
-    ObjComponent *physicalPixel = new ObjComponent("pixel", pixelShape);
-    physicalPixel->setPos(static_cast<double>(i), 0.0, 0.0);
-    bank->add(physicalPixel);
+    builder.addObjComponent(bank, "pixel", V3D(static_cast<double>(i), 0.0, 0.0), Quat(), pixelShape);
   }
-
-  return bank;
+  auto const instrument = Instrument::fromBeamline(builder.build());
+  return std::dynamic_pointer_cast<CompAssembly>(
+      std::const_pointer_cast<IComponent>(instrument->getComponentByName("BankName")));
 }
 
 /**
@@ -264,24 +269,39 @@ std::shared_ptr<CSGObject> createHollowShell(double innerRadius, double outerRad
 GNU_DIAG_OFF("deprecated-declarations")
 MSVC_DIAG_OFF(4996)
 
+namespace {
+/// Views of every detector of an instrument with the given detectors as children of its root
+std::vector<std::shared_ptr<IDetector>> detectorsOf(BeamlineBuilder const &builder) {
+  auto const instrument = Instrument::fromBeamline(builder.build());
+  std::vector<std::shared_ptr<IDetector>> detectors;
+  auto const nDetectors = instrument->beamline()->detectorInfo->size();
+  detectors.reserve(nDetectors);
+  for (size_t i = 0; i < nDetectors; ++i) {
+    detectors.emplace_back(makeDetectorView(instrument->beamline(), i));
+  }
+  return detectors;
+}
+
+std::shared_ptr<DetectorGroup> groupOf(std::vector<std::shared_ptr<IDetector>> const &detectors) {
+  std::vector<std::shared_ptr<const IDetector>> groupMembers(detectors.begin(), detectors.end());
+  return std::make_shared<DetectorGroup>(std::move(groupMembers));
+}
+} // namespace
+
 //----------------------------------------------------------------------------------------------
 /**
  * Create a detector group containing 5 detectors
  */
 std::shared_ptr<DetectorGroup> createDetectorGroupWith5CylindricalDetectors() {
   const int ndets = 5;
-  std::vector<std::shared_ptr<const IDetector>> groupMembers(ndets);
-  // One object
   auto detShape = ComponentCreationHelper::createCappedCylinder(0.5, 1.5, V3D(0.0, 0.0, 0.0), V3D(0., 1.0, 0.), "tube");
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
   for (int i = 0; i < ndets; ++i) {
-    std::ostringstream os;
-    os << "d" << i;
-    auto det = std::make_shared<Detector>(os.str(), i + 1, detShape, nullptr);
-    det->setPos(static_cast<double>(i + 1), 2.0, 2.0);
-    groupMembers[i] = det;
+    builder.addDetector(root, "d" + std::to_string(i), i + 1, V3D(static_cast<double>(i + 1), 2.0, 2.0), Quat(),
+                        detShape);
   }
-
-  return std::make_shared<DetectorGroup>(groupMembers);
+  return groupOf(detectorsOf(builder));
 }
 
 //----------------------------------------------------------------------------------------------
@@ -289,24 +309,18 @@ std::shared_ptr<DetectorGroup> createDetectorGroupWith5CylindricalDetectors() {
  * Create a detector group containing N cylindrical detectors with gaps
  */
 std::shared_ptr<DetectorGroup> createDetectorGroupWithNCylindricalDetectorsWithGaps(unsigned int nDet, double gap) {
-
-  std::vector<std::shared_ptr<const IDetector>> groupMembers(nDet);
-  // One object
   auto detShape = ComponentCreationHelper::createCappedCylinder(0.5, 1.5, V3D(0.0, 0.0, 0.0), V3D(0., 1.0, 0.), "tube");
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
   for (unsigned int i = 0; i < nDet; ++i) {
-    std::ostringstream os;
-    os << "d" << i;
-    auto det = std::make_shared<Detector>(os.str(), i + 1, detShape, nullptr);
-    det->setPos(double(-0.5 * nDet + i) + gap, 2.0, 2.0);
-    groupMembers[i] = det;
+    builder.addDetector(root, "d" + std::to_string(i), static_cast<Mantid::detid_t>(i + 1),
+                        V3D(double(-0.5 * nDet + i) + gap, 2.0, 2.0), Quat(), detShape);
   }
-
-  return std::make_shared<DetectorGroup>(groupMembers);
+  return groupOf(detectorsOf(builder));
 }
 
-std::vector<std::unique_ptr<IDetector>> createVectorOfCylindricalDetectors(const double R_min, const double R_max,
+std::vector<std::shared_ptr<IDetector>> createVectorOfCylindricalDetectors(const double R_min, const double R_max,
                                                                            const double z0) {
-  std::vector<std::unique_ptr<IDetector>> allDetectors;
   // One object
   double R0 = 0.5;
   double h = 1.5;
@@ -319,6 +333,8 @@ std::vector<std::unique_ptr<IDetector>> createVectorOfCylindricalDetectors(const
 
   double Rmin2(R_min * R_min), Rmax2(R_max * R_max);
 
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
   int ic(0);
   for (int j = 0; j < NY; j++) {
     double y = -0.5 * y_bl + j * h;
@@ -326,17 +342,13 @@ std::vector<std::unique_ptr<IDetector>> createVectorOfCylindricalDetectors(const
       double x = -0.5 * x_bl + i * R0;
       double Rsq = x * x + y * y;
       if (Rsq >= Rmin2 && Rsq < Rmax2) {
-        std::ostringstream os;
-        os << "d" << ic;
-        auto det = std::make_unique<Detector>(os.str(), ic + 1, detShape, nullptr);
-        det->setPos(x, y, z0);
-        allDetectors.emplace_back(std::move(det));
+        builder.addDetector(root, "d" + std::to_string(ic), ic + 1, V3D(x, y, z0), Quat(), detShape);
       }
 
       ic++;
     }
   }
-  return allDetectors;
+  return detectorsOf(builder);
 }
 
 //----------------------------------------------------------------------------------------------
@@ -346,12 +358,7 @@ std::vector<std::unique_ptr<IDetector>> createVectorOfCylindricalDetectors(const
 std::shared_ptr<DetectorGroup> createRingOfCylindricalDetectors(const double R_min, const double R_max,
                                                                 const double z0) {
 
-  auto vecOfDetectors = createVectorOfCylindricalDetectors(R_min, R_max, z0);
-  std::vector<std::shared_ptr<const IDetector>> groupMembers;
-  groupMembers.reserve(vecOfDetectors.size());
-  std::transform(vecOfDetectors.begin(), vecOfDetectors.end(), std::back_inserter(groupMembers),
-                 [](auto &det) { return std::move(det); });
-  return std::make_shared<DetectorGroup>(std::move(groupMembers));
+  return groupOf(createVectorOfCylindricalDetectors(R_min, R_max, z0));
 }
 
 MSVC_DIAG_ON(4996)
@@ -401,13 +408,7 @@ Mantid::Beamline::PixelGridComponent squareGrid(int const pixels, double const s
 /// The outline ObjCompAssembly::createOutline gives a tube of pixels at these positions relative to the tube.
 std::shared_ptr<IObject> tubeOutline(std::shared_ptr<CSGObject> const &pixelShape,
                                      std::vector<V3D> const &pixelPositions) {
-  ObjCompAssembly tube("tube");
-  for (auto const &position : pixelPositions) {
-    auto *const pixel = new Detector("pixel", 0, pixelShape, &tube);
-    pixel->setPos(position);
-    tube.add(pixel);
-  }
-  return tube.createOutline();
+  return ObjCompAssembly::createOutline(pixelPositions, pixelShape);
 }
 
 /// A bank of width x height spherical pixels, numbered on from earlier calls, as sansInstrument has always made them.
@@ -702,6 +703,30 @@ Instrument_sptr createTestInstrumentRectangular2(int num_banks, int pixels, doub
  */
 Instrument_sptr createTestUnnamedRectangular2(int num_banks, int pixels, double pixelSpacing) {
   return createFacingRectangularBanks("", "", false, num_banks, pixels, pixelSpacing);
+}
+
+std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers(Instrument const &instrument,
+                                                                                      ParameterMap *pmap) {
+  if (!pmap) {
+    return instrument.makeBaseBeamline();
+  }
+  pmap->setInstrument(&instrument);
+  auto const [componentInfo, detectorInfo] = instrument.cachedBeamline();
+  return instrument.makeWrappers(*pmap, *componentInfo, *detectorInfo);
+}
+
+Instrument_sptr writableCopy(Instrument const &instrument) {
+  if (instrument.isParametrized()) {
+    throw std::invalid_argument("writableCopy: needs a base instrument");
+  }
+  auto const &beamline = instrument.beamline();
+  // As a workspace's beamline is made: through a parameter map attached to the instrument
+  ParameterMap pmap;
+  auto [componentInfo, detectorInfo] = instrument.makeBeamline(pmap);
+  auto copy = makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo), beamline->metadata);
+  copy.writable = true;
+  copy.base = beamline;
+  return std::make_shared<Instrument>(std::make_shared<BeamlineRef>(std::move(copy)));
 }
 
 /**

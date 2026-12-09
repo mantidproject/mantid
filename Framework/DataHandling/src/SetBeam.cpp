@@ -111,8 +111,8 @@ void SetBeam::exec() {
     radius *= 0.01;
 
     // Add the values as parameters on the source object
-    pmap.addDouble(source->getComponentID(), RADIUS_PARAM_NAME, radius);
-    pmap.addString(source->getComponentID(), SHAPE_PARAM_NAME, SHAPE_NAME_CIRCLE);
+    pmap.addDouble(source.get(), RADIUS_PARAM_NAME, radius);
+    pmap.addString(source.get(), SHAPE_PARAM_NAME, SHAPE_NAME_CIRCLE);
   } else {
     double width = geometryArgs->getProperty("Width");
     double height = geometryArgs->getProperty("Height");
@@ -121,9 +121,9 @@ void SetBeam::exec() {
     height *= 0.01;
 
     // Add the values as parameters on the source object
-    pmap.addDouble(source->getComponentID(), WIDTH_PARAM_NAME, width);
-    pmap.addDouble(source->getComponentID(), HEIGHT_PARAM_NAME, height);
-    pmap.addString(source->getComponentID(), SHAPE_PARAM_NAME, SHAPE_NAME_SLIT);
+    pmap.addDouble(source.get(), WIDTH_PARAM_NAME, width);
+    pmap.addDouble(source.get(), HEIGHT_PARAM_NAME, height);
+    pmap.addString(source.get(), SHAPE_PARAM_NAME, SHAPE_NAME_SLIT);
   }
 }
 

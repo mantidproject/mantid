@@ -18,6 +18,7 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidKernel/V3D.h"
 #include "MantidKernel/WarningSuppressions.h"
@@ -35,6 +36,7 @@ class DetectorGroup;
 class DetectorsRing;
 class IDetector;
 class Instrument;
+class ParameterMap;
 } // namespace Geometry
 } // namespace Mantid
 
@@ -156,7 +158,7 @@ GNU_DIAG_ON("deprecated-declarations")
  * z     -- axial z-coordinate of the detectors position;
   The detectors are the cylinders with 1.5cm height and 0.5 cm radius
  */
-std::vector<std::unique_ptr<Mantid::Geometry::IDetector>>
+std::vector<std::shared_ptr<Mantid::Geometry::IDetector>>
 createVectorOfCylindricalDetectors(const double R_min = 4.5, const double R_max = 5, const double z0 = 4);
 
 /**
@@ -232,6 +234,14 @@ Mantid::Geometry::Instrument_sptr createTestUnnamedRectangular2(int num_banks, i
 
 /// Creates a geometrically nonsensical virtual instrument to be populated with detectors later
 Mantid::Geometry::Instrument_sptr createEmptyInstrument();
+
+/// A ComponentInfo and DetectorInfo of the instrument: with the parameters of `pmap` (which is attached to
+/// the instrument) if one is given, or with a parameter store of their own otherwise
+std::pair<std::unique_ptr<Mantid::Geometry::ComponentInfo>, std::unique_ptr<Mantid::Geometry::DetectorInfo>>
+makeWrappers(Mantid::Geometry::Instrument const &instrument, Mantid::Geometry::ParameterMap *pmap = nullptr);
+
+/// A writable view of a copy of the instrument's beamline, based on the instrument, as a workspace's instrument is
+Mantid::Geometry::Instrument_sptr writableCopy(Mantid::Geometry::Instrument const &instrument);
 
 /// Creates a mimimal valid virtual instrument.
 Mantid::Geometry::Instrument_sptr createMinimalInstrument(const Mantid::Kernel::V3D &sourcePos,

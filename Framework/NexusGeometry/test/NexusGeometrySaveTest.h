@@ -9,10 +9,10 @@
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/FileResource.h"
 #include "MantidFrameworkTestHelpers/NexusFileReader.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ComponentInfoBankHelpers.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidNexusGeometry/NexusGeometryDefinitions.h"
 #include "MantidNexusGeometry/NexusGeometrySave.h"
@@ -57,7 +57,7 @@ used.
     const std::string badDestinationPath = "false_directory\\" + fileResource.fullPath();
 
     auto instrument = ComponentCreationHelper::createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 10));
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     TS_ASSERT_THROWS(
         NexusGeometrySave::saveInstrument(instr, badDestinationPath, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger),
@@ -75,7 +75,7 @@ used.
 
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(nbanks /*number of banks*/,
                                                                                 2 /*number of pixels per bank*/);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger, false /*strict*/,
                                       &progressRep);
@@ -88,7 +88,7 @@ used.
     std::string destinationFile = fileResource.fullPath();
 
     auto instrument = ComponentCreationHelper::createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 10));
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     TS_ASSERT_THROWS(NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger),
                      std::invalid_argument &);
@@ -104,7 +104,7 @@ used.
   void test_instrument_without_sample_throws() {
 
     auto const &instrument = ComponentCreationHelper::createInstrumentWithOptionalComponents(true, false, true);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     FileResource fileResource("check_no_sample_throws_test_file.hdf5");
     auto destinationFile = fileResource.fullPath();
@@ -131,7 +131,7 @@ used.
   void test_instrument_without_source_throws() {
 
     auto const &instrument = ComponentCreationHelper::createInstrumentWithOptionalComponents(false, true, true);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // instrument cache
     auto &compInfo = (*instr.first);
@@ -157,7 +157,7 @@ used.
   void test_sample_not_at_origin_throws() {
 
     auto instrument = ComponentCreationHelper::createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 2), V3D(0, 0, 10));
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     FileResource fileResource("check_nxsource_group_test_file.hdf5");
     std::string destinationFile = fileResource.fullPath();
@@ -198,7 +198,7 @@ used.
     // test instrument
     auto instrument = ComponentCreationHelper::createMinimalInstrument(
         V3D(0, 0, -10) /*source position*/, V3D(0, 0, 0) /*sample position*/, V3D(0, 0, 10) /*bank position*/);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
 
@@ -220,7 +220,7 @@ used.
     // test instrument with some geometry
     auto instrument = ComponentCreationHelper::createMinimalInstrument(
         V3D(0, 0, -10) /*source position*/, V3D(0, 0, 0) /*sample position*/, V3D(0, 0, 10) /*bank position*/);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call saveinstrument taking test instrument as parameter
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
@@ -256,12 +256,17 @@ used.
     auto destinationFile = fileResource.fullPath();
 
     // test instrument
-    auto instrument = ComponentCreationHelper::createMinimalInstrument(
-        V3D(0, 0, -10) /*source position*/, V3D(0, 0, 0) /*sample position*/, V3D(0, 0, 10) /*bank position*/);
-
-    // set name of instrument
-    instrument->setName("test_instrument_name");
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    // The instrument is named as it is built
+    Mantid::Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "test_instrument_name");
+    builder.setSource(builder.addObjComponent(root, "source", V3D(0, 0, -10), Mantid::Kernel::Quat(),
+                                              ComponentCreationHelper::createSphere(0.01)));
+    builder.setSample(builder.addObjComponent(root, "sample", V3D(0, 0, 0), Mantid::Kernel::Quat(),
+                                              ComponentCreationHelper::createSphere(0.01)));
+    builder.addDetector(root, "point-detector", 1, V3D(0, 0, 10), Mantid::Kernel::Quat(),
+                        ComponentCreationHelper::createSphere(0.01));
+    auto const instrument = Mantid::Geometry::Instrument::fromBeamline(builder.build());
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call saveInstrument passing the test instrument as parameter.
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME,
@@ -301,7 +306,7 @@ used.
 
     // unnamed ("") instrument with multiple unnamed detector banks ("")
     auto instrument = ComponentCreationHelper::createTestUnnamedRectangular2(2 /*number of banks*/, 2);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     TS_ASSERT_THROWS_NOTHING(
         NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger));
@@ -318,7 +323,7 @@ used.
     // test instrument
     auto instrument = ComponentCreationHelper::createMinimalInstrument(
         V3D(0, 0, -10) /*source position*/, V3D(0, 0, 0) /*sample position*/, V3D(0, 0, 10) /*bank position*/);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call saveInstrument passing test instrument as parameter
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
@@ -339,7 +344,7 @@ used.
 
     auto instrument = ComponentCreationHelper::createMinimalInstrument(
         V3D(0, 0, -10) /*source position*/, V3D(0, 0, 0) /*sample position*/, V3D(0, 0, 10) /*bank position*/);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // instrument cache
     auto &compInfo = (*instr.first);
@@ -360,7 +365,7 @@ used.
 
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(banksInInstrument /*number of banks*/,
                                                                                 4 /*pixels (arbitrary)*/);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
     NexusFileReader tester(destinationFile);
@@ -411,7 +416,7 @@ Instrument cache.
     auto instrument = ComponentCreationHelper::createSimpleInstrumentWithRotation(
         Mantid::Kernel::V3D(0, 0, -10), Mantid::Kernel::V3D(0, 0, 0), Mantid::Kernel::V3D(0, 0, 10), bankRotation,
         detRotation);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call saveInstrument
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
@@ -462,7 +467,7 @@ Instrument cache.
 
     // create test instrument and get cache
     auto instrument = ComponentCreationHelper::createMinimalInstrumentWithMonitor(monitorPosition, monitorRotation);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call saveInstrument
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
@@ -511,7 +516,7 @@ Instrument cache.
     // create test instrument and get cache
     auto instrument = ComponentCreationHelper::createInstrumentWithSourceRotation(
         sourceLocation, Mantid::Kernel::V3D(0, 0, 0), Mantid::Kernel::V3D(0, 0, 10), Quat(90, V3D(0, 1, 0)));
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call saveInstrument
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
@@ -560,7 +565,7 @@ Instrument cache.
     // create test instrument and get cache
     auto instrument = ComponentCreationHelper::createInstrumentWithSourceRotation(
         Mantid::Kernel::V3D(0, 0, -10), Mantid::Kernel::V3D(0, 0, 0), Mantid::Kernel::V3D(0, 0, 10), sourceRotation);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call saveInstrument
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
@@ -612,7 +617,7 @@ Instrument cache.
     auto instrument = ComponentCreationHelper::createInstrumentWithSourceRotation(
         sourceLocation, Mantid::Kernel::V3D(0, 0, 0), detectorLocation,
         sourceRotation); // source rotation
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call saveInstrument
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
@@ -652,7 +657,7 @@ Instrument cache.
     // test instrument with zero source rotation
     auto instrument = ComponentCreationHelper::createSimpleInstrumentWithRotation(
         sourceLocation, Mantid::Kernel::V3D(0, 0, 0), detectorLocation, bankRotation, someRotation);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // full path to access NXtransformations group with test utility
     FullNXPath path = {DEFAULT_ROOT_ENTRY_NAME, "test-instrument-with-detector-rotations" /*instrument name*/,
@@ -688,7 +693,7 @@ Instrument cache.
     // test instrument with zero monitor rotation
     auto instrument = ComponentCreationHelper::createMinimalInstrumentWithMonitor(
         someLocation, Quat(0, V3D(0, 1, 0)) /*monitor rotation of zero*/);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // full path to group to be opened in test utility
     FullNXPath path = {DEFAULT_ROOT_ENTRY_NAME, "test-instrument-with-monitor", "test-monitor", TRANSFORMATIONS};
@@ -727,7 +732,7 @@ Instrument cache.
     auto instrument = ComponentCreationHelper::createInstrumentWithSourceRotation(
         sourceLocation, Mantid::Kernel::V3D(0, 0, 0), detectorLocation,
         sourceRotation); // source rotation
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // full path to group to be opened in test utility
     FullNXPath path = {DEFAULT_ROOT_ENTRY_NAME, "test-instrument", "source", TRANSFORMATIONS};
@@ -772,7 +777,7 @@ Instrument cache.
                                                                     relativeBankRotation,           // bank rotation
                                                                     relativeDetRotation,  // detector (pixel) rotation
                                                                     relativeDetposition); // detector (pixel) position
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // call save insrument passing the test instrument as parameter
     NexusGeometrySave::saveInstrument(instr, destinationFile, DEFAULT_ROOT_ENTRY_NAME, m_mockLogger);
@@ -844,7 +849,7 @@ Instrument cache.
     // test instrument with location of source at zero
     auto instrument = ComponentCreationHelper::createInstrumentWithSourceRotation(
         sourceLocation, Mantid::Kernel::V3D(0, 0, 0) /*sample position at zero*/, detectorLocation, sourceRotation);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     FullNXPath transformationsPath = {DEFAULT_ROOT_ENTRY_NAME, "test-instrument" /*instrument name*/,
                                       "source" /*source name*/, TRANSFORMATIONS};
@@ -904,7 +909,7 @@ Instrument cache.
     // test instrument with rotation of source of zero
     auto instrument = ComponentCreationHelper::createInstrumentWithSourceRotation(
         sourceLocation, Mantid::Kernel::V3D(0.0, 0.0, 0.0) /*samle position*/, detectorLocation, sourceRotation);
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     FullNXPath transformationsPath = {DEFAULT_ROOT_ENTRY_NAME, "test-instrument" /*instrument name*/,
                                       "source" /*source name*/, TRANSFORMATIONS};
@@ -966,7 +971,7 @@ Instrument cache.
     auto instrument = ComponentCreationHelper::createInstrumentWithSourceRotation(
         sourceLocation, Mantid::Kernel::V3D(0, 0, 0), detectorLocation,
         sourceRotation); // source rotation
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // path to NXtransformations subgoup in NXsource
     FullNXPath transformationsPath = {DEFAULT_ROOT_ENTRY_NAME, "test-instrument" /*instrument name*/,
@@ -1028,7 +1033,7 @@ Instrument cache.
     auto instrument = ComponentCreationHelper::createInstrumentWithSourceRotation(
         sourceLocation, Mantid::Kernel::V3D(0, 0, 0), detectorLocation,
         sourceRotation); // source rotation
-    auto instr = Mantid::Geometry::InstrumentVisitor::makeWrappers(*instrument);
+    auto instr = ComponentCreationHelper::makeWrappers(*instrument);
 
     // path to NXtransformations subgoup in NXsource
     FullNXPath transformationsPath = {DEFAULT_ROOT_ENTRY_NAME, "test-instrument" /*instrument name*/,

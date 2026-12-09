@@ -344,7 +344,7 @@ void CreateSimulationWorkspace::adjustInstrument(const std::string &filename) {
   // If requested update the instrument to positions in the raw file
   const auto &pmap = m_outputWS->constInstrumentParameters();
   Geometry::Instrument_const_sptr instrument = m_outputWS->getInstrument();
-  std::shared_ptr<Geometry::Parameter> updateDets = pmap.get(instrument->getComponentID(), "det-pos-source");
+  std::shared_ptr<Geometry::Parameter> updateDets = pmap.get(instrument.get(), "det-pos-source");
   if (!updateDets)
     return; // No tag, use IDF
 
