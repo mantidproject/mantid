@@ -7,6 +7,7 @@
 #pragma once
 
 #include "MantidAlgorithms/SampleCorrections/SparseWorkspace.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidAlgorithms/SampleCorrections/DetectorGridDefinition.h"

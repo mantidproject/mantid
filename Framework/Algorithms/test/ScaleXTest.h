@@ -9,6 +9,7 @@
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidAlgorithms/ScaleX.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include <cxxtest/TestSuite.h>
 
 #include "MantidDataObjects/EventWorkspace.h"

@@ -18,6 +18,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/ArrayProperty.h"
 #include <cmath>
 
@@ -166,7 +167,7 @@ private:
   void addSampleLogs(const MatrixWorkspace_sptr &inputWS) {
     inputWS->mutableRun().addProperty("wavelength", boost::lexical_cast<std::string>(m_wavelength));
 
-    inputWS->instrumentParameters().addString(inputWS->getInstrument()->getComponentID(), "l2",
-                                              boost::lexical_cast<std::string>(m_l2));
+    auto &componentInfo = inputWS->mutableComponentInfo();
+    componentInfo.addString(componentInfo.root(), "l2", boost::lexical_cast<std::string>(m_l2));
   }
 };
