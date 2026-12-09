@@ -16,6 +16,7 @@
 #pragma once
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidKernel/V3D.h"
@@ -52,6 +53,14 @@ void addSampleToInstrument(Mantid::Geometry::Instrument_sptr &instrument, const 
 /// Add a source with given name and sourcePos to given instrument
 void addSourceToInstrument(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &sourcePos,
                            const std::string &name = "moderator");
+
+/// Add a sample to an instrument being built, moving the instrument's root to samplePos.
+void addSampleToInstrument(Mantid::Geometry::BeamlineBuilder &builder, Mantid::Geometry::BeamlineBuilder::Node root,
+                           const Mantid::Kernel::V3D &samplePos);
+
+/// Add a source with given name and sourcePos under `parent` of an instrument being built
+void addSourceToInstrument(Mantid::Geometry::BeamlineBuilder &builder, Mantid::Geometry::BeamlineBuilder::Node parent,
+                           const Mantid::Kernel::V3D &sourcePos, const std::string &name = "moderator");
 
 /**
  * Return the appropriate XML for the requested cylinder
