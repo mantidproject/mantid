@@ -13,6 +13,7 @@
 #include "MantidDataObjects/PeaksWorkspace.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/IDTypes.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Timer.h"
 #include <cxxtest/TestSuite.h>
 #include <filesystem>

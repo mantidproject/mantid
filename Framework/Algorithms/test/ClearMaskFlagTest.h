@@ -12,6 +12,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidHistogramData/LinearGenerator.h"
@@ -44,11 +45,15 @@ public:
     // create a workspace
     const int numspec = 9;
     const int nummask = 5;
-    Instrument_sptr instr =
-        std::dynamic_pointer_cast<Instrument>(ComponentCreationHelper::createTestInstrumentCylindrical(1));
-    Detector *d = new Detector("det", 0, nullptr);
-    instr->add(d);
-    instr->markAsDetector(d);
+    // A source, a sample and detectors with IDs 0 to 9
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "basic");
+    builder.setSource(builder.addObjComponent(root, "moderator", V3D(0.0, 0.0, -10.0), Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "sample"));
+    for (int id = 0; id < 10; ++id) {
+      builder.addDetector(root, "det" + std::to_string(id), id, V3D(0.01 * id, 0.0, 5.0), Quat(), nullptr);
+    }
+    Instrument_sptr const instr = Instrument::fromBeamline(builder.build());
 
     // create the workspace
     auto space2D = createWorkspace<Workspace2D>(numspec, 6, 5);

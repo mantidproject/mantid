@@ -8,6 +8,7 @@
 
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidQtWidgets/Common/MessageHandler.h"
 #include "MantidQtWidgets/InstrumentView/InstrumentActor.h"
 #include "MantidQtWidgets/InstrumentView/InstrumentRendererClassic.h"
@@ -27,8 +28,9 @@ public:
 
   void test_renderer_constructs_with_empty_instrument() {
     auto ws = std::make_shared<Workspace2D>();
-    auto inst = std::make_shared<Instrument>();
-    inst->setName("DEVA");
+    BeamlineBuilder builder;
+    builder.addAssembly(BeamlineBuilder::noParent, "DEVA");
+    Instrument_sptr const inst = Instrument::fromBeamline(builder.build());
     ws->setInstrument(inst);
     auto messageHandler = std::make_unique<MessageHandler>();
 

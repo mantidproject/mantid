@@ -16,6 +16,7 @@
 #include "MantidAlgorithms/PolynomialCorrection.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 
 #include <filesystem>
 #include <fstream>
@@ -161,7 +162,8 @@ public:
     // Register the workspace in the data service
     Workspace2D_sptr work_in1 = WorkspaceCreationHelper::create2DWorkspace154(nHist, nBins, 1);
     Workspace2D_sptr work_in2 = WorkspaceCreationHelper::create2DWorkspace154(nHist, nBins, 1);
-    Instrument_sptr instr(new Instrument);
+    Mantid::Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
 
     // set some dead detectors
     Counts yDead(nBins, 0);
@@ -172,10 +174,9 @@ public:
         work_in1->setCountStandardDeviations(i, eDead);
       }
       work_in1->getSpectrum(i).setSpectrumNo(i);
-      Mantid::Geometry::Detector *det = new Mantid::Geometry::Detector("", i, nullptr);
-      instr->add(det);
-      instr->markAsDetector(det);
+      builder.addDetector(root, "", i, Mantid::Kernel::V3D(), Mantid::Kernel::Quat(), nullptr);
     }
+    Instrument_sptr const instr = Instrument::fromBeamline(builder.build());
     work_in1->setInstrument(instr);
     work_in2->setInstrument(instr);
 

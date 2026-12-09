@@ -14,6 +14,8 @@
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Crystal/IPeak.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Container.h"
 #include "MantidGeometry/Instrument/SampleEnvironment.h"
 #include "MantidGeometry/Objects/IObject.h"
@@ -50,11 +52,11 @@ public:
     }
 
     // make beam v narrow so simulated paths all pass through sphere centre
-    auto &paramMap = peaksWS->instrumentParameters();
-    auto parametrizedSource = parametrizedInstrument->getSource();
-    paramMap.addString(parametrizedSource.get(), "beam-shape", "Slit");
-    paramMap.addDouble(parametrizedSource.get(), "beam-width", 0.000001);
-    paramMap.addDouble(parametrizedSource.get(), "beam-height", 0.000001);
+    auto &componentInfo = peaksWS->mutableComponentInfo();
+    auto const source = componentInfo.source();
+    componentInfo.addString(source, "beam-shape", "Slit");
+    componentInfo.addDouble(source, "beam-width", 0.000001);
+    componentInfo.addDouble(source, "beam-height", 0.000001);
 
     Mantid::Algorithms::AddAbsorptionWeightedPathLengths alg;
     TS_ASSERT_THROWS_NOTHING(alg.initialize());
@@ -238,7 +240,8 @@ private:
     // create a test instrument with a single detector on the beam line so
     // that a test case with a simple path length calculation can be created
     const auto instrName = "tbar_test";
-    auto testInst = std::make_shared<Instrument>(instrName);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, instrName);
 
     const double cylRadius(0.008 / 2);
     const double cylHeight(0.0002);
@@ -246,14 +249,12 @@ private:
     auto pixelShape = ComponentCreationHelper::createCappedCylinder(
         cylRadius, cylHeight, V3D(0.0, -cylHeight / 2.0, 0.0), V3D(0., 1.0, 0.), "pixel-shape");
 
-    Detector *det = new Detector("det", 1, pixelShape, nullptr);
-    det->setPos(0, 0, 1);
-    testInst->add(det);
-    testInst->markAsDetector(det);
+    builder.addDetector(root, "det", 1, V3D(0, 0, 1), Quat(), pixelShape);
 
-    ComponentCreationHelper::addSourceToInstrument(testInst, V3D(0.0, 0.0, -10.0));
-    ComponentCreationHelper::addSampleToInstrument(testInst, V3D(0.0, 0.0, 0.0));
+    ComponentCreationHelper::addSourceToInstrument(builder, root, V3D(0.0, 0.0, -10.0));
+    ComponentCreationHelper::addSampleToInstrument(builder, root, V3D(0.0, 0.0, 0.0));
 
+    Instrument_sptr const testInst = Instrument::fromBeamline(builder.build());
     peaksWS->setInstrument(testInst);
 
     auto shape = ComponentCreationHelper::createSphere(0.001, {0, 0, 0}, "sample-shape");

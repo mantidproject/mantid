@@ -80,6 +80,11 @@ void addSourceToInstrument(Instrument_sptr &instrument, const V3D &sourcePos, co
   instrument->add(source);
   instrument->markAsSource(source);
 }
+
+void addSourceToInstrument(BeamlineBuilder &builder, BeamlineBuilder::Node const parent, const V3D &sourcePos,
+                           const std::string &name) {
+  builder.setSource(builder.addObjComponent(parent, name, sourcePos, Quat(), std::make_shared<CSGObject>()));
+}
 //----------------------------------------------------------------------------------------------
 
 /**
@@ -113,6 +118,12 @@ void addSampleToInstrument(Instrument_sptr &instrument, const V3D &samplePos) {
   instrument->setPos(samplePos);
   instrument->add(sample);
   instrument->markAsSamplePos(sample);
+}
+
+void addSampleToInstrument(BeamlineBuilder &builder, BeamlineBuilder::Node const root, const V3D &samplePos) {
+  // As this helper always has, it moves the instrument rather than the sample
+  builder.setRelativePosition(root, samplePos);
+  builder.setSample(builder.addComponent(root, "sample"));
 }
 
 //----------------------------------------------------------------------------------------------
@@ -577,6 +588,13 @@ void addRectangularBank(Instrument &testInstrument, int idStart, int pixels, dou
   testInstrument.add(bank);
   bank->setPos(bankPos);
   bank->setRot(bankRot);
+}
+
+/// Adds a rectangular bank of capped-cylinder pixels to an instrument being built.
+void addRectangularBank(BeamlineBuilder &builder, BeamlineBuilder::Node const parent, int idStart, int pixels,
+                        double pixelSpacing, const std::string &bankName, const V3D &bankPos, const Quat &bankRot) {
+  builder.addRectangularBank(parent, bankName, bankPos, bankRot, squareGrid(pixels, 0.0, pixelSpacing, idStart),
+                             rectangularPixelShape(pixelSpacing));
 }
 
 namespace {

@@ -11,8 +11,11 @@
 #include "MantidAlgorithms/BeamProfileFactory.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/CSGObject.h"
+#include "MantidKernel/Quat.h"
 #include "MantidKernel/V3D.h"
 #include <cxxtest/TestSuite.h>
 #include <numeric>
@@ -31,6 +34,7 @@ using Mantid::Geometry::Handedness::Right;
 using Mantid::Geometry::PointingAlong::X;
 using Mantid::Geometry::PointingAlong::Y;
 using Mantid::Geometry::PointingAlong::Z;
+using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
 class IBeamProfileTest : public CxxTest::TestSuite {
@@ -55,19 +59,14 @@ private:
 
   ExperimentInfo_sptr createInstrument(const V3D &sourcePos) {
     ExperimentInfo_sptr experiment(new ExperimentInfo);
-    Instrument_sptr instrument = std::make_shared<Instrument>();
-    ObjComponent *source = new ObjComponent("source");
-    Component *sample = new Component("sample");
-    source->setPos(sourcePos);
-    sample->setPos(V3D(0., 0., 0.));
-
-    instrument->add(source);
-    instrument->add(sample);
-    instrument->markAsSamplePos(sample);
-    instrument->markAsSource(source);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    builder.setSource(builder.addObjComponent(root, "source", sourcePos, Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "sample", V3D(0., 0., 0.)));
     if (sourcePos.Z() == 0.0 && sourcePos.Y() != 0.0) {
-      instrument->setReferenceFrame(std::shared_ptr<ReferenceFrame>(new ReferenceFrame(Z, Y, Z, Right, "source")));
+      builder.setReferenceFrame(std::make_shared<ReferenceFrame>(Z, Y, Z, Right, "source"));
     }
+    Instrument_sptr const instrument = Instrument::fromBeamline(builder.build());
     experiment->setInstrument(instrument);
     return experiment;
   }
@@ -75,20 +74,20 @@ private:
   ExperimentInfo_sptr createExperimentWithSlitBeam(const V3D &sourcePos, const double beamWidth,
                                                    const double beamHeight) {
     auto experiment = createInstrument(sourcePos);
-    auto sourceID = experiment->getInstrument()->getSource()->getComponentID();
-    auto &pmap = experiment->instrumentParameters();
-    pmap.addDouble(sourceID, "beam-width", beamWidth);
-    pmap.addDouble(sourceID, "beam-height", beamHeight);
-    pmap.addString(sourceID, "beam-shape", "Slit");
+    auto &componentInfo = experiment->mutableComponentInfo();
+    auto const source = componentInfo.source();
+    componentInfo.addDouble(source, "beam-width", beamWidth);
+    componentInfo.addDouble(source, "beam-height", beamHeight);
+    componentInfo.addString(source, "beam-shape", "Slit");
     return experiment;
   }
 
   ExperimentInfo_sptr createExperimentWithCircleBeam(const V3D &sourcePos, const double radius) {
     auto experiment = createInstrument(sourcePos);
-    auto sourceID = experiment->getInstrument()->getSource()->getComponentID();
-    auto &pmap = experiment->instrumentParameters();
-    pmap.addDouble(sourceID, "beam-radius", radius);
-    pmap.addString(sourceID, "beam-shape", "Circle");
+    auto &componentInfo = experiment->mutableComponentInfo();
+    auto const source = componentInfo.source();
+    componentInfo.addDouble(source, "beam-radius", radius);
+    componentInfo.addString(source, "beam-shape", "Circle");
     return experiment;
   }
 

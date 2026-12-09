@@ -17,6 +17,7 @@
 #include "MantidFrameworkTestHelpers/FacilityHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidHistogramData/LinearGenerator.h"
@@ -104,36 +105,31 @@ public:
    * This follows WISH's nesting convention
    */
   Instrument_sptr createTestInstrumentTubes(int nTubes, int nPixelsPerTube) {
-    auto testInst = std::make_shared<Instrument>("TestTubes");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestTubes");
 
     auto pixelShape = ComponentCreationHelper::createCappedCylinder(0.01, 0.03, V3D(0.0, -0.015, 0.0),
                                                                     V3D(0.0, 1.0, 0.0), "pixel-shape");
 
-    auto *bankGroup = new CompAssembly("1");
-    auto *bank = new CompAssembly("bank1");
+    auto const bankGroup = builder.addAssembly(root, "1");
+    auto const bank = builder.addAssembly(bankGroup, "bank1", V3D(0.0, 0.0, 1.0));
     int detID = 1;
     for (int col = 1; col <= nTubes; ++col) {
       std::ostringstream tubeName;
       tubeName << "tube" << std::setw(3) << std::setfill('0') << col;
-      auto *tube = new CompAssembly(tubeName.str());
+      auto const tube = builder.addAssembly(bank, tubeName.str(), V3D((col - 1) * 0.02, 0.0, 0.0));
       for (int row = 1; row <= nPixelsPerTube; ++row) {
         std::ostringstream pixelName;
         pixelName << "pixel" << std::setw(4) << std::setfill('0') << row;
-        auto *pixel = new Detector(pixelName.str(), detID, pixelShape, tube);
-        pixel->setPos(0.0, (row - 1) * 0.03, 0.0);
-        tube->add(pixel);
-        testInst->markAsDetector(pixel);
+        builder.addDetector(tube, pixelName.str(), detID, V3D(0.0, (row - 1) * 0.03, 0.0), Mantid::Kernel::Quat(),
+                            pixelShape);
         ++detID;
       }
-      tube->setPos((col - 1) * 0.02, 0.0, 0.0);
-      bank->add(tube);
     }
-    bank->setPos(0.0, 0.0, 1.0);
-    bankGroup->add(bank);
-    testInst->add(bankGroup);
 
-    ComponentCreationHelper::addSourceToInstrument(testInst, V3D(0.0, 0.0, -10.0));
-    ComponentCreationHelper::addSampleToInstrument(testInst, V3D(0.0, 0.0, 0.0));
+    ComponentCreationHelper::addSourceToInstrument(builder, root, V3D(0.0, 0.0, -10.0), "moderator");
+    ComponentCreationHelper::addSampleToInstrument(builder, root, V3D(0.0, 0.0, 0.0));
+    Instrument_sptr const testInst = Instrument::fromBeamline(builder.build());
 
     return testInst;
   }

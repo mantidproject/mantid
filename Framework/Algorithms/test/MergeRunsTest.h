@@ -7,6 +7,7 @@
 #pragma once
 
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include <cxxtest/TestSuite.h>
 
 #include "MantidAPI/AnalysisDataService.h"
@@ -159,13 +160,13 @@ private:
     a->mutableRun().addLogData(time1);
     b->mutableRun().addLogData(time2);
 
-    a->instrumentParameters().addString(a->getInstrument()->getComponentID(), merge_type, merge_list);
-    b->instrumentParameters().addString(b->getInstrument()->getComponentID(), merge_type, merge_list);
+    a->mutableComponentInfo().addString(a->componentInfo().root(), merge_type, merge_list);
+    b->mutableComponentInfo().addString(b->componentInfo().root(), merge_type, merge_list);
 
     // add tolerances
-    a->instrumentParameters().addString(a->getInstrument()->getComponentID(), MergeRunsParameter::FAIL_MERGE_TOLERANCES,
+    a->mutableComponentInfo().addString(a->componentInfo().root(), MergeRunsParameter::FAIL_MERGE_TOLERANCES,
                                         tolerances);
-    b->instrumentParameters().addString(b->getInstrument()->getComponentID(), MergeRunsParameter::FAIL_MERGE_TOLERANCES,
+    b->mutableComponentInfo().addString(b->componentInfo().root(), MergeRunsParameter::FAIL_MERGE_TOLERANCES,
                                         tolerances);
 
     WorkspaceGroup_sptr group = std::make_shared<WorkspaceGroup>();
@@ -227,9 +228,9 @@ private:
     Property *time3 = new PropertyWithValue<std::string>("start_time", "2013-06-25T12:59:15");
     c->mutableRun().addLogData(time3);
 
-    c->instrumentParameters().addString(c->getInstrument()->getComponentID(), merge_type, merge_list);
+    c->mutableComponentInfo().addString(c->componentInfo().root(), merge_type, merge_list);
 
-    c->instrumentParameters().addString(c->getInstrument()->getComponentID(), MergeRunsParameter::FAIL_MERGE_TOLERANCES,
+    c->mutableComponentInfo().addString(c->componentInfo().root(), MergeRunsParameter::FAIL_MERGE_TOLERANCES,
                                         tolerances);
 
     AnalysisDataService::Instance().addOrReplace("c1", c);
@@ -1021,7 +1022,7 @@ public:
     const std::string mergeType = MergeRunsParameter::TIME_SERIES_MERGE;
     WorkspaceGroup_sptr gws = create_group_workspace_with_sample_logs<double>(mergeType, "prop1", 1.0, 2.0, 0.0, 0.0);
     MatrixWorkspace_sptr a = std::dynamic_pointer_cast<MatrixWorkspace>(gws->getItem(0));
-    a->instrumentParameters().addString(a->getInstrument()->getComponentID(), mergeType, "prop1, non_existent");
+    a->mutableComponentInfo().addString(a->componentInfo().root(), mergeType, "prop1, non_existent");
     do_test_mergeSampleLogs(gws, "prop1", mergeType, "2013-Jun-25 10:59:15  1\n2013-Jun-25 11:59:15  2\n", 2);
   }
 
@@ -1031,7 +1032,7 @@ public:
         create_group_workspace_with_sample_logs<double>(mergeTypeTimeSeries, "prop1", 1.0, 2.0, 0.0, 0.0);
 
     MatrixWorkspace_sptr a = std::dynamic_pointer_cast<MatrixWorkspace>(gws->getItem(0));
-    a->instrumentParameters().addString(a->getInstrument()->getComponentID(), mergeTypeTimeSeries, "prop1, prop1");
+    a->mutableComponentInfo().addString(a->componentInfo().root(), mergeTypeTimeSeries, "prop1, prop1");
 
     // Error is caught by Algorithm, but check no output workspace created
     do_test_mergeSampleLogs(gws, "prop1", mergeTypeTimeSeries, "", 1, true);
@@ -1043,7 +1044,7 @@ public:
     WorkspaceGroup_sptr gws =
         create_group_workspace_with_sample_logs<double>(mergeTypeTimeSeries, "prop1", 1.0, 2.0, 0.0, 0.0);
     MatrixWorkspace_sptr a = std::dynamic_pointer_cast<MatrixWorkspace>(gws->getItem(0));
-    a->instrumentParameters().addString(a->getInstrument()->getComponentID(), mergeTypeList, "prop1");
+    a->mutableComponentInfo().addString(a->componentInfo().root(), mergeTypeList, "prop1");
 
     // Error is caught by Algorithm, but check no output workspace created
     do_test_mergeSampleLogs(gws, "prop1", mergeTypeTimeSeries, "2013-Jun-25 10:59:15  1\n2013-Jun-25 11:59:15  2\n", 2,
@@ -1056,7 +1057,7 @@ public:
     WorkspaceGroup_sptr gws =
         create_group_workspace_with_sample_logs<double>(mergeTypeTimeSeries, "prop1", 1.0, 2.0, 0.0, 0.0);
     MatrixWorkspace_sptr a = std::dynamic_pointer_cast<MatrixWorkspace>(gws->getItem(0));
-    a->instrumentParameters().addString(a->getInstrument()->getComponentID(), mergeTypeWarn, "prop1");
+    a->mutableComponentInfo().addString(a->componentInfo().root(), mergeTypeWarn, "prop1");
 
     // Error is caught by Algorithm, but check no output workspace created
     do_test_mergeSampleLogs(gws, "prop1", mergeTypeTimeSeries, "2013-Jun-25 10:59:15  1\n2013-Jun-25 11:59:15  2\n", 2);

@@ -13,6 +13,7 @@
 #include "MantidDataHandling/ScaleInstrumentComponent.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidKernel/Exception.h"
@@ -47,9 +48,7 @@ public:
     printf("Setting up\n");
     WS.reset(new Workspace2D());
     wsName = "tst";
-    instrument.reset(new Instrument);
-    instrument->add(createBankWithDetector());
-    instrument->markAsDetector(det1);
+    instrument = createInstrumentWithBank();
     WS->setInstrument(instrument);
     AnalysisDataService::Instance().add(wsName, WS);
   }
@@ -108,25 +107,20 @@ public:
 
 private:
   std::string wsName;
-  Detector *det1;
   const int det_id = 1;
   const std::string det_name = "det1";
   const std::string bank_name = "bank";
   std::shared_ptr<Instrument> instrument;
   MatrixWorkspace_sptr WS;
 
-  CompAssembly *createBankWithDetector() {
-    CompAssembly *bank = new CompAssembly(bank_name);
-    bank->setPos(1., 0, 1.);
+  std::shared_ptr<Instrument> createInstrumentWithBank() {
     Quat q(0.9, 0, 0, 0.2);
     q.normalize();
-    bank->setRot(q);
-
-    det1 = new Detector(det_name, det_id, nullptr);
-    det1->setPos(1.0, 1.0, 1.0);
-    bank->add(det1);
-
-    return bank;
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    auto const bank = builder.addAssembly(root, bank_name, V3D(1., 0, 1.), q);
+    builder.addDetector(bank, det_name, det_id, V3D(1.0, 1.0, 1.0), Quat(), nullptr);
+    return Instrument::fromBeamline(builder.build());
   }
 
   void checkExpectedDetectorPosition(const Eigen::Vector3d &scalings, const Eigen::Vector3d &detPos,
