@@ -261,8 +261,7 @@ used.
     auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "test_instrument_name");
     builder.setSource(builder.addObjComponent(root, "source", V3D(0, 0, -10), Mantid::Kernel::Quat(),
                                               ComponentCreationHelper::createSphere(0.01)));
-    builder.setSample(builder.addObjComponent(root, "sample", V3D(0, 0, 0), Mantid::Kernel::Quat(),
-                                              ComponentCreationHelper::createSphere(0.01)));
+    builder.setSample(builder.addComponent(root, "sample", V3D(0, 0, 0)));
     builder.addDetector(root, "point-detector", 1, V3D(0, 0, 10), Mantid::Kernel::Quat(),
                         ComponentCreationHelper::createSphere(0.01));
     auto const instrument = Mantid::Geometry::Instrument::fromBeamline(builder.build());
