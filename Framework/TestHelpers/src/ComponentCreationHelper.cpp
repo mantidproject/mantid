@@ -270,21 +270,19 @@ GNU_DIAG_OFF("deprecated-declarations")
 MSVC_DIAG_OFF(4996)
 
 namespace {
-/// Views of every detector of an instrument with the given detectors as children of its root
-std::vector<std::shared_ptr<IDetector>> detectorsOf(BeamlineBuilder const &builder) {
-  auto const instrument = Instrument::fromBeamline(builder.build());
-  std::vector<std::shared_ptr<IDetector>> detectors;
-  auto const nDetectors = instrument->beamline()->detectorInfo->size();
-  detectors.reserve(nDetectors);
-  for (size_t i = 0; i < nDetectors; ++i) {
-    detectors.emplace_back(makeDetectorView(instrument->beamline(), i));
+/// Every detector of an instrument with the given detectors as children of its root
+std::vector<std::shared_ptr<IDetector const>> detectorsOf(BeamlineBuilder const &builder) {
+  std::shared_ptr<Instrument const> const instrument = Instrument::fromBeamline(builder.build());
+  std::vector<std::shared_ptr<IDetector const>> detectors;
+  for (auto const detectorID : instrument->getDetectorIDs()) {
+    // The instrument owns its detectors, so each shares ownership of the instrument
+    detectors.emplace_back(instrument, instrument->getDetector(detectorID).get());
   }
   return detectors;
 }
 
-std::shared_ptr<DetectorGroup> groupOf(std::vector<std::shared_ptr<IDetector>> const &detectors) {
-  std::vector<std::shared_ptr<const IDetector>> groupMembers(detectors.begin(), detectors.end());
-  return std::make_shared<DetectorGroup>(std::move(groupMembers));
+std::shared_ptr<DetectorGroup> groupOf(std::vector<std::shared_ptr<IDetector const>> const &detectors) {
+  return std::make_shared<DetectorGroup>(detectors);
 }
 } // namespace
 
@@ -319,8 +317,8 @@ std::shared_ptr<DetectorGroup> createDetectorGroupWithNCylindricalDetectorsWithG
   return groupOf(detectorsOf(builder));
 }
 
-std::vector<std::shared_ptr<IDetector>> createVectorOfCylindricalDetectors(const double R_min, const double R_max,
-                                                                           const double z0) {
+std::vector<std::shared_ptr<IDetector const>> createVectorOfCylindricalDetectors(const double R_min, const double R_max,
+                                                                                 const double z0) {
   // One object
   double R0 = 0.5;
   double h = 1.5;
@@ -713,20 +711,6 @@ std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWra
   pmap->setInstrument(&instrument);
   auto const [componentInfo, detectorInfo] = instrument.cachedBeamline();
   return instrument.makeWrappers(*pmap, *componentInfo, *detectorInfo);
-}
-
-Instrument_sptr writableCopy(Instrument const &instrument) {
-  if (instrument.isParametrized()) {
-    throw std::invalid_argument("writableCopy: needs a base instrument");
-  }
-  auto const &beamline = instrument.beamline();
-  // As a workspace's beamline is made: through a parameter map attached to the instrument
-  ParameterMap pmap;
-  auto [componentInfo, detectorInfo] = instrument.makeBeamline(pmap);
-  auto copy = makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo), beamline->metadata);
-  copy.writable = true;
-  copy.base = beamline;
-  return std::make_shared<Instrument>(std::make_shared<BeamlineRef>(std::move(copy)));
 }
 
 /**
