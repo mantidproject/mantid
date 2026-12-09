@@ -43,7 +43,7 @@ detid_t gridDetectorId(Beamline::PixelGridComponent const &grid, int const x, in
 }
 } // namespace
 
-/// Lays out the nodes as InstrumentVisitor does, filling the arrays the Infos are made from.
+/// Lays out the nodes, detectors first and sorted by ID, filling the arrays the Infos are made from.
 class BeamlineBuilder::Layout {
 public:
   using Rotations = std::vector<Eigen::Quaterniond, Eigen::aligned_allocator<Eigen::Quaterniond>>;
@@ -739,6 +739,21 @@ BeamlineRef makeBeamlineRef(std::unique_ptr<ComponentInfo> componentInfo, std::u
   auto const infos = std::make_shared<Infos>(std::move(componentInfo), std::move(detectorInfo));
   return {std::shared_ptr<const ComponentInfo>(infos, infos->componentInfo.get()),
           std::shared_ptr<const DetectorInfo>(infos, infos->detectorInfo.get()), std::move(metadata)};
+}
+
+ComponentInfo &BeamlineRef::mutableComponentInfo() const {
+  if (!writable) {
+    throw std::logic_error("BeamlineRef: this beamline is read-only");
+  }
+  // The owner made the beamline writable, so it holds the objects as mutable
+  return const_cast<ComponentInfo &>(*componentInfo);
+}
+
+DetectorInfo &BeamlineRef::mutableDetectorInfo() const {
+  if (!writable) {
+    throw std::logic_error("BeamlineRef: this beamline is read-only");
+  }
+  return const_cast<DetectorInfo &>(*detectorInfo);
 }
 
 } // namespace Mantid::Geometry

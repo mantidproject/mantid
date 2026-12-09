@@ -15,6 +15,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidKernel/MersenneTwister.h"
 #include <cmath>
@@ -610,7 +611,8 @@ private:
     WS->getAxis(0)->setUnit("TOF");
     WS->setYUnit("Counts");
 
-    std::shared_ptr<Geometry::Instrument> testInst(new Geometry::Instrument("testInst"));
+    Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Geometry::BeamlineBuilder::noParent, "testInst");
     // testInst->setReferenceFrame(std::shared_ptr<Geometry::ReferenceFrame>(new
     // Geometry::ReferenceFrame(Geometry::PointingAlong::Y,Geometry::X,Geometry::Left,"")));
 
@@ -622,15 +624,12 @@ private:
     for (int i = 0; i < ndets; ++i) {
       std::ostringstream lexer;
       lexer << "pixel-" << i << ")";
-      Geometry::Detector *physicalPixel =
-          new Geometry::Detector(lexer.str(), WS->getAxis(1)->spectraNo(i), pixelShape, testInst.get());
+      auto const id = WS->getAxis(1)->spectraNo(i);
       const double ypos = i * 2.0 * pixelRadius;
-      physicalPixel->setPos(detXPos, ypos, 0.0);
-      testInst->add(physicalPixel);
-      testInst->markAsMonitor(physicalPixel);
-      WS->getSpectrum(i).addDetectorID(physicalPixel->getID());
+      builder.addDetector(root, lexer.str(), id, V3D(detXPos, ypos, 0.0), Quat(), pixelShape, true);
+      WS->getSpectrum(i).addDetectorID(id);
     }
-    WS->setInstrument(testInst);
+    WS->setInstrument(Geometry::Instrument_sptr(Geometry::Instrument::fromBeamline(builder.build())));
   }
 
   /// Creates a  workspace with a single special value in each spectrum.

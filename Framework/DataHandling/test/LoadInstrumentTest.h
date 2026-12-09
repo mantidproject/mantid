@@ -17,10 +17,12 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/IObject.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/ConfigService.h"
@@ -231,7 +233,9 @@ public:
 
     // Check running algorithm for same XML file leads to same instrument object
     // being attached
-    std::shared_ptr<Instrument> instr = std::make_shared<Instrument>();
+    BeamlineBuilder emptyBuilder;
+    emptyBuilder.addAssembly(BeamlineBuilder::noParent, "");
+    std::shared_ptr<Instrument> const instr = Instrument::fromBeamline(emptyBuilder.build());
     output->setInstrument(instr);
     TS_ASSERT(WorkspaceCreationHelper::hasBaseInstrument(*output, *instr));
     LoadInstrument loadAgain;

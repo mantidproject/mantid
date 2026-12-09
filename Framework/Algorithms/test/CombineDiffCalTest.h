@@ -16,6 +16,7 @@
 #include "MantidAlgorithms/CreateSampleWorkspace.h"
 #include "MantidDataObjects/MaskWorkspace.h"
 #include "MantidDataObjects/TableWorkspace.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 
 #include "MantidAlgorithms/CreateSampleWorkspace.h"
 #include "MantidDataHandling/ApplyDiffCal.h"

@@ -15,6 +15,7 @@
 #include "MantidDataObjects/MaskWorkspace.h"
 #include "MantidDataObjects/OffsetsWorkspace.h"
 #include "MantidDataObjects/Workspace2D.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/EnabledWhenProperty.h"
 
 using namespace Mantid::API;

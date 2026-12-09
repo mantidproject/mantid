@@ -16,6 +16,7 @@
 #include "MantidDataHandling/Load.h"
 #include "MantidDataHandling/LoadISISNexus2.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/FilteredTimeSeriesProperty.h"
 #include "MantidKernel/TimeSeriesProperty.h"
@@ -495,8 +496,8 @@ public:
     TS_ASSERT_EQUALS(inst->getNumberDetectors(), 885);
 
     // check that POLREF_Parameters.xml has been loaded
-    auto params = inst->getParameterMap();
-    TS_ASSERT_EQUALS(params->getString(inst.get(), "show-signed-theta"), "Always");
+    auto const &params = ws1->constInstrumentParameters();
+    TS_ASSERT_EQUALS(params.getString(inst.get(), "show-signed-theta"), "Always");
   }
 
   void testExecMonExcluded() {

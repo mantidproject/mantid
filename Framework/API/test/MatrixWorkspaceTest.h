@@ -21,6 +21,7 @@
 #include "MantidFrameworkTestHelpers/InstrumentCreationHelper.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
@@ -66,17 +67,17 @@ std::shared_ptr<MatrixWorkspace> makeWorkspaceWithDetectors(size_t numSpectra, s
   std::shared_ptr<MatrixWorkspace> ws2 = std::make_shared<WorkspaceTester>();
   ws2->initialize(numSpectra, numBins, numBins);
 
-  auto inst = std::make_shared<Instrument>("TestInstrument");
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
   // We get a 1:1 map by default so the detector ID should match the spectrum
   // number
   for (size_t i = 0; i < ws2->getNumberHistograms(); ++i) {
     // Create a detector for each spectra
-    Detector *det = new Detector("pixel", static_cast<detid_t>(i), inst.get());
-    det->setShape(ComponentCreationHelper::createSphere(0.01, V3D(0, 0, 0), "1"));
-    inst->add(det);
-    inst->markAsDetector(det);
+    builder.addDetector(root, "pixel", static_cast<detid_t>(i), V3D(), Mantid::Kernel::Quat(),
+                        ComponentCreationHelper::createSphere(0.01, V3D(0, 0, 0), "1"));
     ws2->getSpectrum(i).addDetectorID(static_cast<detid_t>(i));
   }
+  Instrument_sptr const inst = Instrument::fromBeamline(builder.build());
   ws2->setInstrument(inst);
   return ws2;
 }
@@ -1052,7 +1053,8 @@ public:
     // Create some discontinuities and check that the default value is there
     // Have to create a whole new instrument to keep things consistent, since
     // the detector ID is stored in at least 3 places
-    auto inst = std::make_shared<Instrument>("TestInstrument");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
     // We get a 1:1 map by default so the detector ID should match the spectrum
     // number
     for (size_t i = 0; i < ws->getNumberHistograms(); ++i) {
@@ -1062,11 +1064,10 @@ public:
         detid = -1;
       if (i == 99)
         detid = 110;
-      Detector *det = new Detector("pixel", detid, inst.get());
-      inst->add(det);
-      inst->markAsDetector(det);
+      builder.addDetector(root, "pixel", detid, V3D(), Mantid::Kernel::Quat(), nullptr);
       ws->getSpectrum(i).addDetectorID(detid);
     }
+    Instrument_sptr const inst = Instrument::fromBeamline(builder.build());
     ws->setInstrument(inst);
     ws->getSpectrum(66).clearDetectorIDs();
 
@@ -2308,11 +2309,11 @@ private:
     std::shared_ptr<MatrixWorkspace> ws = std::make_shared<WorkspaceTester>();
     ws->initialize(numDets, numBins, numBins);
     // Create instrument with four detectors to play with.
-    auto instrument = std::make_shared<Instrument>("TestInstrument");
-    instrument->setReferenceFrame(refFrame);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
+    builder.setReferenceFrame(refFrame);
     constexpr double twoTheta{4.2 / 180. * M_PI};
     for (size_t i = 0; i < numDets; ++i) {
-      Detector *det = new Detector("pixel", static_cast<detid_t>(i), instrument.get());
       constexpr double r{1.};
       const double rotation = (45. + 90. * static_cast<double>(i)) / 180. * M_PI;
       const double x = r * std::sin(twoTheta) * std::cos(rotation);
@@ -2322,16 +2323,15 @@ private:
       pos[frameUp] = y;
       pos[frameAlongBeam] = z;
       pos[frameSideways] = x;
-      det->setShape(ComponentCreationHelper::createSphere(0.01, pos, "1"));
-      det->setPos(pos);
-      instrument->add(det);
-      instrument->markAsDetector(det);
+      builder.addDetector(root, "pixel", static_cast<detid_t>(i), pos, Mantid::Kernel::Quat(),
+                          ComponentCreationHelper::createSphere(0.01, pos, "1"));
       ws->getSpectrum(i).addDetectorID(static_cast<detid_t>(i));
     }
     V3D pos(0., 0., 0.);
-    ComponentCreationHelper::addSampleToInstrument(instrument, pos);
+    ComponentCreationHelper::addSampleToInstrument(builder, root, pos);
     pos[frameAlongBeam] = -1.;
-    ComponentCreationHelper::addSourceToInstrument(instrument, pos);
+    ComponentCreationHelper::addSourceToInstrument(builder, root, pos, "moderator");
+    Instrument_sptr const instrument = Instrument::fromBeamline(builder.build());
     ws->setInstrument(instrument);
     for (detid_t detid = 0; static_cast<size_t>(detid) < numDets; ++detid) {
       auto det = instrument->getDetector(detid);
@@ -2426,11 +2426,7 @@ public:
     Mantid::Kernel::V3D samplePos(0, 0, 1);
     Mantid::Kernel::V3D trolley1Pos(0, 0, 3);
     Mantid::Kernel::V3D trolley2Pos(0, 0, 6);
-    m_paramMap = std::make_shared<Mantid::Geometry::ParameterMap>();
-
-    auto baseInstrument = ComponentCreationHelper::sansInstrument(sourcePos, samplePos, trolley1Pos, trolley2Pos);
-
-    auto sansInstrument = std::make_shared<Instrument>(baseInstrument, m_paramMap);
+    auto const sansInstrument = ComponentCreationHelper::sansInstrument(sourcePos, samplePos, trolley1Pos, trolley2Pos);
 
     // See component creation helper for instrument definition
     m_sansBank = sansInstrument->getComponentByName("Bank1");
@@ -2618,5 +2614,4 @@ private:
   Mantid::Kernel::Quat m_zRotation;
   Mantid::Kernel::V3D m_pos;
   Mantid::Geometry::IComponent_const_sptr m_sansBank;
-  std::shared_ptr<Mantid::Geometry::ParameterMap> m_paramMap;
 };
