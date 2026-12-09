@@ -17,8 +17,10 @@ from mantid.api import (
     PythonAlgorithm,
 )
 from mantid.kernel import Direction, Logger, PropertyManagerDataService, StringMandatoryValidator
+from mantid.utils.deprecator import deprecated_algorithm
 
 
+@deprecated_algorithm(None, "2026-12-07")
 class EQSANSDirectBeamTransmission(PythonAlgorithm):
     def category(self):
         return "Workflow\\SANS\\UsesPropertyManager"

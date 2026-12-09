@@ -9,6 +9,7 @@
 //----------------------------------------------------------------------
 // Includes
 //----------------------------------------------------------------------
+#include "MantidAPI/DeprecatedAlgorithm.h"
 #include "MantidAlgorithms/TOFSANSResolution.h"
 
 namespace Mantid {
@@ -38,8 +39,9 @@ namespace Algorithms {
     File change history is stored at: <https://github.com/mantidproject/mantid>
     Code Documentation is available at: <http://doxygen.mantidproject.org>
 */
-class MANTID_ALGORITHMS_DLL EQSANSResolution : public Algorithms::TOFSANSResolution {
+class MANTID_ALGORITHMS_DLL EQSANSResolution : public Algorithms::TOFSANSResolution, public API::DeprecatedAlgorithm {
 public:
+  EQSANSResolution();
   /// Algorithm's name
   const std::string name() const override { return "EQSANSResolution"; }
   /// Summary of algorithms purpose
