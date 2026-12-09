@@ -1,0 +1,5 @@
+- The following EQSANS algorithms have been deprecated and have no direct replacement:
+
+  - ``EQSANSDirectBeamTransmission``
+  - ``EQSANSPatchSensitivity``
+  - ``EQSANSResolution``

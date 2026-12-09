@@ -38,7 +38,7 @@ from reduction_workflow.instruments.sans.hfir_command_interface import (
 FILE_LOCATION = "/SNS/EQSANS/IPTS-5636/data/"
 
 
-class EQSANSFlatTest(systemtesting.MantidSystemTest):
+class EQSANSFlatTest(systemtesting.LogDeprecatedAlgorithmsMixin, systemtesting.MantidSystemTest):
     def requiredFiles(self):
         files = []
         files.append(FILE_LOCATION + "EQSANS_5704_event.nxs")

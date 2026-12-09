@@ -15,6 +15,8 @@ namespace Mantid::Algorithms {
 // Register the algorithm into the AlgorithmFactory
 DECLARE_ALGORITHM(EQSANSResolution)
 
+EQSANSResolution::EQSANSResolution() { deprecatedDate("2026-12-07"); }
+
 /*
  * Double Boltzmann fit to the TOF resolution as a function of wavelength
  */

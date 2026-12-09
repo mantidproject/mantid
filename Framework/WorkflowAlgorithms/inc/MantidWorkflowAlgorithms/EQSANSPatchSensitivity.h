@@ -10,6 +10,7 @@
 // Includes
 //----------------------------------------------------------------------
 #include "MantidAPI/Algorithm.h"
+#include "MantidAPI/DeprecatedAlgorithm.h"
 #include "MantidWorkflowAlgorithms/DllConfig.h"
 
 namespace Mantid {
@@ -18,8 +19,10 @@ namespace WorkflowAlgorithms {
     Calculate the detector sensitivity and patch the pixels that are masked in a
    second workspace.
 */
-class MANTID_WORKFLOWALGORITHMS_DLL EQSANSPatchSensitivity final : public API::Algorithm {
+class MANTID_WORKFLOWALGORITHMS_DLL EQSANSPatchSensitivity final : public API::Algorithm,
+                                                                   public API::DeprecatedAlgorithm {
 public:
+  EQSANSPatchSensitivity();
   /// Algorithm's name
   const std::string name() const override { return "EQSANSPatchSensitivity"; }
   /// Summary of algorithms purpose
