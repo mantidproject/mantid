@@ -32,7 +32,7 @@ struct MANTID_GEOMETRY_DLL BeamlineRef {
   /// Whether views of this beamline may write to it
   bool writable{false};
   /// The base beamline this one was cloned from, such as a workspace's from its instrument's; null for a base
-  std::shared_ptr<const BeamlineRef> base;
+  std::shared_ptr<const BeamlineRef> base{};
 
   /// The ComponentInfo, for writing. Throws std::logic_error if the beamline is not writable.
   ComponentInfo &mutableComponentInfo() const;
