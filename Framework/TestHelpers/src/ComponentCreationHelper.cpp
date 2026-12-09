@@ -273,11 +273,14 @@ namespace {
 /// Every detector of an instrument with the given detectors as children of its root
 std::vector<std::shared_ptr<IDetector const>> detectorsOf(BeamlineBuilder const &builder) {
   std::shared_ptr<Instrument const> const instrument = Instrument::fromBeamline(builder.build());
+  auto const detectorIDs = instrument->getDetectorIDs();
   std::vector<std::shared_ptr<IDetector const>> detectors;
-  for (auto const detectorID : instrument->getDetectorIDs()) {
-    // The instrument owns its detectors, so each shares ownership of the instrument
-    detectors.emplace_back(instrument, instrument->getDetector(detectorID).get());
-  }
+  detectors.reserve(detectorIDs.size());
+  // The instrument owns its detectors, so each shares ownership of the instrument
+  std::transform(detectorIDs.cbegin(), detectorIDs.cend(), std::back_inserter(detectors),
+                 [&instrument](auto const detectorID) {
+                   return std::shared_ptr<IDetector const>(instrument, instrument->getDetector(detectorID).get());
+                 });
   return detectors;
 }
 
