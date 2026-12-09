@@ -19,6 +19,9 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidKernel/Material.h"
 #include "MantidKernel/NeutronAtom.h"
 #include "MantidKernel/UnitFactory.h"
@@ -145,13 +148,25 @@ public:
     TS_ASSERT_EQUALS(wsp1.isValid(), "Enter a name for the Input/InOut workspace");
   }
 
+  /// An instrument with a source and a sample position, as asked for
+  static Mantid::Geometry::Instrument_sptr makeInstrument(bool const withSource, bool const withSample) {
+    using Mantid::Geometry::BeamlineBuilder;
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    if (withSample) {
+      builder.setSample(builder.addComponent(root, "Sample"));
+    }
+    if (withSource) {
+      builder.setSource(builder.addObjComponent(root, "Source", Mantid::Kernel::V3D(), Mantid::Kernel::Quat(),
+                                                std::make_shared<Mantid::Geometry::CSGObject>()));
+    }
+    return Mantid::Geometry::Instrument::fromBeamline(builder.build());
+  }
+
   void testInstrumentValidator() {
     { // default validator
       auto ws = std::make_shared<Mantid::DataObjects::Workspace2D>();
-      auto inst = std::make_shared<Mantid::Geometry::Instrument>();
-      auto *sample = new Mantid::Geometry::Component("Sample");
-      inst->add(sample);
-      inst->markAsSamplePos(sample);
+      auto const inst = makeInstrument(false, true);
 
       auto instVal = std::make_shared<InstrumentValidator>();
       TS_ASSERT_EQUALS(instVal->isValid(ws), "The instrument is missing the following components: sample holder");
@@ -161,32 +176,21 @@ public:
 
     { // requires just a source
       auto ws = std::make_shared<Mantid::DataObjects::Workspace2D>();
-      auto inst = std::make_shared<Mantid::Geometry::Instrument>();
-
       auto instVal = std::make_shared<InstrumentValidator>(InstrumentValidator::SourcePosition);
       TS_ASSERT_EQUALS(instVal->isValid(ws), "The instrument is missing the following components: source");
-      auto *src = new Mantid::Geometry::ObjComponent("Source");
-      inst->add(src);
-      inst->markAsSource(src);
+      auto const inst = makeInstrument(true, false);
       ws->setInstrument(inst);
       TS_ASSERT_EQUALS(instVal->isValid(ws), "");
     }
 
     { // requires source & sample position
       auto ws = std::make_shared<Mantid::DataObjects::Workspace2D>();
-      auto inst = std::make_shared<Mantid::Geometry::Instrument>();
-
       auto instVal = std::make_shared<InstrumentValidator>(InstrumentValidator::SourcePosition |
                                                            InstrumentValidator::SamplePosition);
       TS_ASSERT_EQUALS(instVal->isValid(ws), "The instrument is missing the "
                                              "following components: "
                                              "source,sample holder");
-      auto *sample = new Mantid::Geometry::Component("Sample");
-      inst->add(sample);
-      inst->markAsSamplePos(sample);
-      auto *src = new Mantid::Geometry::ObjComponent("Source");
-      inst->add(src);
-      inst->markAsSource(src);
+      auto const inst = makeInstrument(true, true);
       ws->setInstrument(inst);
       TS_ASSERT_EQUALS(instVal->isValid(ws), "");
     }

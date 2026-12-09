@@ -13,6 +13,7 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidFrameworkTestHelpers/InstrumentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/Unit.h"
@@ -141,14 +142,15 @@ public:
     const Counts inY(nbins, 2.0);
     const Histogram inHistogram(inX, inY);
     MatrixWorkspace_sptr input = create<Workspace2D>(nhist, inHistogram);
-    auto instrument = std::make_shared<Instrument>("cuboidal_detector_machine");
-    addDetector(instrument, V3D(0.1, 0., 3.), 0, "det0");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "cuboidal_detector_machine");
+    addDetector(builder, root, V3D(0.1, 0., 3.), 0, "det0");
     input->getSpectrum(0).setDetectorID(0);
-    addDetector(instrument, V3D(0.2, 0., 3.), 1, "det1");
+    addDetector(builder, root, V3D(0.2, 0., 3.), 1, "det1");
     input->getSpectrum(1).setDetectorID(1);
-    addSource(instrument, V3D(0., 0., -4.), "source");
-    addSample(instrument, V3D(0., 0., 0.), "sample");
-    input->setInstrument(instrument);
+    addSource(builder, root, V3D(0., 0., -4.), "source");
+    addSample(builder, root, V3D(0., 0., 0.), "sample");
+    input->setInstrument(Instrument_sptr(Instrument::fromBeamline(builder.build())));
     input->getAxis(0)->setUnit("DeltaE");
     input->mutableRun().addProperty("Ei", 23.);
     SofQWNormalisedPolygon alg;
@@ -291,14 +293,15 @@ public:
     const Counts inY(nbins, 2.0);
     const Histogram inHistogram(inX, inY);
     MatrixWorkspace_sptr input = create<Workspace2D>(nhist, inHistogram);
-    auto instrument = std::make_shared<Instrument>("cuboidal_detector_machine");
-    addDetector(instrument, V3D(0.1, 0., 3.), 0, "det0");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "cuboidal_detector_machine");
+    addDetector(builder, root, V3D(0.1, 0., 3.), 0, "det0");
     input->getSpectrum(0).setDetectorID(0);
-    addDetector(instrument, V3D(0.2, 0., 3.), 1, "det1");
+    addDetector(builder, root, V3D(0.2, 0., 3.), 1, "det1");
     input->getSpectrum(1).setDetectorID(1);
-    addSource(instrument, V3D(0., 0., -4.), "source");
-    addSample(instrument, V3D(0., 0., 0.), "sample");
-    input->setInstrument(instrument);
+    addSource(builder, root, V3D(0., 0., -4.), "source");
+    addSample(builder, root, V3D(0., 0., 0.), "sample");
+    input->setInstrument(Instrument_sptr(Instrument::fromBeamline(builder.build())));
     input->getAxis(0)->setUnit("DeltaE");
     input->mutableRun().addProperty("Ei", 23.);
     auto twoThetaRanges = std::make_shared<TableWorkspace>();
@@ -457,7 +460,8 @@ public:
     const Counts inY(nbins, 2.0);
     const Histogram inHistogram(inX, inY);
     m_largeWS = create<Workspace2D>(nhist, inHistogram);
-    auto instrument = std::make_shared<Instrument>("cuboidal_machine");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "cuboidal_machine");
     constexpr double l2{4.};
     constexpr double twoThetaZero{M_PI / 20.};
     constexpr size_t rows{100};
@@ -473,13 +477,13 @@ public:
         const auto y = -bankHeight / 2. + static_cast<double>(vIndex) * heightDelta;
         const auto index = hIndex * rows + vIndex;
         const auto detID = static_cast<int>(index);
-        addDetector(instrument, V3D(x, y, z), detID, "det-" + std::to_string(vIndex) + ":" + std::to_string(hIndex));
+        addDetector(builder, root, V3D(x, y, z), detID, "det-" + std::to_string(vIndex) + ":" + std::to_string(hIndex));
         m_largeWS->getSpectrum(index).setDetectorID(detID);
       }
     }
-    addSource(instrument, V3D(0., 0., -4.), "source");
-    addSample(instrument, V3D(0., 0., 0.), "sample");
-    m_largeWS->setInstrument(instrument);
+    addSource(builder, root, V3D(0., 0., -4.), "source");
+    addSample(builder, root, V3D(0., 0., 0.), "sample");
+    m_largeWS->setInstrument(Instrument_sptr(Instrument::fromBeamline(builder.build())));
     m_largeWS->getAxis(0)->setUnit("DeltaE");
     m_largeWS->mutableRun().addProperty("Ei", 5.3);
   }

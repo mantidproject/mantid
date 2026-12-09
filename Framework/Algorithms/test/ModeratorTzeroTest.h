@@ -33,7 +33,7 @@ void AddToIndirectInstrument(MatrixWorkspace_sptr &testWS, const bool &add_t0_fo
                              const bool &add_Efixed = false) {
 
   if (add_t0_formula)
-    testWS->instrumentParameters().addString(testWS->getInstrument()->getComponentID(), "t0_formula",
+    testWS->mutableComponentInfo().addString(testWS->componentInfo().root(), "t0_formula",
                                              "50.-(50./52500)*incidentEnergy");
 
   if (add_Efixed) {
@@ -96,7 +96,7 @@ public:
   void TestExecHistogramElastic() {
     MatrixWorkspace_sptr testWS = CreateHistogramWorkspace();
     AnalysisDataService::Instance().add("testWS", testWS);
-    testWS->instrumentParameters().addString(testWS->getInstrument()->getComponentID(), "t0_formula",
+    testWS->mutableComponentInfo().addString(testWS->componentInfo().root(), "t0_formula",
                                              "101.9*incidentEnergy^(-0.41)*exp(-incidentEnergy/282.0)");
     ModeratorTzero alg;
     alg.initialize();
@@ -124,7 +124,7 @@ public:
   void TestExecHistogramDirect() {
     MatrixWorkspace_sptr testWS = CreateHistogramWorkspace();
     AnalysisDataService::Instance().add("testWS", testWS);
-    testWS->instrumentParameters().addString(testWS->getInstrument()->getComponentID(), "t0_formula",
+    testWS->mutableComponentInfo().addString(testWS->componentInfo().root(), "t0_formula",
                                              "101.9*incidentEnergy^(-0.41)*exp(-incidentEnergy/282.0)");
     testWS->mutableRun().addProperty("Ei", 100.0, "meV", true);
     ModeratorTzero alg;
@@ -184,7 +184,7 @@ public:
     EventWorkspace_sptr testWS = CreateEventWorkspace();
     AnalysisDataService::Instance().add("testWS", testWS);
     MatrixWorkspace_sptr mtestWS = std::dynamic_pointer_cast<MatrixWorkspace>(testWS);
-    testWS->instrumentParameters().addString(testWS->getInstrument()->getComponentID(), "t0_formula",
+    testWS->mutableComponentInfo().addString(testWS->componentInfo().root(), "t0_formula",
                                              "101.9*incidentEnergy^(-0.41)*exp(-incidentEnergy/282.0)");
     ModeratorTzero alg;
     alg.initialize();
@@ -213,7 +213,7 @@ public:
     EventWorkspace_sptr testWS = CreateEventWorkspace();
     AnalysisDataService::Instance().add("testWS", testWS);
     MatrixWorkspace_sptr mtestWS = std::dynamic_pointer_cast<MatrixWorkspace>(testWS);
-    testWS->instrumentParameters().addString(testWS->getInstrument()->getComponentID(), "t0_formula",
+    testWS->mutableComponentInfo().addString(testWS->componentInfo().root(), "t0_formula",
                                              "101.9*incidentEnergy^(-0.41)*exp(-incidentEnergy/282.0)");
     testWS->mutableRun().addProperty("Ei", 100.0, "meV", true);
     ModeratorTzero alg;
@@ -340,7 +340,7 @@ public:
   }
 
   void testExecDirect() {
-    input->instrumentParameters().addString(input->getInstrument()->getComponentID(), "t0_formula",
+    input->mutableComponentInfo().addString(input->componentInfo().root(), "t0_formula",
                                             "101.9*incidentEnergy^(-0.41)*exp(-incidentEnergy/282.0)");
     input->mutableRun().addProperty("Ei", 100.0, "meV", true);
 
@@ -352,7 +352,7 @@ public:
   }
 
   void testExecDirectEvent() {
-    inputEvent->instrumentParameters().addString(inputEvent->getInstrument()->getComponentID(), "t0_formula",
+    inputEvent->mutableComponentInfo().addString(inputEvent->componentInfo().root(), "t0_formula",
                                                  "101.9*incidentEnergy^(-0.41)*exp(-incidentEnergy/282.0)");
     inputEvent->mutableRun().addProperty("Ei", 100.0, "meV", true);
 

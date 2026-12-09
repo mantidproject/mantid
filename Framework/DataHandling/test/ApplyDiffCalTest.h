@@ -14,6 +14,7 @@
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 
 using namespace Mantid::API;
 using namespace Mantid::DataHandling;

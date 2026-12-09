@@ -10,6 +10,7 @@
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 
 #include <cxxtest/TestSuite.h>
@@ -37,16 +38,17 @@ public:
         }
       }
     }
-    Instrument_sptr inst(new Instrument("TestInstrument"));
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
     // We get a 1:1 map by default so the detector ID should match the spectrum
     // number
     for (size_t i = 0; i < ws->getNumberHistograms(); ++i) {
       // Create a detector for each spectra
-      Detector *det = new Detector("pixel", static_cast<detid_t>(i), inst.get());
-      inst->add(det);
-      inst->markAsDetector(det);
+      builder.addDetector(root, "pixel", static_cast<detid_t>(i), Mantid::Kernel::V3D(), Mantid::Kernel::Quat(),
+                          nullptr);
       ws->getSpectrum(i).addDetectorID(static_cast<detid_t>(i));
     }
+    Instrument_sptr const inst = Instrument::fromBeamline(builder.build());
     ws->setInstrument(inst);
     ws->replaceAxis(1, std::move(ax1));
 

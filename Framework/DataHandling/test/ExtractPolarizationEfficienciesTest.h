@@ -15,6 +15,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidHistogramData/Counts.h"
 #include "MantidHistogramData/LinearGenerator.h"
@@ -516,7 +517,9 @@ private:
   MatrixWorkspace_sptr createInputWorkspace(std::string const &method, std::string const &lambda = "1 2 3 4",
                                             bool skipP1 = false, bool loadErrors = false) {
     auto workspace = createPointWS(1, 0, 10);
-    workspace->setInstrument(std::make_shared<Instrument>());
+    Mantid::Geometry::BeamlineBuilder builder;
+    builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
+    workspace->setInstrument(Instrument_sptr(Instrument::fromBeamline(builder.build())));
     auto &componentInfo = workspace->mutableComponentInfo();
     auto const root = componentInfo.root();
 

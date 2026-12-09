@@ -13,6 +13,7 @@
 #include "MantidDataHandling/InstrumentSpectraMapping.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidKernel/Logger.h"
 
@@ -153,20 +154,21 @@ private:
                                        const std::vector<detid_t> &monitorIDs = {}) {
     auto workspace = WorkspaceCreationHelper::create2DWorkspace(static_cast<int>(histograms), 5);
 
-    auto instrument = std::make_shared<Instrument>("OSIRIS");
+    Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Geometry::BeamlineBuilder::noParent, "OSIRIS");
     for (auto const detectorID : detectorIDs) {
-      auto *detector = new Detector("det" + std::to_string(detectorID), detectorID, nullptr);
-      instrument->add(detector);
-      instrument->markAsDetector(detector);
+      builder.addDetector(root, "det" + std::to_string(detectorID), detectorID, Kernel::V3D(), Kernel::Quat(), nullptr);
     }
     for (auto const monitorID : monitorIDs) {
-      auto *monitor = new Detector("mon" + std::to_string(monitorID), monitorID, nullptr);
-      instrument->add(monitor);
-      instrument->markAsMonitor(monitor);
+      builder.addDetector(root, "mon" + std::to_string(monitorID), monitorID, Kernel::V3D(), Kernel::Quat(), nullptr,
+                          true);
     }
+    Geometry::Instrument_sptr const instrument = Instrument::fromBeamline(builder.build());
     workspace->setInstrument(instrument);
-    if (!mappingSource.empty())
-      workspace->instrumentParameters().addString(instrument.get(), SPECTRA_MAP_SOURCE, mappingSource);
+    if (!mappingSource.empty()) {
+      auto &componentInfo = workspace->mutableComponentInfo();
+      componentInfo.addString(componentInfo.root(), SPECTRA_MAP_SOURCE, mappingSource);
+    }
 
     for (std::size_t i = 0; i < histograms; ++i) {
       workspace->getSpectrum(i).setSpectrumNo(static_cast<specnum_t>(i + 1));

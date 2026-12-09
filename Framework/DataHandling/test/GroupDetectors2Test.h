@@ -9,6 +9,7 @@
 #include "MantidDataHandling/GroupDetectors2.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include <cxxtest/TestSuite.h>
 #include <filesystem>
 
@@ -1030,15 +1031,14 @@ private:
       space2D->getSpectrum(j).setDetectorID(j);
     }
 
-    Instrument_sptr instr(new Instrument);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
     for (detid_t i = 0; i < NHIST; ++i) {
-      Detector *d = new Detector("det", i, nullptr);
-      d->setPos(1. + static_cast<double>(i) * 0.1, 0., 1.);
-      instr->add(d);
-      instr->markAsDetector(d);
+      builder.addDetector(root, "det", i, V3D(1. + static_cast<double>(i) * 0.1, 0., 1.), Quat(), nullptr);
     }
-    ComponentCreationHelper::addSampleToInstrument(instr, V3D{0., 0., 0.});
-    ComponentCreationHelper::addSourceToInstrument(instr, V3D{0., 0., -2.});
+    ComponentCreationHelper::addSampleToInstrument(builder, root, V3D{0., 0., 0.});
+    ComponentCreationHelper::addSourceToInstrument(builder, root, V3D{0., 0., -2.});
+    Instrument_sptr const instr = Instrument::fromBeamline(builder.build());
     space2D->setInstrument(instr);
 
     // Register the workspace in the data service

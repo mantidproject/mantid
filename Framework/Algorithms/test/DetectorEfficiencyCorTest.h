@@ -13,6 +13,8 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidKernel/UnitFactory.h"
@@ -122,20 +124,14 @@ private:
     bool addTypeTag = true;
     auto shape = ShapeFactory().createShape(xmlShape, addTypeTag);
 
-    std::shared_ptr<Instrument> instrument = std::make_shared<Instrument>();
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
     const int ndets(2);
-    std::vector<Detector *> detectors;
     for (int i = 0; i < ndets; ++i) {
-      Detector *detector = new Detector("det", i + 1, shape, instrument.get());
-      detector->setPos(i * 0.2, i * 0.2, 5);
-      instrument->add(detector);
-      instrument->markAsDetector(detector);
-      detectors.emplace_back(detector);
+      builder.addDetector(root, "det", i + 1, Mantid::Kernel::V3D(i * 0.2, i * 0.2, 5), Mantid::Kernel::Quat(), shape);
     }
-    Component *sample = new Component("sample", instrument.get());
-    sample->setPos(0, 0, 0);
-    instrument->add(sample);
-    instrument->markAsSamplePos(sample);
+    builder.setSample(builder.addComponent(root, "sample", Mantid::Kernel::V3D(0, 0, 0)));
+    Instrument_sptr const instrument = Instrument::fromBeamline(builder.build());
 
     const int nspecs(1);
     auto space2D = create<Workspace2D>(instrument, nspecs,
@@ -143,10 +139,10 @@ private:
                                                  CountVariances{5.0, 5.0, 5.0, 0.0}));
     space2D->getAxis(0)->unit() = UnitFactory::Instance().create("DeltaE");
 
-    ParameterMap &pmap = space2D->instrumentParameters();
-    for (const auto detector : detectors) {
-      pmap.add("double", detector, "TubePressure", 10.0);
-      pmap.add("double", detector, "TubeThickness", 0.0008);
+    auto &componentInfo = space2D->mutableComponentInfo();
+    for (size_t detector = 0; detector < ndets; ++detector) {
+      componentInfo.addDouble(detector, "TubePressure", 10.0);
+      componentInfo.addDouble(detector, "TubeThickness", 0.0008);
     }
     return space2D;
   }
