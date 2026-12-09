@@ -716,20 +716,6 @@ std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWra
   return instrument.makeWrappers(*pmap, *componentInfo, *detectorInfo);
 }
 
-Instrument_sptr writableCopy(Instrument const &instrument) {
-  if (instrument.isParametrized()) {
-    throw std::invalid_argument("writableCopy: needs a base instrument");
-  }
-  auto const &beamline = instrument.beamline();
-  // As a workspace's beamline is made: through a parameter map attached to the instrument
-  ParameterMap pmap;
-  auto [componentInfo, detectorInfo] = instrument.makeBeamline(pmap);
-  auto copy = makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo), beamline->metadata);
-  copy.writable = true;
-  copy.base = beamline;
-  return std::make_shared<Instrument>(std::make_shared<BeamlineRef>(std::move(copy)));
-}
-
 /**
  * createEmptyInstrument, creates a geometrically nonsensical instrument
  * specifically to be populated with detectors. Components are added to

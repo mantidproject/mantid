@@ -240,9 +240,6 @@ Mantid::Geometry::Instrument_sptr createEmptyInstrument();
 std::pair<std::unique_ptr<Mantid::Geometry::ComponentInfo>, std::unique_ptr<Mantid::Geometry::DetectorInfo>>
 makeWrappers(Mantid::Geometry::Instrument const &instrument, Mantid::Geometry::ParameterMap *pmap = nullptr);
 
-/// A writable view of a copy of the instrument's beamline, based on the instrument, as a workspace's instrument is
-Mantid::Geometry::Instrument_sptr writableCopy(Mantid::Geometry::Instrument const &instrument);
-
 /// Creates a mimimal valid virtual instrument.
 Mantid::Geometry::Instrument_sptr createMinimalInstrument(const Mantid::Kernel::V3D &sourcePos,
                                                           const Mantid::Kernel::V3D &samplePos,
