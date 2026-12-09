@@ -39,7 +39,7 @@ class XMLInstrumentParameter;
   The instrument is described as a tree of nodes. Each node is added under a parent node that was added before
   it, and has a position and rotation relative to that parent. The first node has no parent and is the root.
   Nodes are referred to by the handle returned when they are added. Handles are not component indices: build()
-  lays the components out as InstrumentVisitor does.
+  lays the components out with detectors first, sorted by ID, then the other components.
   - Detectors come first, ordered by detector ID, so a detector's component index is its detector index.
   - The other components follow in post-order (each after its children, the root last).
   - Children are listed in the order they were added.
@@ -95,9 +95,9 @@ public:
   Node addCopy(Node const parent, ComponentInfo const &componentInfo, DetectorInfo const &detectorInfo,
                size_t const index);
 
-  /// The source. As in the legacy instrument, only the first source set is kept; later ones are warned about.
+  /// The source. Only the first source set is kept; later ones are warned about.
   void setSource(Node const node);
-  /// The sample. As in the legacy instrument, only the first sample set is kept; later ones are warned about.
+  /// The sample. Only the first sample set is kept; later ones are warned about.
   void setSample(Node const node);
   /// The node's scale factor. It is (1, 1, 1) unless set.
   void setScaleFactor(Node const node, Kernel::V3D const &scaleFactor);
@@ -126,11 +126,10 @@ public:
   detid_t detectorID(Node const node) const;
   void setRelativePosition(Node const node, Kernel::V3D const &position);
   void setRelativeRotation(Node const node, Kernel::Quat const &rotation);
-  /// Replaces the shape of a detector, a component added with a shape or an outline assembly, as
-  /// ObjComponent::setShape and ObjCompAssembly::setOutline do. The component's type follows the new shape, as it does
-  /// when the node is added with it.
+  /// Replaces the shape of a detector, a component added with a shape or an outline assembly. The component's type
+  /// follows the new shape, as it does when the node is added with it.
   void setShape(Node const node, std::shared_ptr<const IObject> shape);
-  /// Removes a detector, as Instrument::removeDetector does. Its handle must not be used again. The pixels of a bank
+  /// Removes a detector. Its handle must not be used again. The pixels of a bank
   /// cannot be removed, since the bank must hold its whole grid.
   void removeDetector(Node const node);
   /// Whether a source has been set.

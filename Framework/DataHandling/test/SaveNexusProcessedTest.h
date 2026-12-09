@@ -25,6 +25,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidDataObjects/WorkspaceSingleValue.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidKernel/Strings.h"
 #include "MantidKernel/Unit.h"
@@ -1198,17 +1199,17 @@ private:
     std::shared_ptr<MatrixWorkspace> ws2 = std::make_shared<WorkspaceTester>();
     ws2->initialize(numSpectra, numBins, numBins);
 
-    auto inst = std::make_shared<Instrument>("TestInstrument");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
     // We get a 1:1 map by default so the detector ID should match the spectrum
     // number
     for (size_t i = 0; i < ws2->getNumberHistograms(); ++i) {
       // Create a detector for each spectra
-      Detector *det = new Detector("pixel", static_cast<detid_t>(i), inst.get());
-      det->setShape(ComponentCreationHelper::createSphere(0.01, V3D(0, 0, 0), "1"));
-      inst->add(det);
-      inst->markAsDetector(det);
+      builder.addDetector(root, "pixel", static_cast<detid_t>(i), V3D(), Quat(),
+                          ComponentCreationHelper::createSphere(0.01, V3D(0, 0, 0), "1"));
       ws2->getSpectrum(i).addDetectorID(static_cast<detid_t>(i));
     }
+    Instrument_sptr const inst = Instrument::fromBeamline(builder.build());
     ws2->setInstrument(inst);
     return ws2;
   }

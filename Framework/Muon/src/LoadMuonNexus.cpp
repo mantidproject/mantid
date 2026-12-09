@@ -13,6 +13,7 @@
 #include "MantidAPI/TableRow.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/BoundedValidator.h"
@@ -158,9 +159,9 @@ void LoadMuonNexus::runLoadInstrument(const DataObjects::Workspace2D_sptr &local
   // we may get instrument by some other means yet to be decided upon
   // at present just create a dummy instrument with the correct name.
   if (!loadInst->isExecuted()) {
-    auto inst = std::make_shared<Geometry::Instrument>();
-    inst->setName(m_instrument_name);
-    localWorkspace->setInstrument(inst);
+    Geometry::BeamlineBuilder builder;
+    builder.addAssembly(Geometry::BeamlineBuilder::noParent, m_instrument_name);
+    localWorkspace->setInstrument(Geometry::Instrument::fromBeamline(builder.build()));
   }
 }
 

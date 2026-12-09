@@ -19,6 +19,7 @@
 #include "MantidAPI/WorkspaceGroup.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 
 using namespace MantidQt::CustomInterfaces::MuonAnalysisHelper;
@@ -651,7 +652,9 @@ public:
 private:
   // Creates a single-point workspace with instrument and runNumber set
   Workspace_sptr createWs(const std::string &instrName, int runNumber, size_t nSpectra = 1) {
-    Geometry::Instrument_const_sptr instr = std::make_shared<Geometry::Instrument>(instrName);
+    Geometry::BeamlineBuilder builder;
+    builder.addAssembly(Geometry::BeamlineBuilder::noParent, instrName);
+    Geometry::Instrument_const_sptr const instr = Geometry::Instrument::fromBeamline(builder.build());
 
     MatrixWorkspace_sptr ws = WorkspaceFactory::Instance().create("Workspace2D", nSpectra, 1, 1);
     ws->setInstrument(instr);
