@@ -238,18 +238,19 @@ std::shared_ptr<CSGObject> createCuboid(double xHalfLength, double yHalfLength, 
  * Create a component assembly at the origin made up of 4 cylindrical detectors
  */
 std::shared_ptr<CompAssembly> createTestAssemblyOfFourCylinders() {
-  std::shared_ptr<CompAssembly> bank = std::make_shared<CompAssembly>("BankName");
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+  auto const bank = builder.addAssembly(root, "BankName");
   // One object
   auto pixelShape =
       ComponentCreationHelper::createCappedCylinder(0.5, 1.5, V3D(0.0, 0.0, 0.0), V3D(0., 1.0, 0.), "tube");
   // Four object components
   for (size_t i = 1; i < 5; ++i) {
-    ObjComponent *physicalPixel = new ObjComponent("pixel", pixelShape);
-    physicalPixel->setPos(static_cast<double>(i), 0.0, 0.0);
-    bank->add(physicalPixel);
+    builder.addObjComponent(bank, "pixel", V3D(static_cast<double>(i), 0.0, 0.0), Quat(), pixelShape);
   }
-
-  return bank;
+  auto const instrument = Instrument::fromBeamline(builder.build());
+  return std::dynamic_pointer_cast<CompAssembly>(
+      std::const_pointer_cast<IComponent>(instrument->getComponentByName("BankName")));
 }
 
 /**
@@ -705,8 +706,28 @@ Instrument_sptr createTestUnnamedRectangular2(int num_banks, int pixels, double 
   return createFacingRectangularBanks("", "", false, num_banks, pixels, pixelSpacing);
 }
 
-std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers(Instrument const &instrument) {
-  return instrument.makeBaseBeamline();
+std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers(Instrument const &instrument,
+                                                                                      ParameterMap *pmap) {
+  if (!pmap) {
+    return instrument.makeBaseBeamline();
+  }
+  pmap->setInstrument(&instrument);
+  auto const [componentInfo, detectorInfo] = instrument.cachedBeamline();
+  return instrument.makeWrappers(*pmap, *componentInfo, *detectorInfo);
+}
+
+Instrument_sptr writableCopy(Instrument const &instrument) {
+  if (instrument.isParametrized()) {
+    throw std::invalid_argument("writableCopy: needs a base instrument");
+  }
+  auto const &beamline = instrument.beamline();
+  // As a workspace's beamline is made: through a parameter map attached to the instrument
+  ParameterMap pmap;
+  auto [componentInfo, detectorInfo] = instrument.makeBeamline(pmap);
+  auto copy = makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo), beamline->metadata);
+  copy.writable = true;
+  copy.base = beamline;
+  return std::make_shared<Instrument>(std::make_shared<BeamlineRef>(std::move(copy)));
 }
 
 /**
