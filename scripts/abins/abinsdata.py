@@ -33,7 +33,7 @@ class AbinsData:
         self._check_consistent_dimensions()
 
     @staticmethod
-    def from_calculation_data(filename: str, ab_initio_program: str, cache_directory: Path) -> "AbinsData":
+    def from_calculation_data(filename: str, ab_initio_program: str, cache_directory: Path) -> AbinsData:
         """
         Get AbinsData from ab initio calculation output file.
 
@@ -85,7 +85,7 @@ class AbinsData:
         atoms_data: AtomsData.JSONableData
         k_points_data: KpointsData.JSONableData
 
-    def to_dict(self) -> "AbinsData.JSONableData":
+    def to_dict(self) -> AbinsData.JSONableData:
         """Get a JSON-compatible representation of the data"""
         return self.JSONableData(
             atoms_data=self.get_atoms_data().to_dict(),
@@ -95,7 +95,7 @@ class AbinsData:
         )
 
     @classmethod
-    def from_dict(cls: Type[AD], data: "AbinsData.JSONableData") -> AD:
+    def from_dict(cls: Type[AD], data: AbinsData.JSONableData) -> AD:
         """Construct from JSON-compatible dictionary"""
 
         return cls(k_points_data=KpointsData.from_dict(data["k_points_data"]), atoms_data=AtomsData.from_dict(data["atoms_data"]))

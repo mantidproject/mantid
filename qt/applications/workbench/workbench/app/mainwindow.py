@@ -441,7 +441,7 @@ class MainWindow(QMainWindow):
         self.view_menu_layouts.clear()
         try:
             layout_dict = CONF.get("MainWindow/user_layouts", type=dict)
-        except (KeyError, TypeError):
+        except KeyError, TypeError:
             layout_dict = {}
         layout_keys = sorted(layout_dict.keys())
         layout_options = []

@@ -125,7 +125,7 @@ class GenerateLogbook(PythonAlgorithm):
                 numor = int(os.path.splitext(file[instrument_name_len:])[0])
                 if self._numor_range is None or numor in self._numor_range:
                     file_list.append(os.path.splitext(file)[0])
-            except (ValueError, OverflowError):
+            except ValueError, OverflowError:
                 self.log().debug("File {} cannot be cast into an integer numor".format(file))
                 continue
         if file_list == list():

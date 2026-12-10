@@ -270,7 +270,7 @@ class ReflectometryISISCalculatePolEff(DataProcessorAlgorithm):
         eff_args.update(self._populate_args_dict(_ALGS["EFF_ALG"]))
         return eff_args
 
-    def _set_output_properties(self, join_ws: "MatrixWorkspace", eff_output: list):
+    def _set_output_properties(self, join_ws: MatrixWorkspace, eff_output: list):
         self.setProperty(_PROP_DATA["OUT_WS"].name, join_ws)
         for key in self.m_eff_alg_output_diag:
             self.setProperty(key.name, eff_output[key.alias])

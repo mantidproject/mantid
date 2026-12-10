@@ -382,7 +382,7 @@ class ElasticEMUauReduction(PythonAlgorithm):
                         env_unit = unit
                         break
                 env_unit = attrs["env_param"]["units"]
-            except (KeyError, ValueError):
+            except KeyError, ValueError:
                 pass
             self._environment_units = (env_label, env_unit)
 

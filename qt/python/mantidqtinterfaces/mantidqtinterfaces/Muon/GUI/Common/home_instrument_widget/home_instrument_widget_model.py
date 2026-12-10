@@ -108,7 +108,7 @@ class InstrumentWidgetModel(object):
         variable_rebin_list = variable_rebin_string.split(",")
         try:
             variable_rebin_list = [Decimal(x) for x in variable_rebin_list]
-        except (ValueError, InvalidOperation):
+        except ValueError, InvalidOperation:
             return (False, "Rebin entries must be numbers")
 
         if len(variable_rebin_list) == 0:

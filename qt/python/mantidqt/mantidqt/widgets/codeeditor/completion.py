@@ -97,7 +97,7 @@ def get_function_spec(func):
             try:
                 args_obj = inspect.getargs(func.__code__)
                 argspec = ArgSpec(args_obj.args, args_obj.varargs, args_obj.varkw, defaults=None)
-            except (TypeError, AttributeError, ValueError):
+            except TypeError, AttributeError, ValueError:
                 if inspect.isbuiltin(func):
                     argspec = get_builtin_argspec(func)
                     if not argspec:

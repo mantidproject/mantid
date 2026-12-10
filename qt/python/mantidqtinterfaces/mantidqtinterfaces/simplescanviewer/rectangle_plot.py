@@ -590,7 +590,7 @@ class MultipleRectangleSelectionLinePlot(KeyHandler):
                 IgnoreInvalidData=True,
                 StoreInADS=False,
             )
-        except (RuntimeError, ValueError):
+        except RuntimeError, ValueError:
             # if fit fails, default the peak centre to the rectangle centre and width to rectangle's width
             peak_pos = axis[0] + 0.5 * axis_range
             peak_width = 0.5 * axis_range
