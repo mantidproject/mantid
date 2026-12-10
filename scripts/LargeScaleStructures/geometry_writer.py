@@ -87,7 +87,7 @@ class MantidGeom(object):
             if distance > 0:
                 distance *= -1.0
             self._append_child("location", source, z=distance)
-        except (Exception, StopIteration, Warning):
+        except Exception, StopIteration, Warning:
             print("PROBLEM with addModerator")
 
         child = self._append_child("type", self._root, name="moderator")

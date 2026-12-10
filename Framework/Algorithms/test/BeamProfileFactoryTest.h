@@ -11,6 +11,7 @@
 #include "MantidAlgorithms/SampleCorrections/RectangularBeamProfile.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include <cxxtest/TestSuite.h>
 
@@ -32,12 +33,11 @@ public:
     const V3D yAxis{0., 1., 0.};
     auto sampleShape = ComponentCreationHelper::createCappedCylinder(sampleRadius, sampleHeight, sampleBaseCentre,
                                                                      yAxis, "sample-cylinder");
-    auto instrument = std::make_shared<Mantid::Geometry::Instrument>("test");
-    instrument->setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Right, ""));
-    ObjComponent *source = new ObjComponent("moderator");
-    source->setPos(V3D(0.0, 0.0, -20.0));
-    instrument->add(source);
-    instrument->markAsSource(source);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "test");
+    builder.setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Right, ""));
+    builder.setSource(builder.addObjComponent(root, "moderator", V3D(0.0, 0.0, -20.0), Quat(), nullptr));
+    Mantid::Geometry::Instrument_sptr const instrument = Mantid::Geometry::Instrument::fromBeamline(builder.build());
     Mantid::DataObjects::Workspace2D_sptr ws = WorkspaceCreationHelper::create2DWorkspaceWithFullInstrument(5, 5);
     ws->mutableSample().setShape(sampleShape);
     Mantid::API::ExperimentInfo experiment;

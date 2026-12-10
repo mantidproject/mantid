@@ -11,7 +11,6 @@
 #include "ParameterEstimation.h"
 
 #include "MantidAPI/TextAxis.h"
-#include "MantidKernel/Strings.h"
 
 namespace {
 using namespace MantidQt::CustomInterfaces::Inelastic;
@@ -37,7 +36,7 @@ void replaceAxisLabel(TextAxis *axis, std::size_t const index, std::string const
 void convertWidthToHWHM(MatrixWorkspace_sptr workspace, std::vector<std::size_t> const &widthSpectra) {
   for (auto const &spectrumIndex : widthSpectra) {
     auto axis = dynamic_cast<TextAxis *>(workspace->getAxis(1));
-    if (axis && !Mantid::Kernel::Strings::endsWith(axis->label(spectrumIndex), "HWHM")) {
+    if (axis && !axis->label(spectrumIndex).ends_with("HWHM")) {
       replaceAxisLabel(axis, spectrumIndex, "Width", "HWHM");
       replaceAxisLabel(axis, spectrumIndex, "FWHM", "HWHM");
       workspace->mutableY(spectrumIndex) *= 0.5;
@@ -187,7 +186,7 @@ void FunctionQDataPresenter::setActiveSpectra(std::vector<std::size_t> const &ac
   // In multiple mode the spectra needs to be appending on the existing spectra list.
   auto spectra = std::vector<std::size_t>({activeParameterSpectra[parameterIndex]});
   for (const auto &i : m_model->getSpectra(workspaceID)) {
-    if ((std::find(spectra.begin(), spectra.end(), i.value) == spectra.end())) {
+    if ((!std::ranges::contains(spectra, i.value))) {
       spectra.emplace_back(i.value);
     }
   }

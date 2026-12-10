@@ -18,6 +18,7 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/V3D.h"
 #include <cmath>
 #include <stdexcept>
@@ -93,8 +94,8 @@ public:
     TS_ASSERT_DELTA(newPos2.Z(), 0.7, 0.0001);
     auto instr2 = ws2->getInstrument();
     auto param_names = instr2->getParameterNames();
-    TS_ASSERT(param_names.find("Ei") != param_names.end());
-    TS_ASSERT(param_names.find("some_param") != param_names.end());
+    TS_ASSERT(param_names.contains("Ei"));
+    TS_ASSERT(param_names.contains("some_param"));
 
     dataStore.remove(wsName1);
     dataStore.remove(wsName2);
@@ -147,9 +148,9 @@ public:
 
     auto instr2 = ws2->getInstrument();
     auto param_names = instr2->getParameterNames();
-    TS_ASSERT(param_names.find("Ei") != param_names.end());
-    TS_ASSERT(param_names.find("some_param") != param_names.end());
-    TS_ASSERT(param_names.find("T") == param_names.end());
+    TS_ASSERT(param_names.contains("Ei"));
+    TS_ASSERT(param_names.contains("some_param"));
+    TS_ASSERT(!param_names.contains("T"));
     std::vector<std::string> rez = instr2->getStringParameter("some_param");
     TS_ASSERT(std::string("some_value") == rez[0]);
     TS_ASSERT_EQUALS(100, (instr2->getNumberParameter("Ei"))[0]);

@@ -28,7 +28,7 @@ FileValidator::FileValidator(const std::vector<std::string> &extensions, bool te
     : TypedValidator<std::string>(), m_testExist(testFileExists) {
   for (const auto &extension : extensions) {
     const std::string ext = boost::to_lower_copy(extension);
-    if (std::find(m_extensions.begin(), m_extensions.end(), ext) == m_extensions.end()) {
+    if (!std::ranges::contains(m_extensions, ext)) {
       m_extensions.emplace_back(ext);
     }
   }

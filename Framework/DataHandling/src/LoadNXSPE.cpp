@@ -15,6 +15,7 @@
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidAPI/WorkspaceFactory.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -124,7 +125,7 @@ void LoadNXSPE::exec() {
   std::vector<double> temporary;
   double fixed_energy, psi = 0.;
 
-  if (!entries.count("fixed_energy")) {
+  if (!entries.contains("fixed_energy")) {
     throw std::invalid_argument("fixed_energy field was not found");
   }
   file.openData("fixed_energy");
@@ -132,7 +133,7 @@ void LoadNXSPE::exec() {
   fixed_energy = temporary.at(0);
   file.closeData();
 
-  if (entries.count("psi")) {
+  if (entries.contains("psi")) {
     file.openData("psi");
     file.getData(temporary);
     psi = temporary.at(0);
@@ -144,7 +145,7 @@ void LoadNXSPE::exec() {
   }
 
   int kikfscaling = 0;
-  if (entries.count("ki_over_kf_scaling")) {
+  if (entries.contains("ki_over_kf_scaling")) {
     file.openData("ki_over_kf_scaling");
     std::vector<int> temporaryint;
     file.getData(temporaryint);
@@ -157,7 +158,7 @@ void LoadNXSPE::exec() {
   file.openGroup("data", "NXdata");
   entries = file.getEntries();
 
-  if (!entries.count("data")) {
+  if (!entries.contains("data")) {
     throw std::invalid_argument("data field was not found");
   }
   file.openData("data");
@@ -168,7 +169,7 @@ void LoadNXSPE::exec() {
   file.getData(data);
   file.closeData();
 
-  if (!entries.count("error")) {
+  if (!entries.contains("error")) {
     throw std::invalid_argument("error field was not found");
   }
   file.openData("error");
@@ -176,7 +177,7 @@ void LoadNXSPE::exec() {
   file.getData(error);
   file.closeData();
 
-  if (!entries.count("energy")) {
+  if (!entries.contains("energy")) {
     throw std::invalid_argument("energy field was not found");
   }
   file.openData("energy");
@@ -184,7 +185,7 @@ void LoadNXSPE::exec() {
   file.getData(energies);
   file.closeData();
 
-  if (!entries.count("azimuthal")) {
+  if (!entries.contains("azimuthal")) {
     throw std::invalid_argument("azimuthal field was not found");
   }
   file.openData("azimuthal");
@@ -192,7 +193,7 @@ void LoadNXSPE::exec() {
   file.getData(azimuthal);
   file.closeData();
 
-  if (!entries.count("azimuthal_width")) {
+  if (!entries.contains("azimuthal_width")) {
     throw std::invalid_argument("azimuthal_width field was not found");
   }
   file.openData("azimuthal_width");
@@ -200,7 +201,7 @@ void LoadNXSPE::exec() {
   file.getData(azimuthal_width);
   file.closeData();
 
-  if (!entries.count("polar")) {
+  if (!entries.contains("polar")) {
     throw std::invalid_argument("polar field was not found");
   }
   file.openData("polar");
@@ -208,7 +209,7 @@ void LoadNXSPE::exec() {
   file.getData(polar);
   file.closeData();
 
-  if (!entries.count("polar_width")) {
+  if (!entries.contains("polar_width")) {
     throw std::invalid_argument("polar_width field was not found");
   }
   file.openData("polar_width");
@@ -218,7 +219,7 @@ void LoadNXSPE::exec() {
 
   // distance might not have been saved in all NXSPE files
   std::vector<double> distance;
-  if (entries.count("distance")) {
+  if (entries.contains("distance")) {
     file.openData("distance");
     file.getData(distance);
     file.closeData();
@@ -229,7 +230,7 @@ void LoadNXSPE::exec() {
   file.openGroup("instrument", "NXinstrument");
   entries = file.getEntries();
   std::string instrument_name;
-  if (entries.count("name")) {
+  if (entries.contains("name")) {
     file.openData("name");
     instrument_name = file.getStrData();
     file.closeData();
@@ -264,15 +265,11 @@ void LoadNXSPE::exec() {
   outputWS->mutableRun().setGoniometer(gm, true);
 
   // generate instrument
-  Geometry::Instrument_sptr instrument(new Geometry::Instrument(instrument_name.empty() ? "NXSPE" : instrument_name));
-
-  Geometry::ObjComponent *source = new Geometry::ObjComponent("source");
-  source->setPos(0.0, 0.0, -10.);
-  instrument->add(source);
-  instrument->markAsSource(source);
-  Geometry::Component *sample = new Geometry::Component("sample");
-  instrument->add(sample);
-  instrument->markAsSamplePos(sample);
+  Geometry::BeamlineBuilder builder;
+  auto const root =
+      builder.addAssembly(Geometry::BeamlineBuilder::noParent, instrument_name.empty() ? "NXSPE" : instrument_name);
+  builder.setSource(builder.addObjComponent(root, "source", V3D(0.0, 0.0, -10.), Kernel::Quat(), nullptr));
+  builder.setSample(builder.addComponent(root, "sample"));
 
   constexpr double deg2rad = M_PI / 180.0;
 
@@ -290,13 +287,9 @@ void LoadNXSPE::exec() {
 
     const auto shape = Geometry::ShapeFactory().createSphere(V3D(0, 0, 0), std::max(rr, 0.01));
 
-    Geometry::Detector *det = new Geometry::Detector("pixel", static_cast<int>(i + 1), sample);
-    det->setPos(pos);
-    det->setShape(shape);
-    instrument->add(det);
-    instrument->markAsDetector(det);
+    builder.addDetector(root, "pixel", static_cast<int>(i + 1), pos, Kernel::Quat(), shape);
   }
-  outputWS->setInstrument(instrument);
+  outputWS->setInstrument(Geometry::Instrument::fromBeamline(builder.build()));
 
   std::vector<double>::iterator itdata = data.begin(), iterror = error.begin(), itdataend, iterrorend;
   auto &spectrumInfo = outputWS->mutableSpectrumInfo();

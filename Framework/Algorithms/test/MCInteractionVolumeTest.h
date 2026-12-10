@@ -130,9 +130,82 @@ public:
     TS_ASSERT_THROWS_NOTHING(MCInteractionVolume::create(sample));
   }
 
+  void test_ContainerOnly_Always_Scatters_In_Container() {
+    auto kit = createTestKit();
+    const auto sample = createSampleInTestKit(*kit);
+    auto interactor = MCInteractionVolume::create(sample, 1, ScatteringPointVicinity::CONTAINERONLY);
+    const auto containerBox = kit->getContainer().getBoundingBox();
+    TS_ASSERT_EQUALS(containerBox.minPoint(), interactor->getFullBoundingBox().minPoint());
+    TS_ASSERT_EQUALS(containerBox.maxPoint(), interactor->getFullBoundingBox().maxPoint());
+
+    MockRNG rng;
+    EXPECT_CALL(rng, nextInt(_, _)).Times(Exactly(0));
+    EXPECT_CALL(rng, nextValue()).Times(3).WillRepeatedly(Return(0.55));
+    ComponentScatterPoint point;
+    TS_ASSERT_THROWS_NOTHING(point = interactor->generatePoint(rng));
+    TS_ASSERT_EQUALS(point.componentIndex, 0);
+    TS_ASSERT(kit->getComponent(0).isValid(point.scatterPoint));
+    TS_ASSERT(Mock::VerifyAndClearExpectations(&rng));
+  }
+
+  void test_EnvironmentExcludingContainer_Never_Scatters_In_Sample_Or_Container() {
+    auto kit = createTestKit();
+    const auto sample = createSampleInTestKit(*kit);
+    auto interactor = MCInteractionVolume::create(sample, 1, ScatteringPointVicinity::ENVIRONMENTEXCLUDINGCONTAINER);
+    auto componentsBox = kit->getComponent(1).getBoundingBox();
+    componentsBox.grow(kit->getComponent(2).getBoundingBox());
+    TS_ASSERT_EQUALS(componentsBox.minPoint(), interactor->getFullBoundingBox().minPoint());
+    TS_ASSERT_EQUALS(componentsBox.maxPoint(), interactor->getFullBoundingBox().maxPoint());
+    interactor->setActiveRegion(kit->getComponent(2).getBoundingBox());
+
+    MockRNG rng;
+    EXPECT_CALL(rng, nextInt(1, 2)).Times(Exactly(1)).WillOnce(Return(2));
+    EXPECT_CALL(rng, nextValue()).Times(3).WillRepeatedly(Return(0.55));
+    ComponentScatterPoint point;
+    TS_ASSERT_THROWS_NOTHING(point = interactor->generatePoint(rng));
+    TS_ASSERT_EQUALS(point.componentIndex, 2);
+    TS_ASSERT(kit->getComponent(2).isValid(point.scatterPoint));
+    TS_ASSERT(Mock::VerifyAndClearExpectations(&rng));
+  }
+
+  void test_EnvironmentExcludingContainer_With_One_Other_Component_Always_Scatters_In_It() {
+    auto kit = createTestKit();
+    Mantid::Geometry::SampleEnvironment kitWithOnePart(
+        "TestKit", std::static_pointer_cast<const Mantid::Geometry::Container>(kit->getComponentPtr(0)));
+    kitWithOnePart.add(kit->getComponentPtr(1));
+    const auto sample = createSampleInTestKit(kitWithOnePart);
+    auto interactor = MCInteractionVolume::create(sample, 1, ScatteringPointVicinity::ENVIRONMENTEXCLUDINGCONTAINER);
+    interactor->setActiveRegion(kit->getComponent(1).getBoundingBox());
+
+    MockRNG rng;
+    EXPECT_CALL(rng, nextInt(_, _)).Times(Exactly(0));
+    EXPECT_CALL(rng, nextValue()).Times(3).WillRepeatedly(Return(0.55));
+    ComponentScatterPoint point;
+    TS_ASSERT_THROWS_NOTHING(point = interactor->generatePoint(rng));
+    TS_ASSERT_EQUALS(point.componentIndex, 1);
+    TS_ASSERT(Mock::VerifyAndClearExpectations(&rng));
+  }
+
   //----------------------------------------------------------------------------
   // Failure cases
   //----------------------------------------------------------------------------
+  void test_ContainerOnly_Throws_Without_Environment() {
+    auto sample = createTestSample(TestSampleType::SolidSphere);
+    TS_ASSERT_THROWS(MCInteractionVolume::create(sample, 1, ScatteringPointVicinity::CONTAINERONLY),
+                     const std::invalid_argument &);
+  }
+
+  void test_EnvironmentExcludingContainer_Throws_Without_Other_Components() {
+    auto noEnvironment = createTestSample(TestSampleType::SolidSphere);
+    TS_ASSERT_THROWS(
+        MCInteractionVolume::create(noEnvironment, 1, ScatteringPointVicinity::ENVIRONMENTEXCLUDINGCONTAINER),
+        const std::invalid_argument &);
+    auto containerOnly = createTestSample(TestSampleType::SamplePlusContainer);
+    TS_ASSERT_THROWS(
+        MCInteractionVolume::create(containerOnly, 1, ScatteringPointVicinity::ENVIRONMENTEXCLUDINGCONTAINER),
+        const std::invalid_argument &);
+  }
+
   void test_Construction_With_Invalid_Sample_Shape_Throws_Error() {
     Mantid::API::Sample sample;
     // nothing
@@ -230,7 +303,16 @@ public:
   }
 
 private:
+  using ScatteringPointVicinity = MCInteractionVolume::ScatteringPointVicinity;
+
   Mantid::Kernel::Logger g_log{"MCInteractionVolumeTest"};
+
+  Mantid::API::Sample createSampleInTestKit(const Mantid::Geometry::SampleEnvironment &kit) {
+    Mantid::API::Sample sample;
+    sample.setShape(ComponentCreationHelper::createSphere(1));
+    sample.setEnvironment(std::make_unique<Mantid::Geometry::SampleEnvironment>(kit));
+    return sample;
+  }
 
   void TestGeneratedTracks(const V3D startPos, const V3D endPos, const std::shared_ptr<Track> beforeScatter,
                            const std::shared_ptr<Track> &afterScatter, const Mantid::Geometry::IObject &shape) {

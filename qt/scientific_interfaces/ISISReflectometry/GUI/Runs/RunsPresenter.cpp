@@ -54,8 +54,7 @@ std::string sharedModel(std::vector<std::string> const &runNumbers,
 std::string modelForGroupOutput(MantidQt::CustomInterfaces::ISISReflectometry::Group const &group,
                                 std::string const &workspaceName, std::map<std::string, std::string> const &runModels) {
   auto const &postprocessedNames = group.postprocessedWorkspaceNames();
-  auto const isGroupOutput =
-      std::find(postprocessedNames.cbegin(), postprocessedNames.cend(), workspaceName) != postprocessedNames.cend();
+  auto const isGroupOutput = std::ranges::contains(postprocessedNames, workspaceName);
   std::vector<std::string> runNumbers;
   for (auto const &row : group.rows()) {
     if (!row)

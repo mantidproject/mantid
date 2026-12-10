@@ -190,7 +190,7 @@ object createChildWithProps(tuple args, dict kwargs) {
   for (int i = 0; i < len(keys); ++i) {
     const std::string propName = extract<std::string>(keys[i]);
 
-    if (std::find(reservedNames.cbegin(), reservedNames.cend(), propName) != reservedNames.cend())
+    if (std::ranges::contains(reservedNames, propName))
       continue;
 
     object curArg = kwargs[keys[i]];

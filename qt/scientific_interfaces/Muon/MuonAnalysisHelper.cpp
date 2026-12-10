@@ -952,7 +952,7 @@ Muon::DatasetParams parseWorkspaceName(const std::string &wsName) {
     versionString = tokenizer[4];
   }
   // Remove the # from the version string
-  versionString.erase(std::remove(versionString.begin(), versionString.end(), '#'), versionString.end());
+  std::erase(versionString, '#');
 
   try {
     params.version = boost::lexical_cast<size_t>(versionString);

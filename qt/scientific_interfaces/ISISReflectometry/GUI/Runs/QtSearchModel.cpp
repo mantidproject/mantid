@@ -23,9 +23,8 @@ void QtSearchModel::mergeNewResults(SearchResults const &source) {
 
   // Extract the results that are not already in our list
   SearchResults newResults;
-  std::copy_if(source.begin(), source.end(), std::back_inserter(newResults), [this](const auto &searchResult) {
-    return std::find(m_runDetails.cbegin(), m_runDetails.cend(), searchResult) == m_runDetails.cend();
-  });
+  std::copy_if(source.begin(), source.end(), std::back_inserter(newResults),
+               [this](const auto &searchResult) { return !std::ranges::contains(m_runDetails, searchResult); });
 
   // Append the new results to our list. We need to tell the Qt model where we
   // are inserting and how many items we're adding

@@ -114,11 +114,12 @@ epub_uid = "Mantid Reference: " + version
 
 # -- Link to other projects ----------------------------------------------------
 
+# Each inventory location is tried in order until one loads, and a warning (an error with -W) is only raised when all
+# fail. Listing the default location twice retries it once, so a single network failure does not fail the build.
+_INVENTORY_WITH_RETRY = (None, None)
 intersphinx_mapping = {
-    "h5py": ("https://docs.h5py.org/en/stable/", None),
-    "matplotlib": ("http://matplotlib.org", None),
-    "numpy": ("https://numpy.org/doc/stable/", None),
-    "python": ("https://docs.python.org/3/", None),
-    "SciPy": ("http://docs.scipy.org/doc/scipy/reference", None),
-    "mantid": ("http://docs.mantidproject.org/", None),
+    "python": ("https://docs.python.org/3/", _INVENTORY_WITH_RETRY),
+    "mantid": ("https://docs.mantidproject.org/nightly/", _INVENTORY_WITH_RETRY),
 }
+# Seconds to wait for each inventory download. Without it a stalled connection waits for the operating system timeout.
+intersphinx_timeout = 30

@@ -58,9 +58,7 @@ std::string constructInputList(std::vector<std::string> const &inputWorkspaces,
 std::vector<std::string> splitStringBy(std::string const &str, std::string const &delimiter) {
   std::vector<std::string> subStrings;
   boost::split(subStrings, str, boost::is_any_of(delimiter));
-  subStrings.erase(std::remove_if(subStrings.begin(), subStrings.end(),
-                                  [](std::string const &subString) { return subString.empty(); }),
-                   subStrings.end());
+  std::erase_if(subStrings, [](std::string const &subString) { return subString.empty(); });
   return subStrings;
 }
 

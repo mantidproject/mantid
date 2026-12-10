@@ -55,7 +55,7 @@ public:
   };
 
   PreviewPresenter(Dependencies dependencies);
-  virtual ~PreviewPresenter() = default;
+  virtual ~PreviewPresenter();
 
   // IPreviewPresenter overrides
   void acceptMainPresenter(IBatchPresenter *mainPresenter) override;
@@ -67,6 +67,7 @@ public:
   // PreviewViewSubscriber overrides
   void notifyLoadWorkspaceRequested() override;
   void notifyGroupMemberSelectionChanged() override;
+  void notifySliceSelectionChanged() override;
   void notifyUpdateAngle() override;
 
   void notifyInstViewZoomRequested() override;

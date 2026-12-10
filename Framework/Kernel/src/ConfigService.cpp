@@ -1447,7 +1447,7 @@ bool ConfigServiceImpl::isNetworkDrive([[maybe_unused]] const std::string &path)
         mntpoint = mntpoint.substr(0, idx) + static_cast<char>(printch) + mntpoint.substr(idx + 4);
       }
       // Search for this at the start of the path
-      if (path.find(mntpoint) == 0)
+      if (path.starts_with(mntpoint))
         return true;
     }
   }
@@ -1539,7 +1539,7 @@ void ConfigServiceImpl::appendDataSearchSubDir(const std::string &subdir) {
     try {
       newDirPath = std::filesystem::path(path) / subDirPath;
       // only add new path if it isn't already there
-      if (std::find(newDataDirs.begin(), newDataDirs.end(), newDirPath.string()) == newDataDirs.end())
+      if (!std::ranges::contains(newDataDirs, newDirPath.string()))
         newDataDirs.emplace_back(newDirPath.string());
     } catch (const std::exception &) {
       continue;

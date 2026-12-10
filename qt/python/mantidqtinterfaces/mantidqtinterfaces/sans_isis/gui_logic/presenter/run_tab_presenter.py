@@ -486,7 +486,7 @@ class RunTabPresenter(PresenterCommon):
             try:
                 file_info = row.read_file_information()
                 break
-            except (ValueError, RuntimeError, OSError):
+            except ValueError, RuntimeError, OSError:
                 pass
 
         if self._file_information != file_info:

@@ -84,6 +84,22 @@ if os.environ.get("GENERATE_REFERENCE_FILES_ON_FAILURE"):
 else:
     GENERATE_REFERENCE_FILES = False
 
+
+class LogDeprecatedAlgorithmsMixin:
+    """Mixin for system tests that run deprecated algorithms.
+
+    Builds set ``algorithms.deprecated`` to ``Raise``, which makes deprecated Python algorithms
+    raise when run. This mixin sets it to ``Log`` for the duration of the test, so the test keeps
+    covering the algorithm until it is removed. List it before ``MantidSystemTest`` in the base classes.
+    """
+
+    def setUp(self):
+        super().setUp()
+        original = config["algorithms.deprecated"]
+        config["algorithms.deprecated"] = "Log"
+        self.addCleanup(config.setString, "algorithms.deprecated", original)
+
+
 #########################################################################
 # The base test class.
 #########################################################################

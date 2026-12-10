@@ -93,7 +93,7 @@ void ScriptBuilder::writeHistoryToStream(std::ostringstream &os, std::vector<His
   } else {
     // create the string for this algorithm if not found to be in the ignore
     // list
-    if (!(std::find(m_algsToIgnore.begin(), m_algsToIgnore.end(), algHistory->name()) != m_algsToIgnore.end())) {
+    if (!(std::ranges::contains(m_algsToIgnore, algHistory->name()))) {
       createStringForAlg(os, algHistory);
     }
   }
@@ -193,14 +193,9 @@ const std::string ScriptBuilder::buildAlgorithmString(const AlgorithmHistory &al
 
     // remove output properties that are not present on a fresh algorithm
     // i.e. remove dynamically added properties
-    for (auto prop_iter = props.begin(); prop_iter != props.end();) {
-      if (freshPropNames.find((*prop_iter)->name()) == freshPropNames.end() &&
-          (*prop_iter)->direction() == Kernel::Direction::Output) {
-        prop_iter = props.erase(prop_iter);
-      } else {
-        ++prop_iter;
-      }
-    }
+    std::erase_if(props, [&freshPropNames](const auto &prop) {
+      return !freshPropNames.contains(prop->name()) && prop->direction() == Kernel::Direction::Output;
+    });
 
   } catch (std::exception &) {
     g_log.error() << "Could not create a fresh version of " << name << " version " << algHistory.version() << "\n";

@@ -9,6 +9,8 @@ import unittest
 import os
 import tempfile
 
+from LRDirectBeamSort import LRDirectBeamSort as LRDirectBeamSortAlg
+
 
 class LRDirectBeamSortTest(unittest.TestCase):
     medium = "air"
@@ -18,6 +20,15 @@ class LRDirectBeamSortTest(unittest.TestCase):
         config.setFacility("SNS")
 
         unittest.TestCase.__init__(self, *args)
+
+    def setUp(self):
+        # LRDirectBeamSort is deprecated. Log instead of raising until it is removed.
+        original = config["algorithms.deprecated"]
+        config["algorithms.deprecated"] = "Log"
+        self.addCleanup(config.setString, "algorithms.deprecated", original)
+
+    def test_category_includes_deprecated_category(self):
+        self.assertEqual("Reflectometry\\SNS;Deprecated", LRDirectBeamSortAlg().category())
 
     def test_RunsSuccessfully(self):
         LoadEventNexus(Filename="REF_L_179926.nxs.h5", OutputWorkspace="REF_L_179926")

@@ -113,9 +113,7 @@ std::string UnitCellStringValidator::checkValidity(const std::string &unitCellSt
 /// Returns components of comma-separated position string, cleaned from [ and ].
 std::vector<std::string> getTokenizedPositionString(const std::string &position) {
   std::string positionStringClean = position;
-  positionStringClean.erase(
-      std::remove_if(positionStringClean.begin(), positionStringClean.end(), boost::is_any_of("[]")),
-      positionStringClean.end());
+  std::erase_if(positionStringClean, boost::is_any_of("[]"));
 
   std::vector<std::string> numberParts;
   boost::split(numberParts, positionStringClean, boost::is_any_of(","));

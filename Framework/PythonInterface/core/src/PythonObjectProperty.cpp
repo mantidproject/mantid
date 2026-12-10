@@ -27,7 +27,7 @@ std::set<std::string> const jsonAllowedTypes{"int", "float", "str", "NoneType", 
 
 inline bool isJsonAtomic(bp::object const &obj) {
   std::string const objname = bp::extract<std::string>(obj.attr("__class__").attr("__name__"));
-  return jsonAllowedTypes.count(objname) > 0;
+  return jsonAllowedTypes.contains(objname);
 }
 
 /** Recurisvely JSONify the object, including replacing custom class objects with a dictionary representation

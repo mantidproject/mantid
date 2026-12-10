@@ -38,7 +38,7 @@ class SelectNexusFilesByMetadata(PythonAlgorithm):
                     toeval += item
             try:
                 eval(toeval)  # noqa: S307
-            except (NameError, ValueError, SyntaxError):
+            except NameError, ValueError, SyntaxError:
                 issues["NexusCriteria"] = "Invalid syntax, check NexusCriteria."
 
         return issues
@@ -114,7 +114,7 @@ class SelectNexusFilesByMetadata(PythonAlgorithm):
                     else:
                         toeval += str(value)
 
-                except (TypeError, AttributeError):
+                except TypeError, AttributeError:
                     self.log().warning("Nexus entry %s does not exist in file %s. Skipping the file." % (item, run))
                     return False
             else:
@@ -123,7 +123,7 @@ class SelectNexusFilesByMetadata(PythonAlgorithm):
         self.log().debug("Expression to be evaluated for file %s :\n %s" % (run, toeval))
         try:
             return eval(toeval)  # noqa: S307
-        except (NameError, ValueError, SyntaxError):
+        except NameError, ValueError, SyntaxError:
             # even if syntax is validated, eval can still throw, since
             # the nexus entry value itself can be spurious for a given file
             self.log().warning("Invalid value for the nexus entry %s in file %s. Skipping the file." % (item, run))

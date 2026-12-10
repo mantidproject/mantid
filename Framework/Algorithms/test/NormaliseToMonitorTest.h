@@ -15,6 +15,7 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidHistogramData/BinEdges.h"
 #include "MantidHistogramData/Counts.h"
 #include "MantidHistogramData/LinearGenerator.h"
@@ -53,14 +54,11 @@ void setUpWorkspace(int histograms = 3, int bins = 10) {
   input->getSpectrum(0).setSpectrumNo(0);
   input->getSpectrum(1).setSpectrumNo(1);
   input->getSpectrum(2).setSpectrumNo(2);
-  std::shared_ptr<Instrument> instr = std::make_shared<Instrument>();
-  Mantid::Geometry::Detector *mon = new Mantid::Geometry::Detector("monitor", 0, nullptr);
-  instr->add(mon);
-  instr->markAsMonitor(mon);
-  Mantid::Geometry::Detector *det = new Mantid::Geometry::Detector("NOTmonitor", 1, nullptr);
-  instr->add(det);
-  instr->markAsDetector(det);
-  input->setInstrument(instr);
+  Mantid::Geometry::BeamlineBuilder builder;
+  auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
+  builder.addDetector(root, "monitor", 0, Mantid::Kernel::V3D(), Mantid::Kernel::Quat(), nullptr, true);
+  builder.addDetector(root, "NOTmonitor", 1, Mantid::Kernel::V3D(), Mantid::Kernel::Quat(), nullptr);
+  input->setInstrument(Mantid::Geometry::Instrument_sptr(Mantid::Geometry::Instrument::fromBeamline(builder.build())));
   input->getSpectrum(0).setDetectorID(0);
   input->getSpectrum(1).setDetectorID(1);
 
@@ -371,8 +369,10 @@ public:
     // now deal with ws without monitors
     // create ws without monitors.
     MatrixWorkspace_sptr input = WorkspaceCreationHelper::create2DWorkspace123(3, 10, 1);
-    std::shared_ptr<Instrument> instr = std::make_shared<Instrument>();
-    input->setInstrument(instr);
+    Mantid::Geometry::BeamlineBuilder emptyBuilder;
+    emptyBuilder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
+    input->setInstrument(
+        Mantid::Geometry::Instrument_sptr(Mantid::Geometry::Instrument::fromBeamline(emptyBuilder.build())));
     AnalysisDataService::Instance().add("someWS", input);
 
     TS_ASSERT_THROWS_NOTHING(norm6.setPropertyValue("InputWorkspace", "someWS"));

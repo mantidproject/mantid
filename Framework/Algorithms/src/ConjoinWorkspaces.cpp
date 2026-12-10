@@ -140,14 +140,14 @@ void ConjoinWorkspaces::checkForOverlap(const MatrixWorkspace &ws1, const Matrix
     const auto &spec = ws2.getSpectrum(j);
     const specnum_t spectrum = spec.getSpectrumNo();
     if (checkSpectra) {
-      if (spectrum > 0 && spectra.find(spectrum) != spectra.end()) {
+      if (spectrum > 0 && spectra.contains(spectrum)) {
         g_log.error() << "The input workspaces have overlapping spectrum numbers " << spectrum << "\n";
         throw std::invalid_argument("The input workspaces have overlapping spectrum numbers");
       }
     }
     const auto &dets = spec.getDetectorIDs();
-    const auto it = std::find_if(dets.cbegin(), dets.cend(),
-                                 [&detectors](const auto &det) { return detectors.find(det) != detectors.cend(); });
+    const auto it =
+        std::find_if(dets.cbegin(), dets.cend(), [&detectors](const auto &det) { return detectors.contains(det); });
     if (it != dets.cend()) {
       g_log.error() << "The input workspaces have common detectors: " << (*it) << std::endl;
       throw std::invalid_argument("The input workspaces have common detectors");

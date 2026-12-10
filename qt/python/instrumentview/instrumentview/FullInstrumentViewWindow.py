@@ -221,7 +221,7 @@ class FullInstrumentViewWindow(QMainWindow):
         window_geometry.moveCenter(center_point)
         self.move(window_geometry.topLeft())
 
-    def get_instrument_view_widget(self) -> "FullInstrumentViewView":
+    def get_instrument_view_widget(self) -> FullInstrumentViewView:
         return self._instrument_view_widget
 
     def closeEvent(self, QCloseEvent: QEvent) -> None:

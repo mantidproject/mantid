@@ -24,7 +24,7 @@ try:
     from mantid.kernel import ConfigService, Logger, version_str, UsageService, FeatureType
 
     HAS_MANTID = True
-except (ImportError, ImportWarning):
+except ImportError, ImportWarning:
     HAS_MANTID = False
 
 SCRIPT_EXEC_METHOD = "exec"
@@ -32,7 +32,7 @@ try:
     import mantidplot
 
     SCRIPT_EXEC_METHOD = "mantidplot"
-except (ImportError, ImportWarning):
+except ImportError, ImportWarning:
     # are we running workbench
     if "workbench" in sys.modules:
         SCRIPT_EXEC_METHOD = "async"
@@ -110,7 +110,7 @@ class BaseScriptElement(object):
                 r_max = int(toks[1])
                 if r_max > r_min:
                     return [str(i) for i in range(r_min, r_max + 1)]
-            except (StopIteration, AttributeError, ImportError, NameError, TypeError, ValueError, Warning):
+            except StopIteration, AttributeError, ImportError, NameError, TypeError, ValueError, Warning:
                 # Can't convert to run numbers, just skip
                 pass
         return [range_str]
@@ -415,7 +415,7 @@ class BaseReductionScripter(object):
                 head, _tail = os.path.split(config.getUserFilename())
                 if os.path.isdir(head):
                     self._output_directory = head
-            except (StopIteration, AttributeError, ImportError, NameError, TypeError, ValueError, Warning):
+            except StopIteration, AttributeError, ImportError, NameError, TypeError, ValueError, Warning:
                 Logger("scripter").debug("Could not get user filename")
 
     def clear(self):
@@ -479,7 +479,7 @@ class BaseReductionScripter(object):
         try:
             instr = self.verify_instrument(file_name, id_element=id_element)
             return instr == self.instrument_name
-        except (AttributeError, ImportError, NameError, TypeError, ValueError, Warning):
+        except AttributeError, ImportError, NameError, TypeError, ValueError, Warning:
             # Could not load file or identify it's instrument
             pass
         return False
@@ -578,7 +578,7 @@ class BaseReductionScripter(object):
                         # Things might be broken, so update what we can
                         try:
                             item.state().update()
-                        except (StopIteration, ImportError, NameError, TypeError, ValueError, Warning):
+                        except StopIteration, ImportError, NameError, TypeError, ValueError, Warning:
                             pass
         else:
             raise RuntimeError("Reduction could not be executed: Mantid could not be imported")

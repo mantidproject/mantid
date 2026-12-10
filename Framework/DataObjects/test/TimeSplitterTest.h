@@ -90,12 +90,12 @@ private:
     std::map<int, EventList *> partials;
 
     for (int destination : destinations) {
-      if (partials.find(destination) != partials.cend())
+      if (partials.contains(destination))
         continue;
       partials[destination] = new EventList();
     }
     // insert an EventList for NO_TARGET if not provided in destinations
-    if (partials.find(TimeSplitter::NO_TARGET) == partials.cend())
+    if (!partials.contains(TimeSplitter::NO_TARGET))
       partials[TimeSplitter::NO_TARGET] = new EventList();
     return partials;
   }

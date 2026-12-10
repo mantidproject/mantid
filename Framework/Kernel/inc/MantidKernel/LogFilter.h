@@ -46,6 +46,7 @@ public:
   /// Constructor from a TimeSeriesProperty<double> object to avoid overhead of
   /// casts
   LogFilter(const TimeSeriesProperty<double> *timeSeries);
+  ~LogFilter();
 
   /// Adds a filter using boolean AND
   void addFilter(const TimeSeriesProperty<bool> &filter);

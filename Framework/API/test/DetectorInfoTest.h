@@ -12,6 +12,7 @@
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
 #include "MantidFrameworkTestHelpers/InstrumentCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
@@ -43,7 +44,7 @@ public:
     std::set<int64_t> toMask{0, 3};
     auto &detInfo = m_workspace.mutableDetectorInfo();
     for (size_t i = 0; i < m_workspace.getNumberHistograms(); ++i) {
-      if (toMask.find(i) != toMask.end()) {
+      if (toMask.contains(i)) {
         detInfo.setMasked(i, true);
       }
     }
@@ -545,20 +546,15 @@ private:
                                                  V3D detPos = {0, 0, 0}) {
     auto ws = std::make_unique<WorkspaceTester>();
     ws->initialize(numSpectra, 1, 1);
-    auto inst = std::make_shared<Instrument>("TestInstrument");
-    if (goofyReferenceFrame) {
-      inst->setReferenceFrame(m_goofyRefFrame);
-    } else {
-      inst->setReferenceFrame(m_standardRefFrame);
-    }
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
+    builder.setReferenceFrame(goofyReferenceFrame ? m_goofyRefFrame : m_standardRefFrame);
     for (size_t i = 0; i < ws->getNumberHistograms(); ++i) {
-      auto det = new Detector("pixel", static_cast<detid_t>(i), inst.get());
-      det->setPos(detPos);
-      inst->add(det);
-      inst->markAsDetector(det);
+      builder.addDetector(root, "pixel", static_cast<detid_t>(i), detPos, Mantid::Kernel::Quat(), nullptr);
     }
-    ComponentCreationHelper::addSourceToInstrument(inst, V3D(0.0, 0.0, -10.0), "source");
-    ComponentCreationHelper::addSampleToInstrument(inst, V3D(0.0, 0.0, 0.0));
+    ComponentCreationHelper::addSourceToInstrument(builder, root, V3D(0.0, 0.0, -10.0), "source");
+    ComponentCreationHelper::addSampleToInstrument(builder, root, V3D(0.0, 0.0, 0.0));
+    Instrument_sptr const inst = Instrument::fromBeamline(builder.build());
     ws->setInstrument(inst);
     auto &detInfo = ws->mutableDetectorInfo();
     for (size_t i = 0; i < ws->getNumberHistograms(); ++i) {

@@ -414,7 +414,7 @@ namespace {
 /// @return ``true`` if an input table contains a column termed "dasid"
 bool hasDasIDs(const API::ITableWorkspace_const_sptr &table) {
   const auto columnNames = table->getColumnNames();
-  return (std::find(columnNames.begin(), columnNames.end(), std::string("dasid")) != columnNames.end());
+  return (std::ranges::contains(columnNames, std::string("dasid")));
 }
 
 /**
@@ -1347,7 +1347,7 @@ void PDCalibration::createCalTableFromExisting() {
   std::size_t rowNum = 0;
   for (std::size_t i = 0; i < detIDs.size(); ++i) {
     // only add rows for detids that exist in input workspace
-    if ((useAllDetids) || (includedDetids.count(detIDs[i]) > 0)) {
+    if ((useAllDetids) || (includedDetids.contains(detIDs[i]))) {
       m_detidToRow[static_cast<detid_t>(detIDs[i])] = rowNum++;
       API::TableRow newRow = m_calibrationTable->appendRow();
       int detid = calibrationTableOld->getRef<int>("detid", i);
@@ -1394,7 +1394,7 @@ void PDCalibration::createCalTableNew() {
   for (auto it = allDetectors.begin(); it != allDetectors.end(); ++it) {
     const detid_t detID = it->first;
     // only add rows for detids that exist in input workspace
-    if (useAllDetids || (includedDetids.count(detID) > 0)) {
+    if (useAllDetids || (includedDetids.contains(detID))) {
       m_detidToRow[detID] = i++;
       const size_t wi = it->second;
       API::TableRow newRow = m_calibrationTable->appendRow();

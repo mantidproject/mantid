@@ -17,6 +17,9 @@
 #include "MantidAlgorithms/SampleCorrections/IMCInteractionVolume.h"
 #include "MantidAlgorithms/SampleCorrections/MCInteractionStatistics.h"
 #include "MantidDataHandling/LoadBinaryStl.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument/SampleEnvironment.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -43,6 +46,7 @@ enum class Environment {
   CylinderSamplePlusGV,
   RotatedCylinderSamplePlusGV,
   MeshSamplePlusContainer,
+  ContainerPlusOffsetComponent,
 };
 
 struct TestWorkspaceDescriptor {
@@ -82,6 +86,21 @@ void addSample(const Mantid::API::MatrixWorkspace_sptr &ws, const Environment en
     std::unique_ptr<SampleEnvironment> environment = std::make_unique<SampleEnvironment>("PearlEnvironment", can);
 
     ws->mutableSample().setEnvironment(std::move(environment));
+  } else if (environment == Environment::ContainerPlusOffsetComponent) {
+    // no sample, and two 1cm cubes that are separated vertically so that a beam along z passes through only one of them
+    const auto createCube = [](const double y, const double numberDensity) {
+      return std::shared_ptr<IObject>(
+          ComponentCreationHelper::createCuboid(0.005, 0.005, 0.005, V3D{0., y, 0.}, "cube")
+              ->cloneWithMaterial(
+                  Material("Test",
+                           PhysicalConstants::NeutronAtom(0, 0, 0, 0, 0, 0.5 /*total scattering xs*/,
+                                                          PhysicalConstants::NeutronAtom::ReferenceLambda /*abs xs*/),
+                           numberDensity)));
+    };
+    // mu=1 for lambda=0.5 in the container and mu=2 in the other component
+    auto env = std::make_unique<SampleEnvironment>("env", std::make_shared<Container>(createCube(0., 1.)));
+    env->add(createCube(0.02, 2.));
+    ws->mutableSample().setEnvironment(std::move(env));
   } else {
     if (environment == Environment::CylinderSampleOnly || environment == Environment::CylinderSamplePlusContainer) {
       // Define a sample shape
@@ -205,7 +224,8 @@ Mantid::API::MatrixWorkspace_sptr setUpWS(const TestWorkspaceDescriptor &wsProps
     // create a test instrument with a single detector on the beam line so
     // that a test case with a simple path length calculation can be created
     const auto instrName = "error_test";
-    auto testInst = std::make_shared<Instrument>(instrName);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, instrName);
 
     const double cylRadius(0.008 / 2);
     const double cylHeight(0.0002);
@@ -215,23 +235,16 @@ Mantid::API::MatrixWorkspace_sptr setUpWS(const TestWorkspaceDescriptor &wsProps
 
     // source and detector are at +/-100m so tracks approx parallel to beam for straight case
     constexpr double distance = 100.0;
-    Detector *det = new Detector("det", 1, pixelShape, nullptr);
-    if (wsProps.straightThrough) {
-      det->setPos(0, 0, distance);
-      testInst->add(det);
-      testInst->markAsDetector(det);
-    } else {
-      det->setPos(-distance, 0, 0);
-      testInst->add(det);
-      testInst->markAsDetector(det);
-    }
+    auto const detPos = wsProps.straightThrough ? V3D(0, 0, distance) : V3D(-distance, 0, 0);
+    builder.addDetector(root, "det", 1, detPos, Quat(), pixelShape);
 
-    ComponentCreationHelper::addSourceToInstrument(testInst, V3D(0.0, 0.0, -distance));
-    ComponentCreationHelper::addSampleToInstrument(testInst, V3D(0.0, 0.0, 0.0));
+    ComponentCreationHelper::addSourceToInstrument(builder, root, V3D(0.0, 0.0, -distance));
+    ComponentCreationHelper::addSampleToInstrument(builder, root, V3D(0.0, 0.0, 0.0));
+    Instrument_sptr const testInst = Instrument::fromBeamline(builder.build());
 
     space = WorkspaceCreationHelper::create2DWorkspaceBinned(wsProps.nspectra, wsProps.nbins);
 
-    space->getSpectrum(0).setDetectorID(det->getID());
+    space->getSpectrum(0).setDetectorID(1);
     space->setInstrument(testInst);
   }
   // Needs to have units of wavelength
@@ -408,6 +421,18 @@ public:
     TS_ASSERT_DELTA(calculatedAttFactor, yData[0], delta);
   }
 
+  void test_ContainerOnly_Scatters_Only_In_Container() {
+    TS_ASSERT_DELTA(exp(-1), runWithScatteringPointIn("ContainerOnly"), 1e-3);
+  }
+
+  void test_EnvironmentExcludingContainer_Scatters_Only_In_Other_Components() {
+    TS_ASSERT_DELTA(exp(-2), runWithScatteringPointIn("EnvironmentExcludingContainer"), 1e-3);
+  }
+
+  void test_EnvironmentOnly_Scatters_In_Container_And_Other_Components() {
+    TS_ASSERT_DELTA((exp(-1) + exp(-2)) / 2, runWithScatteringPointIn("EnvironmentOnly"), 2e-2);
+  }
+
   void test_Workspace_With_Cylindrical_Sample_And_Gauge_Volume() {
     using namespace Mantid::Geometry;
 
@@ -514,6 +539,24 @@ public:
   //---------------------------------------------------------------------------
   // Unit tests
   //---------------------------------------------------------------------------
+
+  void test_ContainerOnly_Requires_Environment() {
+    TS_ASSERT(hasScatteringPointIssue(Environment::CubeSampleOnly, "ContainerOnly"));
+    TS_ASSERT(!hasScatteringPointIssue(Environment::CubeSamplePlusContainer, "ContainerOnly"));
+  }
+
+  void test_EnvironmentExcludingContainer_Requires_Other_Components() {
+    TS_ASSERT(hasScatteringPointIssue(Environment::CubeSampleOnly, "EnvironmentExcludingContainer"));
+    TS_ASSERT(hasScatteringPointIssue(Environment::CubeSamplePlusContainer, "EnvironmentExcludingContainer"));
+    TS_ASSERT(!hasScatteringPointIssue(Environment::ContainerPlusOffsetComponent, "EnvironmentExcludingContainer"));
+  }
+
+  void test_Environment_Component_Options_Cannot_Be_Used_With_Gauge_Volume() {
+    const std::string gaugeVolumeXML = ComponentCreationHelper::cuboidXML(0.001, 0.001, 0.001, {0., 0., 0.}, "gv");
+    TS_ASSERT(hasScatteringPointIssue(Environment::ContainerPlusOffsetComponent, "ContainerOnly", gaugeVolumeXML));
+    TS_ASSERT(hasScatteringPointIssue(Environment::ContainerPlusOffsetComponent, "EnvironmentExcludingContainer",
+                                      gaugeVolumeXML));
+  }
 
   void test_Lambda_StepSize_One() {
     using Mantid::Kernel::DeltaEMode;
@@ -864,6 +907,30 @@ private:
     mcAbsorb->setProperty("InputWorkspace", testWS);
     mcAbsorb->execute();
     return getOutputWorkspace(mcAbsorb)->getSpectrum(0).y();
+  }
+
+  double runWithScatteringPointIn(const std::string &pointsIn) {
+    using Mantid::Kernel::DeltaEMode;
+    TestWorkspaceDescriptor wsProps = {1, 2, false, Environment::ContainerPlusOffsetComponent, DeltaEMode::Elastic, -1};
+    auto mcAbsorb = createAlgorithm();
+    mcAbsorb->setProperty("EventsPerPoint", 1000);
+    mcAbsorb->setProperty("InputWorkspace", setUpWS(wsProps));
+    mcAbsorb->setPropertyValue("SimulateScatteringPointIn", pointsIn);
+    TS_ASSERT_THROWS_NOTHING(mcAbsorb->execute());
+    return getOutputWorkspace(mcAbsorb)->y(0)[0];
+  }
+
+  bool hasScatteringPointIssue(const Environment environment, const std::string &pointsIn,
+                               const std::string &gaugeVolumeXML = "") {
+    using Mantid::Kernel::DeltaEMode;
+    TestWorkspaceDescriptor wsProps = {1, 2, false, environment, DeltaEMode::Elastic, -1};
+    auto inputWS = setUpWS(wsProps);
+    if (!gaugeVolumeXML.empty())
+      inputWS->mutableRun().addProperty<std::string>("GaugeVolume", gaugeVolumeXML);
+    auto mcAbsorb = createAlgorithm();
+    mcAbsorb->setProperty("InputWorkspace", inputWS);
+    mcAbsorb->setPropertyValue("SimulateScatteringPointIn", pointsIn);
+    return mcAbsorb->validateInputs().count("SimulateScatteringPointIn") > 0;
   }
 
   Mantid::API::IAlgorithm_sptr createAlgorithm() {

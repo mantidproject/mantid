@@ -289,7 +289,7 @@ void ALCDataLoadingView::setAvailableItems(QComboBox *comboBox, const std::vecto
   comboBox->clear();
 
   // If previous value is in the list, add it at the beginning
-  if (std::find(items.begin(), items.end(), previousValue) != items.end()) {
+  if (std::ranges::contains(items, previousValue)) {
     comboBox->addItem(QString::fromStdString(previousValue));
   }
 

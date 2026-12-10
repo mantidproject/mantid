@@ -170,7 +170,7 @@ void PlotAsymmetryByLogValue::exec() {
 
     // Check if run i was already loaded
     std::ostringstream logMessage;
-    if (m_logValue.count(m_rmap[fileName])) {
+    if (m_logValue.contains(m_rmap[fileName])) {
       logMessage << "Found run " << m_rmap[fileName];
     } else {
       // Load run, apply dead time corrections and detector grouping
@@ -616,8 +616,7 @@ int PlotAsymmetryByLogValue::extractRunNumberFromRunName(std::string runName) {
   runName = runName.substr(found + 1);
 
   // Remove all non-digits
-  runName.erase(std::remove_if(runName.begin(), runName.end(), [](unsigned char c) { return !std::isdigit(c); }),
-                runName.end());
+  std::erase_if(runName, [](unsigned char c) { return !std::isdigit(c); });
 
   // Return run number as int (removes leading 0's)
   return std::stoi(runName);

@@ -7,9 +7,7 @@ channels = [
   "mantid",
   "https://prefix.dev/skill-forge",
 ]
-# when editing local copy of mantid-developer, will need to temporarily remove
-# the platforms that you aren't working on
-platforms = ["linux-64", "win-64", { platform = "osx-arm64", macos = "14.0" }]
+platforms = ["linux-64", "win-64", { subdir = "osx-arm64", macos = "14.0" }]
 
 [environments]
 rattler-builder = { features = [
@@ -85,15 +83,17 @@ rsync = "*"
 mamba = ">=2.9,<3"
 rattler-index = ">=0.31.5,<1.0"
 
+# Pins of packages that are also in conda/recipes/conda_build_config.yaml must be written identically there (whitespace aside).
+# tools/dependencies/check_pixi_build_config_pins.py checks this in pre-commit.
 [dependencies]
 cmake = ">=4.2,<5"
-pyqt6 = ">=6.11,<7"
+pyqt6 = ">=6.12,<7"
 pyqt6-sip = ">=13.6,<14"
-qt6-main = "6.11.*"
+qt6-main = "6.12.*"
 qscintilla2 = ">=2.14.1"
 qtconsole-base = ">5.5.0"
 ccache = ">=4.11.3,<5"
-cppcheck = "==2.18.1"
+cppcheck = "==2.18.3"
 eigen = "5.*"
 euphonic = ">=1.6.0,<2.0"
 gmock = "==1.17.0"
@@ -108,7 +108,7 @@ librdkafka = ">=1.6.0,<2.14"
 matplotlib-base = "3.10.*"
 muparser = ">=2.3.2,<2.3.5"
 ninja = ">=1.10.2"
-numpy = "2.1.*"
+numpy = "2.3.*"
 occt = { version = "7.*", build = "novtk*" }
 orsopy = "==1.2.3"
 pip = ">=21.0.1"
@@ -120,7 +120,7 @@ pycifrw = ">=4.4.6,<5"
 pydantic = ">=2.11.4,<3"
 pyparsing = "<3.3.0"
 pystog = ">=0.6.3"
-python = "3.13.*"
+python = "3.14.*"
 pyvista = ">=0.46,<0.50,!=0.49.0"
 pyvistaqt = ">=0.11.3,<0.13.0"
 pyyaml = ">=5.4.1"
@@ -170,6 +170,7 @@ mpi4py = ">=4.1.1,<5"
 [target.win-64.dependencies]
 conda-wrappers = ">=1.1.3,<2"
 lib3mf = ">=2.4.1,<3"
+mkl = "2026.1.*"
 
 [target.osx-arm64.dependencies]
 clang_osx-arm64 = "21.*"

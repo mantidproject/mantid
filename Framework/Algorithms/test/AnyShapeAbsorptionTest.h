@@ -16,6 +16,8 @@
 #include "MantidAlgorithms/FlatPlateAbsorption.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/UnitFactory.h"
 #include "SampleFrameEquivalence.h"
 
@@ -220,8 +222,8 @@ public:
 
     // create the input workspace
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, NUM_VALS, WL_MIN, WL_DELTA);
-    auto testInst = ComponentCreationHelper::createCylInstrumentWithDetInGivenPositions({2.}, {90.}, {0.});
-    testInst->setName("ISIS_Histogram");
+    auto testInst =
+        ComponentCreationHelper::createCylInstrumentWithDetInGivenPositions({2.}, {90.}, {0.}, "ISIS_Histogram");
     inputWS->setInstrument(testInst);
     inputWS->rebuildSpectraMapping();
     inputWS->getAxis(0)->unit() = Mantid::Kernel::UnitFactory::Instance().create("Wavelength");
@@ -322,7 +324,8 @@ public:
                                  AnalysisDataService::Instance().retrieve(cylWS)));
 
     // Create an instrument with a valid sample shape so that volume can be set with the BeamProfile
-    auto testInst = std::make_shared<Mantid::Geometry::Instrument>("testInst");
+    Mantid::Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "testInst");
     const double cylRadius(0.008 / 2);
     const double cylHeight(0.0002);
     // One object
@@ -332,24 +335,22 @@ public:
 
     // source and detector are at +/-100m so tracks approx parallel to beam
     constexpr double distance = 100.0;
-    Mantid::Geometry::Detector *det = new Mantid::Geometry::Detector("det", 1, pixelShape, nullptr);
-    det->setPos(0, 0, distance);
-    testInst->add(det);
-    testInst->markAsDetector(det);
+    builder.addDetector(root, "det", 1, Mantid::Kernel::V3D(0, 0, distance), Mantid::Kernel::Quat(), pixelShape);
 
-    ComponentCreationHelper::addSourceToInstrument(testInst, Mantid::Kernel::V3D(0.0, 0.0, -distance));
-    ComponentCreationHelper::addSampleToInstrument(testInst, Mantid::Kernel::V3D(0.0, 0.0, 0.0));
+    ComponentCreationHelper::addSourceToInstrument(builder, root, Mantid::Kernel::V3D(0.0, 0.0, -distance));
+    ComponentCreationHelper::addSampleToInstrument(builder, root, Mantid::Kernel::V3D(0.0, 0.0, 0.0));
+    Mantid::Geometry::Instrument_sptr const testInst = Mantid::Geometry::Instrument::fromBeamline(builder.build());
 
     auto space = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 10);
 
-    cylws->getSpectrum(0).setDetectorID(det->getID());
+    cylws->getSpectrum(0).setDetectorID(1);
     cylws->setInstrument(testInst);
 
-    auto &paramMap = cylws->instrumentParameters();
-    auto parametrizedSource = cylws->getInstrument()->getSource();
-    paramMap.addString(parametrizedSource.get(), "beam-shape", "Slit");
-    paramMap.addDouble(parametrizedSource.get(), "beam-width", 10);
-    paramMap.addDouble(parametrizedSource.get(), "beam-height", 10);
+    auto &componentInfo = cylws->mutableComponentInfo();
+    auto const source = componentInfo.source();
+    componentInfo.addString(source, "beam-shape", "Slit");
+    componentInfo.addDouble(source, "beam-width", 10);
+    componentInfo.addDouble(source, "beam-height", 10);
 
     // Make sure there is no "GaugeVolume" property, otherwise BeamProfile will not
     // be used to determine the volume

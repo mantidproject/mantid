@@ -116,7 +116,7 @@ void SelectFunctionDialog::constructFunctionTree(
     if (restrictions.empty()) {
       return true;
     } else {
-      return (std::find(restrictions.begin(), restrictions.end(), name) != restrictions.end());
+      return (std::ranges::contains(restrictions, name));
     }
   };
 

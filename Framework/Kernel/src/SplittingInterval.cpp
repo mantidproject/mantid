@@ -253,8 +253,8 @@ std::map<int, Kernel::TimeROI> timeROIsFromSplitters(const SplittingIntervalVec 
     // some input SplittingInterval can have same `begin` and `end` time, which is disallowed for a TimeROI object
     if (splitter.start() >= splitter.stop())
       continue;
-    int destinationIndex = splitter.index();             // if existing, nonsense index -1 will also have its TimeROI
-    if (roisMap.find(destinationIndex) == roisMap.end()) // first time we encounter destinationIndex
+    int destinationIndex = splitter.index(); // if existing, nonsense index -1 will also have its TimeROI
+    if (!roisMap.contains(destinationIndex)) // first time we encounter destinationIndex
       roisMap.insert({destinationIndex, TimeROI(splitter.start(), splitter.stop())});
     else
       roisMap[destinationIndex].addROI(splitter.start(), splitter.stop());

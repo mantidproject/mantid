@@ -11,9 +11,19 @@
 #include "MantidAlgorithms/PointByPointVCorrection.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 
 using namespace Mantid::API;
 using Mantid::Algorithms::PointByPointVCorrection;
+
+namespace {
+/// An instrument with nothing but a root
+Mantid::Geometry::Instrument_sptr emptyInstrument() {
+  Mantid::Geometry::BeamlineBuilder builder;
+  builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
+  return Mantid::Geometry::Instrument::fromBeamline(builder.build());
+}
+} // namespace
 
 class PointByPointVCorrectionTest : public CxxTest::TestSuite {
 public:
@@ -33,7 +43,7 @@ public:
     MatrixWorkspace_sptr testSample = WorkspaceCreationHelper::create2DWorkspaceBinned(2, 5, 0.5, 1.5);
     MatrixWorkspace_sptr testVanadium = WorkspaceCreationHelper::create2DWorkspaceBinned(2, 5, 0.5, 1.5);
     // Make the instruments match
-    Mantid::Geometry::Instrument_sptr inst(new Mantid::Geometry::Instrument);
+    Mantid::Geometry::Instrument_sptr const inst = emptyInstrument();
     testSample->setInstrument(inst);
     testVanadium->setInstrument(inst);
     // Change the Y values
@@ -80,7 +90,7 @@ public:
     MatrixWorkspace_sptr testSample = WorkspaceCreationHelper::create2DWorkspaceBinned(20000, 5, 0.5, 1.5);
     MatrixWorkspace_sptr testVanadium = WorkspaceCreationHelper::create2DWorkspaceBinned(20000, 5, 0.5, 1.5);
     // Make the instruments match
-    Mantid::Geometry::Instrument_sptr inst(new Mantid::Geometry::Instrument);
+    Mantid::Geometry::Instrument_sptr const inst = emptyInstrument();
     testSample->setInstrument(inst);
     testVanadium->setInstrument(inst);
     // Change the Y values

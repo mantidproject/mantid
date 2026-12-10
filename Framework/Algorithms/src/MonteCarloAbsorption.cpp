@@ -145,9 +145,12 @@ void MonteCarloAbsorption::init() {
   scatteringOptionValidator->addAllowedValue("SampleAndEnvironment");
   scatteringOptionValidator->addAllowedValue("SampleOnly");
   scatteringOptionValidator->addAllowedValue("EnvironmentOnly");
+  scatteringOptionValidator->addAllowedValue("ContainerOnly");
+  scatteringOptionValidator->addAllowedValue("EnvironmentExcludingContainer");
   declareProperty("SimulateScatteringPointIn", "SampleAndEnvironment",
                   "Simulate the scattering point in the vicinity of the sample or its "
-                  "environment or both (default).",
+                  "environment or both (default). The environment can be further restricted to "
+                  "the container, or to every component except the container.",
                   scatteringOptionValidator);
 }
 
@@ -169,6 +172,10 @@ void MonteCarloAbsorption::exec() {
     simulatePointsIn = MCInteractionVolume::ScatteringPointVicinity::SAMPLEONLY;
   } else if (pointsInProperty == "EnvironmentOnly") {
     simulatePointsIn = MCInteractionVolume::ScatteringPointVicinity::ENVIRONMENTONLY;
+  } else if (pointsInProperty == "ContainerOnly") {
+    simulatePointsIn = MCInteractionVolume::ScatteringPointVicinity::CONTAINERONLY;
+  } else if (pointsInProperty == "EnvironmentExcludingContainer") {
+    simulatePointsIn = MCInteractionVolume::ScatteringPointVicinity::ENVIRONMENTEXCLUDINGCONTAINER;
   }
   auto outputWS = doSimulation(*inputWS, static_cast<size_t>(nevents), resimulateTracks, seed, interpolateOpt,
                                useSparseInstrument, static_cast<size_t>(maxScatterPtAttempts), simulatePointsIn);
@@ -191,6 +198,24 @@ std::map<std::string, std::string> MonteCarloAbsorption::validateInputs() {
     const auto nlambdaIssue = interpOpt.validateInputSize(nlambda);
     if (!nlambdaIssue.empty()) {
       issues["NumberOfWavelengthPoints"] = nlambdaIssue;
+    }
+  }
+
+  const auto pointsIn = getPropertyValue("SimulateScatteringPointIn");
+  if (pointsIn == "ContainerOnly" || pointsIn == "EnvironmentExcludingContainer") {
+    const MatrixWorkspace_const_sptr inputWS = getProperty("InputWorkspace");
+    // the input workspace is null here if it is a group, whose members are validated individually
+    if (inputWS) {
+      const auto &sample = inputWS->sample();
+      if (!sample.hasEnvironment()) {
+        issues["SimulateScatteringPointIn"] = pointsIn + " requires the input workspace to have a sample environment.";
+      } else if (pointsIn == "EnvironmentExcludingContainer" && sample.getEnvironment().nelements() < 2) {
+        issues["SimulateScatteringPointIn"] =
+            pointsIn + " requires the sample environment to have components other than the container.";
+      } else if (inputWS->run().hasProperty("GaugeVolume")) {
+        issues["SimulateScatteringPointIn"] =
+            pointsIn + " cannot be used with a gauge volume, which limits scattering points to the sample.";
+      }
     }
   }
   return issues;

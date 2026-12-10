@@ -389,7 +389,7 @@ class LoadWANDSCD(PythonAlgorithm):
             UB = np.array(
                 re.findall(r"-?\d+\.*\d*", _tmp_ws.run().getProperty("HB2C:CS:CrystalAlign:UBMatrix").value[0]), dtype=float
             ).reshape(3, 3)
-        except (RuntimeError, ValueError):
+        except RuntimeError, ValueError:
             UB = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]])
 
         # Apply the Goniometer tilts to the UB matrix if requested

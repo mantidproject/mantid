@@ -69,7 +69,7 @@ bool groupNameExists(std::string const &groupName, ReductionJobs const &jobs,
 
   // If it exists but in one of the roots to ignore, return false
   auto existingGroupLocation = MantidWidgets::Batch::RowLocation({maybeExistingGroupIndex.value()});
-  if (std::find(rootsToIgnore.cbegin(), rootsToIgnore.cend(), existingGroupLocation) != rootsToIgnore.cend())
+  if (std::ranges::contains(rootsToIgnore, existingGroupLocation))
     return false;
 
   return true;
@@ -410,7 +410,7 @@ bool isGroup(MantidWidgets::Batch::RowLocation const &location) { return isGroup
 
 void RunsTablePresenter::notifyFillDown() {
   auto selected = m_view->jobs().selectedRowLocations();
-  selected.erase(std::remove_if(selected.begin(), selected.end(), isGroup), selected.end());
+  std::erase_if(selected, isGroup);
   std::sort(selected.begin(), selected.end());
 
   if (selected.size() < 1)

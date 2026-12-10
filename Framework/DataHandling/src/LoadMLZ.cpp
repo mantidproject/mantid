@@ -154,8 +154,7 @@ void LoadMLZ::loadInstrumentDetails(const Nexus::NXEntry &firstEntry) {
 
   m_instrumentName = LoadHelper::getStringFromNexusAddress(firstEntry, m_instrumentAddress + "/name");
 
-  if (std::find(m_supportedInstruments.begin(), m_supportedInstruments.end(), m_instrumentName) ==
-      m_supportedInstruments.end()) {
+  if (!std::ranges::contains(m_supportedInstruments, m_instrumentName)) {
     std::string message = "The instrument " + m_instrumentName + " is not valid for this loader!";
     throw std::runtime_error(message);
   }

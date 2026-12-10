@@ -15,6 +15,7 @@
 #include "MantidDataHandling/LoadEventNexus.h"
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidIndexing/IndexInfo.h"
 #include "MantidIndexing/SpectrumIndexSet.h"
 #include "MantidIndexing/SpectrumNumber.h"
@@ -1310,7 +1311,7 @@ public:
     TS_ASSERT_EQUALS(inst->getValidFromDate(), std::string("2011-Jul-20 17:02:48.437294000"));
     TS_ASSERT_EQUALS(inst->getNumberDetectors(), 20483);
     TS_ASSERT_EQUALS(countMonitors(ws->detectorInfo()), 3);
-    auto params = inst->getParameterMap();
+    auto const &params = ws->constInstrumentParameters();
     // Previously this was 49. Position/rotations are now stored in
     // ComponentInfo and DetectorInfo so the following four parameters are no
     // longer in the map:
@@ -1318,10 +1319,10 @@ public:
     // HYSPECA/Tank;double;rotx;0
     // HYSPECA/Tank;Quat;rot;[1,0,0,0]
     // HYSPECA/Tank;V3D;pos;[0,0,0]
-    TS_ASSERT_EQUALS(params->size(), 45);
-    std::cout << params->asString();
+    TS_ASSERT_EQUALS(params.size(), 45);
+    std::cout << params.asString();
 
-    TS_ASSERT_EQUALS(params->getString(inst.get(), "deltaE-mode"), "direct");
+    TS_ASSERT_EQUALS(params.getString(inst.get(), "deltaE-mode"), "direct");
   }
 
   void test_instrument_and_default_param_loaded_when_inst_not_in_nexus_file() {
@@ -1344,8 +1345,8 @@ public:
     TS_ASSERT_EQUALS(countMonitors(ws->detectorInfo()), 3);
 
     // check that CNCS_Parameters.xml has been loaded
-    auto params = inst->getParameterMap();
-    TS_ASSERT_EQUALS(params->getString(inst.get(), "deltaE-mode"), "direct");
+    auto const &params = ws->constInstrumentParameters();
+    TS_ASSERT_EQUALS(params.getString(inst.get(), "deltaE-mode"), "direct");
   }
 
   /** Test with a particular ARCS file that has 2 preprocessors,

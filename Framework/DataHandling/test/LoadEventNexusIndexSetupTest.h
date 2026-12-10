@@ -7,6 +7,7 @@
 #pragma once
 
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include <cxxtest/TestSuite.h>
 
 #include "MantidDataHandling/LoadEventNexusIndexSetup.h"
@@ -31,16 +32,14 @@ public:
   static void destroySuite(LoadEventNexusIndexSetupTest *suite) { delete suite; }
 
   LoadEventNexusIndexSetupTest() {
-    auto instrument = std::make_shared<Instrument>();
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
     // Create instrument with gap in detector ID range
     for (auto detID : {1, 2, 11, 12}) {
-      auto *det = new Detector("det-" + std::to_string(detID), detID, nullptr);
-      instrument->add(det);
-      instrument->markAsDetector(det);
+      builder.addDetector(root, "det-" + std::to_string(detID), detID, Kernel::V3D(), Kernel::Quat(), nullptr);
     }
-    auto *mon = new Detector("monitor", 666, nullptr);
-    instrument->add(mon);
-    instrument->markAsMonitor(mon);
+    builder.addDetector(root, "monitor", 666, Kernel::V3D(), Kernel::Quat(), nullptr, true);
+    Instrument_sptr const instrument = Instrument::fromBeamline(builder.build());
     m_ws = create<WorkspaceTester>(instrument, 1, HistogramData::BinEdges(2));
   }
 

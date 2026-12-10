@@ -41,7 +41,7 @@ std::vector<std::string> IETModel::validateRunData(IETRunData const &runData) {
       runData.getBackgroundData(), runData.getConversionData(), firstFileName, isRunFileValid);
   errors.insert(errors.end(), backgroundErrors.begin(), backgroundErrors.end());
 
-  errors.erase(std::remove(errors.begin(), errors.end(), ""), errors.end());
+  std::erase(errors, "");
 
   return errors;
 }
@@ -163,7 +163,7 @@ std::vector<std::string> IETModel::validatePlotData(IETPlotData const &plotParam
       plotParams.getBackgroundData(), plotParams.getConversionData(), firstFileName, isRunFileValid);
   errors.insert(errors.end(), backgroundErrors.begin(), backgroundErrors.end());
 
-  errors.erase(std::remove(errors.begin(), errors.end(), ""), errors.end());
+  std::erase(errors, "");
 
   return errors;
 }

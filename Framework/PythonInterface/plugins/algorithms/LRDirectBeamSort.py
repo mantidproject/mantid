@@ -8,6 +8,7 @@
 from mantid.api import mtd, AlgorithmFactory, FileAction, FileProperty, PythonAlgorithm
 from mantid.kernel import logger, Direction, IntArrayProperty, StringArrayProperty
 from mantid.simpleapi import CreateWorkspace, DeleteWorkspace, FitPeaks, LoadEventNexus, LRScalingFactors
+from mantid.utils.deprecator import deprecated_algorithm
 import functools
 import numpy as np
 from typing import List, Tuple
@@ -97,6 +98,7 @@ def sorter_function(r1, r2):
     return CompareTwoNXSDataForSFcalculator(r2, r1).result()
 
 
+@deprecated_algorithm(None, "2026-12-04")
 class LRDirectBeamSort(PythonAlgorithm):
     def category(self):
         return "Reflectometry\\SNS"

@@ -9,6 +9,7 @@
 #include <cxxtest/TestSuite.h>
 
 #include "MantidAlgorithms/SumOverlappingTubes.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 
 #include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/Axis.h"
@@ -57,8 +58,8 @@ MatrixWorkspace_sptr createTestScanningWS(size_t nTubes, size_t nPixelsPerTube, 
   // validator used in the algorithm.
   AnalysisDataService::Instance().add(name, testWS);
 
-  auto parameterMap = testWS->getInstrument()->getParameterMap();
-  parameterMap->addString(testWS->getInstrument()->getBaseComponent(), "detector_for_height_axis", "tube-1");
+  auto &compInfo = testWS->mutableComponentInfo();
+  compInfo.addString(compInfo.root(), "detector_for_height_axis", "tube-1");
 
   return testWS;
 }
@@ -87,9 +88,9 @@ public:
     // validator used in the algorithm.
     AnalysisDataService::Instance().add("testWS", testWS);
 
-    auto parameterMap = testWS->getInstrument()->getParameterMap();
-    parameterMap->addBool(testWS->getInstrument()->getBaseComponent(), "mirror_detector_angles", mirrorOutput);
-    parameterMap->addString(testWS->getInstrument()->getBaseComponent(), "detector_for_height_axis", "tube-1");
+    auto &compInfo = testWS->mutableComponentInfo();
+    compInfo.addBool(compInfo.root(), "mirror_detector_angles", mirrorOutput);
+    compInfo.addString(compInfo.root(), "detector_for_height_axis", "tube-1");
     return testWS;
   }
 
@@ -240,8 +241,8 @@ public:
   void test_non_existent_component() {
     auto testWS = createTestWS(N_TUBES, N_PIXELS_PER_TUBE);
 
-    auto parameterMap = testWS->getInstrument()->getParameterMap();
-    parameterMap->addString(testWS->getInstrument()->getBaseComponent(), "detector_for_height_axis", "not_a_component");
+    auto &compInfo = testWS->mutableComponentInfo();
+    compInfo.addString(compInfo.root(), "detector_for_height_axis", "not_a_component");
 
     SumOverlappingTubes alg;
     alg.initialize();

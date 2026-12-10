@@ -329,10 +329,9 @@ The processing table contains the following columns:
 |                     |           |                                                                                 |
 |                     |           | Example: ``0.7``                                                                |
 +---------------------+-----------+---------------------------------------------------------------------------------+
-| Adjusted Angle      | No        | Read-only adjusted angle in degrees from the input workspace's                  |
+| Adjusted Angle      | No        | Read-only adjusted angle in degrees from the reduced output workspace's         |
 |                     |           | ``reflectometry_adjusted_theta`` sample log. Visible only for POLREF.           |
 |                     |           | Refreshed after reduction; blank when the log or reduction output is absent.    |
-|                     |           | The input and output require non-empty ``run_number`` metadata.                 |
 +---------------------+-----------+---------------------------------------------------------------------------------+
 | 1st Trans Run(s)    | No        | Contains the transmission run(s) used to                                        |
 |                     |           | normalise the sample runs. To specify two                                       |
@@ -912,8 +911,10 @@ Typical usage of the tool is as follows:
 
   - When previewing a workspace group, detector and TOF region bounds are retained when changing group member.
     Masks drawn on the TOF plot are retained separately for each member.
-  - Select **Plot reduction preview for all group members** to compare the reduced reflectivity curves on the same
-    plot.
+  - If performing a sliced reduction, use **Slice** to determine which of the output slices should be plotted on the
+    reflectivity curve.
+  - Select **Plot reduction preview for all group members** to compare the reduced reflectivity curves and slices
+    on the same plot.
 
 - Click the **Apply** button to save the regions of interest into the batch settings.
 

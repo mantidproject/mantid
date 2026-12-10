@@ -18,7 +18,6 @@
 
 #include "MantidAPI/FrameworkManager.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidKernel/WarningSuppressions.h"
 
 #include <QFile>

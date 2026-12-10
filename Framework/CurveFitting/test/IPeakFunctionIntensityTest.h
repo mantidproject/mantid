@@ -94,7 +94,7 @@ private:
     std::vector<std::string> registeredFunctions = FunctionFactory::Instance().getFunctionNames<IPeakFunction>();
 
     for (auto &registeredFunction : registeredFunctions) {
-      if (blackList.count(registeredFunction) == 0) {
+      if (!blackList.contains(registeredFunction)) {
         IPeakFunction_sptr peakFunction =
             std::dynamic_pointer_cast<IPeakFunction>(FunctionFactory::Instance().createFunction(registeredFunction));
 

@@ -15,6 +15,8 @@ namespace Mantid::WorkflowAlgorithms {
 // Register the algorithm into the AlgorithmFactory
 DECLARE_ALGORITHM(EQSANSPatchSensitivity)
 
+EQSANSPatchSensitivity::EQSANSPatchSensitivity() { deprecatedDate("2026-12-07"); }
+
 using namespace Kernel;
 using namespace API;
 using namespace Geometry;

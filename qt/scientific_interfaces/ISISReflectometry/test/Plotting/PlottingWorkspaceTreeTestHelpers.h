@@ -33,7 +33,7 @@ public:
         m_hidden.insert(path);
       }
     }
-    bool isVisible(PlottingWorkspaceTreePath const &path) const override { return m_hidden.count(path) == 0; }
+    bool isVisible(PlottingWorkspaceTreePath const &path) const override { return !m_hidden.contains(path); }
     void clearSelection() override {
       auto previous = std::move(m_selected);
       m_selected.clear();
@@ -58,7 +58,7 @@ public:
       }
     }
     bool isSelected(PlottingWorkspaceTreePath const &path) const override {
-      return std::find(m_selected.cbegin(), m_selected.cend(), path) != m_selected.cend();
+      return std::ranges::contains(m_selected, path);
     }
     std::vector<PlottingWorkspaceTreePath> selectedItems() const override { return m_selected; }
 

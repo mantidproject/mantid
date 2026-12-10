@@ -871,21 +871,21 @@ class IniParameters(ConfigParser):
     def get_param(self, ftype: Callable[[str], T], section: str, option: str, default: T) -> T:
         try:
             value = ftype(self.get(section, option))
-        except (NoOptionError, NoSectionError):
+        except NoOptionError, NoSectionError:
             value = default
         return value
 
     def get_bool(self, section: str, option: str, default: bool) -> bool:
         try:
             value = self.getboolean(section, option)
-        except (NoOptionError, NoSectionError):
+        except NoOptionError, NoSectionError:
             value = default
         return value
 
     def get_section(self, tag: str) -> Dict[str, str]:
         try:
             options = dict(self.items(tag))
-        except (NoOptionError, NoSectionError):
+        except NoOptionError, NoSectionError:
             options = {}
         return options
 

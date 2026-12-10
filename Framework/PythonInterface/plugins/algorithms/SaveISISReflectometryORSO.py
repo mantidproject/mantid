@@ -989,7 +989,7 @@ class SaveISISReflectometryORSO(PythonAlgorithm):
                 for angle_dict in metadata_dict[MetaDictKeys.ANGLE_FILES]
             ]
             self._set_ref_roi_q_conversion_theta_from_angle_files(dataset)
-        except (KeyError, TypeError):
+        except KeyError, TypeError:
             # One of angle-files, or the two sub-keys wasn't found. Just move on.
             pass
         return dataset
@@ -999,7 +999,7 @@ class SaveISISReflectometryORSO(PythonAlgorithm):
             return
         try:
             dataset.q_conversion_theta = float(dataset.angle_files[0][1])
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             pass
 
     def _requires_ref_roi_angle_for_additional_columns(self, dataset: ReflectometryDatasetBase) -> bool:

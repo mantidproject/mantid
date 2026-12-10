@@ -16,6 +16,7 @@
 #include "MantidGeometry/Instrument/ComponentHelper.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/DateAndTime.h"
 #include "MantidKernel/ListValidator.h"
@@ -678,7 +679,7 @@ void LoadILLDiffraction::resolveScanType() {
  * @throws runtime_error, if the instrument is not supported
  */
 void LoadILLDiffraction::resolveInstrument() {
-  if (m_instNames.find(m_instName) == m_instNames.end()) {
+  if (!m_instNames.contains(m_instName)) {
     throw std::runtime_error("Instrument " + m_instName + " not supported.");
   } else {
     m_numberDetectorsActual = m_numberDetectorsRead;

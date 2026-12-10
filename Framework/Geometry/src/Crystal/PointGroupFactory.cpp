@@ -50,7 +50,7 @@ PointGroup_sptr PointGroupFactoryImpl::createPointGroupFromSpaceGroup(const Spac
 }
 
 bool PointGroupFactoryImpl::isSubscribed(const std::string &hmSymbol) const {
-  return m_generatorMap.find(hmSymbol) != m_generatorMap.end();
+  return m_generatorMap.contains(hmSymbol);
 }
 
 /// Returns the Hermann-Mauguin symbols of all registered point groups.
@@ -114,7 +114,7 @@ std::string PointGroupFactoryImpl::pointGroupSymbolFromSpaceGroupSymbol(const st
 
   std::string noSpaces = boost::algorithm::erase_all_copy(noCentering, " ");
 
-  if (noSpaces.substr(0, 1) == "1" && noSpaces.size() > 2 && noSpaces.substr(noSpaces.size() - 1, 1) == "1") {
+  if (noSpaces.starts_with("1") && noSpaces.size() > 2 && noSpaces.ends_with("1")) {
     noSpaces = noSpaces.substr(1, noSpaces.size() - 2);
   }
 

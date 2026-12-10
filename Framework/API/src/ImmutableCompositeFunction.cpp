@@ -107,7 +107,7 @@ std::string ImmutableCompositeFunction::parameterName(size_t i) const {
  */
 void ImmutableCompositeFunction::setAlias(const std::string &parName, const std::string &alias) {
   // make sure the alias is unique
-  if (m_aliases.count(alias) > 0) {
+  if (m_aliases.contains(alias)) {
     throw Kernel::Exception::ExistsError("ImmutableCompositeFunction", alias);
   }
   m_aliases[alias] = CompositeFunction::parameterIndex(parName);

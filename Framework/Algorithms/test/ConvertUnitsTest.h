@@ -7,6 +7,8 @@
 #pragma once
 
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include <cxxtest/TestSuite.h>
 
 #include "MantidAPI/AlgorithmManager.h"
@@ -502,26 +504,17 @@ public:
     MatrixWorkspace_sptr ws = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 2663, 5, 7.5);
     ws->getAxis(0)->unit() = UnitFactory::Instance().create(TestUnits::TOF);
 
-    Instrument_sptr testInst(new Instrument);
     // Make it look like MARI (though not bin boundaries are different to the
     // real MARI file used before)
     // Define a source and sample position
-    // Define a source component
-    ObjComponent *source = new ObjComponent("moderator", IObject_sptr(), testInst.get());
-    source->setPos(V3D(0, 0.0, -11.739));
-    testInst->add(source);
-    testInst->markAsSource(source);
-    // Define a sample position
-    Component *sample = new Component("samplePos", testInst.get());
-    testInst->setPos(0.0, 0.0, 0.0);
-    testInst->add(sample);
-    testInst->markAsSamplePos(sample);
-    Detector *physicalPixel = new Detector("pixel", 1, testInst.get());
-    physicalPixel->setPos(-0.34732, -3.28797, -2.29022);
-    testInst->add(physicalPixel);
-    testInst->markAsDetector(physicalPixel);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    builder.setSource(builder.addObjComponent(root, "moderator", V3D(0, 0.0, -11.739), Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "samplePos"));
+    builder.addDetector(root, "pixel", 1, V3D(-0.34732, -3.28797, -2.29022), Quat(), nullptr);
+    Instrument_sptr const testInst = Instrument::fromBeamline(builder.build());
     ws->setInstrument(testInst);
-    ws->getSpectrum(0).addDetectorID(physicalPixel->getID());
+    ws->getSpectrum(0).addDetectorID(1);
 
     ConvertUnits conv;
     conv.initialize();
@@ -591,26 +584,17 @@ public:
     MatrixWorkspace_sptr ws = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 2663, 5, 7.5);
     ws->getAxis(0)->unit() = UnitFactory::Instance().create(TestUnits::TOF);
 
-    Instrument_sptr testInst(new Instrument);
     // Make it look like MARI (though not bin boundaries are different to the
     // real MARI file used before)
     // Define a source and sample position
-    // Define a source component
-    ObjComponent *source = new ObjComponent("moderator", IObject_sptr(), testInst.get());
-    source->setPos(V3D(0, 0.0, -11.739));
-    testInst->add(source);
-    testInst->markAsSource(source);
-    // Define a sample position
-    Component *sample = new Component("samplePos", testInst.get());
-    testInst->setPos(0.0, 0.0, 0.0);
-    testInst->add(sample);
-    testInst->markAsSamplePos(sample);
-    Detector *dummyPixel = new Detector("pixel", 1, testInst.get());
-    dummyPixel->setPos(0.0, 0.0, 0.0);
-    testInst->add(dummyPixel);
-    testInst->markAsDetector(dummyPixel);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    builder.setSource(builder.addObjComponent(root, "moderator", V3D(0, 0.0, -11.739), Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "samplePos"));
+    builder.addDetector(root, "pixel", 1, V3D(0.0, 0.0, 0.0), Quat(), nullptr);
+    Instrument_sptr const testInst = Instrument::fromBeamline(builder.build());
     ws->setInstrument(testInst);
-    ws->getSpectrum(0).addDetectorID(dummyPixel->getID());
+    ws->getSpectrum(0).addDetectorID(1);
 
     ConvertUnits conv;
     conv.initialize();
@@ -716,8 +700,7 @@ public:
     // d spacing so give it a more helpful difc value
     auto instrument = ws->getInstrument();
     auto det = instrument->getDetector(100);
-    auto &paramMap = ws->instrumentParameters();
-    paramMap.addDouble(det->getComponentID(), "DIFC", 1000);
+    ws->mutableComponentInfo().addDouble(det->index(), "DIFC", 1000);
 
     if (sortType == TOF_SORT) {
       // Only threadsafe if all the event lists are sorted

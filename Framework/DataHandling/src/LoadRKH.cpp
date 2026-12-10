@@ -273,7 +273,7 @@ const API::MatrixWorkspace_sptr LoadRKH::read1D() {
   // What are we reading?
   std::string firstColVal = getProperty("FirstColumnValue");
   bool colIsUnit(true);
-  if (m_RKHKeys.find(firstColVal) != m_RKHKeys.end()) {
+  if (m_RKHKeys.contains(firstColVal)) {
     colIsUnit = false;
     readStart = 1;
     readEnd = totalPoints;

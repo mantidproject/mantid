@@ -124,7 +124,7 @@ void LoadTOFRawNexus::countPixels(const std::string &nexusfilename, const std::s
   for (it = entries.begin(); it != entries.end(); ++it) {
     std::string entryName = it->first;
     if (entryName.size() > 4) {
-      if (entryName.substr(0, 4) == "bank") {
+      if (entryName.starts_with("bank")) {
         // OK, this is some bank data
         file.openGroup(entryName, it->second);
 
@@ -189,12 +189,12 @@ void LoadTOFRawNexus::countPixels(const std::string &nexusfilename, const std::s
   for (it = entries.begin(); it != entries.end(); ++it) {
     std::string entryName = it->first;
     if (entryName.size() > 4) {
-      if (entryName.substr(0, 4) == "bank") {
+      if (entryName.starts_with("bank")) {
         // OK, this is some bank data
         file.openGroup(entryName, it->second);
         const auto bankEntries = file.getEntries();
 
-        if (bankEntries.find("pixel_id") != bankEntries.end()) {
+        if (bankEntries.contains("pixel_id")) {
           bankNames.emplace_back(entryName);
 
           // Count how many pixels in the bank
@@ -224,7 +224,7 @@ void LoadTOFRawNexus::countPixels(const std::string &nexusfilename, const std::s
           }
         }
 
-        if (bankEntries.find(m_axisField) != bankEntries.end()) {
+        if (bankEntries.contains(m_axisField)) {
           // Get the size of the X vector
           file.openData(m_axisField);
           Nexus::DimVector const dims = file.getInfo().dims;
@@ -324,7 +324,7 @@ void LoadTOFRawNexus::loadBank(const std::string &nexusfilename, const std::stri
 
     size_t bankNum = 0;
     if (bankName.size() > 4) {
-      if (bankName.substr(0, 4) == "bank") {
+      if (bankName.starts_with("bank")) {
         bankNum = boost::lexical_cast<size_t>(bankName.substr(4));
         bankNum--;
       } else {
@@ -350,8 +350,7 @@ void LoadTOFRawNexus::loadBank(const std::string &nexusfilename, const std::stri
   if (m_spec_max != Mantid::EMPTY_INT()) {
     uint32_t ifirst = pixel_id[0];
     range_check out_range(m_spec_min, m_spec_max, id_to_wi);
-    auto newEnd = std::remove_if(pixel_id.begin(), pixel_id.end(), out_range);
-    pixel_id.erase(newEnd, pixel_id.end());
+    std::erase_if(pixel_id, out_range);
     // check if beginning or end of array was erased
     if (ifirst != pixel_id[0])
       iPart = m_numPixels - pixel_id.size();
@@ -440,10 +439,10 @@ std::string LoadTOFRawNexus::getEntryName(const std::string &filename) {
 
   // name "entry" is normal, but "entry-state0" is the name of the real state
   // for live nexus files.
-  if (entries.find(entry_name) == entries.end())
+  if (!entries.contains(entry_name))
     entry_name = "entry-state0";
   // If that doesn't exist, just take the first entry.
-  if (entries.find(entry_name) == entries.end())
+  if (!entries.contains(entry_name))
     entry_name = entries.begin()->first;
   //  // Tell the user
   //  if (entries.size() > 1)

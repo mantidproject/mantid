@@ -28,7 +28,7 @@ using namespace Mantid::Geometry;
 namespace {
 Mantid::Kernel::Logger g_log("CreateGroupingWorkspace");
 
-void removeSpacesFromString(std::string &str) { str.erase(std::remove_if(str.begin(), str.end(), isspace), str.end()); }
+void removeSpacesFromString(std::string &str) { std::erase_if(str, isspace); }
 
 /** Adds the elements of the second vector onto the end of the first vector.
  *
@@ -50,9 +50,7 @@ void extendVectorBy(std::vector<std::string> &vec, const std::vector<std::string
 std::vector<std::string> splitStringBy(const std::string &str, const std::string &delimiter) {
   std::vector<std::string> subStrings;
   boost::split(subStrings, str, boost::is_any_of(delimiter));
-  subStrings.erase(std::remove_if(subStrings.begin(), subStrings.end(),
-                                  [](const std::string &subString) { return subString.empty(); }),
-                   subStrings.cend());
+  std::erase_if(subStrings, [](const std::string &subString) { return subString.empty(); });
   return subStrings;
 }
 

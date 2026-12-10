@@ -1,0 +1,8 @@
+- The following algorithms have been deprecated and have no direct replacement:
+
+  - ``BASISCrystalDiffraction``
+  - ``LiquidsReflectometryReduction``
+  - ``LRAutoReduction``
+  - ``LRDirectBeamSort``
+  - ``LRPrimaryFraction``
+  - ``LRReductionWithReference``

@@ -105,9 +105,7 @@ int LookupTableValidator::countWildcards(LookupTableRows const &lookupTable) con
 }
 
 void LookupTableValidator::sortInPlaceByThetaThenTitleMatcher(LookupTableRows &lookupTable) const {
-  lookupTable.erase(
-      std::remove_if(lookupTable.begin(), lookupTable.end(), [](auto const &row) { return row.isWildcard(); }),
-      lookupTable.end());
+  std::erase_if(lookupTable, [](auto const &row) { return row.isWildcard(); });
 
   auto lookupRowLessThan = [](LookupRow const &lhs, LookupRow const &rhs) -> bool {
     // This method should never be called with wildcard rows

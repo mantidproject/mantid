@@ -22,7 +22,7 @@ try:
     from mantid.kernel import version_str
 
     mantid_version = version_str()
-except (ImportError, ImportWarning):
+except ImportError, ImportWarning:
     mantid_version = None
 
 

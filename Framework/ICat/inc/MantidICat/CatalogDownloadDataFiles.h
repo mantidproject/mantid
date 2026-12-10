@@ -62,6 +62,9 @@ public:
    */
   std::string testDownload(const std::string &URL, const std::string &fileName);
 
+  /// Check that the FileIds and FileNames properties have the same length
+  std::map<std::string, std::string> validateInputs() override;
+
 private:
   /// Overwrites Algorithm method.
   void init() override;

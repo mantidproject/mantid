@@ -32,7 +32,7 @@ void addToInstrument(const MatrixWorkspace_sptr &testWS, const bool &add_deltaE_
   const double evalue(2.082); // energy corresponding to the first order Bragg
                               // peak in the analyzers
   if (add_deltaE_mode) {
-    testWS->instrumentParameters().addString(testWS->getInstrument()->getComponentID(), "deltaE-mode", "indirect");
+    testWS->mutableComponentInfo().addString(testWS->componentInfo().root(), "deltaE-mode", "indirect");
     auto &componentInfo = testWS->mutableComponentInfo();
     const auto &spectrumInfo = testWS->spectrumInfo();
     for (size_t ihist = 0; ihist < testWS->getNumberHistograms(); ++ihist) {
@@ -40,10 +40,8 @@ void addToInstrument(const MatrixWorkspace_sptr &testWS, const bool &add_deltaE_
     }
   }
   if (add_t0_formula) {
-    testWS->instrumentParameters().addDouble(testWS->getInstrument()->getComponentID(), "Moderator.TimeZero.gradient",
-                                             11.0);
-    testWS->instrumentParameters().addDouble(testWS->getInstrument()->getComponentID(), "Moderator.TimeZero.intercept",
-                                             -5.0);
+    testWS->mutableComponentInfo().addDouble(testWS->componentInfo().root(), "Moderator.TimeZero.gradient", 11.0);
+    testWS->mutableComponentInfo().addDouble(testWS->componentInfo().root(), "Moderator.TimeZero.intercept", -5.0);
   }
 }
 } // namespace

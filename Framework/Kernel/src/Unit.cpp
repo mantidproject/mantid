@@ -23,7 +23,7 @@ namespace {
 // static logger object
 Logger g_log("Unit");
 
-bool ParamPresent(const UnitParametersMap &params, UnitParams param) { return params.find(param) != params.end(); }
+bool ParamPresent(const UnitParametersMap &params, UnitParams param) { return params.contains(param); }
 
 bool ParamPresentAndSet(const UnitParametersMap *params, UnitParams param, double &var) {
   auto it = params->find(param);

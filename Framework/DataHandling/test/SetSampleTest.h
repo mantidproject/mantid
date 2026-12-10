@@ -15,6 +15,7 @@
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument/SampleEnvironment.h"
@@ -193,8 +194,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -224,8 +225,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -260,8 +261,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -369,8 +370,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
     inputWS->mutableRun().mutableGoniometer().setR(ninetyAboutZ());
 
@@ -412,8 +413,8 @@ public:
     using StringProperty = Mantid::Kernel::PropertyWithValue<std::string>;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
     // The mesh is only at risk of being rotated in place when there is a rotation to apply.
     inputWS->mutableRun().mutableGoniometer().setR(ninetyAboutZ());
@@ -1016,7 +1017,7 @@ public:
     auto alg = createAlgorithm(std::make_shared<TableWorkspace>(0));
 
     auto helpMessages = alg->validateInputs();
-    TS_ASSERT(helpMessages.find("InputWorkspace") != helpMessages.cend());
+    TS_ASSERT(helpMessages.contains("InputWorkspace"));
   }
 
   void test_Environment_Args_Without_Name_Invalid() {
@@ -1036,8 +1037,8 @@ public:
     using Mantid::Kernel::PropertyManager;
     using StringProperty = Mantid::Kernel::PropertyWithValue<std::string>;
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     auto alg = createAlgorithm(inputWS);
@@ -1128,8 +1129,8 @@ public:
     using StringProperty = Mantid::Kernel::PropertyWithValue<std::string>;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -1151,8 +1152,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -1172,8 +1173,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     auto alg = createAlgorithm(inputWS);
@@ -1198,29 +1199,34 @@ private:
 
   bool validateErrorProduced(Mantid::API::IAlgorithm &alg, const std::string &name) {
     const auto errors = alg.validateInputs();
-    if (errors.find(name) != errors.end())
+    if (errors.contains(name))
       return true;
     else
       return false;
+  }
+
+  /// An empty instrument in the given reference frame
+  static Mantid::Geometry::Instrument_sptr
+  instrumentWithFrame(std::shared_ptr<const Mantid::Geometry::ReferenceFrame> const &frame) {
+    Mantid::Geometry::BeamlineBuilder builder;
+    builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
+    builder.setReferenceFrame(frame);
+    return Mantid::Geometry::Instrument::fromBeamline(builder.build());
   }
 
   void setTestReferenceFrame(const Mantid::API::MatrixWorkspace_sptr &workspace) {
     using Mantid::Geometry::Instrument;
     using Mantid::Geometry::ReferenceFrame;
     // Use Z=up,Y=across,X=beam so we test it listens to the reference frame
-    auto inst = std::make_shared<Instrument>();
-    inst->setReferenceFrame(
-        std::make_shared<ReferenceFrame>(Mantid::Geometry::Z, Mantid::Geometry::X, Mantid::Geometry::Right, ""));
-    workspace->setInstrument(inst);
+    workspace->setInstrument(instrumentWithFrame(
+        std::make_shared<ReferenceFrame>(Mantid::Geometry::Z, Mantid::Geometry::X, Mantid::Geometry::Right, "")));
   }
 
   void setStandardReferenceFrame(const Mantid::API::MatrixWorkspace_sptr &workspace) {
     using Mantid::Geometry::Instrument;
     using Mantid::Geometry::ReferenceFrame;
-    auto inst = std::make_shared<Instrument>();
-    inst->setReferenceFrame(
-        std::make_shared<ReferenceFrame>(Mantid::Geometry::Y, Mantid::Geometry::Z, Mantid::Geometry::Right, ""));
-    workspace->setInstrument(inst);
+    workspace->setInstrument(instrumentWithFrame(
+        std::make_shared<ReferenceFrame>(Mantid::Geometry::Y, Mantid::Geometry::Z, Mantid::Geometry::Right, "")));
   }
 
   Mantid::Kernel::PropertyManager_sptr createMaterialProps(const double volume = 0.) {

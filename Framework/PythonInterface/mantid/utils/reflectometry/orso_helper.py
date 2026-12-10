@@ -32,7 +32,7 @@ class MantidORSOSaver:
     def filename(self) -> str:
         return self._filename
 
-    def add_dataset(self, dataset: "MantidORSODataset") -> None:
+    def add_dataset(self, dataset: MantidORSODataset) -> None:
         self._datasets.append(dataset.dataset)
 
     def save_orso_ascii(self) -> None:
@@ -59,7 +59,7 @@ class MantidORSODataset:
     def __init__(
         self,
         dataset_name: str,
-        data_columns: "MantidORSODataColumns",
+        data_columns: MantidORSODataColumns,
         ws,
         reduction_timestamp: datetime,
         creator_name: str,

@@ -48,7 +48,7 @@ bool LoadGeometry::isNexus(const std::map<std::string, std::set<std::string>> &a
     std::set<std::string> det_entries = allEntries.at(Mantid::NexusGeometry::NX_DETECTOR);
     for (auto it = det_entries.begin(); it != det_entries.end(); ++it) {
       std::string id_name = *it + "/" + Mantid::NexusGeometry::DETECTOR_IDS;
-      if (data_entries.find(id_name) == data_entries.end()) {
+      if (!data_entries.contains(id_name)) {
         return false;
       }
     }
@@ -57,7 +57,7 @@ bool LoadGeometry::isNexus(const std::map<std::string, std::set<std::string>> &a
     std::set<std::string> mon_entries = allEntries.at(Mantid::NexusGeometry::NX_MONITOR);
     for (auto it = mon_entries.begin(); it != mon_entries.end(); ++it) {
       std::string id_name = *it + "/" + Mantid::NexusGeometry::DETECTOR_ID;
-      if (data_entries.find(id_name) == data_entries.end()) {
+      if (!data_entries.contains(id_name)) {
         return false;
       }
     }

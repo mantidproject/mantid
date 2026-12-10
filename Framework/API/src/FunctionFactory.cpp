@@ -142,7 +142,7 @@ IFunction_sptr FunctionFactoryImpl::createSimple(const Expression &expr,
       IFunction::Attribute att = fun->getAttribute(parName);
       att.fromString(parValue);
       fun->setAttribute(parName, att);
-    } else if (parName.size() >= 10 && parName.substr(0, 10) == "constraint") {
+    } else if (parName.starts_with("constraint")) {
       // or it can be a list of constraints
       addConstraints(fun, (*term)[1].bracketsRemoved());
     } else if (parName == "ties") {
@@ -240,7 +240,7 @@ FunctionFactoryImpl::createComposite(const Expression &expr,
         continue;
     } else {
       std::string parName = currentTerm[0].name();
-      if (parName.size() >= 10 && parName.substr(0, 10) == "constraint") {
+      if (parName.starts_with("constraint")) {
         addConstraints(cfun, currentTerm[1].bracketsRemoved());
         continue;
       } else if (parName == "ties") {
@@ -382,7 +382,7 @@ std::vector<std::string> FunctionFactoryImpl::getFunctionNamesGUI() const {
   Kernel::StringTokenizer tokenizer(excludes, ";", Kernel::StringTokenizer::TOK_TRIM);
   std::set<std::string> excludeList(tokenizer.begin(), tokenizer.end());
   std::copy_if(allNames.cbegin(), allNames.cend(), std::back_inserter(names),
-               [&excludeList](const auto &name) { return excludeList.count(name) == 0; });
+               [&excludeList](const auto &name) { return !excludeList.contains(name); });
   return names;
 }
 
