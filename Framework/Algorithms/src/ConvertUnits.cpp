@@ -9,7 +9,6 @@
 #include "MantidAPI/Axis.h"
 #include "MantidAPI/Run.h"
 #include "MantidAPI/SpectrumInfo.h"
-#include "MantidAPI/SpectrumUnitConversion.h"
 #include "MantidAPI/WorkspaceUnitValidator.h"
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidDataObjects/Workspace2D.h"
@@ -387,24 +386,24 @@ MatrixWorkspace_sptr ConvertUnits::convertViaTOF(Kernel::Unit_const_sptr fromUni
   std::vector<std::string> parameters = inputWS->getInstrument()->getStringParameter("show-signed-theta");
   bool signedTheta = (!parameters.empty()) && find(parameters.begin(), parameters.end(), "Always") != parameters.end();
 
-  /// @todo Don't yet consider hold-off (delta)
-  UnitParametersMap initialParams = {{UnitParams::delta, 0.0}};
-  if (efixedProp != EMPTY_DBL()) {
-    initialParams[UnitParams::efixed] = efixedProp;
-  }
+  auto checkFromUnit = std::unique_ptr<Unit>(fromUnit->clone());
+  auto checkOutputUnit = std::unique_ptr<Unit>(outputUnit->clone());
 
   // Perform Sanity Validation before creating workspace
-  const UnitConversionSetup checkSetup{spectrumInfo, *fromUnit, *outputUnit, emode, signedTheta, initialParams};
-  SpectrumUnitConversion checkConversion(checkSetup);
+  const double checkdelta = 0.0;
+  UnitParametersMap upmap = {{UnitParams::delta, checkdelta}};
+  if (efixedProp != EMPTY_DBL()) {
+    upmap[UnitParams::efixed] = efixedProp;
+  }
   size_t checkIndex = 0;
-  checkConversion.readDetectorValues(checkIndex);
+  spectrumInfo.getDetectorValues(*fromUnit, *outputUnit, emode, signedTheta, checkIndex, upmap);
   // copy the X values for the check
   auto checkXValues = inputWS->x(checkIndex);
   try {
     // Convert the input unit to time-of-flight
-    checkConversion.from->toTOF(checkXValues.begin(), checkXValues.end(), l1, emode, checkConversion.params);
+    checkFromUnit->toTOF(checkXValues.begin(), checkXValues.end(), l1, emode, upmap);
     // Convert from time-of-flight to the desired unit
-    checkConversion.to->fromTOF(checkXValues.begin(), checkXValues.end(), l1, emode, checkConversion.params);
+    checkOutputUnit->fromTOF(checkXValues.begin(), checkXValues.end(), l1, emode, upmap);
   } catch (std::runtime_error &) { // if it's a detector specific problem then ignore
   }
 
@@ -414,23 +413,34 @@ MatrixWorkspace_sptr ConvertUnits::convertViaTOF(Kernel::Unit_const_sptr fromUni
   assert(static_cast<bool>(eventWS) == m_inputEvents); // Sanity check
 
   auto &outSpectrumInfo = outputWS->mutableSpectrumInfo();
-  const UnitConversionSetup conversionSetup{outSpectrumInfo, *fromUnit, *outputUnit, emode, signedTheta, initialParams};
   // Loop over the histograms (detector spectra)
   PARALLEL_FOR_IF(Kernel::threadSafe(*outputWS))
   for (int64_t i = 0; i < numberOfSpectra_i; ++i) {
     PARALLEL_START_INTERRUPT_REGION
+    double efixed = efixedProp;
+
+    // Now get the detector object for this histogram
+    /// @todo Don't yet consider hold-off (delta)
+    const double delta = 0.0;
+
+    auto localFromUnit = std::unique_ptr<Unit>(fromUnit->clone());
+    auto localOutputUnit = std::unique_ptr<Unit>(outputUnit->clone());
+
     // TODO toTOF and fromTOF need to be reimplemented outside of kernel
-    SpectrumUnitConversion conversion(conversionSetup);
-    conversion.readDetectorValues(static_cast<std::size_t>(i));
+    UnitParametersMap pmap = {{UnitParams::delta, delta}};
+    if (efixedProp != EMPTY_DBL()) {
+      pmap[UnitParams::efixed] = efixed;
+    }
+    outSpectrumInfo.getDetectorValues(*fromUnit, *outputUnit, emode, signedTheta, i, pmap);
     try {
       auto &xValues = outputWS->mutableX(i);
-      conversion.from->toTOF(xValues.begin(), xValues.end(), l1, emode, conversion.params);
+      localFromUnit->toTOF(xValues.begin(), xValues.end(), l1, emode, pmap);
       // Convert from time-of-flight to the desired unit
-      conversion.to->fromTOF(xValues.begin(), xValues.end(), l1, emode, conversion.params);
+      localOutputUnit->fromTOF(xValues.begin(), xValues.end(), l1, emode, pmap);
 
       // EventWorkspace part, modifying the EventLists.
       if (m_inputEvents) {
-        eventWS->getSpectrum(i).convertUnitsViaTof(conversion.from.get(), conversion.to.get());
+        eventWS->getSpectrum(i).convertUnitsViaTof(localFromUnit.get(), localOutputUnit.get());
       }
     } catch (std::runtime_error &) {
       // Get to here if exception thrown in unit conversion eg when calculating

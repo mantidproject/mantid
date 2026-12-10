@@ -25,6 +25,8 @@
 #include "MantidKernel/Unit.h"
 #include "MantidKernel/UnitConversion.h"
 
+#include <numbers>
+
 using namespace Mantid::API;
 using namespace Mantid::Kernel;
 using namespace Mantid::Algorithms;
@@ -935,6 +937,32 @@ public:
 
     TS_ASSERT_EQUALS(output->x(0)[0], 5.0);
     TS_ASSERT_EQUALS(output->x(0)[1], 10.0);
+  }
+
+  void testRangeUnitLowerLimitOnlyWithQuickConversion() {
+    // Higher energies are at shorter wavelengths, so a lower energy limit is an upper wavelength limit
+    const auto output =
+        integrate(createWavelengthWorkspaceWithoutInstrument(), "Energy", 5.0, Mantid::EMPTY_DBL(), true);
+
+    const double expectedUpper =
+        UnitConversion::run("Energy", "Wavelength", 5.0, 0.0, 0.0, 0.0, DeltaEMode::Elastic, 0.0);
+    TS_ASSERT_EQUALS(output->x(0)[0], 0.0);
+    TS_ASSERT_DELTA(output->x(0)[1], expectedUpper, 1e-6);
+  }
+
+  void testRangeUnitWithRangeListAndQuickConversion() {
+    const MatrixWorkspace_sptr input = WorkspaceCreationHelper::create2DWorkspaceBinned(3, 10);
+    input->getAxis(0)->setUnit("dSpacing");
+    const std::vector<double> lowerLimits{1.0, 1.5, 2.0};
+
+    const auto output =
+        integrate(input, "MomentumTransfer", Mantid::EMPTY_DBL(), Mantid::EMPTY_DBL(), true, lowerLimits);
+
+    // A lower limit in Q is an upper limit in d-spacing, d = 2 pi / Q
+    for (size_t i = 0; i < output->getNumberHistograms(); ++i) {
+      TS_ASSERT_EQUALS(output->x(i)[0], 0.0);
+      TS_ASSERT_DELTA(output->x(i)[1], 2.0 * std::numbers::pi / lowerLimits[i], 1e-6);
+    }
   }
 
   void testLimitWithoutEquivalentInXUnitIsAnIssue() {

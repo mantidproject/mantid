@@ -10,7 +10,6 @@
 #include "MantidAlgorithms/Integration.h"
 #include "MantidAPI/NumericAxis.h"
 #include "MantidAPI/SpectrumInfo.h"
-#include "MantidAPI/SpectrumUnitConversion.h"
 #include "MantidAPI/TextAxis.h"
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidDataObjects/RebinnedOutput.h"
@@ -21,6 +20,7 @@
 #include "MantidHistogramData/Histogram.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/BoundedValidator.h"
+#include "MantidKernel/DeltaEMode.h"
 #include "MantidKernel/ListValidator.h"
 #include "MantidKernel/Unit.h"
 #include "MantidKernel/UnitConversion.h"
@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <numeric>
@@ -87,14 +88,23 @@ class LimitConverter {
 public:
   LimitConverter(const MatrixWorkspace &workspace, const std::string &rangeUnit)
       : m_rangeUnit(UnitFactory::Instance().create(rangeUnit)), m_xUnit(workspace.getAxis(0)->unit()),
-        m_isQuick(canConvertQuickly(*m_rangeUnit, *m_xUnit) && canConvertQuickly(*m_xUnit, *m_rangeUnit)),
-        m_l1(m_isQuick ? 0.0 : workspace.spectrumInfo().l1()),
-        m_setup{workspace.spectrumInfo(),
-                *m_rangeUnit,
-                *m_xUnit,
-                m_isQuick ? DeltaEMode::Elastic : workspace.getEMode(),
-                false,
-                {}} {}
+        // Quick conversions are registered in both directions, so checking one direction is enough
+        m_isQuick(m_rangeUnit->quickConversion(*m_xUnit, m_factor, m_power)), m_spectrumInfo(workspace.spectrumInfo()),
+        m_emode(m_isQuick ? DeltaEMode::Elastic : workspace.getEMode()), m_l1(m_isQuick ? 0.0 : m_spectrumInfo.l1()) {}
+
+  /// True if the conversion needs no detector values, so the converted limits are the same for every spectrum
+  bool isSameForEverySpectrum() const { return m_isQuick; }
+
+  /**
+   * Converts limits that are the same for every spectrum, see isSameForEverySpectrum
+   * @param lower :: The lower limit in RangeUnit, or NO_LOWER_LIMIT
+   * @param upper :: The upper limit in RangeUnit, or EMPTY_DBL()
+   * @return The limits in the X unit
+   * @throw std::runtime_error if the limits cannot be converted
+   */
+  std::pair<double, double> convertForEverySpectrum(const double lower, const double upper) const {
+    return checked("", [&] { return convertQuickly(lower, upper); });
+  }
 
   /**
    * @param index :: The workspace index of the spectrum
@@ -106,62 +116,100 @@ public:
    */
   std::pair<double, double> convert(const std::size_t index, const HistogramX &x, const double lower,
                                     const double upper) const {
-    const bool hasLower = lower != NO_LOWER_LIMIT;
-    const bool hasUpper = upper != EMPTY_DBL();
-    std::pair<double, double> limits{NO_LOWER_LIMIT, EMPTY_DBL()};
-    SpectrumUnitConversion conversion(m_setup);
-    try {
-      if (!m_isQuick) {
-        if (!m_setup.spectrumInfo.hasDetectors(index))
-          throw std::runtime_error("the spectrum has no detectors");
-        conversion.readDetectorValues(index);
-      }
-      const auto toX = [&](const double value) {
-        return UnitConversion::run(*conversion.from, *conversion.to, value, m_l1, m_setup.emode, conversion.params);
-      };
-      const auto toRangeUnit = [&](const double value) {
-        return UnitConversion::run(*conversion.to, *conversion.from, value, m_l1, m_setup.emode, conversion.params);
-      };
-
-      if (hasLower && hasUpper) {
-        const double convertedLower = toX(lower);
-        const double convertedUpper = toX(upper);
-        // Some spectra convert every value to the same result instead of failing, e.g. a monitor has no d-spacing
-        if (lower < upper && convertedLower == convertedUpper)
-          throw std::runtime_error("the spectrum does not support this conversion, as both limits convert to " +
-                                   std::to_string(convertedLower));
-        // The units may run in opposite directions, e.g. energy falls as time-of-flight rises
-        limits = std::minmax({convertedLower, convertedUpper});
-      } else if (hasLower || hasUpper) {
-        const double first = toRangeUnit(x.front());
-        const double last = toRangeUnit(x.back());
-        if (std::isnan(first) || std::isnan(last))
-          throw std::runtime_error("the X values cannot be converted to " + m_rangeUnit->unitID());
-        const bool reversed = first > last;
-        const double limit = toX(hasLower ? lower : upper);
-        if (hasLower != reversed)
-          limits.first = limit;
-        else
-          limits.second = limit;
-      }
-    } catch (const std::exception &error) {
-      throw std::runtime_error("Unable to convert the integration limits from " + m_rangeUnit->unitID() + " to " +
-                               m_xUnit->unitID() + " for workspace index " + std::to_string(index) + ": " +
-                               error.what());
-    }
-
-    if (std::isnan(limits.first) || std::isnan(limits.second))
-      throw std::runtime_error("The integration limits for workspace index " + std::to_string(index) +
-                               " are not valid values of " + m_rangeUnit->unitID() + ".");
-    return limits;
+    return checked(" for workspace index " + std::to_string(index), [&] {
+      return m_isQuick ? convertQuickly(lower, upper) : convertWithDetectorValues(index, x, lower, upper);
+    });
   }
 
 private:
+  /**
+   * @param where :: Describes the limits in error messages, e.g. the workspace index
+   * @param convertLimits :: Returns the converted limits
+   * @throw std::runtime_error if the limits cannot be converted or are not valid
+   */
+  template <typename ConvertLimits>
+  std::pair<double, double> checked(const std::string &where, const ConvertLimits &convertLimits) const {
+    std::pair<double, double> limits;
+    try {
+      limits = convertLimits();
+    } catch (const std::exception &error) {
+      throw std::runtime_error("Unable to convert the integration limits from " + m_rangeUnit->unitID() + " to " +
+                               m_xUnit->unitID() + where + ": " + error.what());
+    }
+    if (std::isnan(limits.first) || std::isnan(limits.second))
+      throw std::runtime_error("The integration limits" + where + " are not valid values of " + m_rangeUnit->unitID() +
+                               ".");
+    return limits;
+  }
+
+  std::pair<double, double> convertQuickly(const double lower, const double upper) const {
+    const auto toX = [this](const double value) { return m_factor * std::pow(value, m_power); };
+    // A negative power reverses the order, e.g. energy falls as wavelength rises
+    return toXLimits(lower, upper, toX, [this] { return m_power < 0.0; });
+  }
+
+  std::pair<double, double> convertWithDetectorValues(const std::size_t index, const HistogramX &x, const double lower,
+                                                      const double upper) const {
+    if (!m_spectrumInfo.hasDetectors(index))
+      throw std::runtime_error("the spectrum has no detectors");
+    UnitParametersMap params;
+    m_spectrumInfo.getDetectorValues(*m_rangeUnit, *m_xUnit, m_emode, false, static_cast<int64_t>(index), params);
+    // Converting changes the state of a unit, so each spectrum has its own copies
+    const std::unique_ptr<Unit> rangeUnit(m_rangeUnit->clone());
+    const std::unique_ptr<Unit> xUnit(m_xUnit->clone());
+    const auto toX = [&](const double value) {
+      return UnitConversion::run(*rangeUnit, *xUnit, value, m_l1, m_emode, params);
+    };
+    const auto isReversed = [&] {
+      const double first = UnitConversion::run(*xUnit, *rangeUnit, x.front(), m_l1, m_emode, params);
+      const double last = UnitConversion::run(*xUnit, *rangeUnit, x.back(), m_l1, m_emode, params);
+      if (std::isnan(first) || std::isnan(last))
+        throw std::runtime_error("the X values cannot be converted to " + m_rangeUnit->unitID());
+      return first > last;
+    };
+    return toXLimits(lower, upper, toX, isReversed);
+  }
+
+  /**
+   * @param toX :: Converts a value in RangeUnit to the X unit
+   * @param isReversed :: Returns true if X falls as RangeUnit rises, only called if there is a single limit
+   * @return The lower limit, or NO_LOWER_LIMIT, and the upper limit, or EMPTY_DBL(), in the X unit
+   */
+  template <typename ToX, typename IsReversed>
+  static std::pair<double, double> toXLimits(const double lower, const double upper, const ToX &toX,
+                                             const IsReversed &isReversed) {
+    const bool hasLower = lower != NO_LOWER_LIMIT;
+    const bool hasUpper = upper != EMPTY_DBL();
+    std::pair<double, double> limits{NO_LOWER_LIMIT, EMPTY_DBL()};
+    if (hasLower && hasUpper) {
+      const double convertedLower = toX(lower);
+      const double convertedUpper = toX(upper);
+      // Some spectra convert every value to the same result instead of failing, e.g. a monitor has no d-spacing
+      if (lower < upper && convertedLower == convertedUpper)
+        throw std::runtime_error("the spectrum does not support this conversion, as both limits convert to " +
+                                 std::to_string(convertedLower));
+      // The units may run in opposite directions, e.g. energy falls as time-of-flight rises
+      limits = std::minmax({convertedLower, convertedUpper});
+    } else if (hasLower || hasUpper) {
+      const bool reversed = isReversed();
+      const double limit = toX(hasLower ? lower : upper);
+      if (hasLower != reversed)
+        limits.first = limit;
+      else
+        limits.second = limit;
+    }
+    return limits;
+  }
+
   const Unit_const_sptr m_rangeUnit;
   const Unit_const_sptr m_xUnit;
+  /// The factor and power of a quick conversion from RangeUnit to the X unit
+  double m_factor{0.0};
+  double m_power{0.0};
   const bool m_isQuick;
+  const SpectrumInfo &m_spectrumInfo;
+  const DeltaEMode::Type m_emode;
   const double m_l1;
-  const UnitConversionSetup m_setup;
 };
 } // namespace
 
@@ -255,6 +303,13 @@ void Integration::exec() {
   std::optional<LimitConverter> limitConverter;
   if (rangeUnitDiffersFromXUnit(rangeUnit, *localworkspace))
     limitConverter.emplace(*localworkspace, rangeUnit);
+  // Limits that convert the same way for every spectrum are converted once, unless the lists give each its own
+  std::optional<std::pair<double, double>> commonLimits;
+  if (limitConverter && limitConverter->isSameForEverySpectrum() && minRanges.empty() && maxRanges.empty()) {
+    const auto [lower, upper] = spectrumLimits(0, minRange, maxRange, minRanges, maxRanges);
+    if (lower <= upper)
+      commonLimits = limitConverter->convertForEverySpectrum(lower, upper);
+  }
 
   double progressStart = 0.0;
   //---------------------------------------------------------------------------------
@@ -330,7 +385,9 @@ void Integration::exec() {
       continue;
     }
 
-    if (limitConverter) {
+    if (commonLimits) {
+      std::tie(lowerLimit, upperLimit) = *commonLimits;
+    } else if (limitConverter) {
       std::tie(lowerLimit, upperLimit) =
           limitConverter->convert(static_cast<std::size_t>(i), inSpec.x(), lowerLimit, upperLimit);
     }
@@ -629,7 +686,7 @@ std::map<std::string, std::string> Integration::validateInputs() {
                           "or leave RangeUnit empty.";
     return issues;
   }
-  if (!canConvertQuickly(*limitUnit, *xUnit) || !canConvertQuickly(*xUnit, *limitUnit)) {
+  if (!canConvertQuickly(*limitUnit, *xUnit)) {
     const auto instrument = workspace->getInstrument();
     if (!instrument->getSource() || !instrument->getSample()) {
       issues["InputWorkspace"] = "Converting the integration limits from " + rangeUnit + " to " + xUnit->unitID() +
