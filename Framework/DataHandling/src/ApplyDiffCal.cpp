@@ -15,6 +15,8 @@
 #include "MantidDataObjects/MaskWorkspace.h"
 #include "MantidDataObjects/OffsetsWorkspace.h"
 #include "MantidDataObjects/Workspace2D.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/EnabledWhenProperty.h"
 
@@ -166,10 +168,9 @@ void ApplyDiffCal::exec() {
   Workspace_sptr InstrumentWorkspace = getProperty("InstrumentWorkspace");
   // validateInputs guarantees this will be an ExperimentInfo object
   auto experimentInfo = std::dynamic_pointer_cast<API::ExperimentInfo>(InstrumentWorkspace);
-  auto instrument = experimentInfo->getInstrument();
-  auto &paramMap = experimentInfo->instrumentParameters();
   bool clearCalibration = getProperty("ClearCalibration");
   if (clearCalibration) {
+    auto &paramMap = experimentInfo->instrumentParameters();
     paramMap.clearParametersByName("DIFC");
     paramMap.clearParametersByName("DIFA");
     paramMap.clearParametersByName("TZERO");
@@ -181,7 +182,9 @@ void ApplyDiffCal::exec() {
     Column_const_sptr difaColumn = m_calibrationWS->getColumn("difa");
     Column_const_sptr tzeroColumn = m_calibrationWS->getColumn("tzero");
 
-    auto detids = instrument->getDetectorIDs();
+    auto const &detectorInfo = experimentInfo->detectorInfo();
+    auto &componentInfo = experimentInfo->mutableComponentInfo();
+    auto detids = detectorInfo.detectorIDs();
     std::sort(detids.begin(), detids.end());
 
     for (size_t i = 0; i < m_calibrationWS->rowCount(); ++i) {
@@ -191,11 +194,11 @@ void ApplyDiffCal::exec() {
       double tzero = (*tzeroColumn)[i];
 
       if (std::binary_search(detids.begin(), detids.end(), detid)) {
-        // found the detector
-        auto det = instrument->getDetector(detid);
-        paramMap.addDouble(det.get(), "DIFC", difc);
-        paramMap.addDouble(det.get(), "DIFA", difa);
-        paramMap.addDouble(det.get(), "TZERO", tzero);
+        // found the detector; its component index is its detector index
+        auto const detectorIndex = detectorInfo.indexOf(detid);
+        componentInfo.addDouble(detectorIndex, "DIFC", difc);
+        componentInfo.addDouble(detectorIndex, "DIFA", difa);
+        componentInfo.addDouble(detectorIndex, "TZERO", tzero);
       } else {
         // cannot find the detector, use default zero for difc, difa, and tzero
         g_log.information() << "Cannot find det " << detid << ", skipping.\n";

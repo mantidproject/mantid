@@ -13,6 +13,7 @@
 #include "MantidAPI/WorkspaceFactory.h"
 #include "MantidDataHandling/LoadRawHelper.h"
 #include "MantidDataHandling/StartAndEndTimeFromNexusFileExtractor.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/ListValidator.h"
@@ -342,9 +343,8 @@ void CreateSimulationWorkspace::applyDetectorMapping() {
  */
 void CreateSimulationWorkspace::adjustInstrument(const std::string &filename) {
   // If requested update the instrument to positions in the raw file
-  const auto &pmap = m_outputWS->constInstrumentParameters();
-  Geometry::Instrument_const_sptr instrument = m_outputWS->getInstrument();
-  std::shared_ptr<Geometry::Parameter> updateDets = pmap.get(instrument.get(), "det-pos-source");
+  auto const &componentInfo = m_outputWS->componentInfo();
+  auto const updateDets = componentInfo.parameter(componentInfo.root(), "det-pos-source");
   if (!updateDets)
     return; // No tag, use IDF
 

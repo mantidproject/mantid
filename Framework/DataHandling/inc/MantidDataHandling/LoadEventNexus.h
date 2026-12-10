@@ -17,6 +17,7 @@
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidDataObjects/Events.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/Exception.h"
@@ -543,11 +544,12 @@ bool LoadEventNexus::runLoadInstrument(const std::string &nexusfilename, T local
 
   // Ticket #2049: Cleanup all loadinstrument members to a single instance
   // If requested update the instrument to positions in the data file
-  const auto &pmap = localWorkspace->constInstrumentParameters();
-  if (!pmap.contains(localWorkspace->getInstrument().get(), "det-pos-source"))
+  auto const &componentInfo = localWorkspace->componentInfo();
+  std::shared_ptr<Geometry::Parameter const> const updateDets =
+      componentInfo.parameter(componentInfo.root(), "det-pos-source");
+  if (!updateDets)
     return executionSuccessful;
 
-  std::shared_ptr<Geometry::Parameter> updateDets = pmap.get(localWorkspace->getInstrument().get(), "det-pos-source");
   std::string value = updateDets->value<std::string>();
   if (value.substr(0, 8) == "datafile") {
     auto updateInst = alg->createChildAlgorithm("UpdateInstrumentFromFile");

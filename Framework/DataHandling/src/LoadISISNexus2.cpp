@@ -21,6 +21,7 @@
 #include "MantidAPI/WorkspaceFactory.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/BoundedValidator.h"
@@ -837,10 +838,9 @@ void LoadISISNexus2::runLoadInstrument(DataObjects::Workspace2D_sptr &localWorks
   }
   if (executionSuccessful) {
     // If requested update the instrument to positions in the data file
-    const auto &pmap = localWorkspace->constInstrumentParameters();
-    if (pmap.contains(localWorkspace->getInstrument().get(), "det-pos-source")) {
-      std::shared_ptr<Geometry::Parameter> updateDets =
-          pmap.get(localWorkspace->getInstrument().get(), "det-pos-source");
+    auto const &componentInfo = localWorkspace->componentInfo();
+    auto const updateDets = componentInfo.parameter(componentInfo.root(), "det-pos-source");
+    if (updateDets) {
       std::string value = updateDets->value<std::string>();
       if (value.starts_with("datafile")) {
         auto updateInst = createChildAlgorithm("UpdateInstrumentFromFile");
