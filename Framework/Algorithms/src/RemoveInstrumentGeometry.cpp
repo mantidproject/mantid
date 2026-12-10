@@ -9,6 +9,7 @@
 #include "MantidAPI/IMDEventWorkspace.h"
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidKernel/ArrayProperty.h"
 
 #include <boost/algorithm/string/split.hpp>
@@ -66,7 +67,9 @@ void RemoveInstrumentGeometry::exec() {
   }
 
   // create an empty instrument
-  Instrument_sptr emptyInstrument(new Geometry::Instrument());
+  Geometry::BeamlineBuilder builder;
+  builder.addAssembly(Geometry::BeamlineBuilder::noParent, "");
+  Instrument_sptr emptyInstrument = Geometry::Instrument::fromBeamline(builder.build());
 
   MatrixWorkspace_sptr outputMtrxWS = std::dynamic_pointer_cast<API::MatrixWorkspace>(outputWS);
   if (outputMtrxWS != nullptr) { // it is a matrix workspace

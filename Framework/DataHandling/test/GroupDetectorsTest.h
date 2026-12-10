@@ -16,6 +16,7 @@
 #include "MantidDataHandling/GroupDetectors.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/ArrayProperty.h"
@@ -50,12 +51,12 @@ public:
       space2D->getSpectrum(j).setSpectrumNo(j);
       space2D->getSpectrum(j).setDetectorID(j);
     }
-    Instrument_sptr instr(new Instrument);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
     for (detid_t i = 0; i < 5; ++i) {
-      Detector *d = new Detector("det", i, nullptr);
-      instr->add(d);
-      instr->markAsDetector(d);
+      builder.addDetector(root, "det", i, V3D(), Quat(), nullptr);
     }
+    Instrument_sptr const instr = Instrument::fromBeamline(builder.build());
     space2D->setInstrument(instr);
 
     // Register the workspace in the data service

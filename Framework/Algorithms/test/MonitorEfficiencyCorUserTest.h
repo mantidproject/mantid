@@ -13,6 +13,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 
 using Mantid::Algorithms::MonitorEfficiencyCorUser;
 

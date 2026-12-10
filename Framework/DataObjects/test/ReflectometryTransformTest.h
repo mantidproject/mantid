@@ -10,12 +10,39 @@
 #include "MantidDataObjects/ReflectometryTransform.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include <cxxtest/TestSuite.h>
 #include <memory>
 
 using namespace Mantid::Geometry;
 using namespace Mantid::DataObjects;
+
+namespace {
+/// A copy of the workspace's instrument in another reference frame
+Instrument_sptr withReferenceFrame(Mantid::API::MatrixWorkspace const &workspace,
+                                   std::shared_ptr<const ReferenceFrame> const &frame) {
+  auto const &componentInfo = workspace.componentInfo();
+  auto const &detectorInfo = workspace.detectorInfo();
+  auto const root = componentInfo.root();
+  BeamlineBuilder builder;
+  auto const copyRoot = builder.addAssembly(BeamlineBuilder::noParent, componentInfo.name(root),
+                                            componentInfo.position(root), componentInfo.rotation(root));
+  builder.setReferenceFrame(frame);
+  for (auto const child : componentInfo.children(root)) {
+    auto const copy = builder.addCopy(copyRoot, componentInfo, detectorInfo, child);
+    if (componentInfo.hasSource() && child == componentInfo.source()) {
+      builder.setSource(copy);
+    }
+    if (componentInfo.hasSample() && child == componentInfo.sample()) {
+      builder.setSample(copy);
+    }
+  }
+  return Instrument::fromBeamline(builder.build());
+}
+} // namespace
 
 class ReflectometryTransformTest : public CxxTest::TestSuite {
 public:
@@ -29,12 +56,9 @@ public:
     // Creates a detector with dimensions x=0.02, y=0.04, z=0.06
     auto reflWS = WorkspaceCreationHelper::create2DWorkspaceWithReflectometryInstrument();
 
-    // Get the existing instrument
-    Instrument_sptr inst = std::const_pointer_cast<Instrument>(reflWS->getInstrument());
-    // Replace the reference frame
-    inst->setReferenceFrame(std::make_shared<ReferenceFrame>(Y /*up*/, X /*along beam*/, Left, "0,0,0"));
-    // Reset the instrument on the ws
-    reflWS->setInstrument(inst);
+    // Replace the instrument with a copy in another reference frame
+    reflWS->setInstrument(
+        withReferenceFrame(*reflWS, std::make_shared<ReferenceFrame>(Y /*up*/, X /*along beam*/, Left, "0,0,0")));
 
     const auto &spectrumInfo = reflWS->spectrumInfo();
     const auto l2 = spectrumInfo.l2(0);
@@ -54,12 +78,9 @@ public:
     // Creates a detector with dimensions x=0.02, y=0.04, z=0.06
     auto reflWS = WorkspaceCreationHelper::create2DWorkspaceWithReflectometryInstrument();
 
-    // Get the existing instrument
-    Instrument_sptr inst = std::const_pointer_cast<Instrument>(reflWS->getInstrument());
-    // Replace the reference frame
-    inst->setReferenceFrame(std::make_shared<ReferenceFrame>(X /*up*/, Y /*along beam*/, Left, "0,0,0"));
-    // Reset the instrument on the ws
-    reflWS->setInstrument(inst);
+    // Replace the instrument with a copy in another reference frame
+    reflWS->setInstrument(
+        withReferenceFrame(*reflWS, std::make_shared<ReferenceFrame>(X /*up*/, Y /*along beam*/, Left, "0,0,0")));
 
     DetectorAngularCache cache = initAngularCaches(reflWS.get());
 
@@ -71,12 +92,9 @@ public:
     // Creates a detector with dimensions x=0.02, y=0.04, z=0.06
     auto reflWS = WorkspaceCreationHelper::create2DWorkspaceWithReflectometryInstrument();
 
-    // Get the existing instrument
-    Instrument_sptr inst = std::const_pointer_cast<Instrument>(reflWS->getInstrument());
-    // Replace the reference frame
-    inst->setReferenceFrame(std::make_shared<ReferenceFrame>(Z /*up*/, X /*along beam*/, Left, "0,0,0"));
-    // Reset the instrument on the ws
-    reflWS->setInstrument(inst);
+    // Replace the instrument with a copy in another reference frame
+    reflWS->setInstrument(
+        withReferenceFrame(*reflWS, std::make_shared<ReferenceFrame>(Z /*up*/, X /*along beam*/, Left, "0,0,0")));
 
     DetectorAngularCache cache = initAngularCaches(reflWS.get());
 

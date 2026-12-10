@@ -16,6 +16,7 @@
 #include "MantidDataObjects/OffsetsWorkspace.h"
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 
 using Mantid::Algorithms::ConvertDiffCal;
 using namespace Mantid::API;
@@ -73,7 +74,11 @@ public:
   };
 
   fake_workspaces generate_test_data(std::list<class fake_entry> const &entries) {
-    Mantid::Geometry::Instrument_sptr instrument = ComponentCreationHelper::createEmptyInstrument();
+    Mantid::Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
+    builder.setSource(
+        builder.addObjComponent(root, "place_holder", Mantid::Kernel::V3D(0, 0, 0), Mantid::Kernel::Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "place_holder"));
 
     ITableWorkspace_sptr calibration_table = std::make_shared<Mantid::DataObjects::TableWorkspace>();
 
@@ -86,12 +91,8 @@ public:
     for (auto const &entry : entries) {
       /* add an entry to the fake offset workspace by adding a detector there */
       if (entry.workspace_type == fake_entry::offset) {
-        /* create a detector. Is this a memory leak? Idk. Depends what instrument does with it */
-        Mantid::Geometry::Detector *det = new Mantid::Geometry::Detector("point-detector", entry.detector_id, nullptr);
-
-        instrument->add(det);
-
-        instrument->markAsDetector(det);
+        builder.addDetector(root, "point-detector", entry.detector_id, Mantid::Kernel::V3D(), Mantid::Kernel::Quat(),
+                            nullptr);
       }
 
       /* add an entry to the fake calibration workspace */
@@ -101,6 +102,8 @@ public:
         new_row << entry.detector_id << entry.difc << entry.difa << entry.tzero;
       }
     }
+
+    Mantid::Geometry::Instrument_sptr const instrument = Mantid::Geometry::Instrument::fromBeamline(builder.build());
 
     /* create an offset workspace with the instrument */
     OffsetsWorkspace_sptr offsets = std::make_shared<OffsetsWorkspace>(instrument);

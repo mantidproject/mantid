@@ -14,6 +14,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidHistogramData/LinearGenerator.h"
@@ -24,6 +25,7 @@ using namespace Mantid::Geometry;
 using namespace Mantid::DataObjects;
 using namespace Mantid::HistogramData;
 using Mantid::API::MatrixWorkspace_sptr;
+using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
 class HRPDSlabCanAbsorptionTest : public CxxTest::TestSuite {
@@ -41,34 +43,18 @@ public:
     if (!atten.isInitialized())
       atten.initialize();
 
-    std::shared_ptr<Instrument> testInst = std::make_shared<Instrument>("testInst");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "testInst");
 
     // Define a source and sample position
-    // Define a source component
-    ObjComponent *source = new ObjComponent("moderator", IObject_sptr(), testInst.get());
-    source->setPos(V3D(0.0, 0.0, -95.0));
-    testInst->add(source);
-    testInst->markAsSource(source);
-
-    // Define a sample position
-    Component *sample = new Component("samplePos", testInst.get());
-    testInst->setPos(0.0, 0.0, 0.0);
-    testInst->add(sample);
-    testInst->markAsSamplePos(sample);
+    builder.setSource(builder.addObjComponent(root, "moderator", V3D(0.0, 0.0, -95.0), Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "samplePos"));
 
     // Add three detectors - one for each bank of HRPD
-    Detector *det1 = new Detector("2101", 1, testInst.get());
-    det1->setPos(V3D(0.04528, 0.04528, -0.887693));
-    testInst->add(det1);
-    testInst->markAsDetector(det1);
-    Detector *det2 = new Detector("911000", 2, testInst.get());
-    det2->setPos(V3D(-1.60016, 0.770105, 0.293987));
-    testInst->add(det2);
-    testInst->markAsDetector(det2);
-    Detector *det3 = new Detector("10101", 3, testInst.get());
-    det3->setPos(V3D(1.98194, 0.0990971, 3.19728));
-    testInst->add(det3);
-    testInst->markAsDetector(det3);
+    builder.addDetector(root, "2101", 1, V3D(0.04528, 0.04528, -0.887693), Quat(), nullptr);
+    builder.addDetector(root, "911000", 2, V3D(-1.60016, 0.770105, 0.293987), Quat(), nullptr);
+    builder.addDetector(root, "10101", 3, V3D(1.98194, 0.0990971, 3.19728), Quat(), nullptr);
+    Instrument_sptr const testInst = Instrument::fromBeamline(builder.build());
 
     auto testWS = create<Workspace2D>(testInst, Mantid::Indexing::IndexInfo(3),
                                       Histogram(BinEdges(11, LinearGenerator(0.25, 0.5)), Counts(10, 2.0)));

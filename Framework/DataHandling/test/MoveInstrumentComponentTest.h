@@ -14,7 +14,9 @@
 #include "MantidAPI/Workspace.h"
 #include "MantidDataHandling/MoveInstrumentComponent.h"
 #include "MantidDataObjects/Workspace2D.h"
+#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidKernel/Exception.h"
@@ -35,11 +37,8 @@ public:
     // initialise framework manager to allow logging
     // Mantid::API::FrameworkManager::Instance().initialize();
 
-    instrument.reset(new Instrument);
     wsName = "tst";
-
-    instrument->add(createBankWithDetector());
-    instrument->markAsDetector(det1);
+    instrument = createInstrument(false);
 
     WS.reset(new Workspace2D());
     WS->setInstrument(instrument);
@@ -55,7 +54,7 @@ public:
     mover.setPropertyValue("Z", "30");
     mover.execute();
 
-    V3D expectedPos = det1->getPos() + V3D(10, 20, 30);
+    V3D expectedPos = det1Pos + V3D(10, 20, 30);
     checkExpectedDetectorPosition(expectedPos);
   }
 
@@ -134,7 +133,7 @@ public:
     mover.setPropertyValue("Z", "30");
     mover.execute();
 
-    V3D expectedPos = det1->getPos();
+    V3D expectedPos = det1Pos;
     checkExpectedDetectorPosition(expectedPos);
   }
 
@@ -158,7 +157,7 @@ public:
 
 private:
   std::string wsName;
-  Detector *det1;
+  V3D det1Pos;
   const int det_id = 1;
   const std::string det_name = "det1";
   const std::string bank_name = "bank";
@@ -166,33 +165,26 @@ private:
   MatrixWorkspace_sptr WS;
 
   void setupInstrumentWithRectangularDetector() {
-    instrument.reset(new Instrument);
-
-    RectangularDetector *rect_det = new RectangularDetector("rectangular_detector");
-    rect_det->setPos(1., 0, 1.);
-    Quat rect_q(0.9, 0, 0, 0.2);
-    rect_q.normalize();
-    rect_det->setRot(rect_q);
-    rect_det->add(createBankWithDetector());
-
-    instrument->add(rect_det);
-    instrument->markAsDetector(det1);
-
+    instrument = createInstrument(true);
     WS->setInstrument(instrument);
   }
 
-  CompAssembly *createBankWithDetector() {
-    CompAssembly *bank = new CompAssembly(bank_name);
-    bank->setPos(1., 0, 1.);
+  /// An instrument with a bank holding one detector, or with a rectangular bank of one pixel
+  std::shared_ptr<Instrument> createInstrument(bool const rectangular) {
     Quat q(0.9, 0, 0, 0.2);
     q.normalize();
-    bank->setRot(q);
-
-    det1 = new Detector(det_name, det_id, nullptr);
-    det1->setPos(1.0, 0.0, 0.0);
-    bank->add(det1);
-
-    return bank;
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    if (rectangular) {
+      ComponentCreationHelper::addRectangularBank(builder, root, det_id, 1, 0.008, "rectangular_detector",
+                                                  V3D(1., 0, 1.), q);
+    } else {
+      auto const bank = builder.addAssembly(root, bank_name, V3D(1., 0, 1.), q);
+      builder.addDetector(bank, det_name, det_id, V3D(1.0, 0.0, 0.0), Quat(), nullptr);
+    }
+    std::shared_ptr<Instrument> result = Instrument::fromBeamline(builder.build());
+    det1Pos = result->getDetector(det_id)->getPos();
+    return result;
   }
 
   void checkExpectedDetectorPosition(const V3D &expectedPos) {

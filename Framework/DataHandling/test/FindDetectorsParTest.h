@@ -14,6 +14,7 @@
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidKernel/OptionalBool.h"
 #include <array>
 #include <cxxtest/TestSuite.h>
@@ -406,24 +407,19 @@ private:
 
     inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 10, 1.0);
 
-    std::shared_ptr<Geometry::Instrument> spInst(new Geometry::Instrument("basic_ring"));
-    Geometry::ObjComponent *source = new Geometry::ObjComponent("source");
-    source->setPos(0.0, 0.0, -10.0);
-    spInst->add(source);
-    spInst->markAsSource(source);
-
-    Geometry::Component *sample = new Geometry::Component("sample");
-    sample->setPos(0.0, 0.0, -2);
-    spInst->add(sample);
-    spInst->markAsSamplePos(sample);
+    Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Geometry::BeamlineBuilder::noParent, "basic_ring");
+    builder.setSource(builder.addObjComponent(root, "source", Kernel::V3D(0.0, 0.0, -10.0), Kernel::Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "sample", Kernel::V3D(0.0, 0.0, -2)));
 
     std::vector<detid_t> detectorIDs;
     for (size_t i = 0; i < NDET; i++) {
-      auto *tempUnmanagedDet = detectors[i].release();
-      spInst->add(tempUnmanagedDet);
-      spInst->markAsDetector(tempUnmanagedDet);
-      detectorIDs.emplace_back(tempUnmanagedDet->getID());
+      auto const &detector = detectors[i];
+      builder.addDetector(root, detector->getName(), detector->getID(), detector->getPos(), detector->getRotation(),
+                          detector->shape());
+      detectorIDs.emplace_back(detector->getID());
     }
+    std::shared_ptr<Geometry::Instrument> const spInst = Geometry::Instrument::fromBeamline(builder.build());
     inputWS->getSpectrum(0).setSpectrumNo(1);
     inputWS->getSpectrum(0).clearDetectorIDs();
     inputWS->getSpectrum(0).addDetectorIDs(detectorIDs);

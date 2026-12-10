@@ -15,6 +15,8 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidKernel/TimeSeriesProperty.h"
@@ -25,6 +27,7 @@
 #include <utility>
 
 using namespace Mantid::Algorithms;
+using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 using namespace Mantid::Geometry;
 using namespace Mantid::API;
@@ -49,32 +52,21 @@ Mantid::Geometry::Instrument_sptr createTestInstrument(const Mantid::detid_t id,
                                                        V3D samplePosition = V3D(0.0, 0.0, 0.0)) {
 
   // Requires an instrument.
-  auto inst = std::make_shared<Instrument>();
-  inst->setName("TestName");
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestName");
 
   // Source/sample
-  auto *source = new ObjComponent("source");
-  source->setPos(sourcePosition);
-  inst->add(source);
-  inst->markAsSource(source);
-  auto *sampleHolder = new Component("samplePos");
-  sampleHolder->setPos(samplePosition);
-  inst->add(sampleHolder);
-  inst->markAsSamplePos(sampleHolder);
+  builder.setSource(builder.addObjComponent(root, "source", sourcePosition, Quat(), nullptr));
+  builder.setSample(builder.addComponent(root, "samplePos", samplePosition));
 
   // Just give it a single detector
-  Detector *det0(nullptr);
+  std::shared_ptr<const IObject> shape;
   if (!detShapeXML.empty()) {
-    auto shape = ShapeFactory().createShape(detShapeXML);
-    det0 = new Detector("det0", id, shape, nullptr);
-  } else {
-    det0 = new Detector("det0", id, nullptr);
+    shape = ShapeFactory().createShape(detShapeXML);
   }
-  det0->setPos(detPos);
-  inst->add(det0);
-  inst->markAsDetector(det0);
+  builder.addDetector(root, "det0", id, detPos, Quat(), shape);
 
-  return inst;
+  return Instrument::fromBeamline(builder.build());
 }
 
 /**
@@ -83,28 +75,28 @@ Mantid::Geometry::Instrument_sptr createTestInstrument(const Mantid::detid_t id,
 void setInstrumentParametersForTOFSANS(const Mantid::API::MatrixWorkspace_sptr &ws, const std::string &methodType = "",
                                        double collimationLengthCorrection = 20, double collimationLengthIncrement = 2,
                                        double guideCutoff = 130, double numberOfGuides = 5) {
-  auto &pmap = ws->instrumentParameters();
-  auto instrumentId = ws->getInstrument()->getComponentID();
+  auto &compInfo = ws->mutableComponentInfo();
+  auto const instrumentId = compInfo.root();
 
   // Add the parameters
   if (collimationLengthCorrection > 0) {
-    pmap.addDouble(instrumentId, "collimation-length-correction", collimationLengthCorrection);
+    compInfo.addDouble(instrumentId, "collimation-length-correction", collimationLengthCorrection);
   }
 
   if (!methodType.empty()) {
-    pmap.addString(instrumentId, "special-default-collimation-length-method", methodType);
+    compInfo.addString(instrumentId, "special-default-collimation-length-method", methodType);
   }
 
   if (collimationLengthIncrement > 0) {
-    pmap.addDouble(instrumentId, "guide-collimation-length-increment", collimationLengthIncrement);
+    compInfo.addDouble(instrumentId, "guide-collimation-length-increment", collimationLengthIncrement);
   }
 
   if (guideCutoff > 0) {
-    pmap.addDouble(instrumentId, "guide-cutoff", guideCutoff);
+    compInfo.addDouble(instrumentId, "guide-cutoff", guideCutoff);
   }
 
   if (numberOfGuides > 0) {
-    pmap.addDouble(instrumentId, "number-of-guides", numberOfGuides);
+    compInfo.addDouble(instrumentId, "number-of-guides", numberOfGuides);
   }
 }
 

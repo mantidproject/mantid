@@ -12,6 +12,7 @@
 #include "MantidAPI/SpectrumInfoIterator.h"
 #include "MantidBeamline/SpectrumInfo.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidKernel/MultiThreaded.h"
@@ -280,15 +281,14 @@ public:
   void test_grouped_phi_uses_average_position() {
     WorkspaceTester ws;
     ws.initialize(1, 2, 1);
-    auto inst = std::make_shared<Instrument>("TestInstrument");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
     // Average position is (-1, 0, 1), i.e. phi = pi, whereas the average of the individual phis is 0
     for (const auto &[id, pos] :
          {std::pair<detid_t, V3D>{1, V3D(-1, 1, 1)}, std::pair<detid_t, V3D>{2, V3D(-1, -1, 1)}}) {
-      auto det = new Detector("pixel", id, inst.get());
-      det->setPos(pos);
-      inst->add(det);
-      inst->markAsDetector(det);
+      builder.addDetector(root, "pixel", id, pos, Mantid::Kernel::Quat(), nullptr);
     }
+    Instrument_sptr const inst = Instrument::fromBeamline(builder.build());
     ws.setInstrument(inst);
     ws.getSpectrum(0).setDetectorIDs({1, 2});
     const auto &spectrumInfo = ws.spectrumInfo();
@@ -651,13 +651,13 @@ private:
   std::unique_ptr<MatrixWorkspace> makeWorkspace(size_t numSpectra) {
     auto ws = std::make_unique<WorkspaceTester>();
     ws->initialize(numSpectra, 1, 1);
-    auto inst = std::make_shared<Instrument>("TestInstrument");
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "TestInstrument");
     for (size_t i = 0; i < ws->getNumberHistograms(); ++i) {
-      auto det = new Detector("pixel", static_cast<detid_t>(i), inst.get());
-      inst->add(det);
-      inst->markAsDetector(det);
+      builder.addDetector(root, "pixel", static_cast<detid_t>(i), V3D(), Mantid::Kernel::Quat(), nullptr);
       ws->getSpectrum(i).addDetectorID(static_cast<detid_t>(i));
     }
+    Instrument_sptr const inst = Instrument::fromBeamline(builder.build());
     ws->setInstrument(inst);
     auto &detectorInfo = ws->mutableDetectorInfo();
     for (size_t i = 0; i < ws->getNumberHistograms(); ++i)

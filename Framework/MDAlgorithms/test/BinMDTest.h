@@ -16,6 +16,7 @@
 #include "MantidFrameworkTestHelpers/MDEventsTestHelper.h"
 #include "MantidFrameworkTestHelpers/MockMemory.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/MDGeometry/MDImplicitFunction.h"
 #include "MantidGeometry/MDGeometry/MDTypes.h"
 #include "MantidGeometry/MDGeometry/QSample.h"
@@ -953,8 +954,9 @@ public:
     in_ws->setDisplayNormalizationHisto(histoNorm);
 
     // Use an instrument name which does not match any actual instrument
-    auto inst = std::make_shared<Mantid::Geometry::Instrument>();
-    inst->setName("TestName");
+    Mantid::Geometry::BeamlineBuilder builder;
+    builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "TestName");
+    Mantid::Geometry::Instrument_sptr const inst = Mantid::Geometry::Instrument::fromBeamline(builder.build());
 
     auto exp_info = in_ws->getExperimentInfo(0);
     exp_info->setInstrument(inst);
