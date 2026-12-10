@@ -395,16 +395,17 @@ bool AlgorithmDialog::setPropertyValues(const QStringList &skipList) {
 const QString &AlgorithmDialog::getOptionalMessage() const { return m_strMessage; }
 
 //-------------------------------------------------------------------------------------------------
-/** Add the optional message in a light yellow box to the layout
+/** Add the optional message in a tooltip-coloured box to the layout
  *
  * @param mainLay :: layout
  */
 void AlgorithmDialog::addOptionalMessage(QVBoxLayout *mainLay) {
   QLabel *inputMessage = new QLabel(this);
   inputMessage->setFrameStyle(static_cast<int>(QFrame::Panel) | static_cast<int>(QFrame::Sunken));
+  // Use the tooltip colours: a matching pair that stays readable in light and dark themes
   QPalette pal = inputMessage->palette();
-  pal.setColor(inputMessage->backgroundRole(), QColor(255, 255, 224)); // Light yellow
-  pal.setColor(inputMessage->foregroundRole(), Qt::black);
+  pal.setColor(inputMessage->backgroundRole(), pal.color(QPalette::ToolTipBase));
+  pal.setColor(inputMessage->foregroundRole(), pal.color(QPalette::ToolTipText));
   inputMessage->setPalette(pal);
   inputMessage->setAutoFillBackground(true);
   inputMessage->setWordWrap(true);

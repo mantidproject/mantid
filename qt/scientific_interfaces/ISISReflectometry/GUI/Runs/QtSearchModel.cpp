@@ -96,6 +96,10 @@ QVariant QtSearchModel::data(const QModelIndex &index, int role) const {
       // runs
       if (run.hasError() || run.exclude())
         return QColor("#accbff");
+    } else if (role == Qt::ForegroundRole) {
+      // dark text so the light background above can still be read on a dark theme
+      if (run.hasError() || run.exclude())
+        return QColor(Qt::black);
     } else {
       // we have no unsuccessful transfers so return empty QVariant
       return QVariant();

@@ -9,29 +9,34 @@
 from qtpy.QtWidgets import QWidget, QProgressBar
 from qtpy.QtCore import Qt, Slot, Signal
 
-NORMAL_STYLE = """
-QProgressBar {
+from mantidqt.utils.theme import is_dark_mode
+
+BAR_STYLE = """
+QProgressBar {{
     text-align: center;
     border-radius: 3px;
-}
-QProgressBar::chunk {
-    background-color: lightgreen;
+}}
+QProgressBar::chunk {{
+    background-color: {chunk_colour};
     border-radius: 3px;
     border: 1px solid transparent;
-}
+}}
 """
 
-CRITICAL_STYLE = """
-QProgressBar {
-    text-align: center;
-    border-radius: 3px;
-}
-QProgressBar::chunk {
-    background-color: red;
-    border-radius: 3px;
-    border: 1px solid transparent;
-}
-"""
+# The bar text is drawn in the theme's text colour over both the chunk and the groove,
+# so in dark mode the chunk must be dark enough for light text to be read on it.
+LIGHT_CHUNK_COLOURS = {"normal": "lightgreen", "critical": "red"}
+DARK_CHUNK_COLOURS = {"normal": "#2e7d32", "critical": "#b71c1c"}
+
+
+def bar_style(critical: bool) -> str:
+    """
+    Returns the progress bar style sheet for the current colour scheme
+    :param critical: True for the critical memory usage style
+    """
+    colours = DARK_CHUNK_COLOURS if is_dark_mode() else LIGHT_CHUNK_COLOURS
+    return BAR_STYLE.format(chunk_colour=colours["critical" if critical else "normal"])
+
 
 CRITICAL_PERCENTAGE = 90
 
@@ -70,12 +75,12 @@ class MemoryView(QWidget):
         self.critical = CRITICAL_PERCENTAGE
 
         self.mantid_memory_bar = QProgressBar(self)
-        self.mantid_memory_bar.setStyleSheet(NORMAL_STYLE)
+        self.mantid_memory_bar.setStyleSheet(bar_style(critical=False))
         self.mantid_memory_bar.setAlignment(Qt.AlignCenter)
         self.set_mantid_value.connect(self._set_mantid_value)
 
         self.memory_bar = QProgressBar(self)
-        self.memory_bar.setStyleSheet(NORMAL_STYLE)
+        self.memory_bar.setStyleSheet(bar_style(critical=False))
         self.memory_bar.setAlignment(Qt.AlignCenter)
         self.set_value.connect(self._set_value)
 
@@ -86,9 +91,9 @@ class MemoryView(QWidget):
         :param new_value: Latest used system memory in percentage
         """
         if from_normal_to_critical(self.critical, current_value, new_value):
-            self.memory_bar.setStyleSheet(CRITICAL_STYLE)
+            self.memory_bar.setStyleSheet(bar_style(critical=True))
         elif from_critical_to_normal(self.critical, current_value, new_value):
-            self.memory_bar.setStyleSheet(NORMAL_STYLE)
+            self.memory_bar.setStyleSheet(bar_style(critical=False))
 
     def set_mantid_bar_color(self, current_value: int, new_value: int):
         """
@@ -97,9 +102,9 @@ class MemoryView(QWidget):
         :param new_value: Latest used system memory in percentage
         """
         if from_normal_to_critical(self.critical, current_value, new_value):
-            self.mantid_memory_bar.setStyleSheet(CRITICAL_STYLE)
+            self.mantid_memory_bar.setStyleSheet(bar_style(critical=True))
         elif from_critical_to_normal(self.critical, current_value, new_value):
-            self.mantid_memory_bar.setStyleSheet(NORMAL_STYLE)
+            self.mantid_memory_bar.setStyleSheet(bar_style(critical=False))
 
     def invoke_set_value(self, new_value: int, mem_used: float, mem_avail: float):
         self.set_value.emit(new_value, mem_used, mem_avail)

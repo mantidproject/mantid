@@ -59,7 +59,8 @@ void BayesFittingTab::formatTreeWidget(QtTreePropertyBrowser *treeWidget,
                                        QMap<QString, QtProperty *> const &properties) const {
   treeWidget->setIndentation(0);
   for (auto const &item : properties)
-    treeWidget->setBackgroundColor(treeWidget->topLevelItem(item), QColor(246, 246, 246));
+    treeWidget->setBackgroundColor(treeWidget->topLevelItem(item),
+                                   treeWidget->palette().color(QPalette::AlternateBase));
 }
 
 } // namespace MantidQt::CustomInterfaces

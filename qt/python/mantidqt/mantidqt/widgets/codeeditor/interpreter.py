@@ -14,8 +14,8 @@ from qtpy.QtGui import QFont, QFontMetrics
 from qtpy.QtWidgets import QFileDialog, QMessageBox, QStatusBar, QVBoxLayout, QWidget
 
 from mantidqt.io import open_a_file_dialog
+from mantidqt.utils.theme import is_dark_mode
 from mantid.kernel import config
-from mantid.kernel import ConfigService
 from mantidqt.widgets.codeeditor.codecommenter import CodeCommenter
 from mantidqt.widgets.codeeditor.completion import CodeCompleter
 from mantidqt.widgets.codeeditor.editor import CodeEditor
@@ -300,7 +300,7 @@ class PythonFileInterpreter(QWidget):
         editor.setModified(False)
 
     def apply_theme(self):
-        self.editor.applyTheme((ConfigService["editors.apply_dark_theme"].lower()) == "true")
+        self.editor.applyTheme(is_dark_mode())
 
     def clear_key_binding(self, key_str):
         """Clear a keyboard shortcut bound to a Scintilla command"""

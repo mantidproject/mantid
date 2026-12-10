@@ -8,6 +8,7 @@
 #include "GUI/Common/InstrumentCategory.h"
 #include "MantidKernel/UsageService.h"
 #include "MantidQtWidgets/Common/AlgorithmHintStrategy.h"
+#include "MantidQtWidgets/Common/ColorTheme.h"
 #include "Reduction/LookupRow.h"
 #include <QMessageBox>
 #include <QScrollBar>
@@ -17,6 +18,9 @@
 namespace MantidQt::CustomInterfaces::ISISReflectometry {
 
 namespace {
+// Light red on a light theme; dark red on a dark theme, so the theme's light text can still be read
+QColor invalidColour() { return MantidQt::MantidWidgets::isDarkMode() ? QColor("#6e2a24") : QColor("#ffb8ad"); }
+
 // Map of column number to hard-coded tooltips (used for lookup criteria columns)
 std::unordered_map<int, std::string> ColumnTooltips{
     {LookupRow::THETA,
@@ -49,13 +53,15 @@ void updateLookupTableColumns(QTableWidget &table, std::string const &instrument
 // change the background colour with a style sheet. This also changes
 // the font slightly on Ubuntu so there may be a better way to do this,
 // but it's not a big issue so this should be fine for now.
-void showAsInvalid(QDoubleSpinBox &spinBox) { spinBox.setStyleSheet("QDoubleSpinBox { background-color: #ffb8ad; }"); }
+void showAsInvalid(QDoubleSpinBox &spinBox) {
+  spinBox.setStyleSheet(QString("QDoubleSpinBox { background-color: %1; }").arg(invalidColour().name()));
+}
 
 void showAsValid(QDoubleSpinBox &spinBox) { spinBox.setStyleSheet(""); }
 
 void showAsInvalid(QLineEdit &lineEdit) {
   auto palette = lineEdit.palette();
-  palette.setColor(QPalette::Base, QColor("#ffb8ad"));
+  palette.setColor(QPalette::Base, invalidColour());
   lineEdit.setPalette(palette);
 }
 
@@ -775,7 +781,7 @@ void QtExperimentView::setLookupTable(std::vector<LookupRow::ValueArray> rows) {
 
 void QtExperimentView::showLookupRowAsInvalid(int row, int column) {
   m_ui.optionsTable->blockSignals(true);
-  m_ui.optionsTable->item(row, column)->setBackground(QColor("#ffb8ad"));
+  m_ui.optionsTable->item(row, column)->setBackground(invalidColour());
   m_ui.optionsTable->blockSignals(false);
 }
 

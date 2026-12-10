@@ -72,10 +72,6 @@ class PeakActionsView(QtWidgets.QWidget):
 
     def _setup_ui(self):
         self.ui = load_ui(__file__, "actions.ui", self)
-        # Styling
-        self.ui.add_peaks_button.setStyleSheet("background-color:lightgrey")
-        self.ui.remove_peaks_button.setStyleSheet("background-color:lightgrey")
-
         self.ui.add_peaks_button.clicked.connect(self._add_button_clicked)
         self.ui.remove_peaks_button.clicked.connect(self._delete_button_clicked)
 

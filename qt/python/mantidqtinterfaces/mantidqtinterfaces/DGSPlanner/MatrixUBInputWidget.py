@@ -46,9 +46,8 @@ class UBTableModel(QtCore.QAbstractTableModel):
             value = QString(format(self.__UB[row][column], ".4f"))
             return value
         elif role == QtCore.Qt.BackgroundRole:
-            if ValidateUB(self.__UB):
-                return QtGui.QBrush(QtCore.Qt.white)
-            else:
+            # A valid UB matrix keeps the theme background
+            if not ValidateUB(self.__UB):
                 return QtGui.QBrush(QtCore.Qt.red)
 
     def setData(self, index, value, role=QtCore.Qt.EditRole):

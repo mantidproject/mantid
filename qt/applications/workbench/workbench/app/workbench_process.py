@@ -23,6 +23,7 @@ plugins.setup_library_paths()
 from qtpy.QtGui import QIcon, QSurfaceFormat, QColor, QPalette  # noqa: E402
 from qtpy.QtWidgets import QApplication  # noqa: E402
 from qtpy.QtCore import QCoreApplication, Qt  # noqa: E402
+from mantidqt.utils.theme import apply_color_scheme, saved_color_scheme  # noqa: E402
 
 # Register the workbench Qt resources. This must happen before the QApplication is
 # created or paths to Qt's resources will not be set up correctly.
@@ -59,6 +60,8 @@ def qapplication():
         argv[0] = APPNAME  # replace application name
 
         app = QApplication(argv)
+        # Use the light or dark colour scheme chosen in the settings. This must come before the palette is set below.
+        apply_color_scheme(app, saved_color_scheme())
         # Don't try to use the system GTK palette instead apply the standard theme palette
         if mtd_env.is_linux():
             app.setPalette(app.style().standardPalette())

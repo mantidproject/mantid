@@ -37,9 +37,6 @@
        <verstretch>0</verstretch>
       </sizepolicy>
      </property>
-     <property name="styleSheet">
-      <string>QSplitter::handle { background-color:white }</string>
-     </property>
      <property name="orientation">
       <enum>Qt::Horizontal</enum>
      </property>

@@ -51,8 +51,8 @@ class DataDownloadDialog(QDialog):
 
         self.ui.pushButton_browseLocalCache.clicked.connect(self.do_browse_local_cache_dir)
 
-        # Set the URL red as it is better not check at this stage. Leave it to user
-        self.ui.lineEdit_url.setStyleSheet("color: black;")
+        # Keep the theme text colour as it is better not checked at this stage. Leave it to user
+        self.ui.lineEdit_url.setStyleSheet("")
 
         # define class variable
         self._homeSrcDir = os.getcwd()
