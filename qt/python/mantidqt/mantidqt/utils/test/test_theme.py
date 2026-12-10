@@ -6,10 +6,11 @@
 # SPDX - License - Identifier: GPL - 3.0 +
 #  This file is part of the mantidqt package
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from qtpy.QtCore import Qt
 
+from mantidqt.utils import theme
 from mantidqt.utils.theme import (
     DARK_SCHEME,
     LIGHT_SCHEME,
@@ -49,11 +50,47 @@ class ApplyColorSchemeTest(unittest.TestCase):
             app.styleHints().setColorScheme.assert_called_once_with(qt_scheme)
             app.processEvents.assert_called_once()
 
-    def test_system_keeps_the_system_scheme(self):
+    def test_system_follows_the_system_scheme(self):
         app = MagicMock()
         apply_color_scheme(app, SYSTEM_SCHEME)
         app.styleHints().setColorScheme.assert_not_called()
-        app.processEvents.assert_not_called()
+        app.styleHints().unsetColorScheme.assert_called_once()
+        app.processEvents.assert_called_once()
+
+    def test_style_sheets_are_applied_again(self):
+        styled, unstyled = MagicMock(), MagicMock()
+        styled.styleSheet.return_value = "QLabel { color: palette(text); }"
+        unstyled.styleSheet.return_value = ""
+        app = MagicMock()
+        app.allWidgets.return_value = [styled, unstyled]
+
+        apply_color_scheme(app, LIGHT_SCHEME)
+
+        styled.setStyleSheet.assert_called_once_with("QLabel { color: palette(text); }")
+        unstyled.setStyleSheet.assert_not_called()
+
+    @patch.object(theme.mtd_env, "is_windows", return_value=False)
+    @patch.object(theme.mtd_env, "is_linux", return_value=True)
+    def test_linux_uses_the_standard_palette_of_the_style(self, *_):
+        app = MagicMock()
+        apply_color_scheme(app, DARK_SCHEME)
+        self.assertEqual(app.style().standardPalette(), app.setPalette.call_args_list[-1].args[0])
+
+    @patch.object(theme, "_windows_light_style", None)
+    @patch.object(theme.mtd_env, "is_windows", return_value=True)
+    @patch.object(theme.mtd_env, "is_linux", return_value=False)
+    def test_windows_goes_back_to_its_own_style_when_switched_to_light(self, *_):
+        app = MagicMock()
+        app.style().name.return_value = "windows11"
+        app.styleHints().colorScheme.return_value = Qt.ColorScheme.Dark
+        apply_color_scheme(app, DARK_SCHEME)
+        app.setStyle.assert_called_once_with("Fusion")
+
+        app.setStyle.reset_mock()
+        app.style().name.return_value = "Fusion"
+        app.styleHints().colorScheme.return_value = Qt.ColorScheme.Light
+        apply_color_scheme(app, LIGHT_SCHEME)
+        app.setStyle.assert_called_once_with("windows11")
 
 
 if __name__ == "__main__":

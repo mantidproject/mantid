@@ -30,7 +30,8 @@ General
 - Editor: This setting toggles auto-completion in the script editor.
 - Main Font: Edit the font type and size used for all of Workbench, except for the script editor and messages box.
 - Theme: Choose light or dark colours for all of Workbench, including the script editor and plots.
-  System follows your computer's light or dark mode. Workbench must be restarted for a new theme to take effect.
+  System follows your computer's light or dark mode. Most of Workbench switches to a new theme straight away. Plots and
+  interfaces that are already open, and a few other colours, change once Workbench has been restarted.
 - Additional Window Behavior: This setting controls the behavior of additional windows in Workbench.
   When it is set to on top, additional windows such as plot will be kept on top of the workbench main window.
   For further details of this setting, such as OS specific behavior, see :ref:`Window Behavior <WorkbenchWindowBehavior>`.

@@ -7,7 +7,7 @@
 #  This file is part of the mantid workbench.
 #
 from qtpy.QtWidgets import QWidget, QProgressBar
-from qtpy.QtCore import Qt, Slot, Signal
+from qtpy.QtCore import QEvent, Qt, Slot, Signal
 
 from mantidqt.utils.theme import is_dark_mode
 
@@ -83,6 +83,13 @@ class MemoryView(QWidget):
         self.memory_bar.setStyleSheet(bar_style(critical=False))
         self.memory_bar.setAlignment(Qt.AlignCenter)
         self.set_value.connect(self._set_value)
+
+    def changeEvent(self, event):
+        # the chunk colours depend on the colour scheme, which can be switched while Workbench runs
+        if event.type() == QEvent.PaletteChange:
+            for bar in (self.mantid_memory_bar, self.memory_bar):
+                bar.setStyleSheet(bar_style(critical=bar.value() >= self.critical))
+        super().changeEvent(event)
 
     def set_bar_color(self, current_value: int, new_value: int):
         """
