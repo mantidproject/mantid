@@ -46,6 +46,7 @@ enum class Environment {
   CylinderSamplePlusGV,
   RotatedCylinderSamplePlusGV,
   MeshSamplePlusContainer,
+  ContainerPlusOffsetComponent,
 };
 
 struct TestWorkspaceDescriptor {
@@ -85,6 +86,21 @@ void addSample(const Mantid::API::MatrixWorkspace_sptr &ws, const Environment en
     std::unique_ptr<SampleEnvironment> environment = std::make_unique<SampleEnvironment>("PearlEnvironment", can);
 
     ws->mutableSample().setEnvironment(std::move(environment));
+  } else if (environment == Environment::ContainerPlusOffsetComponent) {
+    // no sample, and two 1cm cubes that are separated vertically so that a beam along z passes through only one of them
+    const auto createCube = [](const double y, const double numberDensity) {
+      return std::shared_ptr<IObject>(
+          ComponentCreationHelper::createCuboid(0.005, 0.005, 0.005, V3D{0., y, 0.}, "cube")
+              ->cloneWithMaterial(
+                  Material("Test",
+                           PhysicalConstants::NeutronAtom(0, 0, 0, 0, 0, 0.5 /*total scattering xs*/,
+                                                          PhysicalConstants::NeutronAtom::ReferenceLambda /*abs xs*/),
+                           numberDensity)));
+    };
+    // mu=1 for lambda=0.5 in the container and mu=2 in the other component
+    auto env = std::make_unique<SampleEnvironment>("env", std::make_shared<Container>(createCube(0., 1.)));
+    env->add(createCube(0.02, 2.));
+    ws->mutableSample().setEnvironment(std::move(env));
   } else {
     if (environment == Environment::CylinderSampleOnly || environment == Environment::CylinderSamplePlusContainer) {
       // Define a sample shape
@@ -405,6 +421,18 @@ public:
     TS_ASSERT_DELTA(calculatedAttFactor, yData[0], delta);
   }
 
+  void test_ContainerOnly_Scatters_Only_In_Container() {
+    TS_ASSERT_DELTA(exp(-1), runWithScatteringPointIn("ContainerOnly"), 1e-3);
+  }
+
+  void test_EnvironmentExcludingContainer_Scatters_Only_In_Other_Components() {
+    TS_ASSERT_DELTA(exp(-2), runWithScatteringPointIn("EnvironmentExcludingContainer"), 1e-3);
+  }
+
+  void test_EnvironmentOnly_Scatters_In_Container_And_Other_Components() {
+    TS_ASSERT_DELTA((exp(-1) + exp(-2)) / 2, runWithScatteringPointIn("EnvironmentOnly"), 2e-2);
+  }
+
   void test_Workspace_With_Cylindrical_Sample_And_Gauge_Volume() {
     using namespace Mantid::Geometry;
 
@@ -511,6 +539,24 @@ public:
   //---------------------------------------------------------------------------
   // Unit tests
   //---------------------------------------------------------------------------
+
+  void test_ContainerOnly_Requires_Environment() {
+    TS_ASSERT(hasScatteringPointIssue(Environment::CubeSampleOnly, "ContainerOnly"));
+    TS_ASSERT(!hasScatteringPointIssue(Environment::CubeSamplePlusContainer, "ContainerOnly"));
+  }
+
+  void test_EnvironmentExcludingContainer_Requires_Other_Components() {
+    TS_ASSERT(hasScatteringPointIssue(Environment::CubeSampleOnly, "EnvironmentExcludingContainer"));
+    TS_ASSERT(hasScatteringPointIssue(Environment::CubeSamplePlusContainer, "EnvironmentExcludingContainer"));
+    TS_ASSERT(!hasScatteringPointIssue(Environment::ContainerPlusOffsetComponent, "EnvironmentExcludingContainer"));
+  }
+
+  void test_Environment_Component_Options_Cannot_Be_Used_With_Gauge_Volume() {
+    const std::string gaugeVolumeXML = ComponentCreationHelper::cuboidXML(0.001, 0.001, 0.001, {0., 0., 0.}, "gv");
+    TS_ASSERT(hasScatteringPointIssue(Environment::ContainerPlusOffsetComponent, "ContainerOnly", gaugeVolumeXML));
+    TS_ASSERT(hasScatteringPointIssue(Environment::ContainerPlusOffsetComponent, "EnvironmentExcludingContainer",
+                                      gaugeVolumeXML));
+  }
 
   void test_Lambda_StepSize_One() {
     using Mantid::Kernel::DeltaEMode;
@@ -861,6 +907,30 @@ private:
     mcAbsorb->setProperty("InputWorkspace", testWS);
     mcAbsorb->execute();
     return getOutputWorkspace(mcAbsorb)->getSpectrum(0).y();
+  }
+
+  double runWithScatteringPointIn(const std::string &pointsIn) {
+    using Mantid::Kernel::DeltaEMode;
+    TestWorkspaceDescriptor wsProps = {1, 2, false, Environment::ContainerPlusOffsetComponent, DeltaEMode::Elastic, -1};
+    auto mcAbsorb = createAlgorithm();
+    mcAbsorb->setProperty("EventsPerPoint", 1000);
+    mcAbsorb->setProperty("InputWorkspace", setUpWS(wsProps));
+    mcAbsorb->setPropertyValue("SimulateScatteringPointIn", pointsIn);
+    TS_ASSERT_THROWS_NOTHING(mcAbsorb->execute());
+    return getOutputWorkspace(mcAbsorb)->y(0)[0];
+  }
+
+  bool hasScatteringPointIssue(const Environment environment, const std::string &pointsIn,
+                               const std::string &gaugeVolumeXML = "") {
+    using Mantid::Kernel::DeltaEMode;
+    TestWorkspaceDescriptor wsProps = {1, 2, false, environment, DeltaEMode::Elastic, -1};
+    auto inputWS = setUpWS(wsProps);
+    if (!gaugeVolumeXML.empty())
+      inputWS->mutableRun().addProperty<std::string>("GaugeVolume", gaugeVolumeXML);
+    auto mcAbsorb = createAlgorithm();
+    mcAbsorb->setProperty("InputWorkspace", inputWS);
+    mcAbsorb->setPropertyValue("SimulateScatteringPointIn", pointsIn);
+    return mcAbsorb->validateInputs().count("SimulateScatteringPointIn") > 0;
   }
 
   Mantid::API::IAlgorithm_sptr createAlgorithm() {
