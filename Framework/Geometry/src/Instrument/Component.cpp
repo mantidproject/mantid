@@ -68,10 +68,10 @@ std::shared_ptr<const IComponent> Component::getParent() const {
  */
 bool Component::isParentNamed(const std::string &expectedName, int maxDepth) const {
   auto const &info = componentInfo();
-  auto index = m_index;
-  for (int depth = 0; info.hasParent(index) && (depth < maxDepth || maxDepth < 0); ++depth) {
-    index = info.parent(index);
-    if (info.name(index) == expectedName) {
+  auto ancestor = m_index;
+  for (int depth = 0; info.hasParent(ancestor) && (depth < maxDepth || maxDepth < 0); ++depth) {
+    ancestor = info.parent(ancestor);
+    if (info.name(ancestor) == expectedName) {
       return true;
     }
   }
@@ -81,10 +81,10 @@ bool Component::isParentNamed(const std::string &expectedName, int maxDepth) con
 std::vector<std::shared_ptr<const IComponent>> Component::getAncestors() const {
   std::vector<std::shared_ptr<const IComponent>> ancestors;
   auto const &info = componentInfo();
-  auto index = m_index;
-  while (info.hasParent(index)) {
-    index = info.parent(index);
-    ancestors.emplace_back(makeComponentView(m_beamline, index));
+  auto ancestor = m_index;
+  while (info.hasParent(ancestor)) {
+    ancestor = info.parent(ancestor);
+    ancestors.emplace_back(makeComponentView(m_beamline, ancestor));
   }
   return ancestors;
 }

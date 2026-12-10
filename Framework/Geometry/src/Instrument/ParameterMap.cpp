@@ -1160,14 +1160,15 @@ void ParameterMap::setInstrument(const Instrument *instrument, const Instrument 
   if (instrument->isParametrized())
     throw std::logic_error("ParameterMap::setInstrument must be called with "
                            "base instrument, not a parametrized instrument");
-  auto const [componentInfo, detectorInfo] = workspace.cachedBeamline();
+  auto const [workspaceComponentInfo, workspaceDetectorInfo] = workspace.cachedBeamline();
   // A deep copy, so that writes to either workspace are not seen by the other. It already holds the logfile
   // parameters.
-  auto const &parameters = componentInfo->sharedParameterInfo();
+  auto const &parameters = workspaceComponentInfo->sharedParameterInfo();
   m_parameterInfo = parameters ? std::make_shared<ParameterInfo>(*parameters) : std::make_shared<ParameterInfo>();
   m_domain = instrument->beamline();
   m_instrument = instrument->beamline();
-  auto [newComponentInfo, newDetectorInfo] = instrument->makeWrappers(*this, *componentInfo, *detectorInfo);
+  auto [newComponentInfo, newDetectorInfo] =
+      instrument->makeWrappers(*this, *workspaceComponentInfo, *workspaceDetectorInfo);
   m_componentInfo = std::move(newComponentInfo);
   m_detectorInfo = std::move(newDetectorInfo);
   buildInstrumentMetadata();

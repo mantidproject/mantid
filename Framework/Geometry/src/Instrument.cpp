@@ -32,6 +32,7 @@
 #include "MantidNexus/NexusFile.h"
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <queue>
@@ -152,9 +153,9 @@ void Instrument::getDetectorsInBank(std::vector<IDetector_const_sptr> &dets, con
   if (!dynamic_cast<const ICompAssembly *>(&comp)) {
     return;
   }
-  for (auto const index : componentInfo().detectorsInSubtree(comp.index())) {
-    dets.emplace_back(makeDetectorView(beamline(), index));
-  }
+  auto const detectorIndices = componentInfo().detectorsInSubtree(comp.index());
+  std::transform(detectorIndices.cbegin(), detectorIndices.cend(), std::back_inserter(dets),
+                 [this](auto const detectorIndex) { return makeDetectorView(beamline(), detectorIndex); });
 }
 
 void Instrument::getDetectorsInBank(std::vector<IDetector_const_sptr> &dets, const std::string &bankName) const {
@@ -250,18 +251,16 @@ bool Instrument::isMonitor(const std::set<detid_t> &detector_ids) const {
 std::vector<IDetector_const_sptr> Instrument::getDetectors(const std::vector<detid_t> &det_ids) const {
   std::vector<IDetector_const_sptr> dets_ptr;
   dets_ptr.reserve(det_ids.size());
-  for (auto const id : det_ids) {
-    dets_ptr.emplace_back(this->getDetector(id));
-  }
+  std::transform(det_ids.cbegin(), det_ids.cend(), std::back_inserter(dets_ptr),
+                 [this](detid_t const id) { return getDetector(id); });
   return dets_ptr;
 }
 
 std::vector<IDetector_const_sptr> Instrument::getDetectors(const std::set<detid_t> &det_ids) const {
   std::vector<IDetector_const_sptr> dets_ptr;
   dets_ptr.reserve(det_ids.size());
-  for (auto const id : det_ids) {
-    dets_ptr.emplace_back(this->getDetector(id));
-  }
+  std::transform(det_ids.cbegin(), det_ids.cend(), std::back_inserter(dets_ptr),
+                 [this](detid_t const id) { return getDetector(id); });
   return dets_ptr;
 }
 
@@ -597,8 +596,8 @@ std::vector<ParameterMap::Entry> Instrument::legacyParameters() const {
 
   std::vector<ParameterMap::Entry> result;
   result.reserve(legacy.size());
-  for (auto const &[index, parameters] : legacy) {
-    for (auto const &[parameterName, parameter] : parameters) {
+  for (auto const &[index, componentParameters] : legacy) {
+    for (auto const &[parameterName, parameter] : componentParameters) {
       static_cast<void>(parameterName);
       result.emplace_back(index, parameter);
     }
