@@ -16,6 +16,7 @@
 #include "MantidDataHandling/SaveSESANS.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidKernel/MantidVersion.h"
 #include "MantidKernel/TimeROI.h"
 #include "MantidKernel/TimeSeriesProperty.h"
@@ -31,6 +32,15 @@
 using Mantid::DataHandling::SaveSESANS;
 using namespace Mantid::DataObjects;
 using namespace Mantid;
+
+namespace {
+/// An instrument with nothing but a root of the given name
+Geometry::Instrument_sptr namedInstrument(std::string const &name) {
+  Geometry::BeamlineBuilder builder;
+  builder.addAssembly(Geometry::BeamlineBuilder::noParent, name);
+  return Geometry::Instrument::fromBeamline(builder.build());
+}
+} // namespace
 
 class SaveSESANSTest : public CxxTest::TestSuite {
 public:
@@ -141,7 +151,7 @@ public:
   void test_metadata_headers_are_taken_from_workspace() {
     auto ws = createTestWorkspace();
     ws->mutableSample().setThickness(5);
-    ws->setInstrument(std::make_shared<Geometry::Instrument>("LARMOR"));
+    ws->setInstrument(namedInstrument("LARMOR"));
     ws->mutableRun().addProperty("run_number", std::string("94015"));
 
     const auto headers = saveAndReadHeaders(ws);
@@ -155,7 +165,7 @@ public:
   void test_metadata_properties_override_workspace_values() {
     auto ws = createTestWorkspace();
     ws->mutableSample().setThickness(5);
-    ws->setInstrument(std::make_shared<Geometry::Instrument>("LARMOR"));
+    ws->setInstrument(namedInstrument("LARMOR"));
     ws->mutableRun().addProperty("run_number", std::string("94015"));
 
     const auto headers = saveAndReadHeaders(
@@ -180,7 +190,7 @@ public:
   void test_facility_is_omitted_for_unknown_instrument() {
     auto ws = createTestWorkspace();
     ws->mutableSample().setThickness(5);
-    ws->setInstrument(std::make_shared<Geometry::Instrument>("NotARealInstrument"));
+    ws->setInstrument(namedInstrument("NotARealInstrument"));
 
     const auto headers = saveAndReadHeaders(ws);
 

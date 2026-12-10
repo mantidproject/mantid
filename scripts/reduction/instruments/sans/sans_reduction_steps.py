@@ -369,7 +369,7 @@ class Mask(ReductionStep):
             mask_str = run.getProperty("rectangular_masks").value
             try:
                 rectangular_masks = pickle.loads(mask_str)
-            except (Exception, Warning):
+            except Exception, Warning:
                 rectangular_masks = []
                 toks = mask_str.split(",")
                 for item in toks:
@@ -380,7 +380,7 @@ class Mask(ReductionStep):
             for rec in rectangular_masks:
                 try:
                     self.add_pixel_rectangle(rec[0], rec[1], rec[2], rec[3])
-                except (Exception, Warning):
+                except Exception, Warning:
                     mantid.logger.notice("Badly defined mask from configuration file: %s" % str(rec))
 
         for shape in self._xml:
@@ -687,7 +687,7 @@ class ConvertToQ(ReductionStep):
             try:
                 if AnalysisDataService.doesExist(wk):
                     AnalysisDataService.remove(wk)
-            except (Exception, Warning):
+            except Exception, Warning:
                 # if the workspace can't be deleted this function does nothing
                 pass
 

@@ -193,8 +193,7 @@ public:
     for (const auto &transformation : transformations) {
       std::string transformedSymbol = getTransformedSymbolOrthorhombic(hmSymbol, transformation);
 
-      bool symbolExists = std::find(transformedSpaceGroupSymbols.cbegin(), transformedSpaceGroupSymbols.cend(),
-                                    transformedSymbol) != transformedSpaceGroupSymbols.cend();
+      bool symbolExists = std::ranges::contains(transformedSpaceGroupSymbols, transformedSymbol);
 
       if (transformedSymbol != hmSymbol && !symbolExists) {
         subscribeUsingGenerator<TransformationSpaceGroupGenerator>(

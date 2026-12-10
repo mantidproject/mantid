@@ -125,7 +125,7 @@ class GenerateLogbook(PythonAlgorithm):
                 numor = int(os.path.splitext(file[instrument_name_len:])[0])
                 if self._numor_range is None or numor in self._numor_range:
                     file_list.append(os.path.splitext(file)[0])
-            except (ValueError, OverflowError):
+            except ValueError, OverflowError:
                 self.log().debug("File {} cannot be cast into an integer numor".format(file))
                 continue
         if file_list == list():
@@ -262,8 +262,8 @@ class GenerateLogbook(PythonAlgorithm):
             if operation == list():
                 break
             ind1, ind2, op = operation[0]
-            if values[ind2] is None or values[ind2] is str():
-                if op != "+" or op == "+" and values[ind1] in [None, str()]:
+            if values[ind2] is None or values[ind2] == "":
+                if op != "+" or op == "+" and values[ind1] in [None, ""]:
                     values[ind1] = "N/A"
                 values.pop(ind2)
                 binary_operations.pop(ind1)

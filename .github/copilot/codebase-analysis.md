@@ -2,7 +2,7 @@
 
 ## 1. Repository Overview
 
-- **Language Stack**: C++23 and Python 3.13
+- **Language Stack**: C++23 and Python 3.14
 - **GUI Framework**: Qt6-based Workbench
 - **Build System**: CMake 4.2+ with Ninja generator
 - **Package Manager**: Conda (with pixi for development)
@@ -140,7 +140,7 @@ Checks enabled:
 - **Linters**: ruff-check, rstcheck
 - **Security**: gitleaks
 - **File checks**: trailing-whitespace, check-merge-conflict, check-yaml, end-of-file-fixer
-- **Custom**: cmake-missing-pytest-files, mantid-release-note-check, pixi-dependency-updater
+- **Custom**: cmake-missing-pytest-files, mantid-release-note-check, pixi-build-config-pin-check
 
 ### Python Code Style (`pyproject.toml`)
 
@@ -472,7 +472,7 @@ pre-commit run --all-files           # Run all pre-commit hooks
 
 ### Runtime
 
-- Python 3.13
+- Python 3.14
 - Qt6 / PyQt6
 - HDF5 (NeXus format)
 - Boost

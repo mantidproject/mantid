@@ -74,6 +74,6 @@ std::vector<int> PoldiDeadWireDecorator::getGoodElements(std::vector<int> rawEle
   return rawElements;
 }
 
-bool PoldiDeadWireDecorator::isDeadElement(int index) { return m_deadWireSet.count(index) != 0; }
+bool PoldiDeadWireDecorator::isDeadElement(int index) { return m_deadWireSet.contains(index); }
 
 } // namespace Mantid::Poldi

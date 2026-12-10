@@ -281,6 +281,7 @@ std::vector<std::unique_ptr<Json::Value>> moveToUniquePtrVec(std::vector<Json::V
 namespace Mantid::NexusGeometry {
 
 JSONGeometryParser::JSONGeometryParser(const std::string &json) { parse(json); }
+JSONGeometryParser::~JSONGeometryParser() = default;
 
 void JSONGeometryParser::validateAndRetrieveGeometry(const std::string &jsonGeometry) {
   auto root = getRoot(jsonGeometry);

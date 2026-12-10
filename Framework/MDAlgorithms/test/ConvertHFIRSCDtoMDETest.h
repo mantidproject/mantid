@@ -20,6 +20,7 @@
 #include "MantidAPI/Workspace_fwd.h"
 #include "MantidDataObjects/MDEventWorkspace.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidMDAlgorithms/ConvertHFIRSCDtoMDE.h"
 #include "MantidMDAlgorithms/LoadMD.h"
 
@@ -284,7 +285,10 @@ public:
     auto wand = loadData();
     const auto nScans = wand->getDimension(2)->getNBins();
     auto expInfo = wand->getExperimentInfo(0);
-    expInfo->setInstrument(std::make_shared<Mantid::Geometry::Instrument>("WAND"));
+    Mantid::Geometry::BeamlineBuilder builder;
+    builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "WAND");
+    expInfo->setInstrument(
+        Mantid::Geometry::Instrument_sptr(Mantid::Geometry::Instrument::fromBeamline(builder.build())));
     expInfo->mutableRun().addProperty("duration", std::vector<double>(nScans, 1.0), true);
     expInfo->mutableRun().addProperty("monitor_count", std::vector<double>(nScans, 1.0), true);
     addGroup("ConvertHFIRSCDtoMDETest_group", {"ConvertHFIRSCDtoMDETest_a", "ConvertHFIRSCDtoMDETest_b"},
@@ -450,7 +454,7 @@ private:
     const auto errors = alg.validateInputs();
     TS_ASSERT_EQUALS(errors.count(property), 1);
     if (errors.count(property) == 1)
-      TS_ASSERT(errors.at(property).find(expected) != std::string::npos);
+      TS_ASSERT(errors.at(property).contains(expected));
     TS_ASSERT_THROWS(alg.execute(), const std::runtime_error &);
   }
 
@@ -519,7 +523,7 @@ private:
     const auto errors = alg.validateInputs();
     TS_ASSERT_EQUALS(errors.count("Wavelength"), 1);
     if (errors.count("Wavelength") == 1)
-      TS_ASSERT(errors.at("Wavelength").find(expected) != std::string::npos);
+      TS_ASSERT(errors.at("Wavelength").contains(expected));
     TS_ASSERT_THROWS(alg.execute(), const std::runtime_error &);
   }
 };

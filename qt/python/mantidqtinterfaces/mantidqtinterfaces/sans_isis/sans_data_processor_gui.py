@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-# Mantid Repository : https://github.com/mantidproject/mantid
 #
 # Copyright &copy; 2018 ISIS Rutherford Appleton Laboratory UKRI,
 #   NScD Oak Ridge National Laboratory, European Spallation Source,
@@ -1516,7 +1515,7 @@ class SANSDataProcessorGui(QMainWindow, Ui_SansDataProcessorWindow):
         fit_type_as_string = self.fit_sample_fit_type_combo_box.currentText()
         try:
             return FitType(fit_type_as_string)
-        except (RuntimeError, ValueError):
+        except RuntimeError, ValueError:
             return
 
     @transmission_sample_fit_type.setter
@@ -1531,7 +1530,7 @@ class SANSDataProcessorGui(QMainWindow, Ui_SansDataProcessorWindow):
         fit_type_as_string = self.fit_can_fit_type_combo_box.currentText()
         try:
             return FitType(fit_type_as_string)
-        except (RuntimeError, ValueError):
+        except RuntimeError, ValueError:
             return None
 
     @transmission_can_fit_type.setter

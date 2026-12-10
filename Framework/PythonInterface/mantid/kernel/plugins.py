@@ -164,7 +164,7 @@ def load_from_list(paths):
     for p in paths:
         try:
             loaded += load(p)
-        except (RuntimeError, ImportError):
+        except RuntimeError, ImportError:
             continue
 
     return loaded
@@ -243,7 +243,7 @@ def sync_attrs(source, attrs, clients):
             for plugin in clients:
                 if plugin.__name__ != func_name and hasattr(plugin, func_name):
                     setattr(plugin, func_name, attr)
-        except (RuntimeError, ImportError):
+        except RuntimeError, ImportError:
             continue
 
 

@@ -42,7 +42,7 @@ repos:
     hooks:
       - id: cmake-missing-pytest-files
         # Exclude sphinx / template file
-        exclude: test_doctest.py|python_export_maker.py
+        exclude: test_doctest.py|test_release_notes.py|python_export_maker.py
       - id: mantid-release-note-check
         files: docs\/source\/release\/v\d+\.\d+\.\d+\/.*\/.*\.rst
 
@@ -53,7 +53,7 @@ repos:
     #- id: cmake-lint <- not ready yet
 
   - repo: https://github.com/rstcheck/rstcheck
-    rev: v6.3.0
+    rev: v6.3.1
     hooks:
       - id: rstcheck
         additional_dependencies: [sphinx]
@@ -76,7 +76,7 @@ repos:
         - mdformat-ruff # ruff format code snippets
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.4
+    rev: v0.17.6
     # ruff must appear before black in the list of hooks
     hooks:
       - id: ruff-check
@@ -91,19 +91,12 @@ repos:
 
   - repo: local
     hooks:
-      - id: pixi-deps
-        name: pixi-dependency-updater
+      - id: pixi-build-config-pins
+        name: pixi-build-config-pin-check
         language: python
-        entry: python tools/dependencies/pixi_dependency_updater.py
-        files: |
-          (?x)^(
-          ^conda/recipes/mantid-developer/recipe.yaml$|
-          ^conda/recipes/conda_build_config.yaml$|
-          ^pixi.toml$|
-          ^pixi.lock$
-          )$
-        additional_dependencies:
-          - pyyaml
+        entry: python tools/dependencies/check_pixi_build_config_pins.py
+        files: ^(pixi\.toml|conda/recipes/conda_build_config\.yaml)$
+        pass_filenames: false
       - id: unreferenced-release-notes
         name: unreferenced-release-note-check
         language: python
@@ -118,5 +111,5 @@ repos:
     rev: v2.4.3
     hooks:
       - id: codespell
-        # Initially limited to dev-docs/; extend as other areas get fixed
-        files: ^dev-docs/
+        # Initially limited to documentation; extend as other areas get fixed
+        files: ^(dev-docs|docs)/

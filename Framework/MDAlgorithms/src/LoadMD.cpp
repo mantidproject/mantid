@@ -587,11 +587,11 @@ void LoadMD::loadAffineMatricies(const IMDWorkspace_sptr &ws) {
   std::map<std::string, std::string> entries;
   m_file->getEntries(entries);
 
-  if (entries.find("transform_to_orig") != entries.end()) {
+  if (entries.contains("transform_to_orig")) {
     CoordTransform *transform = this->loadAffineMatrix("transform_to_orig");
     ws->setTransformToOriginal(transform);
   }
-  if (entries.find("transform_from_orig") != entries.end()) {
+  if (entries.contains("transform_from_orig")) {
     CoordTransform *transform = this->loadAffineMatrix("transform_from_orig");
     ws->setTransformFromOriginal(transform);
   }

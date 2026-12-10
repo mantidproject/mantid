@@ -21,7 +21,6 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/InstrumentDefinitionParser.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
@@ -397,12 +396,12 @@ void ExperimentInfo::populateInstrumentParameters() {
       if (paramN.compare(1, 9, "-position") == 0) {
         auto &rtpValues = rtpParams[compIndex]; // If not found, constructs default
         double value = ParameterValue(*paramInfo, runData);
-        if (paramN.compare(0, 1, "r") == 0) {
+        if (paramN.starts_with("r")) {
           rtpValues.radius = value;
           rtpValues.haveRadius = true;
-        } else if (paramN.compare(0, 1, "t") == 0)
+        } else if (paramN.starts_with("t"))
           rtpValues.theta = value;
-        else if (paramN.compare(0, 1, "p") == 0)
+        else if (paramN.starts_with("p"))
           rtpValues.phi = value;
         if (rtpValues.haveRadius) {
           V3D pos;
@@ -917,7 +916,7 @@ ComponentInfo &ExperimentInfo::mutableComponentInfo() {
  *
  * This is the geometry as it was loaded from the instrument definition, before any parameters
  * (e.g. moves or rotations by MoveInstrumentComponent/RotateInstrumentComponent, or calibration)
- * were applied. It is built by walking the base instrument tree on first use, and is invalidated
+ * were applied. It is cloned from the base instrument's cached beamline on first use, and is invalidated
  * by setInstrument(), as is any reference obtained from componentInfo().
  */
 Geometry::ComponentInfo const &ExperimentInfo::baseComponentInfo() const {
@@ -926,7 +925,7 @@ Geometry::ComponentInfo const &ExperimentInfo::baseComponentInfo() const {
   if (!m_baseComponentInfo) {
     // The wrappers refer to sptr_instrument without owning it. That is safe because setInstrument() resets them
     // before replacing sptr_instrument, and they are declared after it, so are destroyed before it.
-    std::tie(m_baseComponentInfo, m_baseDetectorInfo) = InstrumentVisitor::makeWrappers(*sptr_instrument);
+    std::tie(m_baseComponentInfo, m_baseDetectorInfo) = sptr_instrument->makeBaseBeamline();
   }
   return *m_baseComponentInfo;
 }
@@ -1222,14 +1221,9 @@ void ExperimentInfo::setInstrumentFromXML(const std::string &nxFilename, std::st
       instr = InstrumentDataService::Instance().retrieve(instrumentNameMangled);
     } else {
       // Really create the instrument
+      // The parser builds ComponentInfo and DetectorInfo first and caches them with the tree, so every workspace given
+      // this instrument shares them. Walking the tree again would replace them.
       instr = parser.parseXML(nullptr);
-      // Parse the instrument tree (internally create ComponentInfo and
-      // DetectorInfo). This is an optimization that avoids duplicate parsing
-      // of the instrument tree when loading multiple workspaces with the same
-      // instrument. As a consequence less time is spent and less memory is
-      // used. Note that this is only possible since the tree in `instrument`
-      // will not be modified once we add it to the IDS.
-      instr->parseTreeAndCacheBeamline();
 
       // Add to data service for later retrieval
       InstrumentDataService::Instance().add(instrumentNameMangled, instr);
@@ -1304,7 +1298,7 @@ void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
     // are resolvable without consulting the legacy instrument tree: "detID:<id>" through
     // DetectorInfo, and a full path through ComponentInfo::indexOfFullName().
     size_t compIndex = Geometry::ComponentInfo::invalidIndex;
-    if (comp_name.find("detID:") != std::string::npos) {
+    if (comp_name.contains("detID:")) {
       const auto detID = static_cast<detid_t>(std::stoi(comp_name.substr(6)));
       try {
         // Detectors occupy the leading component indices, so a detector index is also its
@@ -1323,7 +1317,7 @@ void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
         // Reproducing that leniency on ComponentInfo is its own piece of work.
         const auto *comp = sptr_instrument->getComponentByName(comp_name).get();
         if (comp) {
-          compIndex = compInfo.indexOfOrInvalid(comp->getComponentID());
+          compIndex = comp->index();
         }
         if (compIndex == Geometry::ComponentInfo::invalidIndex) {
           g_log.warning() << "Cannot find component " << comp_name << '\n';

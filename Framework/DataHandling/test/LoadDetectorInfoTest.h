@@ -15,6 +15,7 @@
 #include "MantidDataHandling/LoadRaw3.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
@@ -213,18 +214,13 @@ void makeTestWorkspace(const int ndets, const int nbins, const std::string &ads_
     spec.setDetectorID(j);
   }
 
-  Instrument_sptr instr(new Instrument);
-  Component *samplePos = new Component("sample-pos", instr.get());
-  instr->add(samplePos);
-  instr->markAsSamplePos(samplePos);
-
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+  builder.setSample(builder.addComponent(root, "sample-pos"));
   for (int i = 0; i < ndets; ++i) {
-    std::ostringstream os;
-    os << "det-" << i;
-    Detector *d = new Detector(os.str(), i, nullptr);
-    instr->add(d);
-    instr->markAsDetector(d);
+    builder.addDetector(root, "det-" + std::to_string(i), i, Mantid::Kernel::V3D(), Mantid::Kernel::Quat(), nullptr);
   }
+  Instrument_sptr const instr = Instrument::fromBeamline(builder.build());
   space2D->setInstrument(instr);
 
   // Register the workspace in the data service

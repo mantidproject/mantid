@@ -264,7 +264,7 @@ void VesuvioCalculateGammaBackground::calculateBackgroundFromFoils(const size_t 
     // subtract spectrum values from zeroth position
     std::transform(ctfoil.begin(), ctfoil.end(), foilSpectrum.begin(), ctfoil.begin(), std::minus<double>());
   }
-  bool reversed = (m_reversed.count(m_inputWS->getSpectrum(inputIndex).getSpectrumNo()) != 0);
+  bool reversed = (m_reversed.contains(m_inputWS->getSpectrum(inputIndex).getSpectrumNo()));
   // This is quicker than the if within the loop
   if (reversed) {
     // The reversed ones should be (C0 - C1)
@@ -393,7 +393,7 @@ std::vector<double> VesuvioCalculateGammaBackground::calculateTofSpectrum(std::s
 void VesuvioCalculateGammaBackground::retrieveInputs() {
   m_inputWS = getProperty("InputWorkspace");
   m_profileFunction = getPropertyValue("ComptonFunction");
-  if (m_profileFunction.find(';') == std::string::npos) // not composite
+  if (!m_profileFunction.contains(';')) // not composite
   {
     m_profileFunction = "composite=CompositeFunction;" + m_profileFunction;
   }

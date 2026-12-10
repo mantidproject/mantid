@@ -129,7 +129,7 @@ if found.
 @return TRUE if found.
 */
 bool ImportMDEventWorkspace::fileDoesContain(const std::string &flag) {
-  return m_file_data.end() != std::find(m_file_data.begin(), m_file_data.end(), flag);
+  return std::ranges::contains(m_file_data, flag);
 }
 
 /// Check the file contents against the file format.

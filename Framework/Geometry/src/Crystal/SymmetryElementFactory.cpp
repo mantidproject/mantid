@@ -325,7 +325,7 @@ SymmetryElement_sptr SymmetryElementFactoryImpl::createSymElement(const Symmetry
 
 /// Checks whether a generator with that class name is already subscribed.
 bool SymmetryElementFactoryImpl::isSubscribed(const std::string &generatorClassName) const {
-  return (std::find(m_generatorNames.begin(), m_generatorNames.end(), generatorClassName) != m_generatorNames.end());
+  return (std::ranges::contains(m_generatorNames, generatorClassName));
 }
 
 /// Subscribes a generator and stores its class name for later checks.

@@ -55,9 +55,7 @@ const std::pair<std::string, std::string> &LegacyNexusDescriptor::firstEntryName
  * /raw_data_1, /entry/bank1
  * @return True if the path exists in the file, false otherwise
  */
-bool LegacyNexusDescriptor::pathExists(const std::string &path) const {
-  return (m_pathsToTypes.find(path) != m_pathsToTypes.end());
-}
+bool LegacyNexusDescriptor::pathExists(const std::string &path) const { return (m_pathsToTypes.contains(path)); }
 
 //---------------------------------------------------------------------------------------------------------------------------
 // NexusDescriptor private methods

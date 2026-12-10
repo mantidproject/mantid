@@ -16,6 +16,7 @@
 #include "MantidDataHandling/Load.h"
 #include "MantidDataHandling/LoadISISNexus2.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/FilteredTimeSeriesProperty.h"
 #include "MantidKernel/TimeSeriesProperty.h"
@@ -495,8 +496,8 @@ public:
     TS_ASSERT_EQUALS(inst->getNumberDetectors(), 885);
 
     // check that POLREF_Parameters.xml has been loaded
-    auto params = inst->getParameterMap();
-    TS_ASSERT_EQUALS(params->getString(inst.get(), "show-signed-theta"), "Always");
+    auto const &params = ws1->constInstrumentParameters();
+    TS_ASSERT_EQUALS(params.getString(inst.get(), "show-signed-theta"), "Always");
   }
 
   void testExecMonExcluded() {
@@ -726,7 +727,7 @@ public:
 
     // Check monitors are not in workspace
     for (const auto &monitorDetID : monitorDetIDs) {
-      TSM_ASSERT("Should not be in the detID2WSIndexMap.", detIDtoWSIndexMap.count(monitorDetID) == 0);
+      TSM_ASSERT("Should not be in the detID2WSIndexMap.", !detIDtoWSIndexMap.contains(monitorDetID));
     }
     for (const auto &neighborToCheck : neighborsToCheck) {
       TSM_ASSERT("Should be in the detID2WSIndexMap.", detIDtoWSIndexMap.count(neighborToCheck) == 1);
@@ -793,7 +794,7 @@ public:
 
     // Range from 1 to 11
     for (Mantid::detid_t detID = 1; detID < 12; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // 12
@@ -801,7 +802,7 @@ public:
 
     // Range from 13 t0 49
     for (Mantid::detid_t detID = 13; detID < 50; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // Range from 50 to 73
@@ -811,15 +812,15 @@ public:
 
     // Range from 74 to 144
     for (Mantid::detid_t detID = 74; detID < 145; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // 145 --> not in workspace !!!
-    TSM_ASSERT("Should NOT be in workspace", detIDtoWSIndexMap.count(145) == 0);
+    TSM_ASSERT("Should NOT be in workspace", !detIDtoWSIndexMap.contains(145));
 
     // Range from 146 to 172 (which is the number of detectors + monitors)
     for (Mantid::detid_t detID = 146; detID <= 172; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
     // Check that the data has the expected spectrum number and the expected
     // detecor ID (for some sample spectra)
@@ -928,7 +929,7 @@ public:
 
     // Range from 1 to 11
     for (Mantid::detid_t detID = 1; detID < 12; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // 12
@@ -936,7 +937,7 @@ public:
 
     // Range from 13 t0 49
     for (Mantid::detid_t detID = 13; detID < 50; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // Range from 50 to 73
@@ -946,7 +947,7 @@ public:
 
     // Range from 74 to 144
     for (Mantid::detid_t detID = 74; detID < 145; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // 145
@@ -954,7 +955,7 @@ public:
 
     // Range from 146 to 172 (which is the number of detectors + monitors)
     for (Mantid::detid_t detID = 146; detID <= 172; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     double delta = 1e-6;
@@ -1018,7 +1019,7 @@ public:
 
     // Check monitors are not in workspace
     for (const auto &monitorDetID : monitorDetIDs) {
-      TSM_ASSERT("Should not be in the detID2WSIndexMap.", detIDtoWSIndexMap.count(monitorDetID) == 0);
+      TSM_ASSERT("Should not be in the detID2WSIndexMap.", !detIDtoWSIndexMap.contains(monitorDetID));
     }
 
     for (const auto &monitorDetID : monitorDetIDs) {
@@ -1109,7 +1110,7 @@ public:
 
     // Range from 1 to 11
     for (Mantid::detid_t detID = 1; detID < 12; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // 12
@@ -1117,7 +1118,7 @@ public:
 
     // Range from 13 t0 49
     for (Mantid::detid_t detID = 13; detID < 50; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // Range from 50 to 73
@@ -1127,15 +1128,15 @@ public:
 
     // Range from 74 to 144
     for (Mantid::detid_t detID = 74; detID < 145; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // 145
-    TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(145) == 0);
+    TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(145));
 
     // Range from 146 to 172 (which is the number of detectors + monitors)
     for (Mantid::detid_t detID = 146; detID <= 172; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     TSM_ASSERT_EQUALS("Detector at WS index 2 should have a spectrum number of 51", 51,
@@ -1191,7 +1192,7 @@ public:
 
     // Range from 1 to 11
     for (Mantid::detid_t detID = 1; detID < 12; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // 12
@@ -1199,7 +1200,7 @@ public:
 
     // Range from 13 t0 49
     for (Mantid::detid_t detID = 13; detID < 50; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // Range from 50 to 73
@@ -1209,15 +1210,15 @@ public:
 
     // Range from 74 to 144
     for (Mantid::detid_t detID = 74; detID < 145; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // 145
-    TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(145) == 0);
+    TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(145));
 
     // Range from 146 to 172 (which is the number of detectors + monitors)
     for (Mantid::detid_t detID = 146; detID <= 172; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     TSM_ASSERT_EQUALS("Detector at WS index 2 should have a spectrum number of 51", 51,
@@ -1313,7 +1314,7 @@ public:
 
     // Range from 1 to 49
     for (Mantid::detid_t detID = 1; detID < 50; ++detID) {
-      TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(detID) == 0);
+      TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(detID));
     }
 
     // Range from 50 to 144
@@ -1322,10 +1323,10 @@ public:
     }
 
     // 145, 146, 147, 148
-    TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(145) == 0);
-    TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(146) == 0);
-    TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(147) == 0);
-    TSM_ASSERT("Should not be in workspace", detIDtoWSIndexMap.count(148) == 0);
+    TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(145));
+    TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(146));
+    TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(147));
+    TSM_ASSERT("Should not be in workspace", !detIDtoWSIndexMap.contains(148));
 
     // Range from 146 to 172 (which is the number of detectors + monitors)
     for (Mantid::detid_t detID = 149; detID <= 172; ++detID) {

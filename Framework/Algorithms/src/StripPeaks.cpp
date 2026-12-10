@@ -231,11 +231,11 @@ API::MatrixWorkspace_sptr StripPeaks::removePeaks(const API::MatrixWorkspace_con
       double a1 = 0.;
       double a2 = 0.;
       const std::vector<std::string> columnNames = peakslist->getColumnNames();
-      if (std::find(columnNames.begin(), columnNames.end(), "A0") != columnNames.end())
+      if (std::ranges::contains(columnNames, "A0"))
         a0 = peakslist->getRef<double>("A0", i);
-      if (std::find(columnNames.begin(), columnNames.end(), "A1") != columnNames.end())
+      if (std::ranges::contains(columnNames, "A1"))
         a1 = peakslist->getRef<double>("A1", i);
-      if (std::find(columnNames.begin(), columnNames.end(), "A2") != columnNames.end())
+      if (std::ranges::contains(columnNames, "A2"))
         a2 = peakslist->getRef<double>("A2", i);
       g_log.information() << "     background = " << a0 << " + " << a1 << " x + " << a2 << " x^2\n";
     }

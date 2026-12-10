@@ -29,7 +29,7 @@ std::vector<std::string> namesOfFacilitiesWithICAT() {
   };
 
   auto result = Kernel::ConfigService::Instance().getFacilityNames();
-  result.erase(std::remove_if(result.begin(), result.end(), facilityDoesNotHaveICAT), result.end());
+  std::erase_if(result, facilityDoesNotHaveICAT);
 
   return result;
 }
@@ -41,7 +41,7 @@ std::string defaultFacility() {
   // empty string.
   const auto facility = Kernel::ConfigService::Instance().getFacility().name();
   const auto facilitiesWithICAT = namesOfFacilitiesWithICAT();
-  if (std::find(facilitiesWithICAT.begin(), facilitiesWithICAT.end(), facility) != facilitiesWithICAT.end()) {
+  if (std::ranges::contains(facilitiesWithICAT, facility)) {
     return facility;
   }
 

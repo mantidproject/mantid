@@ -84,8 +84,7 @@ void MDGeometryXMLParser::execute() {
       throw std::invalid_argument("Cannot determine x-dimension mapping.");
     }
     m_xDimension = *xDimensionIt;
-    vecNonMappedDims.erase(std::remove_if(vecNonMappedDims.begin(), vecNonMappedDims.end(), findID(xDimId)),
-                           vecNonMappedDims.end());
+    std::erase_if(vecNonMappedDims, findID(xDimId));
   }
 
   Poco::XML::Element *yDimensionElement =
@@ -99,8 +98,7 @@ void MDGeometryXMLParser::execute() {
       throw std::invalid_argument("Cannot determine y-dimension mapping.");
     }
     m_yDimension = *yDimensionIt;
-    vecNonMappedDims.erase(std::remove_if(vecNonMappedDims.begin(), vecNonMappedDims.end(), findID(yDimId)),
-                           vecNonMappedDims.end());
+    std::erase_if(vecNonMappedDims, findID(yDimId));
   }
 
   Poco::XML::Element *zDimensionElement =
@@ -114,8 +112,7 @@ void MDGeometryXMLParser::execute() {
       throw std::invalid_argument("Cannot determine z-dimension mapping.");
     }
     m_zDimension = *zDimensionIt;
-    vecNonMappedDims.erase(std::remove_if(vecNonMappedDims.begin(), vecNonMappedDims.end(), findID(zDimId)),
-                           vecNonMappedDims.end());
+    std::erase_if(vecNonMappedDims, findID(zDimId));
   }
 
   Poco::XML::Element *tDimensionElement =
@@ -129,8 +126,7 @@ void MDGeometryXMLParser::execute() {
     }
     m_tDimension = *tDimensionIt;
     if (!vecNonMappedDims.empty()) {
-      vecNonMappedDims.erase(std::remove_if(vecNonMappedDims.begin(), vecNonMappedDims.end(), findID(tDimId)),
-                             vecNonMappedDims.end());
+      std::erase_if(vecNonMappedDims, findID(tDimId));
     }
   }
   m_vecNonMappedDims = vecNonMappedDims; // Copy with strong guarantee.
@@ -202,7 +198,7 @@ Mantid::Geometry::VecIMDDimension_sptr MDGeometryXMLParser::getNonMappedDimensio
 Mantid::Geometry::VecIMDDimension_sptr MDGeometryXMLParser::getNonIntegratedDimensions() const {
   validate();
   Mantid::Geometry::VecIMDDimension_sptr temp = m_vecAllDims;
-  temp.erase(std::remove_if(temp.begin(), temp.end(), findIntegrated()), temp.end());
+  std::erase_if(temp, findIntegrated());
   return temp;
 }
 
@@ -213,7 +209,7 @@ Getter for all those dimensions which are integrated.
 Mantid::Geometry::VecIMDDimension_sptr MDGeometryXMLParser::getIntegratedDimensions() const {
   validate();
   Mantid::Geometry::VecIMDDimension_sptr temp = m_vecAllDims;
-  temp.erase(std::remove_if(temp.begin(), temp.end(), std::not_fn(findIntegrated())), temp.end());
+  std::erase_if(temp, std::not_fn(findIntegrated()));
   return temp;
 }
 

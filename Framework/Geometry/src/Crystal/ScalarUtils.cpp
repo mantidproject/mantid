@@ -259,9 +259,7 @@ ConventionalCell ScalarUtils::GetCellForForm(const DblMatrix &UB, size_t form_nu
 void ScalarUtils::RemoveHighErrorForms(std::vector<ConventionalCell> &list, double level) {
   if (list.empty()) // nothing to do
     return;
-  const auto removeRangeBegin =
-      std::remove_if(list.begin(), list.end(), [level](const auto &cell) { return cell.GetError() > level; });
-  list.erase(removeRangeBegin, list.end());
+  std::erase_if(list, [level](const auto &cell) { return cell.GetError() > level; });
 }
 
 /**

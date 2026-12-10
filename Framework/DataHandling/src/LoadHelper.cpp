@@ -339,7 +339,7 @@ void LoadHelper::moveComponent(const API::MatrixWorkspace_sptr &ws, const std::s
     throw std::invalid_argument("Instrument component " + componentName + " not found");
   }
   auto &componentInfo = ws->mutableComponentInfo();
-  const auto componentIndex = componentInfo.indexOf(component->getComponentID());
+  const auto componentIndex = component->index();
   componentInfo.setPosition(componentIndex, newPos);
 }
 
@@ -357,7 +357,7 @@ void LoadHelper::rotateComponent(const API::MatrixWorkspace_sptr &ws, const std:
     throw std::invalid_argument("Instrument component " + componentName + " not found");
   }
   auto &componentInfo = ws->mutableComponentInfo();
-  const auto componentIndex = componentInfo.indexOf(component->getComponentID());
+  const auto componentIndex = component->index();
   componentInfo.setRotation(componentIndex, rot);
 }
 
@@ -439,8 +439,7 @@ void LoadHelper::fillStaticWorkspace(const API::MatrixWorkspace_sptr &ws, const 
     for (specnum_t pixel_no = 0; pixel_no < static_cast<specnum_t>(nPixels); ++pixel_no) {
       specnum_t currentSpectrum =
           static_cast<specnum_t>(initialSpectrum) + tube_no * static_cast<specnum_t>(nPixels) + pixel_no;
-      if (excludeDetectorIDs != 0 && std::find(acceptedDetectorIDs.cbegin(), acceptedDetectorIDs.cend(),
-                                               currentSpectrum) == acceptedDetectorIDs.end()) {
+      if (excludeDetectorIDs != 0 && !std::ranges::contains(acceptedDetectorIDs, currentSpectrum)) {
         nSkipped++;
         continue;
       }
@@ -512,8 +511,7 @@ void LoadHelper::fillMovingWorkspace(const API::MatrixWorkspace_sptr &ws, const 
     for (specnum_t pixel_no = 0; pixel_no < static_cast<specnum_t>(nPixels); ++pixel_no) {
       specnum_t currentDetector =
           static_cast<specnum_t>(initialSpectrum) + tube_no * static_cast<specnum_t>(nPixels) + pixel_no;
-      if (useAcceptedDetectorIDs && std::find(acceptedDetectorIDs.cbegin(), acceptedDetectorIDs.cend(),
-                                              currentDetector) == acceptedDetectorIDs.end()) {
+      if (useAcceptedDetectorIDs && !std::ranges::contains(acceptedDetectorIDs, currentDetector)) {
         nSkipped++;
         continue;
       }

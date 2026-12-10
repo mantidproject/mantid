@@ -2522,11 +2522,7 @@ size_t LoadNexusProcessed::calculateWorkspaceSize(const std::size_t numberofspec
 
     if (m_list) {
       if (m_interval) {
-        for (auto it = m_spec_list.begin(); it != m_spec_list.end();)
-          if (*it >= m_spec_min && *it < m_spec_max) {
-            it = m_spec_list.erase(it);
-          } else
-            ++it;
+        std::erase_if(m_spec_list, [this](const auto spec) { return spec >= m_spec_min && spec < m_spec_max; });
       }
       if (m_spec_list.empty())
         m_list = false;

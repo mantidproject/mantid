@@ -14,6 +14,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
@@ -49,23 +50,13 @@ private:
    single detector.
    */
   MatrixWorkspace_sptr create_workspace(const int nBins) {
-    Instrument_sptr instrument = std::make_shared<Instrument>();
-    instrument->setReferenceFrame(std::make_shared<ReferenceFrame>(Y, X, Left, "0,0,0"));
-
-    ObjComponent *source = new ObjComponent("source");
-    source->setPos(V3D(0, 0, 0));
-    instrument->add(source);
-    instrument->markAsSource(source);
-
-    Component *sample = new Component("some-surface-holder");
-    source->setPos(V3D(15, 0, 0));
-    instrument->add(sample);
-    instrument->markAsSamplePos(sample);
-
-    Detector *det = new Detector("my-detector", 1, nullptr);
-    det->setPos(20, (20 - sample->getPos().X()), 0);
-    instrument->add(det);
-    instrument->markAsDetector(det);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    builder.setReferenceFrame(std::make_shared<ReferenceFrame>(Y, X, Left, "0,0,0"));
+    builder.setSource(builder.addObjComponent(root, "source", V3D(15, 0, 0), Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "some-surface-holder", V3D(0, 0, 0)));
+    builder.addDetector(root, "my-detector", 1, V3D(20, 20, 0), Quat(), nullptr);
+    Instrument_sptr const instrument = Instrument::fromBeamline(builder.build());
 
     const int nSpectra = 1;
     const double deltaX = 10;
@@ -78,7 +69,7 @@ private:
     workspace->getAxis(0)->setUnit("Wavelength");
     workspace->setYUnit("Counts");
     workspace->setInstrument(instrument);
-    workspace->getSpectrum(0).addDetectorID(det->getID());
+    workspace->getSpectrum(0).addDetectorID(1);
     return workspace;
   }
 

@@ -450,7 +450,7 @@ MatrixWorkspace_sptr NormaliseToMonitor::getInWSMonitorSpectrum(const MatrixWork
                                "numbers not attached to workspace");
     }
     auto specs = axis->getSpectraIndexMap();
-    if (!specs.count(monitorSpec)) {
+    if (!specs.contains(monitorSpec)) {
       throw std::runtime_error("Input workspace does not contain spectrum "
                                "number given for MonitorSpectrum");
     }

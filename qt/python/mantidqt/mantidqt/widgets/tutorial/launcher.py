@@ -204,7 +204,7 @@ class TutorialSession(QObject):
             shell.blockSignals(True)
             try:
                 shell.destroyed.disconnect(self._on_window_destroyed)
-            except (RuntimeError, TypeError):
+            except RuntimeError, TypeError:
                 pass  # already disconnected, or the shell is gone
             # hand the interface back before the shell goes, or destroying the shell would take its
             # child with it and the closeEvent that cleans the interface up would never run

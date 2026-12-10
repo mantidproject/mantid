@@ -431,8 +431,8 @@ public:
     m_model->setDefaultParameterValue("Amplitude", 1.5, 0);
 
     auto paramMap = m_model->getDefaultParameters(0);
-    TS_ASSERT(paramMap.find("f0.f0.f1.f0.Amplitude") != paramMap.end());
-    TS_ASSERT(paramMap.find("f0.f0.f1.f1.Amplitude") != paramMap.end());
+    TS_ASSERT(paramMap.contains("f0.f0.f1.f0.Amplitude"));
+    TS_ASSERT(paramMap.contains("f0.f0.f1.f1.Amplitude"));
     TS_ASSERT(paramMap.at("f0.f0.f1.f0.Amplitude").value == 1.5);
     TS_ASSERT(paramMap.at("f0.f0.f1.f1.Amplitude").value == 1.5);
   }
@@ -505,8 +505,8 @@ public:
     m_model->setFitFunction(function);
     m_model->updateFitTypeString();
     auto const fitString = m_model->getFitString();
-    TS_ASSERT(fitString.find("1E") != std::string::npos);
-    TS_ASSERT(fitString.find("1S") != std::string::npos);
+    TS_ASSERT(fitString.contains("1E"));
+    TS_ASSERT(fitString.contains("1S"));
   }
 
   void test_that_no_matched_name_is_correct() {

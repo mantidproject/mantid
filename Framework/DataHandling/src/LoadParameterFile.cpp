@@ -12,6 +12,7 @@
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/InstrumentDefinitionParser.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ConfigService.h"
 
 #include <Poco/DOM/AutoPtr.h>
@@ -133,7 +134,7 @@ void LoadParameterFile::exec() {
   // The parameters belong to this workspace only, not to the instrument it shares with others
   auto &componentInfo = localWorkspace->mutableComponentInfo();
   for (const auto &[key, parameter] : logfileCache) {
-    const auto index = componentInfo.indexOfOrInvalid(key.second);
+    const auto index = key.second->index();
     if (index != Geometry::ComponentInfo::invalidIndex) {
       componentInfo.addLogfileParameter(index, key.first, parameter);
     }

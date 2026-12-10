@@ -79,7 +79,7 @@ The algorithm proceeds as follows. For each spectrum:
 
      - accumulate this wavelength-specific factor across all `NEvents`
 
-#. average the accumulated attentuation factors over `NEvents` and assign this as the correction factor for
+#. average the accumulated attenuation factors over `NEvents` and assign this as the correction factor for
    this :math:`\lambda_{step}`. Calculate the error as the standard deviation of the accumulated attenuation factors divided by :math:`\sqrt{NEvents}`
 
 #. finally, if `ResimulateTracksForDifferentWavelengths` = True, interpolate through the unsimulated wavelength points using the selected method
@@ -159,6 +159,11 @@ Interaction Region
 Within the algorithm, the ``SimulateScatteringPointIn`` parameter can be used to control whether scattering points are simulate from within the sample, within the environment, or both. Additionally, the volume from which scattered points are generated can be controlled by altering the beam profile (:ref:`SetSample <algm-SetSample>`) or by defining a gauge volume (:ref:`algm-DefineGaugeVolume`).
 
 .. note:: If a gauge volume is set, any definition of ``SimulateScatteringPointIn`` will be overridden to ``SampleOnly``.
+
+Sample Orientation
+##################
+
+The sample shape is used where the run's goniometer, for example from :ref:`algm-SetGoniometer`, puts it. A shape that already carries that rotation, for example one copied by :ref:`algm-CopySample`, is not turned again. A sample in a container or sample environment is used as defined, with a warning, because the environment is not currently rotated by the goniometer.
 
 Usage
 -----

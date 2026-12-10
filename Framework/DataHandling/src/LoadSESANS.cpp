@@ -87,7 +87,7 @@ int LoadSESANS::confidence(Kernel::FileDescriptor &descriptor) const {
     return 0;
 
   // If the file has a SESANS extension
-  if (std::find(m_fileExtensions.begin(), m_fileExtensions.end(), descriptor.extension()) != m_fileExtensions.end())
+  if (std::ranges::contains(m_fileExtensions, descriptor.extension()))
     return 70;
 
   // Nothing was obviously right or wrong, so we'll have to dig around a bit in
@@ -229,7 +229,7 @@ ColumnMap LoadSESANS::consumeData(std::ifstream &infile, std::string &line, int 
 
   // Make sure all 4 mandatory columns have been supplied
   for (const std::string &header : m_mandatoryColumnHeaders)
-    if (std::find(columnHeaders.begin(), columnHeaders.end(), header) == columnHeaders.end())
+    if (!std::ranges::contains(columnHeaders, header))
       throwFormatError(line, "Failed to supply mandatory column header: \"" + header + "\"", lineNum);
 
   std::string numberRegex = R"((-?\d+(\.\d+)?([Ee][-\+]?\d+)?))";
@@ -312,7 +312,7 @@ void LoadSESANS::throwFormatError(const std::string &line, const std::string &me
  */
 void LoadSESANS::checkMandatoryHeaders(const AttributeMap &attributes) {
   const auto it = std::find_if(m_mandatoryAttributes.cbegin(), m_mandatoryAttributes.cend(),
-                               [&attributes](const auto &attr) { return !attributes.count(attr); });
+                               [&attributes](const auto &attr) { return !attributes.contains(attr); });
   if (it != m_mandatoryAttributes.cend()) {
     std::string err = "Failed to supply parameter: \"" + *it + "\"";
     g_log.error(err);

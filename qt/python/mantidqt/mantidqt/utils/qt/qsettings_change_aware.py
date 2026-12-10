@@ -52,7 +52,7 @@ class QSettingsChangeAware:
             return fallback
         try:
             return self._settings.value(key, type=type(requested))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return fallback
 
     def _contains_key_or_children(self, key):

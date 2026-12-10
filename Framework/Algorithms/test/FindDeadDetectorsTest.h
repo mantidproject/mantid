@@ -13,6 +13,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 
 #include <filesystem>
 
@@ -44,7 +45,8 @@ public:
         // the x values look like this -1, 2, 5, 8, 11, 14, 17, 20, 23, 26
         WorkspaceCreationHelper::create2DWorkspaceBinned(sizey, sizex, -1, 3.0);
 
-    Instrument_sptr instr(new Instrument);
+    Mantid::Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
 
     // yVeryDead is a detector that never responds and produces no counts
     Counts yVeryDead(sizex, 0);
@@ -75,12 +77,10 @@ public:
       }
       work_in->getSpectrum(i).setSpectrumNo(i);
 
-      Mantid::Geometry::Detector *det = new Mantid::Geometry::Detector("", i, nullptr);
-      instr->add(det);
-      instr->markAsDetector(det);
+      builder.addDetector(root, "", i, Mantid::Kernel::V3D(), Mantid::Kernel::Quat(), nullptr);
       work_in->getSpectrum(i).setDetectorID(i);
     }
-    work_in->setInstrument(instr);
+    work_in->setInstrument(Instrument_sptr(Instrument::fromBeamline(builder.build())));
 
     FindDeadDetectors alg;
 

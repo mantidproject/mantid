@@ -281,7 +281,7 @@ std::string UsageServiceImpl::generateFeatureUsageMessage() {
     while (!m_FeatureQueue.empty()) {
       auto featureUsage = m_FeatureQueue.front();
       m_FeatureQueue.pop();
-      if (featureCountMap.find(featureUsage) == featureCountMap.end()) {
+      if (!featureCountMap.contains(featureUsage)) {
         featureCountMap[featureUsage] = 1;
       } else {
         featureCountMap[featureUsage]++;

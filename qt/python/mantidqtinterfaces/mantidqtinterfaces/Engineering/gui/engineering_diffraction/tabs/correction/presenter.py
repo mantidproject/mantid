@@ -219,7 +219,7 @@ class TextureCorrectionPresenter(RbScopeConsumer, InstrumentScopeConsumer, Algor
             return old_value == new_value
         try:
             old = [round(float(x), 6) for x in old_value.split(",")]
-        except (AttributeError, ValueError):
+        except AttributeError, ValueError:
             return False  # unreadable (or unset) settings are always worth overwriting
         return old == [float(x) for x in new_value.split(",")]
 
@@ -281,7 +281,7 @@ class TextureCorrectionPresenter(RbScopeConsumer, InstrumentScopeConsumer, Algor
         ref_ws = self.model.reference_ws
         if ref_ws:
             wss = self.view.get_selected_workspaces()
-            self.model.copy_sample_info(ref_ws, wss, True)
+            self.model.copy_sample_info(ref_ws, wss)
 
     def _on_worker_success(self) -> None:
         self.correction_notifier.notify_subscribers(self.model.get_corrected_files())

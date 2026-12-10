@@ -17,6 +17,7 @@
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidKernel/Unit.h"
@@ -107,11 +108,11 @@ public:
 
     // One .log and four .txt files are listed in the alternate data stream.
     TS_ASSERT_EQUALS(5, logFiles.size());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile.log") != logFiles.end());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile_ICPdebug.txt") != logFiles.end());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile_ICPevent.txt") != logFiles.end());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile_ICPstatus.txt") != logFiles.end());
-    TS_ASSERT(std::find(logFiles.begin(), logFiles.end(), PREFIX + "fakeRawFile_Status.txt") != logFiles.end());
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile.log"));
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile_ICPdebug.txt"));
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile_ICPevent.txt"));
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile_ICPstatus.txt"));
+    TS_ASSERT(std::ranges::contains(logFiles, PREFIX + "fakeRawFile_Status.txt"));
 
     std::filesystem::remove(rawFile);
     std::filesystem::remove(logFile);
@@ -476,8 +477,7 @@ public:
     // But the data should be different
     TS_ASSERT_DIFFERS(outsptr1->y(1)[8], outsptr2->y(1)[8])
 
-    TS_ASSERT_EQUALS(WorkspaceCreationHelper::baseInstrumentID(*outsptr1),
-                     WorkspaceCreationHelper::baseInstrumentID(*outsptr2))
+    TS_ASSERT(WorkspaceCreationHelper::haveSameBaseInstrument(*outsptr1, *outsptr2))
     TS_ASSERT_EQUALS(&(outsptr1->sample()), &(outsptr2->sample()))
     TS_ASSERT_DIFFERS(&(outsptr1->run()), &(outsptr2->run()))
 

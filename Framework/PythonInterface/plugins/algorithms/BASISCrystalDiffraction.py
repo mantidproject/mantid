@@ -51,6 +51,7 @@ from mantid.simpleapi import (
     Plus,
 )
 from mantid.kernel import Direction, FloatArrayProperty, FloatArrayLengthValidator, logger
+from mantid.utils.deprecator import deprecated_algorithm
 
 
 class VDAS(Enum):
@@ -104,6 +105,7 @@ def pyexec_setup(new_options):
             DeleteWorkspace(name)
 
 
+@deprecated_algorithm(None, "2026-12-04")
 class BASISCrystalDiffraction(DataProcessorAlgorithm):
     _mask_file = "/SNS/BSS/shared/autoreduce/new_masks_08_12_2015/BASIS_Mask_default_diff.xml"
     _solid_angle_ws_ = "/SNS/BSS/shared/autoreduce/solid_angle_diff.nxs"
@@ -125,8 +127,7 @@ class BASISCrystalDiffraction(DataProcessorAlgorithm):
         self._t_mask = None
         self._n_bins = None
 
-    @staticmethod
-    def category():
+    def category(self):
         return "Diffraction\\Reduction"
 
     @staticmethod

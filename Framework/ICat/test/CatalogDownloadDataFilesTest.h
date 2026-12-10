@@ -34,6 +34,21 @@ public:
     TS_ASSERT(downloadobj.isInitialized());
   }
 
+  void testMismatchedFileIdsAndFileNamesThrows() {
+    CatalogDownloadDataFiles alg;
+    alg.initialize();
+    alg.setPropertyValue("FileIds", "1,2");
+    alg.setPropertyValue("FileNames", "HET00097.RAW");
+    alg.setPropertyValue("Session", m_sessionID);
+
+    const auto errors = alg.validateInputs();
+    TS_ASSERT_EQUALS(errors.size(), 2);
+    TS_ASSERT(errors.contains("FileIds"));
+    TS_ASSERT(errors.contains("FileNames"));
+    TS_ASSERT_THROWS(alg.execute(), const std::runtime_error &);
+    TS_ASSERT(!alg.isExecuted());
+  }
+
   void testDownLoadDataFile() {
     if (!searchobj.isInitialized())
       searchobj.initialize();
@@ -58,7 +73,6 @@ public:
     if (!downloadobj.isInitialized())
       downloadobj.initialize();
 
-    downloadobj.setPropertyValue("Filenames", "HET00097.RAW");
     downloadobj.setPropertyValue("Session", m_sessionID);
 
     TS_ASSERT_THROWS_NOTHING(downloadobj.execute());
@@ -89,7 +103,6 @@ public:
     if (!downloadobj.isInitialized())
       downloadobj.initialize();
 
-    downloadobj.setPropertyValue("Filenames", "EMU00017452.nxs");
     downloadobj.setPropertyValue("Session", m_sessionID);
 
     TS_ASSERT_THROWS_NOTHING(downloadobj.execute());
@@ -120,7 +133,6 @@ public:
     if (!downloadobj.isInitialized())
       downloadobj.initialize();
 
-    downloadobj.setPropertyValue("Filenames", "MER00599.raw");
     downloadobj.setPropertyValue("Session", m_sessionID);
 
     TS_ASSERT_THROWS_NOTHING(downloadobj.execute());

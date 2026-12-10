@@ -138,7 +138,7 @@ std::unordered_map<std::string, std::string> shortToLongParameterNames(const IFu
   std::unordered_map<std::string, std::string> shortToLong;
   for (const auto &name : function->getParameterNames()) {
     auto shortName = name.substr(name.rfind(".") + 1);
-    if (shortToLong.find(shortName) != shortToLong.end()) {
+    if (shortToLong.contains(shortName)) {
       shortToLong[shortName] += "," + name;
     } else {
       shortToLong[shortName] = name;
@@ -254,7 +254,7 @@ IFunction_sptr firstFunctionWithParameter(IFunction_sptr function, const std::st
 
 bool hasCategory(const IFunction_sptr &function, const std::string &category) {
   auto const categories = function->categories();
-  return std::find(categories.cbegin(), categories.cend(), category) != categories.cend();
+  return std::ranges::contains(categories, category);
 }
 
 // n is decremented for each matching function skipped, so it can be shared across recursive calls

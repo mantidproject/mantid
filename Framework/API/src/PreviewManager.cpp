@@ -11,7 +11,7 @@ namespace Mantid::API {
 std::vector<std::string> PreviewManagerImpl::getPreviews(const std::string &facility,
                                                          const std::string &technique) const {
   std::vector<std::string> previews;
-  if (m_previews.find(facility) != m_previews.end()) {
+  if (m_previews.contains(facility)) {
     for (const auto &pvs : m_previews.at(facility)) {
       for (const auto &pv : pvs.second) {
         if (technique.empty() || pvs.first == technique) {
@@ -32,10 +32,10 @@ const IPreview &PreviewManagerImpl::getPreview(const std::string &facility, cons
   return *m_previews.at(facility).at(technique).at(preview);
 }
 
-bool PreviewManagerImpl::checkFacility(const std::string &facility) const { return m_previews.count(facility) > 0; }
+bool PreviewManagerImpl::checkFacility(const std::string &facility) const { return m_previews.contains(facility); }
 bool PreviewManagerImpl::checkTechnique(const std::string &facility, const std::string &technique) const {
   if (checkFacility(facility)) {
-    return m_previews.at(facility).count(technique) > 0;
+    return m_previews.at(facility).contains(technique);
   } else {
     return false;
   }
@@ -43,7 +43,7 @@ bool PreviewManagerImpl::checkTechnique(const std::string &facility, const std::
 bool PreviewManagerImpl::checkPreview(const std::string &facility, const std::string &technique,
                                       const std::string &preview) const {
   if (checkTechnique(facility, technique)) {
-    return m_previews.at(facility).at(technique).count(preview) > 0;
+    return m_previews.at(facility).at(technique).contains(preview);
   } else {
     return false;
   }

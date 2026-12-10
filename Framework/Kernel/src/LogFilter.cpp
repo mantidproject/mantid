@@ -55,6 +55,8 @@ LogFilter::LogFilter(const TimeSeriesProperty<double> *timeSeries)
   m_prop.reset(convertToTimeSeriesOfDouble(timeSeries));
 }
 
+LogFilter::~LogFilter() = default;
+
 /**
  * Filter using a TimeSeriesProperty<bool>. True values mark the allowed time
  * intervals.
@@ -80,7 +82,7 @@ void LogFilter::addFilter(const TimeSeriesProperty<bool> &filter) {
   // If the filter ends in USE
   bool filterOpenEnded;
 
-  if (std::find(values.cbegin(), values.cend(), true) == values.cend()) {
+  if (!std::ranges::contains(values, true)) {
     // reset the filter to empty if the new one is all ignore
     // this assumes that the filter is non-empty because
     // that is checked for above

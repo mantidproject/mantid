@@ -310,7 +310,7 @@ void GroupDetectors2::getGroups(const API::MatrixWorkspace_const_sptr &workspace
       // check if XML file and if yes assume it is a XML grouping file
       std::string filenameCopy(filename);
       std::transform(filenameCopy.begin(), filenameCopy.end(), filenameCopy.begin(), tolower);
-      if ((filenameCopy.find(".xml")) != std::string::npos) {
+      if (filenameCopy.contains(".xml")) {
         processXMLFile(filename, workspace, unUsedSpec);
       } else {
         // the format of this input file format is described in
@@ -906,7 +906,7 @@ size_t GroupDetectors2::formGroups(const API::MatrixWorkspace_const_sptr &inputW
       if (inputWS->hasMaskedBins(originalWI)) {
         const auto &maskedBins = inputWS->maskedBins(originalWI);
         for (size_t binIndex = 0; binIndex < inYs.size(); ++binIndex) {
-          if (maskedBins.count(binIndex) == 0) {
+          if (!maskedBins.contains(binIndex)) {
             sum[binIndex] += inYs[binIndex];
             errorSum[binIndex] += inEs[binIndex] * inEs[binIndex];
             count[binIndex] += 1;

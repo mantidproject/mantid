@@ -181,11 +181,10 @@ void HistoryView::roll(std::vector<HistoryItem>::iterator &it) {
  * @param end End of time range
  */
 void HistoryView::filterBetweenExecDate(Mantid::Types::Core::DateAndTime start, Mantid::Types::Core::DateAndTime end) {
-  auto lastItem = std::remove_if(m_historyItems.begin(), m_historyItems.end(), [&start, &end](const HistoryItem &item) {
+  std::erase_if(m_historyItems, [&start, &end](const HistoryItem &item) {
     Mantid::Types::Core::DateAndTime algExecutionDate = item.getAlgorithmHistory()->executionDate();
     return algExecutionDate < start || algExecutionDate > end;
   });
-  m_historyItems.erase(lastItem, m_historyItems.end());
 }
 
 } // namespace Mantid::API

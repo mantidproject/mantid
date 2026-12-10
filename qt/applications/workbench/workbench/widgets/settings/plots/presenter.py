@@ -35,7 +35,7 @@ class PlotSettings(SettingsPresenterBase):
         "upper center",
     ]
 
-    def __init__(self, parent, model: "PlotsSettingsModel", view=None):
+    def __init__(self, parent, model: PlotsSettingsModel, view=None):
         super().__init__(model)
         self.parent = parent
         self._view = view or PlotsSettingsView(parent, self)

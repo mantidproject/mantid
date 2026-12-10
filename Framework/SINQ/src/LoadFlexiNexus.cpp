@@ -348,7 +348,7 @@ void LoadFlexiNexus::addMetaData(Nexus::File *fin, const Workspace_sptr &ws, con
   Run &r = info->mutableRun();
   auto specialMap = populateSpecialMap();
   for (it = dictionary.begin(); it != dictionary.end(); ++it) {
-    if (specialMap.find(it->first) == specialMap.end()) {
+    if (!specialMap.contains(it->first)) {
       // not in specials!
       if (it->second.find('/') == it->second.npos) {
         r.addProperty(it->first, it->second, true);

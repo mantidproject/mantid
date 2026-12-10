@@ -72,9 +72,7 @@ std::string constructSpectraString(std::vector<int> const &spectras) {
 std::vector<std::string> splitStringBy(std::string const &str, std::string const &delimiter) {
   std::vector<std::string> subStrings;
   boost::split(subStrings, str, boost::is_any_of(delimiter));
-  subStrings.erase(std::remove_if(subStrings.begin(), subStrings.end(),
-                                  [](std::string const &subString) { return subString.empty(); }),
-                   subStrings.end());
+  std::erase_if(subStrings, [](std::string const &subString) { return subString.empty(); });
   return subStrings;
 }
 
@@ -84,7 +82,7 @@ std::string getSpectraRange(std::string const &string) {
 }
 
 std::string rearrangeSpectraSubString(std::string const &string) {
-  return string.find("-") != std::string::npos ? getSpectraRange(string) : string;
+  return string.contains("-") ? getSpectraRange(string) : string;
 }
 
 // Swaps the two numbers in a spectra range if they go from large to small
@@ -99,7 +97,7 @@ std::string rearrangeSpectraRangeStrings(std::string const &string) {
 }
 
 std::string createSpectraString(std::string string) {
-  string.erase(std::remove_if(string.begin(), string.end(), isspace), string.end());
+  std::erase_if(string, isspace);
   std::vector<int> spectras = parseRange(rearrangeSpectraRangeStrings(string));
   std::sort(spectras.begin(), spectras.end());
   // Remove duplicate entries
@@ -164,7 +162,7 @@ std::vector<double> getBoundsAsDoubleVector(std::vector<std::string> const &boun
 }
 
 std::string createExcludeRegionString(std::string regionString) {
-  regionString.erase(std::remove_if(regionString.begin(), regionString.end(), isspace), regionString.end());
+  std::erase_if(regionString, isspace);
   auto bounds = getBoundsAsDoubleVector(splitStringBy(regionString, ","));
   return orderExcludeRegionString(bounds);
 }

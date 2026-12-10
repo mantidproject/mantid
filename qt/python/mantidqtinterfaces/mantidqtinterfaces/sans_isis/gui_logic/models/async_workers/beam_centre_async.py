@@ -38,7 +38,7 @@ class BeamCentreFields:
 
 
 class BeamCentreAsync(IQtAsync):
-    def __init__(self, parent_presenter: "BeamCentrePresenter"):
+    def __init__(self, parent_presenter: BeamCentrePresenter):
         super().__init__()
         self._parent_presenter = parent_presenter
         self._logger = Logger("CentreFinder")

@@ -243,7 +243,7 @@ class HB2AReduce(PythonAlgorithm):
 
             try:
                 d = np.loadtxt(lines[header:], ndmin=1, dtype={"names": names, "formats": [float] * len(names)})
-            except (ValueError, IndexError):
+            except ValueError, IndexError:
                 raise RuntimeError("Could not read {}, file likely malformed".format(filename))
 
             # Accumulate data

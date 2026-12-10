@@ -656,7 +656,7 @@ void ConvertCWPDMDToSpectra::scaleMatrixWorkspace(const API::MatrixWorkspace_spt
  */
 bool ConvertCWPDMDToSpectra::isExcluded(const std::vector<detid_t> &vec_excludedet, const detid_t detid) {
 
-  return std::find(vec_excludedet.begin(), vec_excludedet.end(), detid) != vec_excludedet.end();
+  return std::ranges::contains(vec_excludedet, detid);
 }
 
 } // namespace Mantid::MDAlgorithms

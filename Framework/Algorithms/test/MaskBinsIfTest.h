@@ -73,21 +73,21 @@ public:
     Mantid::API::MatrixWorkspace_sptr outputWS = alg.getProperty("OutputWorkspace");
     TS_ASSERT(outputWS);
     const auto maskedBins1 = outputWS->maskedBins(0);
-    TS_ASSERT(maskedBins1.find(0) != maskedBins1.end());
-    TS_ASSERT(maskedBins1.find(1) != maskedBins1.end());
-    TS_ASSERT(maskedBins1.find(2) != maskedBins1.end());
+    TS_ASSERT(maskedBins1.contains(0));
+    TS_ASSERT(maskedBins1.contains(1));
+    TS_ASSERT(maskedBins1.contains(2));
     const auto maskedBins2 = outputWS->maskedBins(1);
-    TS_ASSERT(maskedBins2.find(0) == maskedBins2.end());
-    TS_ASSERT(maskedBins2.find(1) != maskedBins2.end());
-    TS_ASSERT(maskedBins2.find(2) != maskedBins2.end());
+    TS_ASSERT(!maskedBins2.contains(0));
+    TS_ASSERT(maskedBins2.contains(1));
+    TS_ASSERT(maskedBins2.contains(2));
     const auto maskedBins3 = outputWS->maskedBins(2);
-    TS_ASSERT(maskedBins3.find(0) == maskedBins3.end());
-    TS_ASSERT(maskedBins3.find(1) != maskedBins3.end());
-    TS_ASSERT(maskedBins3.find(2) != maskedBins3.end());
+    TS_ASSERT(!maskedBins3.contains(0));
+    TS_ASSERT(maskedBins3.contains(1));
+    TS_ASSERT(maskedBins3.contains(2));
     const auto maskedBins4 = outputWS->maskedBins(3);
-    TS_ASSERT(maskedBins4.find(0) != maskedBins4.end());
-    TS_ASSERT(maskedBins4.find(1) != maskedBins4.end());
-    TS_ASSERT(maskedBins4.find(2) != maskedBins4.end());
+    TS_ASSERT(maskedBins4.contains(0));
+    TS_ASSERT(maskedBins4.contains(1));
+    TS_ASSERT(maskedBins4.contains(2));
   }
 };
 

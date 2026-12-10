@@ -9,8 +9,10 @@ import math
 from mantid.api import AlgorithmFactory, PythonAlgorithm, WorkspaceProperty
 from mantid.kernel import logger, Direction, FloatArrayProperty, IntArrayProperty, IntArrayLengthValidator
 from mantid.simpleapi import Integration, RefRoi, Transpose
+from mantid.utils.deprecator import deprecated_algorithm
 
 
+@deprecated_algorithm(None, "2026-12-04")
 class LRPrimaryFraction(PythonAlgorithm):
     def category(self):
         return "Reflectometry\\SNS"

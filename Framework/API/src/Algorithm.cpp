@@ -452,8 +452,7 @@ void Algorithm::lockWorkspaces() {
     if (ws) {
       // The workspace property says to do locking,
       // AND it has NOT already been write-locked
-      if (outputWorkspaceProp->isLocking() && std::find(m_writeLockedWorkspaces.begin(), m_writeLockedWorkspaces.end(),
-                                                        ws) == m_writeLockedWorkspaces.end()) {
+      if (outputWorkspaceProp->isLocking() && !std::ranges::contains(m_writeLockedWorkspaces, ws)) {
         // Write-lock it if not already
         debugLog << "Write-locking " << ws->getName() << '\n';
         ws->getLock()->writeLock();
@@ -468,8 +467,7 @@ void Algorithm::lockWorkspaces() {
     if (ws) {
       // The workspace property says to do locking,
       // AND it has NOT already been write-locked
-      if (inputWorkspaceProp->isLocking() && std::find(m_writeLockedWorkspaces.begin(), m_writeLockedWorkspaces.end(),
-                                                       ws) == m_writeLockedWorkspaces.end()) {
+      if (inputWorkspaceProp->isLocking() && !std::ranges::contains(m_writeLockedWorkspaces, ws)) {
         // Read-lock it if not already write-locked
         debugLog << "Read-locking " << ws->getName() << '\n';
         ws->getLock()->readLock();
@@ -545,7 +543,14 @@ bool Algorithm::executeInternal() {
   // Register clean up tasks that should happen regardless of the route
   // out of the algorithm. These tasks will get run after this method
   // finishes.
-  RunOnFinish onFinish([this]() { this->clearWorkspaceCaches(); });
+  RunOnFinish onFinish([this]() {
+    this->clearWorkspaceCaches();
+    // Prune other finished managed algorithms. This algorithm is not removed here as its
+    // garbage-collection time is set into the future when it finishes.
+    if (!this->isChild()) {
+      AlgorithmManager::Instance().removeFinishedAlgorithms();
+    }
+  });
 
   notificationCenter().postNotification(new StartedNotification(this));
   Mantid::Types::Core::DateAndTime startTime;
@@ -1283,6 +1288,12 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
   // Start a timer
   Timer timer;
   bool completed = false;
+  // Keep the algorithm registered with the AlgorithmManager until the garbage-collection delay expires,
+  // matching the behaviour of the non-group execution path
+  const auto refreshGarbageCollectionTime = [this]() {
+    m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
+        (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
+  };
   try {
     // Call the concrete algorithm's processGroups method
     completed = processGroups();
@@ -1291,10 +1302,12 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
     // but we also need to update flags in the parent algorithm and
     // send an ErrorNotification (because the child isn't registered with the
     // AlgorithmMonitor).
+    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, ex.what()));
     throw;
   } catch (...) {
+    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, "UNKNOWN Exception caught from processGroups"));
     throw;
@@ -1329,8 +1342,10 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
 
     // Log that execution has completed.
     reportCompleted(duration, true /* this is for group processing*/);
+    refreshGarbageCollectionTime();
     setResultState(ResultState::Success);
   } else {
+    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
   }
 
@@ -1787,7 +1802,7 @@ void Algorithm::setAlgStartupLogging(const bool enabled) { m_isAlgStartupLogging
 bool Algorithm::getAlgStartupLogging() const { return m_isAlgStartupLoggingEnabled; }
 
 bool Algorithm::isCompoundProperty(const std::string &name) const {
-  return std::find(m_reservedList.cbegin(), m_reservedList.cend(), name) != m_reservedList.cend();
+  return std::ranges::contains(m_reservedList, name);
 }
 
 void Algorithm::enableCheckForStringArrayWorkspaceOutputs(const bool enabled) {

@@ -281,15 +281,8 @@ void LoadTBL::exec() {
   // ",,,,,"
   // to see if we are loading a TBL file that actually contains data or not.
   boost::split(columnHeadings, line, boost::is_any_of(","), boost::token_compress_off);
-  for (auto entry = columnHeadings.begin(); entry != columnHeadings.end();) {
-    if (entry->empty()) {
-      // erase the empty values
-      entry = columnHeadings.erase(entry);
-    } else {
-      // keep any non-empty values
-      ++entry;
-    }
-  }
+  // erase the empty values
+  std::erase_if(columnHeadings, [](const auto &entry) { return entry.empty(); });
   if (columnHeadings.empty()) {
     // we have an empty string or series of ",,,,,"
     throw std::runtime_error("The file you are trying to load is Empty. \n "

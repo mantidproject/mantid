@@ -437,7 +437,7 @@ void LoadRaw3::skipPeriod(FILE *file, const int64_t &period) {
  * @param period :: A period to check (0-based).
  */
 bool LoadRaw3::isPeriodIncluded(int period) const {
-  return !isSelectedPeriods() || std::find(m_periodList.begin(), m_periodList.end(), period + 1) != m_periodList.end();
+  return !isSelectedPeriods() || std::ranges::contains(m_periodList, period + 1);
 }
 
 /**

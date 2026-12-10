@@ -232,20 +232,20 @@ class CurveProperties(dict):
         try:
             barlines = curve[2][0]
             props["errorevery"] = int(barlines.axes.creation_args[len(barlines.axes.creation_args) - 1]["errorevery"])
-        except (IndexError, TypeError, KeyError, AttributeError):
+        except IndexError, TypeError, KeyError, AttributeError:
             props["errorevery"] = 1
         try:
             caps = curve[1]
             props["capsize"] = float(caps[0].get_markersize() / 2)
             props["capthick"] = float(caps[0].get_markeredgewidth())
-        except (IndexError, TypeError):
+        except IndexError, TypeError:
             props["capsize"] = 0.0
             props["capthick"] = 1.0
         try:
             bars = curve[2]
             props["elinewidth"] = float(bars[0].get_linewidth()[0])
             props["ecolor"] = convert_color_to_hex(bars[0].get_color()[0])
-        except (IndexError, TypeError):
+        except IndexError, TypeError:
             props["elinewidth"] = 1.0
             # if the errorbars don't have a default color, use the line's color
             props["ecolor"] = curve.get_color()

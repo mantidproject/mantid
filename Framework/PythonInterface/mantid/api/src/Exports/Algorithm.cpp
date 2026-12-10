@@ -87,8 +87,7 @@ GNU_DIAG_OFF("maybe-uninitialized")
  * @param exc A cancel exception to translate. Unused here as the message is
  * ignored
  */
-void translateCancel(const Algorithm::CancelException &exc) {
-  UNUSED_ARG(exc);
+void translateCancel([[maybe_unused]] const Algorithm::CancelException &exc) {
   PyErr_SetString(PyExc_KeyboardInterrupt, "");
 }
 
@@ -191,7 +190,7 @@ object createChildWithProps(tuple args, dict kwargs) {
   for (int i = 0; i < len(keys); ++i) {
     const std::string propName = extract<std::string>(keys[i]);
 
-    if (std::find(reservedNames.cbegin(), reservedNames.cend(), propName) != reservedNames.cend())
+    if (std::ranges::contains(reservedNames, propName))
       continue;
 
     object curArg = kwargs[keys[i]];

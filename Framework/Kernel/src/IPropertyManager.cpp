@@ -117,13 +117,7 @@ bool IPropertyManager::isPropertyVisible(const std::string &name) const {
  */
 std::vector<Property *> IPropertyManager::getPropertiesInGroup(const std::string &group) const {
   auto props = getProperties();
-  for (auto prop = props.begin(); prop != props.end();) {
-    if ((**prop).getGroup() == group) {
-      ++prop;
-    } else {
-      prop = props.erase(prop);
-    }
-  }
+  std::erase_if(props, [&group](auto *prop) { return prop->getGroup() != group; });
   return props;
 }
 

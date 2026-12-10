@@ -7,9 +7,12 @@
 #pragma once
 
 #include "MantidAPI/Axis.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidIndexing/IndexInfo.h"
 #include "MantidTypes/SpectrumDefinition.h"
@@ -17,7 +20,9 @@
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 
+#include <optional>
 #include <random>
+#include <ranges>
 
 // Define helper functions to create test workspaces with appropriate
 // instruments set up
@@ -50,10 +55,8 @@ static Mantid::API::MatrixWorkspace_sptr createTestWorkspace(const size_t nhist,
     // won't exactly match
     const double peakCentre(164.0), sigmaSq(16 * 16), peakHeight(0.2);
     for (size_t i = 0; i < nhist; ++i) {
-      auto &dataXi = ws2d->mutableX(i);
-      auto &dataYi = ws2d->mutableY(i);
-      for (auto xit = std::begin(dataXi), yit = std::begin(dataYi); xit != std::end(dataXi); ++xit, ++yit) {
-        *yit = peakHeight * exp(-0.5 * pow(*xit - peakCentre, 2.) / sigmaSq);
+      for (auto &&[x, y] : std::views::zip(ws2d->x(i), ws2d->mutableY(i))) {
+        y = peakHeight * exp(-0.5 * pow(x - peakCentre, 2.) / sigmaSq);
       }
     }
     if (noise == NoiseType::Full) {
@@ -102,69 +105,60 @@ static Mantid::API::MatrixWorkspace_sptr createTestWorkspace(const size_t nhist,
   return ws2d;
 }
 
-static Mantid::Geometry::Instrument_sptr createTestInstrumentWithFoilChanger(const Mantid::detid_t id,
-                                                                             const Mantid::Kernel::V3D &detPos,
-                                                                             const std::string &detShapeXML) {
+/// A source, a sample position and a single detector, with a foil changer and two foils if asked for
+static Mantid::Geometry::Instrument_sptr
+createComptonTestInstrument(const Mantid::detid_t id, const Mantid::Kernel::V3D &detPos, const std::string &detShapeXML,
+                            const bool addFoilChanger, const std::optional<Mantid::detid_t> secondID = {}) {
+  using Mantid::Kernel::Quat;
   using Mantid::Kernel::V3D;
   using namespace Mantid::Geometry;
 
-  auto inst = createTestInstrumentWithNoFoilChanger(id, detPos, detShapeXML);
-  // add changer
-  auto changerShape =
-      ComponentCreationHelper::createCappedCylinder(0.05, 0.4, V3D(0.0, -0.2, 0.0), V3D(0.0, 1, 0.0), "cylinder");
-  auto *changer = new ObjComponent("foil-changer", changerShape);
-  changer->setPos(V3D(0.0, 0.0, 0.0));
-  inst->add(changer);
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
 
-  // add single foil in position 0
-  auto foilShape = ComponentCreationHelper::createCuboid(0.02);
-  auto *foilPos0 = new ObjComponent("foil-pos0", foilShape);
-  V3D pos0;
-  pos0.spherical(0.225, -42, 0);
-  foilPos0->setPos(pos0);
-  inst->add(foilPos0);
+  // Source/sample
+  builder.setSource(
+      builder.addObjComponent(root, "source", V3D(0.0, 0.0, -11.005), Quat(), std::make_shared<CSGObject>()));
+  builder.setSample(builder.addComponent(root, "samplePos", V3D(0.0, 0.0, 0.0)));
 
-  auto *foilPos1 = new ObjComponent("foil-pos1", foilShape);
-  V3D pos1;
-  pos1.spherical(0.225, -31, 0);
-  foilPos1->setPos(pos1);
-  inst->add(foilPos1);
+  // Just give it a single detector
+  std::shared_ptr<const IObject> detShape;
+  if (!detShapeXML.empty()) {
+    detShape = ShapeFactory().createShape(detShapeXML);
+  }
+  builder.addDetector(root, "det0", id, detPos, Quat(), detShape);
+  if (secondID) {
+    // A second detector in the same position as the first
+    builder.addDetector(root, "det1", *secondID, detPos, Quat(), detShape);
+  }
 
-  return inst;
+  if (addFoilChanger) {
+    auto changerShape =
+        ComponentCreationHelper::createCappedCylinder(0.05, 0.4, V3D(0.0, -0.2, 0.0), V3D(0.0, 1, 0.0), "cylinder");
+    builder.addObjComponent(root, "foil-changer", V3D(0.0, 0.0, 0.0), Quat(), changerShape);
+
+    auto foilShape = ComponentCreationHelper::createCuboid(0.02);
+    V3D pos0;
+    pos0.spherical(0.225, -42, 0);
+    builder.addObjComponent(root, "foil-pos0", pos0, Quat(), foilShape);
+    V3D pos1;
+    pos1.spherical(0.225, -31, 0);
+    builder.addObjComponent(root, "foil-pos1", pos1, Quat(), foilShape);
+  }
+
+  return Instrument::fromBeamline(builder.build());
+}
+
+static Mantid::Geometry::Instrument_sptr createTestInstrumentWithFoilChanger(const Mantid::detid_t id,
+                                                                             const Mantid::Kernel::V3D &detPos,
+                                                                             const std::string &detShapeXML) {
+  return createComptonTestInstrument(id, detPos, detShapeXML, true);
 }
 
 static Mantid::Geometry::Instrument_sptr createTestInstrumentWithNoFoilChanger(const Mantid::detid_t id,
                                                                                const Mantid::Kernel::V3D &detPos,
                                                                                const std::string &detShapeXML) {
-  using Mantid::Kernel::V3D;
-  using namespace Mantid::Geometry;
-
-  // Requires an instrument.
-  auto inst = std::make_shared<Instrument>();
-
-  // Source/sample
-  auto *source = new ObjComponent("source");
-  source->setPos(V3D(0.0, 0.0, -11.005));
-  inst->add(source);
-  inst->markAsSource(source);
-  auto *sampleHolder = new Component("samplePos");
-  sampleHolder->setPos(V3D(0.0, 0.0, 0.0));
-  inst->add(sampleHolder);
-  inst->markAsSamplePos(sampleHolder);
-
-  // Just give it a single detector
-  Detector *det0(nullptr);
-  if (!detShapeXML.empty()) {
-    auto shape = ShapeFactory().createShape(detShapeXML);
-    det0 = new Detector("det0", id, shape, nullptr);
-  } else {
-    det0 = new Detector("det0", id, nullptr);
-  }
-  det0->setPos(detPos);
-  inst->add(det0);
-  inst->markAsDetector(det0);
-
-  return inst;
+  return createComptonTestInstrument(id, detPos, detShapeXML, false);
 }
 
 static void addResolutionParameters(const Mantid::API::MatrixWorkspace_sptr &ws, const Mantid::detid_t detID) {
@@ -185,11 +179,10 @@ static void addResolutionParameters(const Mantid::API::MatrixWorkspace_sptr &ws,
 
 static void addFoilResolution(const Mantid::API::MatrixWorkspace_sptr &ws, const std::string &name) {
   // Parameters
-  auto &pmap = ws->instrumentParameters();
-  auto comp = ws->getInstrument()->getComponentByName(name);
-  auto compID = comp->getComponentID();
+  auto &componentInfo = ws->mutableComponentInfo();
+  auto const index = componentInfo.indexOfAny(name);
 
-  pmap.addDouble(compID, "hwhm_lorentz", 144);
-  pmap.addDouble(compID, "sigma_gauss", 20);
+  componentInfo.addDouble(index, "hwhm_lorentz", 144);
+  componentInfo.addDouble(index, "sigma_gauss", 20);
 }
 } // namespace ComptonProfileTestHelpers

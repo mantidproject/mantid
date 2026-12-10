@@ -45,7 +45,7 @@ void checkSpectrumNumbers(const std::vector<int> &spectrumNumbers, bool strictSp
   const int max = *maxIt;
   const int min = *minIt;
   for (int i = min; i <= max; ++i) {
-    if (uniqueSpectrumNumbers.find(i) == uniqueSpectrumNumbers.end()) {
+    if (!uniqueSpectrumNumbers.contains(i)) {
       const std::string message = "Spectrum numbers are not a contiguous linear sequence.";
       if (strictSpectrumChecking) {
         throw std::invalid_argument(message);

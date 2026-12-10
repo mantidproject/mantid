@@ -207,9 +207,7 @@ std::vector<std::vector<unsigned int>> Parser::parseMultiRunString(std::string r
 
   // Remove whitespaces if requested.
   if (trimWhiteSpaces()) {
-    runString.erase(std::remove_if( // ("Erase-remove" idiom.)
-                        runString.begin(), runString.end(), isspace),
-                    runString.end());
+    std::erase_if(runString, isspace);
   }
   // Only numeric characters, or occurances of plus, minus, comma and colon are
   // allowed.
@@ -279,9 +277,7 @@ void Parser::split() {
 
   // Clear whitespace before getting extentions and directories, if requested.
   if (trimWhiteSpaces()) {
-    m_multiFileName.erase(std::remove_if( // ("Erase-remove" idiom.)
-                              m_multiFileName.begin(), m_multiFileName.end(), isspace),
-                          m_multiFileName.end());
+    std::erase_if(m_multiFileName, isspace);
   }
   // Get the directory, if there is one.
   const size_t lastSeparator = m_multiFileName.find_last_of("/\\");
@@ -307,7 +303,7 @@ void Parser::split() {
 
   // If the directory contains an instance of a comma, then the string is
   // a comma separated list of single *full* file names to load.
-  if (std::string::npos != m_dirString.find(','))
+  if (m_dirString.contains(','))
     throw std::runtime_error("Unable to parse.");
 
   // Slice off the directory and extension.

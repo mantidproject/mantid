@@ -129,7 +129,7 @@ class MultiFileEditor(PluginWidget):
         try:
             prev_session_tabs = settings.get(TAB_SETTINGS_KEY, type=list)
             zoom_level = settings.get(ZOOM_LEVEL_KEY, type=int)
-        except (KeyError, TypeError):
+        except KeyError, TypeError:
             return None
         return EditorSettings(tuple(prev_session_tabs), zoom_level)
 

@@ -194,6 +194,11 @@ The algorithm can take a long time to run on instruments with a lot of spectra a
 
 Both of these interpolation features are described further in the documentation for the :ref:`MonteCarloAbsorption <algm-MonteCarloAbsorption>` algorithm
 
+Sample Orientation
+##################
+
+The sample shape is used where the run's goniometer, for example from :ref:`algm-SetGoniometer`, puts it. A shape that already carries that rotation, for example one copied by :ref:`algm-CopySample`, is not turned again. A sample in a container or sample environment is used as defined, with a warning, because the environment is not currently rotated by the goniometer.
+
 Usage
 -----
 
@@ -269,7 +274,7 @@ Usage
    Scatter_2_Isotropic = CloneWorkspace('MuscatResultsIsotropic_Scatter_2')
 
 
-   # q=2ksin(theta), so q spike corresonds to single scatter spike at ~60 degrees, double scatter spikes at 0 and 120 degrees
+   # q=2ksin(theta), so q spike corresponds to single scatter spike at ~60 degrees, double scatter spikes at 0 and 120 degrees
    msplot = plotBin('Scatter_2_DeltaFunction',0)
    msplot = plotBin('Scatter_1_DeltaFunction',0, window=msplot)
    msplot = plotBin('Scatter_2_Isotropic',0, window=msplot)

@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 
 class DiagnosticsAsync(IQtAsync):
-    def __init__(self, parent_presenter: "DiagnosticsPagePresenter"):
+    def __init__(self, parent_presenter: DiagnosticsPagePresenter):
         super().__init__()
         self._parent_presenter = parent_presenter
 

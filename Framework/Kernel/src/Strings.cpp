@@ -141,15 +141,6 @@ MANTID_KERNEL_DLL std::string toUpper(const std::string &input) {
   return output;
 }
 
-/** Checks if string ends with a suffix
- */
-MANTID_KERNEL_DLL bool endsWith(std::string const &str, std::string const &suffix) {
-  if (str.size() >= suffix.size()) {
-    return str.compare(str.size() - suffix.size(), suffix.size(), suffix) == 0;
-  }
-  return false;
-}
-
 //------------------------------------------------------------------------------------------------
 /**
  * Function to convert a number into hex
@@ -1099,7 +1090,7 @@ std::vector<int> parseRange(const std::string &str, const std::string &elemSep, 
 
   Tokenizer elements;
 
-  if (elemSep.find(' ') != std::string::npos) {
+  if (elemSep.contains(' ')) {
     // If element separator contains space character it's a special case,
     // because in that case
     // it is allowed to have element separator inside a range, e.g. "4 - 5", but

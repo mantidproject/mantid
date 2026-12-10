@@ -44,10 +44,10 @@ private:
     const auto constantMap = parser.GetConst();
     // muParser defines two extra constants: "_e" and "_pi".
     size_t extraConstants = 0;
-    if (constantMap.find("_e") != constantMap.end()) {
+    if (constantMap.contains("_e")) {
       ++extraConstants;
     }
-    if (constantMap.find("_pi") != constantMap.end()) {
+    if (constantMap.contains("_pi")) {
       ++extraConstants;
     }
     if (constantMap.size() - extraConstants != MuParserUtils::MUPARSER_CONSTANTS.size()) {

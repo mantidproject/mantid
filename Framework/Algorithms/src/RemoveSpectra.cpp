@@ -129,7 +129,7 @@ MatrixWorkspace_sptr RemoveSpectra::copySpectraFromInputToOutput(MatrixWorkspace
                                                                  const std::vector<size_t> &specList) {
   std::vector<size_t> indicesToExtract;
   for (size_t i = 0; i < inputWS->getNumberHistograms(); ++i) {
-    if (std::find(specList.begin(), specList.end(), i) == specList.end()) {
+    if (!std::ranges::contains(specList, i)) {
       indicesToExtract.emplace_back(i);
     }
   }

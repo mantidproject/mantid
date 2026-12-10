@@ -17,6 +17,9 @@
 #include "MantidAlgorithms/SampleCorrections/IMCInteractionVolume.h"
 #include "MantidAlgorithms/SampleCorrections/MCInteractionStatistics.h"
 #include "MantidDataHandling/LoadBinaryStl.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument/SampleEnvironment.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -26,6 +29,7 @@
 #include "MantidKernel/UnitFactory.h"
 #include "MantidKernel/WarningSuppressions.h"
 
+#include "SampleFrameEquivalence.h"
 #include <cxxtest/TestSuite.h>
 #include <gmock/gmock.h>
 
@@ -204,7 +208,8 @@ Mantid::API::MatrixWorkspace_sptr setUpWS(const TestWorkspaceDescriptor &wsProps
     // create a test instrument with a single detector on the beam line so
     // that a test case with a simple path length calculation can be created
     const auto instrName = "error_test";
-    auto testInst = std::make_shared<Instrument>(instrName);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, instrName);
 
     const double cylRadius(0.008 / 2);
     const double cylHeight(0.0002);
@@ -214,23 +219,16 @@ Mantid::API::MatrixWorkspace_sptr setUpWS(const TestWorkspaceDescriptor &wsProps
 
     // source and detector are at +/-100m so tracks approx parallel to beam for straight case
     constexpr double distance = 100.0;
-    Detector *det = new Detector("det", 1, pixelShape, nullptr);
-    if (wsProps.straightThrough) {
-      det->setPos(0, 0, distance);
-      testInst->add(det);
-      testInst->markAsDetector(det);
-    } else {
-      det->setPos(-distance, 0, 0);
-      testInst->add(det);
-      testInst->markAsDetector(det);
-    }
+    auto const detPos = wsProps.straightThrough ? V3D(0, 0, distance) : V3D(-distance, 0, 0);
+    builder.addDetector(root, "det", 1, detPos, Quat(), pixelShape);
 
-    ComponentCreationHelper::addSourceToInstrument(testInst, V3D(0.0, 0.0, -distance));
-    ComponentCreationHelper::addSampleToInstrument(testInst, V3D(0.0, 0.0, 0.0));
+    ComponentCreationHelper::addSourceToInstrument(builder, root, V3D(0.0, 0.0, -distance));
+    ComponentCreationHelper::addSampleToInstrument(builder, root, V3D(0.0, 0.0, 0.0));
+    Instrument_sptr const testInst = Instrument::fromBeamline(builder.build());
 
     space = WorkspaceCreationHelper::create2DWorkspaceBinned(wsProps.nspectra, wsProps.nbins);
 
-    space->getSpectrum(0).setDetectorID(det->getID());
+    space->getSpectrum(0).setDetectorID(1);
     space->setInstrument(testInst);
   }
   // Needs to have units of wavelength
@@ -303,6 +301,11 @@ public:
     TS_ASSERT_DELTA(calculatedAttFactor2, yData[1], delta);
     const double calculatedAttFactorSD2 = sqrt(calculatedAttFactorSq2 - pow(calculatedAttFactor2, 2));
     TS_ASSERT_DELTA(calculatedAttFactorSD2, attenuationFactorsSD2, delta);
+  }
+
+  void test_Both_Ways_Of_Orienting_The_Sample_Agree() {
+    SampleFrameEquivalence::assertFramesAgree(SampleFrameEquivalence::rotationY(30.0),
+                                              [this](const auto &r, bool baked) { return runOverPlate(r, baked); });
   }
 
   void test_Workspace_With_Just_Sample_For_Direct() {
@@ -843,6 +846,21 @@ private:
     }
     mcabs->execute();
     return getOutputWorkspace(mcabs);
+  }
+
+  /// Run the correction over a plate sample held in the given frame, with a fixed seed so two runs
+  /// over identical geometry give identical numbers.
+  Mantid::HistogramData::HistogramY runOverPlate(const Mantid::Kernel::Matrix<double> &rotation, const bool baked) {
+    using Mantid::Kernel::DeltaEMode;
+    TestWorkspaceDescriptor wsProps = {1, 2, false, Environment::CubeSampleOnly, DeltaEMode::Elastic, -1};
+    auto testWS = setUpWS(wsProps);
+    SampleFrameEquivalence::setSample(*testWS, rotation, baked);
+    auto mcAbsorb = createAlgorithm();
+    mcAbsorb->setProperty("EventsPerPoint", 2000);
+    mcAbsorb->setProperty("SeedValue", 123456789);
+    mcAbsorb->setProperty("InputWorkspace", testWS);
+    mcAbsorb->execute();
+    return getOutputWorkspace(mcAbsorb)->getSpectrum(0).y();
   }
 
   Mantid::API::IAlgorithm_sptr createAlgorithm() {

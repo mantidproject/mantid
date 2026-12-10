@@ -14,11 +14,15 @@
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Crystal/IPeak.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Container.h"
 #include "MantidGeometry/Instrument/SampleEnvironment.h"
 #include "MantidGeometry/Objects/IObject.h"
+#include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidKernel/Material.h"
 #include "MantidKernel/PhysicalConstants.h"
+#include "SampleFrameEquivalence.h"
 #include <cxxtest/TestSuite.h>
 
 using namespace Mantid::DataObjects;
@@ -48,11 +52,11 @@ public:
     }
 
     // make beam v narrow so simulated paths all pass through sphere centre
-    auto &paramMap = peaksWS->instrumentParameters();
-    auto parametrizedSource = parametrizedInstrument->getSource();
-    paramMap.addString(parametrizedSource.get(), "beam-shape", "Slit");
-    paramMap.addDouble(parametrizedSource.get(), "beam-width", 0.000001);
-    paramMap.addDouble(parametrizedSource.get(), "beam-height", 0.000001);
+    auto &componentInfo = peaksWS->mutableComponentInfo();
+    auto const source = componentInfo.source();
+    componentInfo.addString(source, "beam-shape", "Slit");
+    componentInfo.addDouble(source, "beam-width", 0.000001);
+    componentInfo.addDouble(source, "beam-height", 0.000001);
 
     Mantid::Algorithms::AddAbsorptionWeightedPathLengths alg;
     TS_ASSERT_THROWS_NOTHING(alg.initialize());
@@ -178,12 +182,66 @@ public:
     TS_ASSERT_DELTA(0.2, peak.getAbsorptionWeightedPathLength(), delta);
   }
 
+  void test_single_path_both_ways_of_orienting_the_sample_agree() {
+    // Here the rotation comes from the peak, not the run, and it varies peak to peak.
+    SampleFrameEquivalence::assertFramesAgree(
+        SampleFrameEquivalence::rotationY(30.0),
+        [this](const auto &r, bool baked) { return pathLengthsThroughPlate(r, baked, true); });
+  }
+
+  void test_monte_carlo_both_ways_of_orienting_the_sample_agree() {
+    // Two peaks on different goniometers, so a shape baked to the first is still outstanding for the second.
+    SampleFrameEquivalence::assertFramesAgree(
+        SampleFrameEquivalence::rotationY(30.0),
+        [this](const auto &r, bool baked) { return pathLengthsThroughPlate(r, baked, false); });
+  }
+
+  void test_monte_carlo_uses_a_shape_with_no_xml_as_stored() {
+    // SaveHKL's sphere, which has no definition to rotate.
+    auto pathLength = [](const Matrix<double> &rotation) {
+      auto peaksWS = WorkspaceCreationHelper::createPeaksWorkspace(1);
+      auto sphere = ShapeFactory::createSphere(V3D(), 0.001);
+      sphere->setMaterial(SampleFrameEquivalence::vanadium());
+      peaksWS->mutableSample().setShape(sphere);
+      peaksWS->getPeak(0).setGoniometerMatrix(rotation);
+      Mantid::Algorithms::AddAbsorptionWeightedPathLengths alg;
+      alg.initialize();
+      alg.setRethrows(true);
+      alg.setChild(true);
+      alg.setProperty("InputWorkspace", peaksWS);
+      alg.execute();
+      return peaksWS->getPeak(0).getAbsorptionWeightedPathLength();
+    };
+    TS_ASSERT_DELTA(pathLength(SampleFrameEquivalence::rotationY(30.0)),
+                    pathLength(SampleFrameEquivalence::unrotated()), 1e-9);
+  }
+
 private:
+  /// The absorption weighted path lengths through a plate held in the given frame, for a peak carrying the
+  /// same rotation either way and a second peak turned a further 45 degrees.
+  std::vector<double> pathLengthsThroughPlate(const Matrix<double> &rotation, const bool baked, const bool singlePath) {
+    auto peaksWS = WorkspaceCreationHelper::createPeaksWorkspace(2);
+    SampleFrameEquivalence::setSample(*peaksWS, rotation, baked);
+    peaksWS->getPeak(0).setGoniometerMatrix(rotation);
+    peaksWS->getPeak(1).setGoniometerMatrix(SampleFrameEquivalence::rotationY(45.0) * rotation);
+
+    Mantid::Algorithms::AddAbsorptionWeightedPathLengths alg;
+    alg.initialize();
+    alg.setRethrows(true);
+    alg.setChild(true); // the InOut workspace is modified in place; keep it out of the ADS
+    alg.setProperty("InputWorkspace", peaksWS);
+    alg.setProperty("UseSinglePath", singlePath);
+    alg.execute();
+    return {peaksWS->getPeak(0).getAbsorptionWeightedPathLength(),
+            peaksWS->getPeak(1).getAbsorptionWeightedPathLength()};
+  }
+
   void setTestInstrument(std::shared_ptr<PeaksWorkspace> peaksWS) {
     // create a test instrument with a single detector on the beam line so
     // that a test case with a simple path length calculation can be created
     const auto instrName = "tbar_test";
-    auto testInst = std::make_shared<Instrument>(instrName);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, instrName);
 
     const double cylRadius(0.008 / 2);
     const double cylHeight(0.0002);
@@ -191,14 +249,12 @@ private:
     auto pixelShape = ComponentCreationHelper::createCappedCylinder(
         cylRadius, cylHeight, V3D(0.0, -cylHeight / 2.0, 0.0), V3D(0., 1.0, 0.), "pixel-shape");
 
-    Detector *det = new Detector("det", 1, pixelShape, nullptr);
-    det->setPos(0, 0, 1);
-    testInst->add(det);
-    testInst->markAsDetector(det);
+    builder.addDetector(root, "det", 1, V3D(0, 0, 1), Quat(), pixelShape);
 
-    ComponentCreationHelper::addSourceToInstrument(testInst, V3D(0.0, 0.0, -10.0));
-    ComponentCreationHelper::addSampleToInstrument(testInst, V3D(0.0, 0.0, 0.0));
+    ComponentCreationHelper::addSourceToInstrument(builder, root, V3D(0.0, 0.0, -10.0));
+    ComponentCreationHelper::addSampleToInstrument(builder, root, V3D(0.0, 0.0, 0.0));
 
+    Instrument_sptr const testInst = Instrument::fromBeamline(builder.build());
     peaksWS->setInstrument(testInst);
 
     auto shape = ComponentCreationHelper::createSphere(0.001, {0, 0, 0}, "sample-shape");

@@ -454,7 +454,7 @@ be performed. The possible values are "Relative" and "Absolute".
 
 This parameter is optional. The default value when :ref:`mode_polaris_isis-powder-diffraction-ref` ="Rietveld" is "Relative". The default value when mode="PDF" is "Absolute".
 
-If "Absolute" is selected then the measured intensity is multipled by the following additional factor to give a differential cross section (which is based on equation 8 in [#Howe]_):
+If "Absolute" is selected then the measured intensity is multiplied by the following additional factor to give a differential cross section (which is based on equation 8 in [#Howe]_):
 
 .. math::
 
@@ -929,6 +929,12 @@ enforce_high_q_to_1
 This is a work around for a known issue in the normalisation of total scattering data. It will likely be removed once the issue is resolved. Check that it is appropriate to use for your data.
 
 S(Q) should tend to 1 at high Q if normalisation and conversion are done correctly. This option forces S(Q) to 1 by subtracting the final value of S(Q)-1 of the back-scattering bank (last focussed spectrum) from all values, i.e. subtracting a constant, before computing the pair distribution function (PDFFourierTransform).
+
+.. _mayers_ms_corr_mode_polaris_isis-powder-diffraction-ref:
+
+mayers_ms_corr_mode
+^^^^^^^^^^^^^^^^^^^
+Select the multiple scattering correction mode (MSCorrectionMode) used in :ref:`algm-MayersSampleCorrection`. See the algorithm's documentation for details.
 
 .. _vanadium_sample_details_polaris_isis-powder-diffraction-ref:
 

@@ -41,7 +41,7 @@ const std::vector<SymmetryOperation> &Group::getSymmetryOperations() const { ret
 
 /// Returns true if the group contains the supplied operation.
 bool Group::containsOperation(const SymmetryOperation &operation) const {
-  return std::find(m_allOperations.begin(), m_allOperations.end(), operation) != m_allOperations.end();
+  return std::ranges::contains(m_allOperations, operation);
 }
 
 /**

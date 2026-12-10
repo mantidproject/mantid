@@ -12,6 +12,7 @@
 #include "MantidAPI/FrameworkManager.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidKernel/V3D.h"
@@ -37,20 +38,7 @@ public:
   void testRotateClockwise() {
 
     // The instrument
-    Instrument_sptr instr = std::make_shared<Instrument>();
-    instr->setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Left, ""));
-
-    // The source
-    ObjComponent *source = new ObjComponent("source");
-    source->setPos(V3D(0, 0, 1));
-    instr->add(source);
-    instr->markAsSource(source);
-
-    // The sample
-    Component *sample = new Component("sample");
-    sample->setPos(V3D(0, 0, 0));
-    instr->add(sample);
-    instr->markAsSamplePos(sample);
+    Instrument_sptr const instr = makeInstrument(Left, V3D(0, 0, 1), V3D(0, 0, 0));
 
     // The workspace
     auto ws = WorkspaceCreationHelper::create2DWorkspace123(1, 1);
@@ -75,20 +63,7 @@ public:
   void testRotateCounterClockwise() {
 
     // The instrument
-    Instrument_sptr instr = std::make_shared<Instrument>();
-    instr->setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Left, ""));
-
-    // The source
-    ObjComponent *source = new ObjComponent("source");
-    source->setPos(V3D(0, 0, 1));
-    instr->add(source);
-    instr->markAsSource(source);
-
-    // The sample
-    Component *sample = new Component("sample");
-    sample->setPos(V3D(0, 0, 0));
-    instr->add(sample);
-    instr->markAsSamplePos(sample);
+    Instrument_sptr const instr = makeInstrument(Left, V3D(0, 0, 1), V3D(0, 0, 0));
 
     // The workspace
     auto ws = WorkspaceCreationHelper::create2DWorkspace123(1, 1);
@@ -113,20 +88,7 @@ public:
   void testRotateClockwiseSampleAt001() {
 
     // The instrument
-    Instrument_sptr instr = std::make_shared<Instrument>();
-    instr->setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Right, ""));
-
-    // The source
-    ObjComponent *source = new ObjComponent("source");
-    source->setPos(V3D(0, 0, 2));
-    instr->add(source);
-    instr->markAsSource(source);
-
-    // The sample
-    Component *sample = new Component("sample");
-    sample->setPos(V3D(0, 0, 1));
-    instr->add(sample);
-    instr->markAsSamplePos(sample);
+    Instrument_sptr const instr = makeInstrument(Right, V3D(0, 0, 2), V3D(0, 0, 1));
 
     // The workspace
     auto ws = WorkspaceCreationHelper::create2DWorkspace123(1, 1);
@@ -151,20 +113,7 @@ public:
   void testRotateClockwiseSampleAt111() {
 
     // The instrument
-    Instrument_sptr instr = std::make_shared<Instrument>();
-    instr->setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Right, ""));
-
-    // The source
-    ObjComponent *source = new ObjComponent("source");
-    source->setPos(V3D(1, 1, 2));
-    instr->add(source);
-    instr->markAsSource(source);
-
-    // The sample
-    Component *sample = new Component("sample");
-    sample->setPos(V3D(1, 1, 1));
-    instr->add(sample);
-    instr->markAsSamplePos(sample);
+    Instrument_sptr const instr = makeInstrument(Right, V3D(1, 1, 2), V3D(1, 1, 1));
 
     // The workspace
     auto ws = WorkspaceCreationHelper::create2DWorkspace123(1, 1);
@@ -184,5 +133,16 @@ public:
     TS_ASSERT_DELTA(newPos.X(), 1.0, 1E-5);
     TS_ASSERT_DELTA(newPos.Y(), 0.0, 1E-5);
     TS_ASSERT_DELTA(newPos.Z(), 1.0, 1E-5);
+  }
+
+private:
+  /// An instrument with a source and a sample, in a frame with Y up and Z along the beam
+  static Instrument_sptr makeInstrument(Handedness const handedness, V3D const &sourcePos, V3D const &samplePos) {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    builder.setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, handedness, ""));
+    builder.setSource(builder.addObjComponent(root, "source", sourcePos, Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "sample", samplePos));
+    return Instrument::fromBeamline(builder.build());
   }
 };

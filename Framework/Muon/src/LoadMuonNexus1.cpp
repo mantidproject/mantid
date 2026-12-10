@@ -195,13 +195,7 @@ void LoadMuonNexus1::exec() {
   int64_t total_specs;
   if (m_interval || m_list) {
     // Remove from list possible duplicate specs
-    for (auto it = m_spec_list.begin(); it != m_spec_list.end();) {
-      if ((*it >= m_spec_min) && (*it <= m_spec_max)) {
-        it = m_spec_list.erase(it);
-      } else {
-        ++it;
-      }
-    }
+    std::erase_if(m_spec_list, [this](const auto spec) { return (spec >= m_spec_min) && (spec <= m_spec_max); });
     total_specs = m_spec_list.size();
     if (m_interval) {
       total_specs += (m_spec_max - m_spec_min + 1);

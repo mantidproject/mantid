@@ -340,7 +340,7 @@ def _clean_temporary_ws(additional_names=None):
         DeleteWorkspaces(sel_names)
 
 
-def _add_or_replace(ws_name: str, workspace: Union["MatrixWorkspace", WorkspaceGroup, str]):
+def _add_or_replace(ws_name: str, workspace: Union[MatrixWorkspace, WorkspaceGroup, str]):
     """
     AnalysisDataService `addOrReplace` method does not remove group members if the workspace to be replaced is a group.
     Here we make sure all members of the group are deleted too by calling DeleteWorkspace algorithm first.
@@ -672,7 +672,7 @@ class SANSISISPolarizationCorrections(DataProcessorAlgorithm):
             )
             self._load_child_algorithm(ALGS.rename, InputWorkspace=TMP_NAME + name, OutputWorkspace=name)
 
-    def _get_efficiencies(self, ws_name: str) -> "MatrixWorkspace":
+    def _get_efficiencies(self, ws_name: str) -> MatrixWorkspace:
         """
         Flipper and polarizer efficiencies are loaded from file, or retrieved from ads. Analyzer efficiency needs to be calculated
         if we have decay information from the calibration step.
@@ -753,7 +753,7 @@ class SANSISISPolarizationCorrections(DataProcessorAlgorithm):
 
         _clean_temporary_ws()
 
-    def _join_efficiencies(self, eff_list: list[str] = None) -> "MatrixWorkspace":
+    def _join_efficiencies(self, eff_list: list[str] = None) -> MatrixWorkspace:
         """
         Join efficiencies algorithm. If there is not a second flipper for LARMOR or ZOOM,
         we create a flat workspace for F2 based off the first flipper efficiency
@@ -1081,7 +1081,7 @@ class SANSISISPolarizationCorrections(DataProcessorAlgorithm):
         self._load_child_algorithm(ALGS.delete, Workspace=temp_name)
         _add_or_replace(ws_name, mean)
 
-    def _load_child_algorithm(self, name: str, output: str = None, **kwargs) -> Union[None, str, "MatrixWorkspace"]:
+    def _load_child_algorithm(self, name: str, output: str = None, **kwargs) -> Union[None, str, MatrixWorkspace]:
         """
         Loading child algorithms given by a name and kwargs. If the output string is set, we retrieve
         the output property with the name in `output`.

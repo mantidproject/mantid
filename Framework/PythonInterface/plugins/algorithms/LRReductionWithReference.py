@@ -10,6 +10,7 @@ import numpy as np
 
 from mantid.api import DataProcessorAlgorithm
 from mantid.simpleapi import AlgorithmFactory, CreateWorkspace, DeleteWorkspace, Divide, LiquidsReflectometryReduction
+from mantid.utils.deprecator import deprecated_algorithm
 
 # Unable to generate this props list in PyInit using AlgorithmManager
 # from LiquidsReflectometryReduction to copy properties here
@@ -51,6 +52,7 @@ PROPS_TO_COPY = [
 ]
 
 
+@deprecated_algorithm(None, "2026-12-04")
 class LRReductionWithReference(DataProcessorAlgorithm):
     def category(self):
         return "Reflectometry\\SNS"

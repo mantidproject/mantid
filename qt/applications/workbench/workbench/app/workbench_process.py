@@ -9,7 +9,6 @@ import argparse
 import atexit
 import os
 import sys
-from sys import setswitchinterval
 from functools import partial
 
 from mantid.api import FrameworkManagerImpl
@@ -33,7 +32,6 @@ register_resources()
 from workbench.identity import APPNAME, ORG_DOMAIN, ORGANIZATION  # noqa: E402
 
 # Constants
-SYSCHECK_INTERVAL = 50
 ORIGINAL_SYS_EXIT = sys.exit
 ORIGINAL_STDERR = sys.stderr
 STACKTRACE_FILE = "workbench_stacktrace.txt"
@@ -93,16 +91,9 @@ def initialize():
     """Perform an initialization of the application instance.
 
         - Patches sys.exit so that it does nothing.
-        - Uses WindowsSelectorEventLoop required by Tornado
 
     :return: A reference to the existing application instance
     """
-    if mtd_env.is_windows():
-        # Tornado requires WindowsSelectorEventLoop
-        # https://www.tornadoweb.org/en/stable/#installation
-        import asyncio
-
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     if mtd_env.is_mac():
         qtutils.force_layer_backing_BigSur()
 
@@ -241,9 +232,6 @@ def initialise_qapp_and_launch_workbench(command_line_options):
             command_line_options.script = None
 
     app = initialize()
-    # the default sys check interval leads to long lags
-    # when request scripts to be aborted
-    setswitchinterval(SYSCHECK_INTERVAL)
 
     create_and_launch_workbench(app, command_line_options)
 

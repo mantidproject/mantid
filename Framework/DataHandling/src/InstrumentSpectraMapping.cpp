@@ -71,11 +71,11 @@ bool correctSpectraMapping(MatrixWorkspace &workspace, Logger &log) {
   for (std::size_t i = 0; i < workspace.getNumberHistograms(); ++i) {
     auto &spectrum = workspace.getSpectrum(i);
     const auto &fileIDs = spectrum.getDetectorIDs();
-    if (std::all_of(fileIDs.cbegin(), fileIDs.cend(), [&knownIDs](const detid_t id) { return knownIDs.count(id) > 0; }))
+    if (std::all_of(fileIDs.cbegin(), fileIDs.cend(), [&knownIDs](const detid_t id) { return knownIDs.contains(id); }))
       continue;
 
     const auto matchingID = static_cast<detid_t>(spectrum.getSpectrumNo());
-    if (knownIDs.count(matchingID)) {
+    if (knownIDs.contains(matchingID)) {
       spectrum.setDetectorID(matchingID);
       ++corrected;
     } else {

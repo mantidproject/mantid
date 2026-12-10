@@ -8,16 +8,20 @@
 
 #include <cxxtest/TestSuite.h>
 
+#include "MantidAPI/Run.h"
 #include "MantidAPI/Sample.h"
 #include "MantidDataHandling/SetSample.h"
 #include "MantidDataObjects/PeaksWorkspace.h"
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/Goniometer.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument/SampleEnvironment.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/Rules.h"
+#include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidGeometry/Surfaces/Sphere.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/ConfigService.h"
@@ -190,8 +194,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -221,8 +225,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -257,8 +261,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -293,6 +297,138 @@ public:
     TS_ASSERT_EQUALS(true, sampleShape.isValid(V3D(0.0105, 0.025, 0.02)));
     // Origin
     TS_ASSERT_EQUALS(false, sampleShape.isValid(V3D(0, 0, 0.0)));
+  }
+
+  // ~~~~ Baking the run's goniometer into the sample shape ~~~~
+
+  static Mantid::Kernel::Matrix<double> ninetyAboutZ() {
+    return Mantid::Kernel::Matrix<double>(std::vector<double>{0, -1, 0, 1, 0, 0, 0, 0, 1});
+  }
+
+  void test_Goniometer_Is_Baked_Into_A_Bare_Sample_Shape() {
+    auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
+    setTestReferenceFrame(inputWS);
+    inputWS->mutableRun().mutableGoniometer().setR(ninetyAboutZ());
+
+    auto alg = createAlgorithm(inputWS);
+    alg->setProperty("Geometry", createFlatPlateGeometryProps());
+    TS_ASSERT_THROWS_NOTHING(alg->execute());
+    TS_ASSERT(alg->isExecuted());
+
+    // the shape has been moved into the lab frame, and says so
+    TS_ASSERT_EQUALS(inputWS->sample().getShape().getAppliedRotation(), ninetyAboutZ());
+  }
+
+  static Mantid::Kernel::Matrix<double> ninetyAboutX() {
+    return Mantid::Kernel::Matrix<double>(std::vector<double>{1, 0, 0, 0, 0, -1, 0, 1, 0});
+  }
+
+  void test_Goniometer_Replaces_Rather_Than_Composes_With_A_Bake_Already_In_The_CSG() {
+    using Mantid::Geometry::ShapeFactory;
+    using Mantid::Kernel::V3D;
+    auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
+    setTestReferenceFrame(inputWS);
+    inputWS->mutableRun().mutableGoniometer().setR(ninetyAboutZ());
+
+    // Shape XML as it comes back off a sample that something else already baked a - different -
+    // goniometer into, e.g. CopySample. Rebaking must replace that bake, not stack on top of it.
+    const auto bakedXML =
+        ShapeFactory().rebakeGoniometer(ninetyAboutX(), ComponentCreationHelper::sphereXML(0.02, V3D(), "sp-1"),
+                                        Mantid::Kernel::Matrix<double>(3, 3, true));
+    TS_ASSERT_EQUALS(ShapeFactory::appliedGoniometerFromXML(bakedXML), ninetyAboutX());
+
+    auto props = std::make_shared<Mantid::Kernel::PropertyManager>();
+    using StringProperty = Mantid::Kernel::PropertyWithValue<std::string>;
+    props->declareProperty(std::make_unique<StringProperty>("Shape", "CSG"), "");
+    props->declareProperty(std::make_unique<StringProperty>("Value", bakedXML), "");
+
+    auto alg = createAlgorithm(inputWS);
+    alg->setProperty("Geometry", props);
+    TS_ASSERT_THROWS_NOTHING(alg->execute());
+    TS_ASSERT(alg->isExecuted());
+
+    const auto &sampleShape = inputWS->sample().getShape();
+    // the run's rotation is now the whole of the bake - not ninetyAboutZ() * ninetyAboutX()
+    TS_ASSERT_EQUALS(sampleShape.getAppliedRotation(), ninetyAboutZ());
+    const auto &csgShape = dynamic_cast<const Mantid::Geometry::CSGObject &>(sampleShape);
+    TS_ASSERT_EQUALS(ShapeFactory::goniometerFromXML(csgShape.getShapeXML()), ninetyAboutZ());
+  }
+
+  void test_Identity_Goniometer_Leaves_The_Shape_In_Its_Own_Frame() {
+    auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
+    setTestReferenceFrame(inputWS);
+
+    auto alg = createAlgorithm(inputWS);
+    alg->setProperty("Geometry", createFlatPlateGeometryProps());
+    TS_ASSERT_THROWS_NOTHING(alg->execute());
+    TS_ASSERT(alg->isExecuted());
+
+    TS_ASSERT_EQUALS(inputWS->sample().getShape().getAppliedRotation(), Mantid::Kernel::Matrix<double>(3, 3, true));
+  }
+
+  void test_Goniometer_Is_Not_Baked_When_There_Is_A_Sample_Environment() {
+    using Mantid::Kernel::ConfigService;
+
+    auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
+    inputWS->setInstrument(testInst);
+    inputWS->mutableRun().mutableGoniometer().setR(ninetyAboutZ());
+
+    auto &config = ConfigService::Instance();
+    const auto defaultDirs = config.getString("instrumentDefinition.directory");
+    config.setString("instrumentDefinition.directory", m_testRoot);
+    auto alg = createAlgorithm(inputWS);
+    alg->setProperty("Environment", createEnvironmentProps("10mm"));
+    alg->setProperty("Geometry", createOverrideGeometryProps());
+    TS_ASSERT_THROWS_NOTHING(alg->execute());
+    TS_ASSERT(alg->isExecuted());
+    config.setString("instrumentDefinition.directory", defaultDirs);
+
+    // the can is not rotated, so the sample inside it must not be either
+    TS_ASSERT_EQUALS(inputWS->sample().getShape().getAppliedRotation(), Mantid::Kernel::Matrix<double>(3, 3, true));
+  }
+
+  void test_Setting_The_Same_Environment_Twice_Gives_The_Same_Shape() {
+    using Mantid::Kernel::ConfigService;
+    // Environment specs live in a process-wide cache and the container hands out its own shape
+    // pointer, so anything done to that shape leaks into every later call.
+    auto &config = ConfigService::Instance();
+    const auto defaultDirs = config.getString("instrumentDefinition.directory");
+    config.setString("instrumentDefinition.directory", m_testRoot);
+
+    const auto firstBox = boundingBoxAfterSettingEnvironment();
+    const auto secondBox = boundingBoxAfterSettingEnvironment();
+
+    config.setString("instrumentDefinition.directory", defaultDirs);
+
+    TS_ASSERT_DELTA(firstBox.xMin(), secondBox.xMin(), 1e-12);
+    TS_ASSERT_DELTA(firstBox.xMax(), secondBox.xMax(), 1e-12);
+    TS_ASSERT_DELTA(firstBox.yMin(), secondBox.yMin(), 1e-12);
+    TS_ASSERT_DELTA(firstBox.yMax(), secondBox.yMax(), 1e-12);
+  }
+
+  Mantid::Geometry::BoundingBox boundingBoxAfterSettingEnvironment() {
+    using Mantid::Kernel::PropertyManager;
+    using StringProperty = Mantid::Kernel::PropertyWithValue<std::string>;
+
+    auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
+    inputWS->setInstrument(testInst);
+    // The mesh is only at risk of being rotated in place when there is a rotation to apply.
+    inputWS->mutableRun().mutableGoniometer().setR(ninetyAboutZ());
+
+    // This spec's sample is an STL mesh handed straight out of the cache, not rebuilt per call from
+    // <samplegeometry>. It rejects a Geometry override, so there is none here.
+    auto props = std::make_shared<PropertyManager>();
+    props->declareProperty(std::make_unique<StringProperty>("Name", m_envName + "_fixedgeometry"), "");
+    props->declareProperty(std::make_unique<StringProperty>("Container", "10mm"), "");
+
+    auto alg = createAlgorithm(inputWS);
+    alg->setProperty("Environment", props);
+    TS_ASSERT_THROWS_NOTHING(alg->execute());
+    return inputWS->sample().getShape().getBoundingBox();
   }
 
   void test_Setting_Geometry_As_FlatPlate_With_Rotation() {
@@ -881,7 +1017,7 @@ public:
     auto alg = createAlgorithm(std::make_shared<TableWorkspace>(0));
 
     auto helpMessages = alg->validateInputs();
-    TS_ASSERT(helpMessages.find("InputWorkspace") != helpMessages.cend());
+    TS_ASSERT(helpMessages.contains("InputWorkspace"));
   }
 
   void test_Environment_Args_Without_Name_Invalid() {
@@ -901,8 +1037,8 @@ public:
     using Mantid::Kernel::PropertyManager;
     using StringProperty = Mantid::Kernel::PropertyWithValue<std::string>;
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     auto alg = createAlgorithm(inputWS);
@@ -993,8 +1129,8 @@ public:
     using StringProperty = Mantid::Kernel::PropertyWithValue<std::string>;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -1016,8 +1152,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     // Algorithm uses instrument directories as a search location, alter this
@@ -1037,8 +1173,8 @@ public:
     using Mantid::Kernel::ConfigService;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceBinned(1, 1);
-    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    testInst->setName(m_instName);
+    auto testInst = ComponentCreationHelper::createTestInstrumentCylindrical(
+        1, Mantid::Kernel::V3D(0.0, 0.0, -10.), Mantid::Kernel::V3D(), 0.004, 0.0002, m_instName);
     inputWS->setInstrument(testInst);
 
     auto alg = createAlgorithm(inputWS);
@@ -1063,29 +1199,34 @@ private:
 
   bool validateErrorProduced(Mantid::API::IAlgorithm &alg, const std::string &name) {
     const auto errors = alg.validateInputs();
-    if (errors.find(name) != errors.end())
+    if (errors.contains(name))
       return true;
     else
       return false;
+  }
+
+  /// An empty instrument in the given reference frame
+  static Mantid::Geometry::Instrument_sptr
+  instrumentWithFrame(std::shared_ptr<const Mantid::Geometry::ReferenceFrame> const &frame) {
+    Mantid::Geometry::BeamlineBuilder builder;
+    builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
+    builder.setReferenceFrame(frame);
+    return Mantid::Geometry::Instrument::fromBeamline(builder.build());
   }
 
   void setTestReferenceFrame(const Mantid::API::MatrixWorkspace_sptr &workspace) {
     using Mantid::Geometry::Instrument;
     using Mantid::Geometry::ReferenceFrame;
     // Use Z=up,Y=across,X=beam so we test it listens to the reference frame
-    auto inst = std::make_shared<Instrument>();
-    inst->setReferenceFrame(
-        std::make_shared<ReferenceFrame>(Mantid::Geometry::Z, Mantid::Geometry::X, Mantid::Geometry::Right, ""));
-    workspace->setInstrument(inst);
+    workspace->setInstrument(instrumentWithFrame(
+        std::make_shared<ReferenceFrame>(Mantid::Geometry::Z, Mantid::Geometry::X, Mantid::Geometry::Right, "")));
   }
 
   void setStandardReferenceFrame(const Mantid::API::MatrixWorkspace_sptr &workspace) {
     using Mantid::Geometry::Instrument;
     using Mantid::Geometry::ReferenceFrame;
-    auto inst = std::make_shared<Instrument>();
-    inst->setReferenceFrame(
-        std::make_shared<ReferenceFrame>(Mantid::Geometry::Y, Mantid::Geometry::Z, Mantid::Geometry::Right, ""));
-    workspace->setInstrument(inst);
+    workspace->setInstrument(instrumentWithFrame(
+        std::make_shared<ReferenceFrame>(Mantid::Geometry::Y, Mantid::Geometry::Z, Mantid::Geometry::Right, "")));
   }
 
   Mantid::Kernel::PropertyManager_sptr createMaterialProps(const double volume = 0.) {

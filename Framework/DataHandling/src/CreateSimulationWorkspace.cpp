@@ -13,6 +13,7 @@
 #include "MantidAPI/WorkspaceFactory.h"
 #include "MantidDataHandling/LoadRawHelper.h"
 #include "MantidDataHandling/StartAndEndTimeFromNexusFileExtractor.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/ListValidator.h"
 #include "MantidKernel/MandatoryValidator.h"
@@ -348,7 +349,7 @@ void CreateSimulationWorkspace::adjustInstrument(const std::string &filename) {
     return; // No tag, use IDF
 
   std::string value = updateDets->value<std::string>();
-  if (value.substr(0, 8) == "datafile") {
+  if (value.starts_with("datafile")) {
     auto updateInst = createChildAlgorithm("UpdateInstrumentFromFile", 0.75, 1.0);
     updateInst->setProperty<MatrixWorkspace_sptr>("Workspace", m_outputWS);
     updateInst->setPropertyValue("Filename", filename);

@@ -48,7 +48,7 @@ public:
       throw Kernel::Exception::NotImplementedError("The List Validator does not support multi selection yet");
     }
     for (auto aliasIt = m_aliases.begin(); aliasIt != m_aliases.end(); ++aliasIt) {
-      if (values.end() == std::find(values.begin(), values.end(), boost::lexical_cast<TYPE>(aliasIt->second))) {
+      if (!std::ranges::contains(values, boost::lexical_cast<TYPE>(aliasIt->second))) {
         throw std::invalid_argument("Alias " + aliasIt->first + " refers to invalid value " + aliasIt->second);
       }
     }
@@ -77,7 +77,7 @@ public:
    */
   void addAllowedValue(const TYPE &value) {
     // add only new values
-    if (std::find(m_allowedValues.begin(), m_allowedValues.end(), value) == m_allowedValues.end()) {
+    if (!std::ranges::contains(m_allowedValues, value)) {
       m_allowedValues.emplace_back(value);
     }
   }
@@ -111,7 +111,7 @@ protected:
    * of allowed values"
    */
   std::string checkValidity(const TYPE &value) const override {
-    if (m_allowedValues.end() != std::find(m_allowedValues.begin(), m_allowedValues.end(), value)) {
+    if (std::ranges::contains(m_allowedValues, value)) {
       return "";
     }
     if (isAlias(value))
@@ -141,7 +141,7 @@ protected:
    */
   template <typename T> bool isAlias(const T &value) const {
     std::string strValue = boost::lexical_cast<std::string>(value);
-    return m_aliases.find(strValue) != m_aliases.end();
+    return m_aliases.contains(strValue);
   }
 
   /**
@@ -149,7 +149,7 @@ protected:
    * @param value :: Value to test.
    * @return :: True if it's an alias.
    */
-  bool isAlias(const std::string &value) const { return m_aliases.find(value) != m_aliases.end(); }
+  bool isAlias(const std::string &value) const { return m_aliases.contains(value); }
 
   /// The set of valid values
   std::vector<TYPE> m_allowedValues;

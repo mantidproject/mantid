@@ -149,8 +149,7 @@ void LoadILLTOF3::loadInstrumentDetails(const Nexus::NXEntry &firstEntry) {
 
   m_instrumentName = LoadHelper::getStringFromNexusAddress(firstEntry, m_instrumentAddress + "/name");
 
-  if (std::find(SUPPORTED_INSTRUMENTS.begin(), SUPPORTED_INSTRUMENTS.end(), m_instrumentName) ==
-      SUPPORTED_INSTRUMENTS.end()) {
+  if (!std::ranges::contains(SUPPORTED_INSTRUMENTS, m_instrumentName)) {
     std::string message = "The instrument " + m_instrumentName + " is not valid for this loader!";
     throw std::runtime_error(message);
   }

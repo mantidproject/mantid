@@ -170,9 +170,9 @@ class AtomsData(collections.abc.Sequence):
 
     JSONableData = Dict[str, "AtomsData.JSONableAtomData"]
 
-    def to_dict(self) -> "AtomsData.JSONableData":
+    def to_dict(self) -> AtomsData.JSONableData:
         """Get a JSON-compatible representation of the data"""
-        data: "AtomsData.JSONableData"
+        data: AtomsData.JSONableData
         data = {
             f"atom_{i}": {
                 "coord": item["coord"].tolist(),
@@ -185,7 +185,7 @@ class AtomsData(collections.abc.Sequence):
         return data
 
     @staticmethod
-    def from_dict(data: "AtomsData.JSONableData") -> "AtomsData":
+    def from_dict(data: AtomsData.JSONableData) -> AtomsData:
         """Construct AtomsData from JSON-compatible dictionary
 
         Args:
