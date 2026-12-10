@@ -689,8 +689,10 @@ public:
     BeamlineBuilder builder;
     builder.addAssembly(BeamlineBuilder::noParent, "neutronic");
     Mantid::Types::Core::DateAndTime const from("2020-01-01T00:00:00"), to("2030-01-01T00:00:00");
-    builder.setMetadata(std::make_shared<InstrumentMetadata>(from, to, "file.xml", "<xml/>", "3D", "Z+",
-                                                             physical.componentInfo, physical.detectorInfo));
+    auto const metadata = std::make_shared<InstrumentMetadata>(from, to, "file.xml", "<xml/>", "3D", "Z+",
+                                                               physical.componentInfo, physical.detectorInfo);
+    metadata->setLogfileUnits({{"angle", "radian"}});
+    builder.setMetadata(metadata);
     auto const instrument = Instrument::fromBeamline(builder.build());
     TS_ASSERT_EQUALS(instrument->getValidFromDate(), from);
     TS_ASSERT_EQUALS(instrument->getValidToDate(), to);
@@ -698,6 +700,7 @@ public:
     TS_ASSERT_EQUALS(instrument->getXmlText(), "<xml/>");
     TS_ASSERT_EQUALS(instrument->getDefaultView(), "3D");
     TS_ASSERT_EQUALS(instrument->getDefaultAxis(), "Z+");
+    TS_ASSERT_EQUALS(instrument->getLogfileUnit(), (std::map<std::string, std::string>{{"angle", "radian"}}));
     TS_ASSERT_EQUALS(instrument->getPhysicalInstrument()->getName(), "physical");
   }
 

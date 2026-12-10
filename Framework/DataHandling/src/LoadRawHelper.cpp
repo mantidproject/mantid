@@ -15,6 +15,7 @@
 #include "MantidDataHandling/RawFileInfo.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Glob.h"
 #include "MantidKernel/ListValidator.h"
@@ -575,10 +576,9 @@ void LoadRawHelper::runLoadInstrument(const std::string &fileName, const DataObj
     runLoadInstrumentFromRaw(fileName, localWorkspace);
   } else {
     // If requested update the instrument to positions in the raw file
-    const auto &pmap = localWorkspace->constInstrumentParameters();
-    if (pmap.contains(localWorkspace->getInstrument()->getComponentID(), "det-pos-source")) {
-      std::shared_ptr<Geometry::Parameter> updateDets =
-          pmap.get(localWorkspace->getInstrument()->getComponentID(), "det-pos-source");
+    auto const &componentInfo = localWorkspace->componentInfo();
+    auto const updateDets = componentInfo.parameter(componentInfo.root(), "det-pos-source");
+    if (updateDets) {
       std::string value = updateDets->value<std::string>();
       if (value.substr(0, 8) == "datafile") {
         auto updateInst = createChildAlgorithm("UpdateInstrumentFromFile");
