@@ -9,7 +9,7 @@
 
 namespace MantidQt::MantidWidgets {
 AlgorithmProgressPresenter::AlgorithmProgressPresenter(QWidget *parent, IAlgorithmProgressWidget *view)
-    : AlgorithmProgressPresenterBase(parent), m_model{AlgorithmProgressModel(this)}, m_algorithm(nullptr), m_view(view),
+    : AlgorithmProgressPresenterBase(parent), m_model{AlgorithmProgressModel(this)}, m_algorithm(0), m_view(view),
       m_timer() {}
 
 void AlgorithmProgressPresenter::algorithmStartedSlot(Mantid::API::AlgorithmID alg) {
@@ -23,7 +23,7 @@ void AlgorithmProgressPresenter::algorithmStartedSlot(Mantid::API::AlgorithmID a
 
 void AlgorithmProgressPresenter::algorithmEndedSlot(Mantid::API::AlgorithmID alg) {
   if (alg == this->m_algorithm) {
-    m_algorithm = nullptr;
+    m_algorithm = 0;
     m_view->algorithmEnded();
   }
 }

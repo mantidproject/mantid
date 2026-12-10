@@ -11,11 +11,12 @@
 namespace Mantid {
 namespace PythonInterface {
 /**
- * Provides a concrete type to wrap & return AlgorithmIDs that are actually
- * just typedefs for void*
+ * Provides a concrete Python type to wrap & return AlgorithmIDs, which are
+ * plain integers in C++. Keeping them opaque in Python stops them being
+ * confused with other integers.
  */
 struct AlgorithmIDProxy {
-  /// Construct with existing pointer
+  /// Construct with an existing ID
   explicit AlgorithmIDProxy(API::AlgorithmID p) : id(p) {}
 
   bool operator==(const AlgorithmIDProxy &rhs) { return (id == rhs.id); }

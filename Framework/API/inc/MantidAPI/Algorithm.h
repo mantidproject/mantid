@@ -199,8 +199,7 @@ public:
   const std::vector<std::string> workspaceMethodOn() const override;
   const std::string workspaceMethodInputProperty() const override;
 
-  /// Algorithm ID. Unmanaged algorithms return 0 (or NULL?) values. Managed
-  /// ones have non-zero.
+  /// Algorithm ID: unique to this algorithm object and never reused
   AlgorithmID getAlgorithmID() const override { return m_algorithmID; }
 
   /** @name IAlgorithm methods */
@@ -500,7 +499,7 @@ private:
                                                             /// at start of an Child Algorithm
   mutable double m_endChildProgress;                        ///< Keeps value for algorithm's progress
                                                             /// at Child Algorithm's finish
-  AlgorithmID m_algorithmID;                                ///< Algorithm ID for managed algorithms
+  AlgorithmID m_algorithmID;                                ///< Unique, never-reused ID of this algorithm
   std::vector<std::weak_ptr<IAlgorithm>> m_ChildAlgorithms; ///< A list of
                                                             /// weak pointers
                                                             /// to any child
@@ -529,9 +528,6 @@ private:
 
   /// Reserved property names
   std::vector<std::string> m_reservedList;
-
-  /// The earliest this class should be considered for garbage collection
-  Mantid::Types::Core::DateAndTime m_gcTime;
 
   Mantid::Kernel::PropertyManagerOwner m_properties;
 };
