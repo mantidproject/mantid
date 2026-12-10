@@ -431,10 +431,7 @@ void Instrument::saveDetectorSetInfoToNexus(Nexus::File *file, const std::vector
 }
 
 //--------------------------------------------------------------------------------------------
-/** Load the object from an open NeXus file.
- * @param file :: open NeXus file
- * @param group :: name of the group to open
- */
+/// The reference frame of the instrument
 std::shared_ptr<const ReferenceFrame> Instrument::getReferenceFrame() const { return componentInfo().referenceFrame(); }
 
 /// Check whether instrument contains rectangular detectors.
