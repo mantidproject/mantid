@@ -68,22 +68,9 @@ Mantid::API::MatrixWorkspace_sptr createTestWorkspace(const bool detShape = true
                                  "</cuboid>"
                                  "<algebra val=\"shape\" />";
     const auto pos = ws2d->spectrumInfo().position(0);
-    auto instrument = ComptonProfileTestHelpers::createTestInstrumentWithFoilChanger(1, pos, shapeXML);
-
+    auto instrument = groupedDets ? ComptonProfileTestHelpers::createComptonTestInstrument(1, pos, shapeXML, true, 2)
+                                  : ComptonProfileTestHelpers::createTestInstrumentWithFoilChanger(1, pos, shapeXML);
     if (groupedDets) {
-      // Add another detector in the same position as the first
-      auto shape = ShapeFactory().createShape(shapeXML);
-      Mantid::Geometry::Detector *det2 = new Detector("det1", 2, shape, nullptr);
-      // Setting detectors should normally go via DetectorInfo, but here we need
-      // to set a position as we are adding a new detector. In general getPos
-      // should not be called as this tries to set the position of the base
-      // component. If the component is parameterized then this method would
-      // throw. getPos is required here, otherwise the new detector may not have
-      // a base position set.
-      det2->setPos(pos);
-      instrument->add(det2);
-      instrument->markAsDetector(det2);
-
       // Group the detectors
       ws2d->getSpectrum(0).addDetectorID(2);
     }

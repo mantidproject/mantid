@@ -1401,10 +1401,11 @@ void LoadEventNexus::deleteBanks(const EventWorkspaceCollection_sptr &workspace,
     builder.addCopy(root, *componentInfo, *detectorInfo, bank);
   }
   builder.setReferenceFrame(componentInfo->referenceFrame());
-  builder.setMetadata(std::make_shared<Geometry::InstrumentMetadata>(
-      inst->getValidFromDate(), inst->getValidToDate(), "", "", inst->getDefaultView(), inst->getDefaultAxis()));
+  auto metadata = std::make_shared<Geometry::InstrumentMetadata>(inst->getValidFromDate(), inst->getValidToDate(), "",
+                                                                 "", inst->getDefaultView(), inst->getDefaultAxis());
+  metadata->setLogfileUnits(inst->getLogfileUnit());
+  builder.setMetadata(metadata);
   auto newInst = Geometry::Instrument::fromBeamline(builder.build());
-  newInst->getLogfileUnit() = inst->getLogfileUnit();
 
   // update the instrument in the workspaces
   // this will also create the new beamline wrappers
