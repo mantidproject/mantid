@@ -16,6 +16,8 @@
 #include "MantidAlgorithms/CreateSampleWorkspace.h"
 #include "MantidDataObjects/MaskWorkspace.h"
 #include "MantidDataObjects/TableWorkspace.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 
 #include "MantidAlgorithms/CreateSampleWorkspace.h"
@@ -425,16 +427,16 @@ public:
     // set the workspace's diffraction constants for comparison
     MatrixWorkspace_sptr diffCalCalibrationWs = createSampleWorkspaceAlgo.getProperty("OutputWorkspace");
     auto experimentInfo = std::dynamic_pointer_cast<API::ExperimentInfo>(diffCalCalibrationWs);
-    auto instrument = experimentInfo->getInstrument();
-    auto &paramMap = experimentInfo->instrumentParameters();
-    auto detids = instrument->getDetectorIDs();
+    auto const &detectorInfo = experimentInfo->detectorInfo();
+    auto &componentInfo = experimentInfo->mutableComponentInfo();
+    auto detids = detectorInfo.detectorIDs();
     std::sort(detids.begin(), detids.end());
     for (std::size_t i = 0; i < Npixels; i++) {
-      auto det = instrument->getDetector(detids[i]);
+      auto const detectorIndex = detectorInfo.indexOf(detids[i]);
       // adding i to the DIFC value ensures a proper order for combining
-      paramMap.addDouble(det.get(), "DIFC", difcarb + double(i));
-      paramMap.addDouble(det.get(), "DIFA", 0.0);
-      paramMap.addDouble(det.get(), "TZERO", 0.0);
+      componentInfo.addDouble(detectorIndex, "DIFC", difcarb + double(i));
+      componentInfo.addDouble(detectorIndex, "DIFA", 0.0);
+      componentInfo.addDouble(detectorIndex, "TZERO", 0.0);
     }
 
     // set up and run the algorithm
@@ -518,15 +520,15 @@ public:
     createSampleWorkspaceAlgo.execute();
     MatrixWorkspace_sptr diffCalCalibrationWs = createSampleWorkspaceAlgo.getProperty("OutputWorkspace");
     auto experimentInfo = std::dynamic_pointer_cast<API::ExperimentInfo>(diffCalCalibrationWs);
-    auto instrument = experimentInfo->getInstrument();
-    auto &paramMap = experimentInfo->instrumentParameters();
-    auto detids = instrument->getDetectorIDs();
+    auto const &detectorInfo = experimentInfo->detectorInfo();
+    auto &componentInfo = experimentInfo->mutableComponentInfo();
+    auto detids = detectorInfo.detectorIDs();
     std::sort(detids.begin(), detids.end());
     for (detid_t detid : detids) {
-      auto det = instrument->getDetector(detid);
-      paramMap.addDouble(det.get(), "DIFC", double(detid));
-      paramMap.addDouble(det.get(), "DIFA", 0.0);
-      paramMap.addDouble(det.get(), "TZERO", 0.0);
+      auto const detectorIndex = detectorInfo.indexOf(detid);
+      componentInfo.addDouble(detectorIndex, "DIFC", double(detid));
+      componentInfo.addDouble(detectorIndex, "DIFA", 0.0);
+      componentInfo.addDouble(detectorIndex, "TZERO", 0.0);
     }
 
     // set up and run algorithm
@@ -584,15 +586,15 @@ public:
     createSampleWorkspaceAlgo.execute();
     MatrixWorkspace_sptr diffCalCalibrationWs = createSampleWorkspaceAlgo.getProperty("OutputWorkspace");
     auto experimentInfo = std::dynamic_pointer_cast<API::ExperimentInfo>(diffCalCalibrationWs);
-    auto instrument = experimentInfo->getInstrument();
-    auto &paramMap = experimentInfo->instrumentParameters();
-    auto detids = instrument->getDetectorIDs();
+    auto const &detectorInfo = experimentInfo->detectorInfo();
+    auto &componentInfo = experimentInfo->mutableComponentInfo();
+    auto detids = detectorInfo.detectorIDs();
     std::sort(detids.begin(), detids.end());
     for (detid_t detid : detids) {
-      auto det = instrument->getDetector(detid);
-      paramMap.addDouble(det.get(), "DIFC", difc_arb);
-      paramMap.addDouble(det.get(), "DIFA", 0.0);
-      paramMap.addDouble(det.get(), "TZERO", 0.0);
+      auto const detectorIndex = detectorInfo.indexOf(detid);
+      componentInfo.addDouble(detectorIndex, "DIFC", difc_arb);
+      componentInfo.addDouble(detectorIndex, "DIFA", 0.0);
+      componentInfo.addDouble(detectorIndex, "TZERO", 0.0);
     }
 
     // set up and run algorithm

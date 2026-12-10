@@ -132,24 +132,18 @@ public:
   }
 
   void setParam(const std::string &cName, const std::string &pName, const std::string &value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    paramMap.addString(comp.get(), pName, value);
+    auto &componentInfo = m_ws->mutableComponentInfo();
+    componentInfo.addString(componentInfo.indexOfAny(cName), pName, value);
   }
 
   void setParam(const std::string &cName, const std::string &pName, double value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    paramMap.addDouble(comp.get(), pName, value);
+    auto &componentInfo = m_ws->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.indexOfAny(cName), pName, value);
   }
 
   void checkEmpty(const std::string &cName, const std::string &pName) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    bool exists = paramMap.contains(comp.get(), pName);
+    auto const &componentInfo = m_ws->componentInfo();
+    bool exists = componentInfo.parameter(componentInfo.indexOfAny(cName), pName, "", false) != nullptr;
     TS_ASSERT_EQUALS(exists, false);
   }
 

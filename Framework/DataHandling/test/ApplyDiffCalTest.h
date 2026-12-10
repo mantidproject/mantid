@@ -14,6 +14,8 @@
 #include "MantidDataObjects/TableWorkspace.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 
 using namespace Mantid::API;
@@ -55,27 +57,25 @@ public:
     TS_ASSERT_THROWS_NOTHING(appDiffCal.execute(););
     TS_ASSERT(appDiffCal.isExecuted());
 
-    auto instFromWS = instrumentWS->getInstrument();
-    auto det = instFromWS->getDetector(3);
-    auto *pmap = &instrumentWS->instrumentParameters();
-    auto par = pmap->getRecursive(det.get(), "DIFC");
+    auto const detectorIndex = instrumentWS->detectorInfo().indexOf(3);
+    auto par = instrumentWS->componentInfo().parameter(detectorIndex, "DIFC");
     double difc{0.};
     if (par)
       difc = par->value<double>();
     TS_ASSERT_EQUALS(difc, 102);
-    par = pmap->getRecursive(det.get(), "DIFA");
+    par = instrumentWS->componentInfo().parameter(detectorIndex, "DIFA");
     double difa{0.};
     if (par)
       difa = par->value<double>();
     TS_ASSERT_EQUALS(difa, 4);
-    par = pmap->getRecursive(det.get(), "TZERO");
+    par = instrumentWS->componentInfo().parameter(detectorIndex, "TZERO");
     double tzero{0.};
     if (par)
       tzero = par->value<double>();
     TS_ASSERT_EQUALS(tzero, 2);
 
     ApplyDiffCal appDiffCalClear;
-    pmap->addDouble(det.get(), "extraparam", 1.23);
+    instrumentWS->mutableComponentInfo().addDouble(detectorIndex, "extraparam", 1.23);
     TS_ASSERT_THROWS_NOTHING(appDiffCalClear.initialize());
     TS_ASSERT(appDiffCalClear.isInitialized());
     TS_ASSERT_THROWS_NOTHING(appDiffCalClear.setProperty("InstrumentWorkspace", testWorkspaceName));
@@ -83,12 +83,9 @@ public:
     TS_ASSERT_THROWS_NOTHING(appDiffCalClear.execute(););
     TS_ASSERT(appDiffCalClear.isExecuted());
 
-    instFromWS = instrumentWS->getInstrument();
-    det = instFromWS->getDetector(3);
-    pmap = &instrumentWS->instrumentParameters();
-    par = pmap->getRecursive(det.get(), "DIFC");
+    par = instrumentWS->componentInfo().parameter(detectorIndex, "DIFC");
     TS_ASSERT(!par);
-    par = pmap->getRecursive(det.get(), "extraparam");
+    par = instrumentWS->componentInfo().parameter(detectorIndex, "extraparam");
     TS_ASSERT(par);
   }
 

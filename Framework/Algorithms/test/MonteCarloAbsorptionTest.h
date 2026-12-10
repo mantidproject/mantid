@@ -233,17 +233,17 @@ Mantid::API::MatrixWorkspace_sptr setUpWS(const TestWorkspaceDescriptor &wsProps
   }
   // Needs to have units of wavelength
   space->getAxis(0)->unit() = UnitFactory::Instance().create("Wavelength");
-  auto inst = space->getInstrument();
-  auto &pmap = space->instrumentParameters();
+  auto &componentInfo = space->mutableComponentInfo();
+  auto const root = componentInfo.root();
 
   if (wsProps.emode == DeltaEMode::Direct) {
-    pmap.addString(inst.get(), "deltaE-mode", "Direct");
+    componentInfo.addString(root, "deltaE-mode", "Direct");
     const double efixed(wsProps.efixed);
     space->mutableRun().addProperty<double>("Ei", efixed);
   } else if (wsProps.emode == DeltaEMode::Indirect) {
     const double efixed(wsProps.efixed);
-    pmap.addString(inst.get(), "deltaE-mode", "Indirect");
-    pmap.addDouble(inst.get(), "Efixed", efixed);
+    componentInfo.addString(root, "deltaE-mode", "Indirect");
+    componentInfo.addDouble(root, "Efixed", efixed);
   }
 
   addSample(space, wsProps.sampleEnviron);
@@ -461,12 +461,11 @@ public:
     using Mantid::Kernel::DeltaEMode;
     TestWorkspaceDescriptor wsProps = {1, 2, false, Environment::CubeRotatedSampleOnly, DeltaEMode::Elastic, -1};
     auto testWS = setUpWS(wsProps);
-    auto inst = testWS->getInstrument();
-    auto &pmap = testWS->instrumentParameters();
-    auto source = inst->getSource();
-    pmap.addString(source.get(), "beam-shape", "Slit");
-    pmap.addDouble(source.get(), "beam-width", 0.01);
-    pmap.addDouble(source.get(), "beam-height", 0.01);
+    auto &componentInfo = testWS->mutableComponentInfo();
+    auto const source = componentInfo.source();
+    componentInfo.addString(source, "beam-shape", "Slit");
+    componentInfo.addDouble(source, "beam-width", 0.01);
+    componentInfo.addDouble(source, "beam-height", 0.01);
 
     // calculate expected value of the att factor as integral exp(-mu*t)p(t)dt
     // where t = 2(1-y), p(t) = 8(1-y)/3
@@ -495,11 +494,10 @@ public:
     using Mantid::Kernel::DeltaEMode;
     TestWorkspaceDescriptor wsProps = {1, 2, false, Environment::CubeRotatedSampleOnly, DeltaEMode::Elastic, -1};
     auto testWS = setUpWS(wsProps);
-    auto inst = testWS->getInstrument();
-    auto &pmap = testWS->instrumentParameters();
-    auto source = inst->getSource();
-    pmap.addString(source.get(), "beam-shape", "Circle");
-    pmap.addDouble(source.get(), "beam-radius", 0.01);
+    auto &componentInfo = testWS->mutableComponentInfo();
+    auto const source = componentInfo.source();
+    componentInfo.addString(source, "beam-shape", "Circle");
+    componentInfo.addDouble(source, "beam-radius", 0.01);
 
     auto mcAbsorb = createAlgorithm();
     constexpr int NEVENTS = 500000;
