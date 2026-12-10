@@ -53,7 +53,7 @@ public:
   const std::shared_ptr<const ComponentInfo> &sharedPhysicalComponentInfo() const { return m_physicalComponentInfo; }
   /// INDIRECT GEOMETRY INSTRUMENTS ONLY : the physical instrument's DetectorInfo, or null
   const std::shared_ptr<const DetectorInfo> &sharedPhysicalDetectorInfo() const { return m_physicalDetectorInfo; }
-  /// Units of the logfile parameters, by the name of the log
+  /// Units in which logfile parameters are given, by quantity, e.g. "angle" -> "radian"
   const std::map<std::string, std::string> &logfileUnits() const { return m_logfileUnits; }
 
   void setFileName(const std::string &filename);

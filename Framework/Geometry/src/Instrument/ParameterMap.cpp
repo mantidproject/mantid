@@ -1194,11 +1194,6 @@ void ParameterMap::buildInstrumentMetadata() {
         instrument.getValidFromDate(), instrument.getValidToDate(), instrument.getFilename(), instrument.getXmlText(),
         instrument.getDefaultView(), instrument.getDefaultAxis());
   }
-  m_instrumentMetadata = std::make_shared<InstrumentMetadata>(
-      m_instrument->getValidFromDate(), m_instrument->getValidToDate(), m_instrument->getFilename(),
-      m_instrument->getXmlText(), m_instrument->getDefaultView(), m_instrument->getDefaultAxis(), physicalComponentInfo,
-      physicalDetectorInfo);
-  m_instrumentMetadata->setLogfileUnits(m_instrument->getLogfileUnit());
 }
 
 /** Return memory used by the parameter map, in bytes.
