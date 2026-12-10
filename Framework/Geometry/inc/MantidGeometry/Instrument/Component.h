@@ -9,7 +9,6 @@
 #include "MantidGeometry/DllConfig.h"
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Quat.h"
 #include "MantidKernel/V2D.h"
 #include "MantidKernel/V3D.h"
@@ -58,9 +57,6 @@ public:
   std::shared_ptr<const IComponent> getParent() const override;
   //! Return an array of all ancestors
   std::vector<std::shared_ptr<const IComponent>> getAncestors() const override;
-
-  /// The beamline this is a view of
-  std::shared_ptr<BeamlineRef> const &beamline() const;
 
   bool isParentNamed(const std::string &expectedName, int maxDepth = -1) const;
 
@@ -171,9 +167,8 @@ public:
   /// Whether this is a view of a writable beamline, such as a workspace's
   bool isParametrized() const override;
 
-  virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
-  bool hasComponentInfo() const;
-  size_t index() const override;
+  /// The beamline this is a view of
+  std::shared_ptr<BeamlineRef> const &beamline() const;
 
 protected:
   /// The beamline's ComponentInfo
@@ -184,19 +179,13 @@ protected:
   ComponentInfo &mutableComponentInfo() const;
 
 private:
-  friend class InstrumentVisitor;
-  friend class Instrument;
-  /// Index of the unparametrized component in its instrument's ComponentInfo. Set by InstrumentVisitor when the
-  /// finished tree is walked to cache its beamline, or by Instrument::fromBeamline. A copy carries the original's index
-  /// until its own tree is walked; it is only read for a tree whose beamline has been cached.
-  mutable std::size_t m_index{std::numeric_limits<std::size_t>::max()};
   void setViewPosition(Kernel::V3D const &relativePosition);
   void setViewRotation(Kernel::Quat const &relativeRotation);
 
   /// Index of the component in the beamline's ComponentInfo
   std::size_t m_index;
   /// The beamline
-  std::shared_ptr<BeamlineRef> m_beamline{};
+  std::shared_ptr<BeamlineRef> m_beamline;
 };
 
 } // namespace Geometry

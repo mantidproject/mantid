@@ -43,14 +43,6 @@ ComponentInfo &Component::mutableComponentInfo() const { return m_beamline->muta
 
 std::shared_ptr<BeamlineRef> const &Component::beamline() const { return m_beamline; }
 
-//------------------------------------------------------------------------------------------------
-
-std::shared_ptr<BeamlineRef> const &Component::beamline() const { return m_beamline; }
-
-/** Return true if the Component is, in fact, parametrized
- *  (that is - it has a valid parameter map)
- */
-bool Component::isParametrized() const { return (m_map != nullptr); }
 bool Component::isParametrized() const { return m_beamline->writable; }
 
 IComponent *Component::clone() const { return new Component(m_beamline, m_index); }

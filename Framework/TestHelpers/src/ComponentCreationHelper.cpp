@@ -78,13 +78,6 @@ std::shared_ptr<CSGObject> createCappedCylinder(double radius, double height, co
   return ShapeFactory().createShape(cappedCylinderXML(radius, height, baseCentre, axis, id));
 }
 
-void addSourceToInstrument(Instrument_sptr &instrument, const V3D &sourcePos, const std::string &name) {
-  ObjComponent *source = new ObjComponent(name, IObject_sptr(new CSGObject), instrument.get());
-  source->setPos(sourcePos);
-  instrument->add(source);
-  instrument->markAsSource(source);
-}
-
 void addSourceToInstrument(BeamlineBuilder &builder, BeamlineBuilder::Node const parent, const V3D &sourcePos,
                            const std::string &name) {
   builder.setSource(builder.addObjComponent(parent, name, sourcePos, Quat(), std::make_shared<CSGObject>()));
@@ -115,13 +108,6 @@ std::string hollowCylinderXML(double innerRadius, double outerRadius, double hei
 std::shared_ptr<CSGObject> createHollowCylinder(double innerRadius, double outerRadius, double height,
                                                 const V3D &baseCentre, const V3D &axis, const std::string &id) {
   return ShapeFactory().createShape(hollowCylinderXML(innerRadius, outerRadius, height, baseCentre, axis, id));
-}
-
-void addSampleToInstrument(Instrument_sptr &instrument, const V3D &samplePos) {
-  Component *sample = new Component("sample", instrument.get());
-  instrument->setPos(samplePos);
-  instrument->add(sample);
-  instrument->markAsSamplePos(sample);
 }
 
 void addSampleToInstrument(BeamlineBuilder &builder, BeamlineBuilder::Node const root, const V3D &samplePos) {
@@ -238,18 +224,19 @@ std::shared_ptr<CSGObject> createCuboid(double xHalfLength, double yHalfLength, 
  * Create a component assembly at the origin made up of 4 cylindrical detectors
  */
 std::shared_ptr<CompAssembly> createTestAssemblyOfFourCylinders() {
-  std::shared_ptr<CompAssembly> bank = std::make_shared<CompAssembly>("BankName");
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+  auto const bank = builder.addAssembly(root, "BankName");
   // One object
   auto pixelShape =
       ComponentCreationHelper::createCappedCylinder(0.5, 1.5, V3D(0.0, 0.0, 0.0), V3D(0., 1.0, 0.), "tube");
   // Four object components
   for (size_t i = 1; i < 5; ++i) {
-    ObjComponent *physicalPixel = new ObjComponent("pixel", pixelShape);
-    physicalPixel->setPos(static_cast<double>(i), 0.0, 0.0);
-    bank->add(physicalPixel);
+    builder.addObjComponent(bank, "pixel", V3D(static_cast<double>(i), 0.0, 0.0), Quat(), pixelShape);
   }
-
-  return bank;
+  auto const instrument = Instrument::fromBeamline(builder.build());
+  return std::dynamic_pointer_cast<CompAssembly>(
+      std::const_pointer_cast<IComponent>(instrument->getComponentByName("BankName")));
 }
 
 /**
@@ -269,22 +256,19 @@ GNU_DIAG_OFF("deprecated-declarations")
 MSVC_DIAG_OFF(4996)
 
 namespace {
-/// Every detector of an instrument with the given detectors as children of its root
-std::vector<std::shared_ptr<IDetector const>> detectorsOf(BeamlineBuilder const &builder) {
-  std::shared_ptr<Instrument const> const instrument = Instrument::fromBeamline(builder.build());
-  auto const detectorIDs = instrument->getDetectorIDs();
-  std::vector<std::shared_ptr<IDetector const>> detectors;
-  detectors.reserve(detectorIDs.size());
-  // The instrument owns its detectors, so each shares ownership of the instrument
-  std::transform(detectorIDs.cbegin(), detectorIDs.cend(), std::back_inserter(detectors),
-                 [&instrument](auto const detectorID) {
-                   return std::shared_ptr<IDetector const>(instrument, instrument->getDetector(detectorID).get());
-                 });
+/// Views of every detector of an instrument with the given detectors as children of its root
+std::vector<std::shared_ptr<IDetector>> detectorsOf(BeamlineBuilder const &builder) {
+  auto const instrument = Instrument::fromBeamline(builder.build());
+  auto const &beamline = instrument->beamline();
+  std::vector<std::shared_ptr<IDetector>> detectors(beamline->detectorInfo->size());
+  std::generate(detectors.begin(), detectors.end(),
+                [&beamline, index = std::size_t{0}]() mutable { return makeDetectorView(beamline, index++); });
   return detectors;
 }
 
-std::shared_ptr<DetectorGroup> groupOf(std::vector<std::shared_ptr<IDetector const>> const &detectors) {
-  return std::make_shared<DetectorGroup>(detectors);
+std::shared_ptr<DetectorGroup> groupOf(std::vector<std::shared_ptr<IDetector>> const &detectors) {
+  std::vector<std::shared_ptr<const IDetector>> groupMembers(detectors.begin(), detectors.end());
+  return std::make_shared<DetectorGroup>(std::move(groupMembers));
 }
 } // namespace
 
@@ -319,8 +303,8 @@ std::shared_ptr<DetectorGroup> createDetectorGroupWithNCylindricalDetectorsWithG
   return groupOf(detectorsOf(builder));
 }
 
-std::vector<std::shared_ptr<IDetector const>> createVectorOfCylindricalDetectors(const double R_min, const double R_max,
-                                                                                 const double z0) {
+std::vector<std::shared_ptr<IDetector>> createVectorOfCylindricalDetectors(const double R_min, const double R_max,
+                                                                           const double z0) {
   // One object
   double R0 = 0.5;
   double h = 1.5;
@@ -564,38 +548,16 @@ Mantid::Geometry::Instrument_sptr createCylInstrumentWithDetInGivenPositions(con
 
 //----------------------------------------------------------------------------------------------
 
-/// Adds a rectangular bank to a legacy tree, for tests that build one by hand.
-void addRectangularBank(Instrument &testInstrument, int idStart, int pixels, double pixelSpacing,
-                        const std::string &bankName, const V3D &bankPos, const Quat &bankRot) {
-
+/// Adds a rectangular bank of capped-cylinder pixels to an instrument being built.
+void addRectangularBank(BeamlineBuilder &builder, BeamlineBuilder::Node const parent, int idStart, int pixels,
+                        double pixelSpacing, const std::string &bankName, const V3D &bankPos, const Quat &bankRot) {
   const double cylRadius(pixelSpacing / 2);
   const double cylHeight(0.0002);
   // One object
   auto pixelShape = ComponentCreationHelper::createCappedCylinder(cylRadius, cylHeight, V3D(0.0, -cylHeight / 2.0, 0.0),
                                                                   V3D(0., 1.0, 0.), "pixel-shape");
-
-  auto *bank = new RectangularDetector(bankName);
-  bank->initialize(pixelShape, pixels, 0.0, pixelSpacing, pixels, 0.0, pixelSpacing, idStart, true, pixels);
-
-  // Mark them all as detectors
-  for (int x = 0; x < pixels; x++)
-    for (int y = 0; y < pixels; y++) {
-      std::shared_ptr<Detector> detector = bank->getAtXY(x, y);
-      if (detector)
-        // Mark it as a detector (add to the instrument cache)
-        testInstrument.markAsDetector(detector.get());
-    }
-
-  testInstrument.add(bank);
-  bank->setPos(bankPos);
-  bank->setRot(bankRot);
-}
-
-/// Adds a rectangular bank of capped-cylinder pixels to an instrument being built.
-void addRectangularBank(BeamlineBuilder &builder, BeamlineBuilder::Node const parent, int idStart, int pixels,
-                        double pixelSpacing, const std::string &bankName, const V3D &bankPos, const Quat &bankRot) {
   builder.addRectangularBank(parent, bankName, bankPos, bankRot, squareGrid(pixels, 0.0, pixelSpacing, idStart),
-                             rectangularPixelShape(pixelSpacing));
+                             pixelShape);
 }
 
 namespace {
@@ -705,8 +667,28 @@ Instrument_sptr createTestUnnamedRectangular2(int num_banks, int pixels, double 
   return createFacingRectangularBanks("", "", false, num_banks, pixels, pixelSpacing);
 }
 
-std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers(Instrument const &instrument) {
-  return instrument.makeBaseBeamline();
+std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers(Instrument const &instrument,
+                                                                                      ParameterMap *pmap) {
+  if (!pmap) {
+    return instrument.makeBaseBeamline();
+  }
+  pmap->setInstrument(&instrument);
+  auto const [componentInfo, detectorInfo] = instrument.cachedBeamline();
+  return instrument.makeWrappers(*pmap, *componentInfo, *detectorInfo);
+}
+
+Instrument_sptr writableCopy(Instrument const &instrument) {
+  if (instrument.isParametrized()) {
+    throw std::invalid_argument("writableCopy: needs a base instrument");
+  }
+  auto const &beamline = instrument.beamline();
+  // As a workspace's beamline is made: through a parameter map attached to the instrument
+  ParameterMap pmap;
+  auto [componentInfo, detectorInfo] = instrument.makeBeamline(pmap);
+  auto copy = makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo), beamline->metadata);
+  copy.writable = true;
+  copy.base = beamline;
+  return std::make_shared<Instrument>(std::make_shared<BeamlineRef>(std::move(copy)));
 }
 
 /**
