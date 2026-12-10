@@ -11,6 +11,7 @@
 #include "MantidFrameworkTestHelpers/MDEventsTestHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
+#include "MantidKernel/IPropertySettings.h"
 #include "MantidMDAlgorithms/ConvToMDSelector.h"
 #include "MantidMDAlgorithms/ConvertToMD.h"
 #include "MantidMDAlgorithms/PreprocessDetectorsToMD.h"
@@ -50,6 +51,49 @@ Mantid::API::MatrixWorkspace_sptr createTestWorkspaces() {
   log_alg->execute();
 
   return ws;
+}
+} // namespace
+
+namespace {
+Mantid::API::MatrixWorkspace_sptr createGravityTestWorkspace() {
+  auto create = Mantid::API::AlgorithmManager::Instance().createUnmanaged("CreateSampleWorkspace");
+  create->initialize();
+  create->setChild(true);
+  create->setPropertyValue("WorkspaceType", "Event");
+  create->setPropertyValue("NumBanks", "1");
+  create->setPropertyValue("BankPixelWidth", "4");
+  create->setPropertyValue("NumEvents", "200");
+  create->setPropertyValue("XMax", "20000");
+  create->setPropertyValue("BinWidth", "200");
+  create->setPropertyValue("OutputWorkspace", "gravity_test");
+  create->execute();
+  Mantid::API::MatrixWorkspace_sptr ws = create->getProperty("OutputWorkspace");
+  auto &run = ws->mutableRun();
+  run.addProperty("gravity_slit_near_distance", 0.135, "m", true);
+  run.addProperty("gravity_slit_far_distance", 1.485, "m", true);
+  run.addProperty("gravity_beam_elevation", -0.01, "rad", true);
+  return ws;
+}
+
+Mantid::API::IMDEventWorkspace_sptr runElasticConversion(const Mantid::API::MatrixWorkspace_sptr &ws,
+                                                         const std::string &qMode, const bool lorentz = false) {
+  auto convert = Mantid::API::AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
+  convert->initialize();
+  convert->setChild(true);
+  convert->setRethrows(false);
+  convert->setProperty("InputWorkspace", ws);
+  convert->setProperty("QDimensions", qMode);
+  convert->setProperty("dEAnalysisMode", "Elastic");
+  convert->setProperty("Q3DFrames", "Q_lab");
+  convert->setProperty("LorentzCorrection", lorentz);
+  convert->setPropertyValue("MinValues", "-50,-50,-50");
+  convert->setPropertyValue("MaxValues", "50,50,50");
+  convert->setPropertyValue("PreprocDetectorsWS", "-");
+  convert->setPropertyValue("OutputWorkspace", "gravity_test_md");
+  convert->execute();
+  if (!convert->isExecuted())
+    return nullptr;
+  return convert->getProperty("OutputWorkspace");
 }
 } // namespace
 
@@ -323,6 +367,71 @@ public:
   }
 
   // DO NOT DISABLE THIS TEST
+  void testExecQ3DGravity() {
+    auto inputWS = createGravityTestWorkspace();
+    const auto plain = runElasticConversion(inputWS, "Q3D");
+    const auto gravity = runElasticConversion(inputWS, "Q3DGravity");
+    TS_ASSERT(plain && gravity);
+    if (!plain || !gravity)
+      return;
+    TS_ASSERT_EQUALS(3, gravity->getNumDims());
+    for (size_t d = 0; d < 3; ++d) {
+      TS_ASSERT_EQUALS(plain->getDimension(d)->getName(), gravity->getDimension(d)->getName());
+      TS_ASSERT_EQUALS("QLab", gravity->getDimension(d)->getMDFrame().name());
+      TS_ASSERT(gravity->getDimension(d)->getMDUnits().isQUnit());
+    }
+    TS_ASSERT_EQUALS(Mantid::Kernel::QLab, gravity->getSpecialCoordinateSystem());
+    // every event lands inside the wide limits with or without the correction
+    TS_ASSERT_EQUALS(plain->getNEvents(), gravity->getNEvents());
+    TS_ASSERT_LESS_THAN(0, gravity->getNEvents());
+
+    // gravity tilts ki down and kf up, so both legs lower Q_y = ki_y - kf_y. At about 5 A the slopes
+    // change by a few 1e-5, so Q_y moves by a few 1e-5 1/A, far above float rounding of the centroid
+    const auto centroidY = [](const IMDEventWorkspace_sptr &ws) {
+      double sum{0.};
+      size_t n{0};
+      auto iterators = ws->createIterators();
+      for (auto &it : iterators) {
+        do {
+          for (size_t i = 0; i < it->getNumEvents(); ++i, ++n)
+            sum += it->getInnerPosition(i, 1);
+        } while (it->next());
+      }
+      return sum / static_cast<double>(n);
+    };
+    const double shift = centroidY(gravity) - centroidY(plain);
+    TS_ASSERT_LESS_THAN(shift, -1e-5);
+    TS_ASSERT_LESS_THAN(-1e-4, shift);
+
+    // Lorentz corrections and inelastic modes are refused
+    TS_ASSERT_THROWS(runElasticConversion(inputWS, "Q3DGravity", true), const std::invalid_argument &);
+    // the min/max helpers accept the transformation
+    auto minMax = AlgorithmManager::Instance().createUnmanaged("ConvertToMDMinMaxLocal");
+    minMax->initialize();
+    minMax->setChild(true);
+    minMax->setProperty("InputWorkspace", inputWS);
+    minMax->setProperty("QDimensions", "Q3DGravity");
+    minMax->setProperty("dEAnalysisMode", "Elastic");
+    TS_ASSERT_THROWS_NOTHING(minMax->execute());
+    TS_ASSERT(minMax->isExecuted());
+    std::vector<double> minValues = minMax->getProperty("MinValues");
+    TS_ASSERT_EQUALS(3, minValues.size());
+  }
+
+  void testQ3DFramesVisibleForQ3DGravity() {
+    ConvertToMD alg;
+    alg.initialize();
+    alg.setPropertyValue("QDimensions", "Q3DGravity");
+    for (const auto &name : {"Q3DFrames", "QConversionScales"}) {
+      alg.setPropertyValue("QDimensions", "Q3DGravity");
+      TS_ASSERT(alg.getPointerToProperty(name)->getSettings().front()->isVisible(&alg));
+      alg.setPropertyValue("QDimensions", "Q3D");
+      TS_ASSERT(alg.getPointerToProperty(name)->getSettings().front()->isVisible(&alg));
+      alg.setPropertyValue("QDimensions", "|Q|");
+      TS_ASSERT(!alg.getPointerToProperty(name)->getSettings().front()->isVisible(&alg));
+    }
+  }
+
   void testAlgorithmProperties() {
     /*
     The Create MD Workspace GUI runs this algorithm internally.
@@ -366,10 +475,13 @@ public:
     TSM_ASSERT_EQUALS("QDimensions property values have changed. This has "
                       "broken Create MD Workspace GUI. Fix "
                       "CreateMDWorkspaceGUI!",
-                      3, QDimValues.size());
+                      4, QDimValues.size());
     TSM_ASSERT("QDimensions property values have changed. This has broken "
                "Create MD Workspace GUI. Fix CreateMDWorkspaceGUI!",
                findValue(QDimValues, "CopyToMD"));
+    TSM_ASSERT("QDimensions property values have changed. This has broken "
+               "Create MD Workspace GUI. Fix CreateMDWorkspaceGUI!",
+               findValue(QDimValues, "Q3DGravity"));
     TSM_ASSERT("QDimensions property values have changed. This has broken "
                "Create MD Workspace GUI. Fix CreateMDWorkspaceGUI!",
                findValue(QDimValues, "|Q|"));

@@ -96,6 +96,96 @@ Use of this method comes with the following restrictions:
 #. `FileBackEnd` and `TopLevelSplitting` are not applicable and should be disabled
 #. Indexing adds a small numerical error to the event coordinates, the magnitude of this error is listed in the log (`Error with using Morton indexes is`)
 
+Gravity correction (Q3DGravity)
+-------------------------------
+
+``QDimensions=Q3DGravity`` gives the same three momentum-transfer dimensions as
+``Q3D``, with the incoming and outgoing neutron directions corrected for gravity
+event by event, as a function of wavelength. It is written for elastic
+reflectometry, but any elastic measurement can use it: a sample without a
+reflecting surface is treated as bulk. With a horizontal sample gravity acts in
+the scattering plane and changes specular :math:`Q`; with a vertical sample it
+moves :math:`Q` out of the scattering plane. The physics, the approximations and the sign convention are described in
+:ref:`ReflectometryGravityCorrection`.
+
+Both legs are taken at the point where the incoming path meets the sample
+surface. For a horizontal surface that point is a distance :math:`x'` upstream
+of the sample centre:
+
+.. math::
+
+   \tan\theta_c = \tan\epsilon - k_g (X_1 + X_2), \qquad
+   k_g x'^2 + \tan\theta_c\, x' + k_g X_1 X_2 = 0, \qquad
+   k_g = \frac{g\, m_n^2 \lambda^2}{2 h^2},
+
+.. math::
+
+   \tan\theta' = \tan\theta_c + 2 k_g x', \qquad
+   \tan\theta_f = \tan\alpha + k_g L_{2h},
+
+with all slopes signed relative to true horizontal along the direction of
+travel: :math:`\epsilon` is the elevation of the nominal incident beam,
+:math:`X_1` and :math:`X_2` the horizontal distances of the two beam-defining
+slits from the sample, :math:`\theta_c` the slope of the incoming path at the
+sample centre, :math:`x'` the root nearest the centre, :math:`\alpha` the
+elevation of the straight line from the impact point to the pixel and
+:math:`L_{2h}` its horizontal length. A surface that rises with slope
+:math:`\tan\beta` along the incident direction gives the same quadratic with
+:math:`\tan\theta_c - \tan\beta` in place of :math:`\tan\theta_c`, and an
+impact point :math:`x' \tan\beta` below the centre. For a surface that
+contains true vertical, such as a vertical sample, and for a bulk sample, the
+horizontal path is not bent, so the impact point is at the sample centre
+horizontally but a height :math:`k_g X_1 X_2` below it: the incoming slope is
+:math:`\tan\theta_c` and the outgoing chord starts from that lower point.
+
+``Q3DGravity`` supports ``dEAnalysisMode=Elastic`` only and does not support
+``LorentzCorrection``. ``Q3DFrames`` and ``QConversionScales`` work as for ``Q3D``.
+It takes the geometry from these sample logs of the input workspace.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 8 62
+
+   * - Log
+     - Units
+     - Meaning
+   * - ``gravity_slit_near_distance``
+     - m
+     - :math:`X_1`, horizontal distance from the near slit to the sample
+   * - ``gravity_slit_far_distance``
+     - m
+     - :math:`X_2 > X_1`, horizontal distance from the far slit to the sample
+   * - ``gravity_beam_elevation`` (optional)
+     - rad
+     - :math:`\epsilon`, default 0: tilt of the nominal incident beam (lab :math:`+z`) from true horizontal;
+       negative when the beam comes down onto the sample. Lab :math:`x` is taken as truly horizontal,
+       so true vertical is :math:`(0, \cos\epsilon, \sin\epsilon)` and the lab :math:`y`-:math:`z`
+       plane is the vertical plane through the beam
+   * - ``gravity_surface_normal`` (optional)
+     -
+     - ``x,y,z``: normal of the sample surface in the sample frame, which the goniometer rotates
+       into the lab frame. Its length does not matter. Without it the sample is treated as bulk.
+       With no goniometer, a horizontal surface is :math:`0,\cos\epsilon,\sin\epsilon` and a
+       vertical surface facing lab :math:`x` is ``1,0,0``
+
+The sample surface is taken to pass through the sample position. The incoming
+path stays in the vertical plane through the beam, so only the line where the
+surface cuts that plane matters, set by the normal's components along true
+vertical and the incident direction. Events whose path never meets the surface
+are dropped. The time-of-flight to wavelength conversion is unchanged.
+
+.. code-block:: python
+
+   # the detector must already be at its true angle for the run
+   ws = LoadEventNexus("REF_L_<run number>.nxs.h5")
+   AddSampleLog(ws, LogName="gravity_slit_near_distance", LogText="0.135", LogType="Number", LogUnit="m")
+   AddSampleLog(ws, LogName="gravity_slit_far_distance", LogText="1.485", LogType="Number", LogUnit="m")
+   AddSampleLog(ws, LogName="gravity_beam_elevation", LogText="-0.0112", LogType="Number", LogUnit="rad")
+   # horizontal sample: its normal is true vertical, (0, cos e, sin e) in the lab frame
+   AddSampleLog(ws, LogName="gravity_surface_normal", LogText="0,0.99993728,-0.01119977", LogType="String")
+   md = ConvertToMD(InputWorkspace=ws, QDimensions="Q3DGravity", dEAnalysisMode="Elastic",
+                    Q3DFrames="Q_lab", MinValues="-0.1,-0.1,-0.1", MaxValues="0.1,0.1,0.1")
+
 How to write custom ConvertToMD plugin
 --------------------------------------
 

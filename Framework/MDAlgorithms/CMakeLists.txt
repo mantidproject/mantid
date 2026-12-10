@@ -84,6 +84,7 @@ set(SRC_FILES
     src/MDTransfModQ.cpp
     src/MDTransfNoQ.cpp
     src/MDTransfQ3D.cpp
+    src/MDTransfQ3DGravity.cpp
     src/MDWSDescription.cpp
     src/MDWSTransform.cpp
     src/MagneticFormFactorCorrectionMD.cpp
@@ -208,6 +209,7 @@ set(INC_FILES
     inc/MantidMDAlgorithms/MDTransfModQ.h
     inc/MantidMDAlgorithms/MDTransfNoQ.h
     inc/MantidMDAlgorithms/MDTransfQ3D.h
+    inc/MantidMDAlgorithms/MDTransfQ3DGravity.h
     inc/MantidMDAlgorithms/MDWSDescription.h
     inc/MantidMDAlgorithms/MDWSTransform.h
     inc/MantidMDAlgorithms/MagneticFormFactorCorrectionMD.h
@@ -324,6 +326,7 @@ set(TEST_FILES
     MDTransfFactoryTest.h
     MDTransfModQTest.h
     MDTransfQ3DTest.h
+    MDTransfQ3DGravityTest.h
     MDWSDescriptionTest.h
     MDWSTransfTest.h
     MagneticFormFactorCorrectionMDTest.h

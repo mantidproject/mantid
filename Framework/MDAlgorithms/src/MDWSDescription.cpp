@@ -399,9 +399,15 @@ Mantid::Kernel::SpecialCoordinateSystem MDWSDescription::getCoordinateSystem() c
 
 /**
  * Is the algorithm running in Q3D mode?
- * @return True only if in Q3D mode
+ * @return True only if in Q3D mode or a mode of the Q3D family
  */
-bool MDWSDescription::isQ3DMode() const { return this->AlgID == "Q3D"; }
+bool MDWSDescription::isQ3DMode() const { return isQ3DFamily(this->AlgID); }
+
+/**
+ * @param qMode -- the QDimensions value
+ * @return True if the mode produces three Q components with the Q3D frames and scalings
+ */
+bool MDWSDescription::isQ3DFamily(const std::string &qMode) { return qMode == "Q3D" || qMode == "Q3DGravity"; }
 
 bool MDWSDescription::hasLattice() const { return m_InWS->sample().hasOrientedLattice(); }
 

@@ -32,7 +32,6 @@
 
 #include "MantidMDAlgorithms/ConvToMDEventsWSIndexing.h"
 #include "MantidMDAlgorithms/ConvToMDSelector.h"
-#include "MantidMDAlgorithms/MDTransfQ3D.h"
 #include "MantidMDAlgorithms/MDWSTransform.h"
 
 using namespace Mantid::API;
@@ -239,16 +238,16 @@ void ConvertToMD::exec() {
   std::vector<double> dimMax = getProperty("MaxValues");
 
   // Sanity check some options
-  if (QModReq != MDTransfQ3D().transfID()) {
+  if (!MDWSDescription::isQ3DFamily(QModReq)) {
     MDWSTransform transform;
     const std::string autoSelect = transform.getTargetFrames()[CnvrtToMD::AutoSelect];
     if (QFrame != autoSelect) {
-      g_log.warning("Q3DFrames value ignored with QDimensions != " + MDTransfQ3D().transfID());
+      g_log.warning("Q3DFrames value ignored unless QDimensions is Q3D or Q3DGravity");
       QFrame = autoSelect;
     }
     const std::string noScaling = transform.getQScalings()[CnvrtToMD::NoScaling];
     if (convertTo_ != noScaling) {
-      g_log.warning("QConversionScales value ignored with QDimensions != " + MDTransfQ3D().transfID());
+      g_log.warning("QConversionScales value ignored unless QDimensions is Q3D or Q3DGravity");
       convertTo_ = noScaling;
     }
   }
@@ -483,7 +482,7 @@ bool ConvertToMD::buildTargetWSDescription(const API::IMDEventWorkspace_sptr &sp
 
   // Set optional projections for Q3D mode
   MDAlgorithms::MDWSTransform MsliceProj;
-  if (QModReq == MDTransfQ3D().transfID()) {
+  if (MDWSDescription::isQ3DFamily(QModReq)) {
     try {
       // otherwise input uv are ignored -> later it can be modified to set ub
       // matrix if no given, but this may over-complicate things.
@@ -496,7 +495,7 @@ bool ConvertToMD::buildTargetWSDescription(const API::IMDEventWorkspace_sptr &sp
     auto warnIfSet = [this](const std::string &propName) {
       Property *prop = this->getProperty(propName);
       if (!prop->isDefault()) {
-        g_log.warning(propName + " value ignored with QDimensions != " + MDTransfQ3D().transfID());
+        g_log.warning(propName + " value ignored unless QDimensions is Q3D or Q3DGravity");
       }
     };
     for (const auto &name : {"UProj", "VProj", "WProj"}) {

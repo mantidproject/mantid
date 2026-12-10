@@ -52,9 +52,10 @@ void ConvertToMDParent::init() {
   declareProperty("QDimensions", Q_modes[0], std::make_shared<StringListValidator>(Q_modes),
                   "String, describing available analysis modes, registered "
                   "with MD Transformation factory."
-                  "There are 3 modes currently available and described in "
+                  "There are 4 modes currently available and described in "
                   "details on *MD Transformation factory* page."
-                  "The modes names are **CopyToMD**, **|Q|** and **Q3D**",
+                  "The modes names are **CopyToMD**, **|Q|**, **Q3D** and **Q3DGravity** "
+                  "(elastic Q3D corrected for gravity, for reflectometry)",
                   Direction::InOut);
   /// temporary, until dEMode is not properly defined on Workspace
   std::vector<std::string> dE_modes = Kernel::DeltaEMode::availableTypes();
@@ -90,9 +91,13 @@ void ConvertToMDParent::init() {
                   "depending on the target coordinate "
                   "system, defined by the property **OutputDimensions**. ");
 
-  setPropertySettings("Q3DFrames", std::make_unique<Kernel::VisibleWhenProperty>("QDimensions", IS_EQUAL_TO, "Q3D"));
-  setPropertySettings("QconversionScales",
-                      std::make_unique<Kernel::VisibleWhenProperty>("QDimensions", IS_EQUAL_TO, "Q3D"));
+  auto visibleForQ3DFamily = []() {
+    return std::make_unique<Kernel::VisibleWhenProperty>(
+        Kernel::VisibleWhenProperty("QDimensions", IS_EQUAL_TO, "Q3D"),
+        Kernel::VisibleWhenProperty("QDimensions", IS_EQUAL_TO, "Q3DGravity"), Kernel::OR);
+  };
+  setPropertySettings("Q3DFrames", visibleForQ3DFamily());
+  setPropertySettings("QconversionScales", visibleForQ3DFamily());
 
   declareProperty(std::make_unique<ArrayProperty<std::string>>("OtherDimensions", Direction::Input),
                   "List(comma separated) of additional to **Q** and **DeltaE** variables "

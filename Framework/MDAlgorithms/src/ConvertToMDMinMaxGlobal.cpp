@@ -66,9 +66,10 @@ void ConvertToMDMinMaxGlobal::init() {
   /// this variable describes default possible ID-s for Q-dimensions
   declareProperty("QDimensions", Q_modes[0], std::make_shared<StringListValidator>(Q_modes),
                   "String, describing MD-analysis modes, this algorithm can process. "
-                  "There are 3 modes currently available and described in details on"
+                  "There are 4 modes currently available and described in details on"
                   "*MD Transformation factory* page. "
-                  "The modes names are **CopyToMD**, **|Q|** and **Q3D**",
+                  "The modes names are **CopyToMD**, **|Q|**, **Q3D** and **Q3DGravity** "
+                  "(elastic Q3D corrected for gravity, for reflectometry)",
                   Direction::InOut);
   /// temporary, until dEMode is not properly defined on Workspace
   std::vector<std::string> dE_modes = Kernel::DeltaEMode::availableTypes();
@@ -93,7 +94,9 @@ void ConvertToMDMinMaxGlobal::init() {
                   "laboratory or sample frame."
                   "  **HKL** - reciprocal lattice units");
 
-  setPropertySettings("Q3DFrames", std::make_unique<VisibleWhenProperty>("QDimensions", IS_EQUAL_TO, "Q3D"));
+  setPropertySettings("Q3DFrames", std::make_unique<VisibleWhenProperty>(
+                                       VisibleWhenProperty("QDimensions", IS_EQUAL_TO, "Q3D"),
+                                       VisibleWhenProperty("QDimensions", IS_EQUAL_TO, "Q3DGravity"), OR));
 
   declareProperty(std::make_unique<ArrayProperty<std::string>>("OtherDimensions", Direction::Input),
                   "List(comma separated) of additional to **Q** and **DeltaE** variables "
@@ -192,7 +195,7 @@ void ConvertToMDMinMaxGlobal::exec() {
     if (QDimension == "|Q|") {
       MinValues.emplace_back(0.);
       MaxValues.emplace_back(qmax);
-    } else // Q3D
+    } else // Q3D or Q3DGravity
     {
       // Q in angstroms
       if ((Q3DFrames == "Q") || ((Q3DFrames == "AutoSelect") && (!ws->sample().hasOrientedLattice()))) {

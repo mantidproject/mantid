@@ -86,6 +86,8 @@ public: // for the time being
   const std::string &getWSName() const { return m_InWS->getName(); }
   bool isPowder() const;
   bool isQ3DMode() const;
+  /// true for the Q3D transformation and those that share its frames and scalings (Q3DGravity)
+  static bool isQ3DFamily(const std::string &qMode);
   bool hasLattice() const;
 
   std::shared_ptr<Geometry::OrientedLattice> getLattice() const { return getOrientedLattice(m_InWS); }
