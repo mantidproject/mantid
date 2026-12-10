@@ -228,8 +228,7 @@ public:
   void test_default_workspace_name_correct_for_unrecongnized_instrument() {
 
     auto ws = MuonWorkspaceCreationHelper::createCountsWorkspace(4, 2, 0.0);
-    std::shared_ptr<Geometry::Instrument> inst1 = std::make_shared<Geometry::Instrument>();
-    inst1->setName("LHC");
+    auto const inst1 = MuonWorkspaceCreationHelper::emptyInstrument("LHC");
     ws->setInstrument(inst1);
 
     auto file = MuonGroupingXMLHelper::createXMLwithPairsAndGroups(2, 2);
