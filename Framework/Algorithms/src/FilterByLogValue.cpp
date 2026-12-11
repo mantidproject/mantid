@@ -126,7 +126,7 @@ void FilterByLogValue::exec() {
 
   const auto &roiInputWS = inputWS->run().getTimeROI();
   // Now make the splitter vector
-  TimeROI *roi = new TimeROI();
+  TimeROI roi;
   //  SplittingIntervalVec splitter;
   // This'll throw an exception if the log doesn't exist. That is good.
   auto *log = dynamic_cast<ITimeSeriesProperty *>(inputWS->run().getLogData(logname));
@@ -138,13 +138,13 @@ void FilterByLogValue::exec() {
       std::vector<DateAndTime>::iterator it;
       for (it = times.begin(); it != times.end(); ++it) {
         if (lastTime < *it - tolerance)
-          roi->addROI(lastTime, (*it - tolerance));
+          roi.addROI(lastTime, (*it - tolerance));
         // Leave a gap +- tolerance
         lastTime = (*it + tolerance);
       }
       // And the last one
       if (lastTime < run_stop)
-        roi->addROI(lastTime, run_stop);
+        roi.addROI(lastTime, run_stop);
 
     } else {
       // ----- Filter by value ------
@@ -154,15 +154,14 @@ void FilterByLogValue::exec() {
       const TimeROI *tempTimeROI = &inputWS->run().getTimeROI();
       bool centre = this->getPropertyValue("LogBoundary") == CENTRE;
       if (log->realSize() > 0 && handle_edge_values) {
-        *roi =
-            log->makeFilterByValue(min, max, true, TimeInterval(run_start, run_stop), tolerance, centre, tempTimeROI);
+        roi = log->makeFilterByValue(min, max, true, TimeInterval(run_start, run_stop), tolerance, centre, tempTimeROI);
       } else {
-        *roi = log->makeFilterByValue(min, max, false, TimeInterval(0, 1), tolerance, centre, tempTimeROI);
+        roi = log->makeFilterByValue(min, max, false, TimeInterval(0, 1), tolerance, centre, tempTimeROI);
       }
     } // (filter by value)
   }
 
-  g_log.information() << roi->numBoundaries() << " boundaries in TimeROI.\n";
+  g_log.information() << roi.numBoundaries() << " boundaries in TimeROI.\n";
   size_t numberOfSpectra = inputWS->getNumberHistograms();
 
   // Initialise the progress reporting object
@@ -179,7 +178,7 @@ void FilterByLogValue::exec() {
       EventList &input_el = inputWS->getSpectrum(i);
 
       // Perform the filtering in place.
-      input_el.filterInPlace(roi);
+      input_el.filterInPlace(&roi);
 
       prog.report();
       PARALLEL_END_INTERRUPT_REGION
@@ -187,7 +186,7 @@ void FilterByLogValue::exec() {
     PARALLEL_CHECK_INTERRUPT_REGION
 
     auto newRun = Kernel::make_cow<Run>(inputWS->run());
-    newRun.access().setTimeROI(*roi);
+    newRun.access().setTimeROI(roi);
     // Set the output back in the input
     inputWS->setSharedRun(newRun);
 
@@ -210,7 +209,7 @@ void FilterByLogValue::exec() {
 
       // Perform the filtering (using the splitting function and just one
       // output)
-      input_el.filterByPulseTime(roi, outputs);
+      input_el.filterByPulseTime(&roi, outputs);
 
       prog.report();
       PARALLEL_END_INTERRUPT_REGION
@@ -218,9 +217,9 @@ void FilterByLogValue::exec() {
     PARALLEL_CHECK_INTERRUPT_REGION
 
     if (!roiInputWS.useAll()) {
-      roi->update_intersection(roiInputWS);
+      roi.update_intersection(roiInputWS);
     }
-    outputWS->mutableRun().setTimeROI(*roi);
+    outputWS->mutableRun().setTimeROI(roi);
     outputWS->mutableRun().removeDataOutsideTimeROI();
     // Cast the outputWS to the matrixOutputWS and save it
     this->setProperty("OutputWorkspace", outputWS);
