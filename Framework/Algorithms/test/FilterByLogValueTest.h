@@ -13,6 +13,8 @@
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidKernel/DateAndTime.h"
+#include "MantidKernel/ITimeSeriesProperty.h"
+#include "MantidKernel/TimeROI.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 
 using namespace Mantid::Algorithms;
@@ -293,6 +295,70 @@ public:
     do_test_fake("temp", 0, 0, 95, true, false /* not in place*/, true /*PulseFilter*/);
     // Filter on an entry with only one point
     do_test_fake("single_middle", 0, 0, 99, true, false /* not in place*/, true /*PulseFilter*/);
+  }
+
+  /// The workspace of createInputWS() with a time ROI of [10 s, 70 s] on its run
+  EventWorkspace_sptr createInputWSWithTimeROI() {
+    EventWorkspace_sptr ew = createInputWS();
+    const DateAndTime run_start("2010-01-01T00:00:00");
+    ew->mutableRun().setTimeROI(TimeROI(run_start + 10.0, run_start + 70.0));
+    return ew;
+  }
+
+  void filterByPulseFilter(const std::string &inputName, const std::string &outputName) {
+    FilterByLogValue alg;
+    alg.initialize();
+    alg.setPropertyValue("InputWorkspace", inputName);
+    alg.setPropertyValue("OutputWorkspace", outputName);
+    alg.setPropertyValue("LogName", "temp");
+    alg.setPropertyValue("TimeTolerance", "3e-3");
+    alg.setProperty("PulseFilter", true);
+    alg.execute();
+    TS_ASSERT(alg.isExecuted());
+  }
+
+  void test_inPlace_matches_copy_with_pulseFilter() {
+    auto &ads = AnalysisDataService::Instance();
+    EventWorkspace_sptr inPlaceInput = createInputWSWithTimeROI();
+    ads.addOrReplace("fblv_in_place", inPlaceInput);
+    ads.addOrReplace("fblv_copy_input", createInputWSWithTimeROI());
+
+    filterByPulseFilter("fblv_in_place", "fblv_in_place");
+    filterByPulseFilter("fblv_copy_input", "fblv_copy_output");
+
+    auto inPlaceWS = ads.retrieveWS<EventWorkspace>("fblv_in_place");
+    auto copyWS = ads.retrieveWS<EventWorkspace>("fblv_copy_output");
+    // the in-place output is the input workspace itself
+    TS_ASSERT_EQUALS(inPlaceWS.get(), inPlaceInput.get());
+    TS_ASSERT_EQUALS(inPlaceWS->getNumberEvents(), copyWS->getNumberEvents());
+
+    // The time ROI is the intersection of the filter with the input ROI: 60 s minus the notches of the "temp" log.
+    // The notch at 10 s is cut by the start of the input ROI, so it removes only 3 ms; the other four remove 6 ms each.
+    TS_ASSERT(inPlaceWS->run().getTimeROI() == copyWS->run().getTimeROI());
+    TS_ASSERT_DELTA(inPlaceWS->run().getTimeROI().durationInSeconds(), 59.973, 1.e-6);
+
+    // The sample logs are the same, and are trimmed to the time ROI
+    const auto &inPlaceLogs = inPlaceWS->run().getProperties();
+    TS_ASSERT_EQUALS(inPlaceLogs.size(), copyWS->run().getProperties().size());
+    for (const auto *log : inPlaceLogs) {
+      TSM_ASSERT(log->name(), copyWS->run().hasProperty(log->name()));
+      const auto *copyLog = copyWS->run().getProperty(log->name());
+      TSM_ASSERT_EQUALS(log->name(), log->value(), copyLog->value());
+      const auto *series = dynamic_cast<const ITimeSeriesProperty *>(log);
+      const auto *copySeries = dynamic_cast<const ITimeSeriesProperty *>(copyLog);
+      TSM_ASSERT_EQUALS(log->name(), series == nullptr, copySeries == nullptr);
+      if (series && copySeries) {
+        TSM_ASSERT_EQUALS(log->name(), series->realSize(), copySeries->realSize());
+        TSM_ASSERT(log->name(), series->timesAsVector() == copySeries->timesAsVector());
+      }
+    }
+    // "press" has 17 entries from -10 s to 150 s before trimming
+    const auto *press = dynamic_cast<const ITimeSeriesProperty *>(inPlaceWS->run().getProperty("press"));
+    TS_ASSERT_LESS_THAN(press->realSize(), 17);
+
+    ads.remove("fblv_in_place");
+    ads.remove("fblv_copy_input");
+    ads.remove("fblv_copy_output");
   }
 
   std::size_t min_max_helper(bool useMin, bool useMax, double min, double max) {

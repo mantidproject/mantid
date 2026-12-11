@@ -185,8 +185,12 @@ void FilterByLogValue::exec() {
     }
     PARALLEL_CHECK_INTERRUPT_REGION
 
+    if (!roiInputWS.useAll()) {
+      roi.update_intersection(roiInputWS);
+    }
     auto newRun = Kernel::make_cow<Run>(inputWS->run());
     newRun.access().setTimeROI(roi);
+    newRun.access().removeDataOutsideTimeROI();
     // Set the output back in the input
     inputWS->setSharedRun(newRun);
 
