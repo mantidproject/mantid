@@ -167,7 +167,8 @@ Overall Example
     data = ADS.retrieve('Saved_wsGroup')
     print('Workspace list:',ADS.getObjectNames())
 
-    plotSpectrum(ws1,spectrum_nums=[1,2,3],error_bars=True, waterfall=True)
+    # ADS.clear() deleted the original ws1, so plot the reloaded copy from the group
+    plotSpectrum(data[0],spectrum_nums=[1,2,3],error_bars=True, waterfall=True)
 
 Output:
 
