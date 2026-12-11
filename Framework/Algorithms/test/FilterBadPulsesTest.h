@@ -12,6 +12,7 @@
 #include "MantidAlgorithms/FilterBadPulses.h"
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
+#include "MantidKernel/TimeROI.h"
 #include <cxxtest/TestSuite.h>
 
 using namespace Mantid::API;
@@ -32,11 +33,13 @@ public:
     TS_ASSERT(alg.isInitialized());
   }
 
-  void setUp_Event() {
+  void setUp_Event() { loadEvents(inputWS); }
+
+  void loadEvents(const std::string &name) {
     auto loader = AlgorithmManager::Instance().create("LoadEventNexus");
     loader->initialize();
     loader->setPropertyValue("Filename", "CNCS_7860_event.nxs");
-    loader->setPropertyValue("OutputWorkspace", inputWS);
+    loader->setPropertyValue("OutputWorkspace", name);
     loader->execute();
     TS_ASSERT(loader->isExecuted());
   }
@@ -87,6 +90,49 @@ public:
 
     AnalysisDataService::Instance().remove(inputWS);
     AnalysisDataService::Instance().remove(outputWS);
+  }
+
+  void test_inPlace_matches_copy() {
+    auto &ads = AnalysisDataService::Instance();
+    const std::string inPlaceName("filterBadPulsesInPlace"), copyInputName("filterBadPulsesCopyInput"),
+        copyOutputName("filterBadPulsesCopyOutput");
+    this->loadEvents(inPlaceName);
+    this->loadEvents(copyInputName);
+    auto inPlaceInput = ads.retrieveWS<EventWorkspace>(inPlaceName);
+    const size_t startNumEvents = inPlaceInput->getNumberEvents();
+
+    FilterBadPulses inPlaceAlg;
+    inPlaceAlg.initialize();
+    inPlaceAlg.setPropertyValue("InputWorkspace", inPlaceName);
+    inPlaceAlg.setPropertyValue("OutputWorkspace", inPlaceName);
+    TS_ASSERT_THROWS_NOTHING(inPlaceAlg.execute());
+    TS_ASSERT(inPlaceAlg.isExecuted());
+    FilterBadPulses copyAlg;
+    copyAlg.initialize();
+    copyAlg.setPropertyValue("InputWorkspace", copyInputName);
+    copyAlg.setPropertyValue("OutputWorkspace", copyOutputName);
+    TS_ASSERT_THROWS_NOTHING(copyAlg.execute());
+    TS_ASSERT(copyAlg.isExecuted());
+
+    auto inPlaceOutput = ads.retrieveWS<EventWorkspace>(inPlaceName);
+    auto copyOutput = ads.retrieveWS<EventWorkspace>(copyOutputName);
+    // the events are filtered in the input workspace itself
+    TS_ASSERT_EQUALS(inPlaceOutput.get(), inPlaceInput.get());
+    TS_ASSERT_LESS_THAN(inPlaceOutput->getNumberEvents(), startNumEvents);
+    // the result is the same as the one written to a new workspace
+    TS_ASSERT_EQUALS(inPlaceOutput->getNumberEvents(), copyOutput->getNumberEvents());
+    TS_ASSERT(inPlaceOutput->run().getTimeROI() == copyOutput->run().getTimeROI());
+    TS_ASSERT_EQUALS(inPlaceOutput->run().getProtonCharge(), copyOutput->run().getProtonCharge());
+    const auto &inPlaceLogs = inPlaceOutput->run().getProperties();
+    TS_ASSERT_EQUALS(inPlaceLogs.size(), copyOutput->run().getProperties().size());
+    for (const auto *log : inPlaceLogs) {
+      TSM_ASSERT(log->name(), copyOutput->run().hasProperty(log->name()));
+      TSM_ASSERT_EQUALS(log->name(), log->value(), copyOutput->run().getProperty(log->name())->value());
+    }
+
+    ads.remove(inPlaceName);
+    ads.remove(copyInputName);
+    ads.remove(copyOutputName);
   }
 
 private:
