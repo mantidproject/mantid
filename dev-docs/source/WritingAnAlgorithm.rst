@@ -297,8 +297,9 @@ Algorithms created through ``AlgorithmManager::Instance().create()``, which incl
 The ``AlgorithmManager`` keeps a shared pointer to each managed algorithm so that it can be listed and cancelled.
 That shared pointer keeps the algorithm object alive after it finishes, along with everything it owns, such as data members and workspaces held in its properties.
 
-A finished algorithm becomes ready for garbage collection a few seconds after it finishes.
-``AlgorithmManagerImpl::removeFinishedAlgorithms()`` releases every managed algorithm that is ready, and leaves running and recently finished algorithms alone.
+A finished algorithm becomes ready for garbage collection as soon as it finishes.
+An algorithm run with ``executeAsync()`` becomes ready only once its asynchronous call has fully returned, because that thread still uses the algorithm after its execution state is set to ``Finished``.
+``AlgorithmManagerImpl::removeFinishedAlgorithms()`` releases every managed algorithm that is ready, and leaves running algorithms alone.
 The framework calls it automatically:
 
 * when a new managed algorithm is created
@@ -314,7 +315,11 @@ When writing an algorithm, or code that runs algorithms, follow the same approac
   Reset or clear them at the end of ``exec()`` so the memory is freed even while the algorithm object is still held by the manager.
 * If C++ code needs to release finished managed algorithms at a specific point, call ``AlgorithmManager::Instance().removeFinishedAlgorithms()``.
   **Do not** call ``AlgorithmManager::Instance().clear()`` for this.
-  ``clear()`` removes every algorithm that is not running, including recently finished ones that the GUI or a caller may still be using.
+  ``clear()`` removes every algorithm that is not running, including ones that have not been executed yet.
+
+A finished algorithm can be removed from the manager at any moment, so code that keeps an algorithm ID must expect ``AlgorithmManager::Instance().getAlgorithm(id)`` to return ``nullptr``.
+Algorithm IDs are never reused, so such a lookup cannot return a different algorithm.
+If you need the algorithm to stay alive, keep the shared pointer instead of the ID.
 
 WorkspaceGroup history from processGroups
 -----------------------------------------

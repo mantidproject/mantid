@@ -38,6 +38,7 @@
 #include <json/json.h>
 
 #include <algorithm>
+#include <atomic>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -54,9 +55,11 @@ namespace {
 /// Separator for workspace types in workspaceMethodOnTypes member
 const std::string WORKSPACE_TYPES_SEPARATOR = ";";
 
-/// The minimum number of seconds after execution that the algorithm should be
-/// kept alive before garbage collection
-const size_t DELAY_BEFORE_GC = 5;
+/// Returns a new algorithm ID. IDs are never reused within a process and 0 is reserved for "no ID".
+AlgorithmID nextAlgorithmID() {
+  static std::atomic<AlgorithmID> nextID{1};
+  return nextID.fetch_add(1, std::memory_order_relaxed);
+}
 
 class WorkspacePropertyValueIs {
 public:
@@ -115,7 +118,7 @@ Algorithm::Algorithm()
       m_executionState(ExecutionState::Uninitialized), m_resultState(ResultState::NotFinished),
       m_isChildAlgorithm(false), m_recordHistoryForChild(false), m_checkForStringArrayWorkspaceOutputs(false),
       m_alwaysStoreInADS(true), m_runningAsync(false), m_rethrow(false), m_isAlgStartupLoggingEnabled(true),
-      m_startChildProgress(0.), m_endChildProgress(0.), m_algorithmID(this), m_singleGroup(-1),
+      m_startChildProgress(0.), m_endChildProgress(0.), m_algorithmID(nextAlgorithmID()), m_singleGroup(-1),
       m_groupsHaveSimilarNames(false), m_inputWorkspaceHistories(), m_properties() {}
 
 /// Virtual destructor
@@ -211,12 +214,11 @@ void Algorithm::setRethrows(const bool rethrow) { this->m_rethrow = rethrow; }
 bool Algorithm::isRunning() const { return m_runningAsync || executionState() == ExecutionState::Running; }
 
 /// True if the algorithm is ready for garbage collection.
+/// An asynchronous execution is not collected until executeAsyncImpl() has fully returned, as its thread
+/// still uses the algorithm after the execution state is set to Finished (e.g. to send FinishedNotification
+/// and unlock workspaces). A synchronous caller of execute() already holds a shared_ptr to the algorithm.
 bool Algorithm::isReadyForGarbageCollection() const {
-  if ((executionState() == ExecutionState::Finished) &&
-      (Mantid::Types::Core::DateAndTime::getCurrentTime() > m_gcTime)) {
-    return true;
-  }
-  return false;
+  return executionState() == ExecutionState::Finished && !m_runningAsync;
 }
 
 //---------------------------------------------------------------------------------------------
@@ -545,8 +547,8 @@ bool Algorithm::executeInternal() {
   // finishes.
   RunOnFinish onFinish([this]() {
     this->clearWorkspaceCaches();
-    // Prune other finished managed algorithms. This algorithm is not removed here as its
-    // garbage-collection time is set into the future when it finishes.
+    // Prune finished managed algorithms. If this algorithm is running asynchronously it is not removed
+    // here, as it is not ready for garbage collection until executeAsyncImpl() has returned.
     if (!this->isChild()) {
       AlgorithmManager::Instance().removeFinishedAlgorithms();
     }
@@ -699,8 +701,6 @@ bool Algorithm::executeInternal() {
                         "Time to run exec: " + std::to_string(timingExec) + " seconds\n");
       reportCompleted(duration);
     } catch (std::runtime_error &ex) {
-      m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
-          (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
       setResultState(ResultState::Failed);
       this->unlockWorkspaces();
       if (m_isChildAlgorithm || m_runningAsync || m_rethrow)
@@ -711,8 +711,6 @@ bool Algorithm::executeInternal() {
       }
 
     } catch (std::logic_error &ex) {
-      m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
-          (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
       notificationCenter().postNotification(new ErrorNotification(this, ex.what()));
       setResultState(ResultState::Failed);
       this->unlockWorkspaces();
@@ -724,8 +722,6 @@ bool Algorithm::executeInternal() {
     }
   } catch (CancelException &ex) {
     getLogger().warning() << this->name() << ": Execution cancelled by user.\n";
-    m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
-        (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, ex.what()));
     this->unlockWorkspaces();
@@ -735,8 +731,6 @@ bool Algorithm::executeInternal() {
   // Gaudi also specifically catches GaudiException & std:exception.
   catch (std::exception &ex) {
     getLogger().error() << "Error in execution of algorithm " << this->name() << ":\n" << ex.what() << "\n";
-    m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
-        (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, ex.what()));
     this->unlockWorkspaces();
@@ -748,8 +742,6 @@ bool Algorithm::executeInternal() {
     std::string errmsg;
     errmsg.append(ex.getCFuncName()).append(": ").append(ex.getCDetailMsg());
     getLogger().error() << "H5 Exception in execution of algorithm " << this->name() << ":\n" << errmsg << "\n";
-    m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
-        (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, errmsg));
     this->unlockWorkspaces();
@@ -759,8 +751,6 @@ bool Algorithm::executeInternal() {
 
   catch (...) {
     // Execution failed with an unknown exception object
-    m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
-        (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, "UNKNOWN Exception is caught in exec()"));
     getLogger().error() << this->name() << ": UNKNOWN Exception is caught in exec()\n";
@@ -769,8 +759,6 @@ bool Algorithm::executeInternal() {
     throw;
   }
 
-  m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
-      (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
   if (algIsExecuted) {
     setResultState(ResultState::Success);
   }
@@ -1288,12 +1276,6 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
   // Start a timer
   Timer timer;
   bool completed = false;
-  // Keep the algorithm registered with the AlgorithmManager until the garbage-collection delay expires,
-  // matching the behaviour of the non-group execution path
-  const auto refreshGarbageCollectionTime = [this]() {
-    m_gcTime = Mantid::Types::Core::DateAndTime::getCurrentTime() +=
-        (Mantid::Types::Core::DateAndTime::ONE_SECOND * DELAY_BEFORE_GC);
-  };
   try {
     // Call the concrete algorithm's processGroups method
     completed = processGroups();
@@ -1302,12 +1284,10 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
     // but we also need to update flags in the parent algorithm and
     // send an ErrorNotification (because the child isn't registered with the
     // AlgorithmMonitor).
-    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, ex.what()));
     throw;
   } catch (...) {
-    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
     notificationCenter().postNotification(new ErrorNotification(this, "UNKNOWN Exception caught from processGroups"));
     throw;
@@ -1342,10 +1322,8 @@ bool Algorithm::doCallProcessGroups(Mantid::Types::Core::DateAndTime &startTime)
 
     // Log that execution has completed.
     reportCompleted(duration, true /* this is for group processing*/);
-    refreshGarbageCollectionTime();
     setResultState(ResultState::Success);
   } else {
-    refreshGarbageCollectionTime();
     setResultState(ResultState::Failed);
   }
 

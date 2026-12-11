@@ -46,11 +46,8 @@ public:
   using MockViewT = MockAlgorithmProgressWidget;
 
   void testAlgorithmStart() {
-    // Sets up a fake AlgorithmID - it is just a `void *`
-    // so the address of an int is taken to act as one
-    // what it actually points to does not matter
-    int testInt = 123;
-    void *algorithmIDpretender = &testInt;
+    // Sets up a fake AlgorithmID - it is just an integer
+    const Mantid::API::AlgorithmID algorithmIDpretender = 123;
     auto mockView = createMockView();
     EXPECT_CALL(*mockView, algorithmStarted()).Times(1);
 
@@ -59,10 +56,8 @@ public:
   }
 
   void testAlgorithmStart_SecondAlgorithmStartDoesntReplaceFirst() {
-    int testInt = 123;
-    void *algorithmIDpretender = &testInt;
-    int testInt2 = 666;
-    void *secondAlgorithmID = &testInt2;
+    const Mantid::API::AlgorithmID algorithmIDpretender = 123;
+    const Mantid::API::AlgorithmID secondAlgorithmID = 666;
     auto mockView = createMockView();
     EXPECT_CALL(*mockView, algorithmStarted()).Times(1);
 
@@ -72,8 +67,7 @@ public:
     pres->algorithmStartedSlot(secondAlgorithmID);
   }
   void testAlgorithmEnd() {
-    int testInt = 123;
-    void *algorithmIDpretender = &testInt;
+    const Mantid::API::AlgorithmID algorithmIDpretender = 123;
     auto mockView = createMockView();
     EXPECT_CALL(*mockView, algorithmStarted()).Times(1);
     EXPECT_CALL(*mockView, algorithmEnded()).Times(1);
@@ -85,10 +79,8 @@ public:
     pres->algorithmEndedSlot(algorithmIDpretender);
   }
   void testAlgorithmEnd_NotTrackedAlgorithmEnds() {
-    int testInt = 123;
-    void *algorithmIDpretender = &testInt;
-    int testInt2 = 666;
-    void *secondAlgorithmID = &testInt2;
+    const Mantid::API::AlgorithmID algorithmIDpretender = 123;
+    const Mantid::API::AlgorithmID secondAlgorithmID = 666;
     auto mockView = createMockView();
     EXPECT_CALL(*mockView, algorithmStarted()).Times(1);
     EXPECT_CALL(*mockView, algorithmEnded()).Times(0);
@@ -101,8 +93,7 @@ public:
   }
 
   void testUpdateProgressBar() {
-    int testInt = 123;
-    void *algorithmIDpretender = &testInt;
+    const Mantid::API::AlgorithmID algorithmIDpretender = 123;
     auto mockView = createMockView();
     EXPECT_CALL(*mockView, algorithmStarted()).Times(1);
     QString emptyQString;
@@ -114,10 +105,8 @@ public:
     pres->updateProgressBarSlot(algorithmIDpretender, 3.0, "", 0., 0);
   }
   void testUpdateProgressBar_NotUpdatedIfAlgorithmNotBeingTracked() {
-    int testInt = 123;
-    void *algorithmIDpretender = &testInt;
-    int testInt2 = 666;
-    void *secondAlgorithmID = &testInt2;
+    const Mantid::API::AlgorithmID algorithmIDpretender = 123;
+    const Mantid::API::AlgorithmID secondAlgorithmID = 666;
     auto mockView = createMockView();
     EXPECT_CALL(*mockView, algorithmStarted()).Times(1);
     EXPECT_CALL(*mockView, updateProgress(3.0, QString(""), 0., 0)).Times(0);

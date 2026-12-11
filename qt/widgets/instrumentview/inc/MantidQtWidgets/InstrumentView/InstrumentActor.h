@@ -355,7 +355,7 @@ private:
   std::unique_ptr<InstrumentRenderer> m_renderer;
   MantidWidgets::IMessageHandler &m_messageHandler;
 
-  mutable Mantid::API::AlgorithmID m_algID;
+  mutable Mantid::API::AlgorithmID m_algID{0};
 
   friend class InstrumentWidgetEncoder;
   friend class InstrumentWidgetDecoder;
