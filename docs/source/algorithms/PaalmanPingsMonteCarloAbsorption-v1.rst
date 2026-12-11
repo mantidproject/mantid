@@ -59,6 +59,8 @@ The corrections should be applied by the :ref:`ApplyPaalmanPingsCorrection <algm
 
   All the shape arguments are supposed to be in centimeters.
 
+.. _sample-environment-corrections-PaalmanPingsMonteCarloAbsorption-ref:
+
 Sample environment corrections
 ##############################
 
