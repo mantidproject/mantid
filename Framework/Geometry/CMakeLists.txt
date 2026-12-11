@@ -319,6 +319,7 @@ set(TEST_FILES
     ComponentInfoBankHelpersTest.h
     ComponentInfoIteratorTest.h
     ComponentInfoTest.h
+    ComponentTest.h
     CompositeBraggScattererTest.h
     CompositeImplicitFunctionTest.h
     ConeTest.h

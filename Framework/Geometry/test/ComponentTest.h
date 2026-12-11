@@ -6,8 +6,6 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
-#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
-#include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/Component.h"
@@ -29,13 +27,13 @@ public:
   static ComponentTest *createSuite() { return new ComponentTest(); }
   static void destroySuite(ComponentTest *suite) { delete suite; }
 
-  ComponentTest() : m_instrument(makeInstrument()) {}
+  ComponentTest() : m_beamline(build(makeBuilder())) {}
 
   void test_getParameterType_of_an_unparametrized_component_is_empty() {
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "instrument"), "unparametrized");
-    auto const instrument = build(builder);
-    Component const component = *view(*instrument, "unparametrized");
+    auto const beamline = build(builder);
+    Component const component = *view(beamline, "unparametrized");
     TS_ASSERT_EQUALS(component.getParameterType("anything"), "");
     TS_ASSERT_EQUALS(component.getParameterType("anything", false), "");
   }
@@ -43,8 +41,8 @@ public:
   void testEmptyConstructor() {
     BeamlineBuilder builder;
     builder.addAssembly(BeamlineBuilder::noParent, "");
-    auto const instrument = build(builder);
-    auto const &q = *instrument;
+    auto const beamline = build(builder);
+    Component const q = *rootView(beamline);
     TS_ASSERT_EQUALS(q.getName(), "");
     TS_ASSERT(!q.getParent());
     TS_ASSERT_EQUALS(q.getRelativePos(), V3D(0, 0, 0));
@@ -56,8 +54,8 @@ public:
   void testNameValueConstructor() {
     BeamlineBuilder builder;
     builder.addAssembly(BeamlineBuilder::noParent, "Name");
-    auto const instrument = build(builder);
-    auto const &q = *instrument;
+    auto const beamline = build(builder);
+    Component const q = *rootView(beamline);
     TS_ASSERT_EQUALS(q.getName(), "Name");
     TS_ASSERT(!q.getParent());
     TS_ASSERT_EQUALS(q.getPos(), V3D(0, 0, 0));
@@ -70,9 +68,9 @@ public:
     BeamlineBuilder builder;
     // name and parent
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent"), "Child");
-    auto const instrument = build(builder);
-    auto const &parent = *instrument;
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const parent = *rootView(beamline);
+    Component const q = *view(beamline, "Child");
     TS_ASSERT_EQUALS(q.getName(), "Child");
     // check the parent
     TS_ASSERT(q.getParent());
@@ -88,9 +86,9 @@ public:
     BeamlineBuilder builder;
     // name and parent
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent", V3D(1, 1, 1)), "Child", V3D(5, 6, 7));
-    auto const instrument = build(builder);
-    auto const &parent = *instrument;
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const parent = *rootView(beamline);
+    Component const q = *view(beamline, "Child");
     TS_ASSERT_EQUALS(q.getName(), "Child");
     // check the parent
     TS_ASSERT(q.getParent());
@@ -106,9 +104,9 @@ public:
     // name and parent
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent", V3D(1, 1, 1)), "Child", V3D(5, 6, 7),
                          Quat(1, 1, 1, 1));
-    auto const instrument = build(builder);
-    auto const &parent = *instrument;
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const parent = *rootView(beamline);
+    Component const q = *view(beamline, "Child");
     TS_ASSERT_EQUALS(q.getName(), "Child");
     // check the parent
     TS_ASSERT(q.getParent());
@@ -124,8 +122,8 @@ public:
     // name and parent
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent", V3D(1, 1, 1)), "Child", V3D(5, 6, 7),
                          Quat(1, 1, 1, 1));
-    auto const instrument = build(builder);
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const q = *view(beamline, "Child");
     Component copy = q;
     TS_ASSERT_EQUALS(q.getName(), copy.getName());
     TS_ASSERT_EQUALS(q.getParent()->getName(), copy.getParent()->getName());
@@ -139,8 +137,8 @@ public:
     // name and parent
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent", V3D(1, 1, 1)), "Child", V3D(5, 6, 7),
                          Quat(1, 1, 1, 1));
-    auto const instrument = build(builder);
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const q = *view(beamline, "Child");
     IComponent *copy = q.clone();
     TS_ASSERT_EQUALS(q.getName(), copy->getName());
     TS_ASSERT_EQUALS(q.getParent()->getName(), copy->getParent()->getName());
@@ -154,9 +152,9 @@ public:
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1)),
                          "Child", V3D(5, 6, 7));
-    auto const instrument = build(builder);
-    auto const &parent = *instrument;
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const parent = *rootView(beamline);
+    Component const q = *view(beamline, "Child");
 
     TS_ASSERT(q.getParent());
     TS_ASSERT_EQUALS(q.getParent()->getName(), parent.getName());
@@ -170,8 +168,8 @@ public:
         builder.addAssembly(BeamlineBuilder::noParent, "GrandParent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
     auto const parent = builder.addAssembly(grandParent, "Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
     builder.addComponent(parent, "Child", V3D(5, 6, 7));
-    auto const instrument = build(builder);
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const q = *view(beamline, "Child");
 
     TS_ASSERT(q.isParentNamed("Parent"));
     TS_ASSERT(q.isParentNamed("GrandParent"));
@@ -185,9 +183,9 @@ public:
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1)),
                          "Child", V3D(5, 6, 7));
-    auto const instrument = build(builder);
-    auto const &parent = *instrument;
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const parent = *rootView(beamline);
+    Component const q = *view(beamline, "Child");
 
     std::vector<std::shared_ptr<const IComponent>> ancs = q.getAncestors();
     TS_ASSERT(ancs.size() == 1);
@@ -199,10 +197,10 @@ public:
     // name and parent
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent", V3D(1, 1, 1)), "Child", V3D(5, 6, 7),
                          Quat(1, 1, 1, 1));
-    auto const instrument = build(builder);
-    auto const &parent = *instrument;
-    auto const parametrized = ComponentCreationHelper::writableCopy(*instrument);
-    Component const pq = *view(*parametrized, "Child");
+    auto const beamline = build(builder);
+    Component const parent = *rootView(beamline);
+    auto const parametrized = writable(builder);
+    Component const pq = *view(parametrized, "Child");
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     TS_ASSERT(pq.isParametrized());
@@ -222,16 +220,16 @@ public:
         builder.addAssembly(builder.addAssembly(BeamlineBuilder::noParent, "Instrument"), "Parent", V3D(1, 1, 1));
     // name and parent
     builder.addComponent(parentAssembly, "Child", V3D(5, 6, 7), Quat(1, 1, 1, 1));
-    auto const instrument = build(builder);
-    Component parent = *view(*instrument, "Parent");
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component parent = *view(beamline, "Parent");
+    Component const q = *view(beamline, "Child");
 
     TS_ASSERT_THROWS(parent.setDescription("descr"), const std::logic_error &);
 
-    auto const parametrized = ComponentCreationHelper::writableCopy(*instrument);
-    auto &componentInfo = parametrized->beamline()->mutableComponentInfo();
+    auto const parametrized = writable(builder);
+    auto &componentInfo = parametrized->mutableComponentInfo();
     componentInfo.addString(q.index(), "ChildMessage", "Message from a child");
-    Component pq = *view(*parametrized, "Child");
+    Component pq = *view(parametrized, "Child");
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     TS_ASSERT(pq.isParametrized());
@@ -252,9 +250,9 @@ public:
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1)),
                          "Child", V3D(5, 6, 7));
-    auto const instrument = build(builder);
-    auto const &parent = *instrument;
-    Component const q = *view(*instrument, "Child");
+    auto const beamline = build(builder);
+    Component const parent = *rootView(beamline);
+    Component const q = *view(beamline, "Child");
 
     TS_ASSERT_EQUALS(parent.getFullName(), "Parent");
     TS_ASSERT_EQUALS(q.getFullName(), "Parent/Child");
@@ -267,8 +265,8 @@ public:
     V3D pos4(0.31, -0.000000000000000001, 999999999999.8);
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "instrument"), "testSetPos", pos1);
-    auto const instrument = ComponentCreationHelper::writableCopy(*build(builder));
-    Component q = *view(*instrument, "testSetPos");
+    auto const beamline = writable(builder);
+    Component q = *view(beamline, "testSetPos");
     TS_ASSERT_EQUALS(q.getPos(), pos1);
     q.setPos(pos2);
     TS_ASSERT_EQUALS(q.getPos(), pos2);
@@ -288,8 +286,8 @@ public:
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "instrument"), "testSetRot", V3D(1, 1, 1),
                          rot1);
-    auto const instrument = ComponentCreationHelper::writableCopy(*build(builder));
-    Component q = *view(*instrument, "testSetRot");
+    auto const beamline = writable(builder);
+    Component q = *view(beamline, "testSetRot");
     TS_ASSERT_EQUALS(q.getRelativeRot(), rot1);
     q.setRot(rot2);
     TS_ASSERT_EQUALS(q.getRelativeRot(), rot2);
@@ -306,8 +304,8 @@ public:
 
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "instrument"), "testTranslate", pos1);
-    auto const instrument = ComponentCreationHelper::writableCopy(*build(builder));
-    Component q = *view(*instrument, "testTranslate");
+    auto const beamline = writable(builder);
+    Component q = *view(beamline, "testTranslate");
     TS_ASSERT_EQUALS(q.getPos(), pos1);
     q.translate(translate1);
     TS_ASSERT_EQUALS(q.getPos(), pos2);
@@ -325,8 +323,8 @@ public:
 
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "parent", parentPos), "testTranslate", pos1);
-    auto const instrument = ComponentCreationHelper::writableCopy(*build(builder));
-    Component child = *view(*instrument, "testTranslate");
+    auto const beamline = writable(builder);
+    Component child = *view(beamline, "testTranslate");
     TS_ASSERT_EQUALS(child.getPos(), pos1 + parentPos);
     TS_ASSERT_EQUALS(child.getRelativePos(), pos1);
     child.translate(translate1);
@@ -346,8 +344,8 @@ public:
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "instrument"), "testSetRot", V3D(1, 1, 1),
                          rot1);
-    auto const instrument = ComponentCreationHelper::writableCopy(*build(builder));
-    Component comp = *view(*instrument, "testSetRot");
+    auto const beamline = writable(builder);
+    Component comp = *view(beamline, "testSetRot");
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1);
     comp.rotate(rot2);
     Quat rot12 = rot1 * rot2;
@@ -365,9 +363,9 @@ public:
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "c1", V3D(2, 0, 0), rot1), "c2", V3D(1, 0, 0),
                          rot2);
-    auto const instrument = ComponentCreationHelper::writableCopy(*build(builder));
-    Component parent = *view(*instrument, "c1");
-    Component const child = *view(*instrument, "c2");
+    auto const beamline = writable(builder);
+    Component parent = *view(beamline, "c1");
+    Component const child = *view(beamline, "c2");
     TS_ASSERT_EQUALS(child.getRotation(), Quat(90, V3D(1, 0, 0)));
     // Check we get back just the child's rotation if we set the parent's to
     // none
@@ -390,12 +388,12 @@ public:
     builder.addComponent(root, "comp2", pos2);
     builder.addComponent(root, "comp3", pos3);
     builder.addComponent(root, "comp4", pos4);
-    auto const instrument = build(builder);
-    Component const compOrigin = *view(*instrument, "origin");
-    Component const comp1 = *view(*instrument, "comp1");
-    Component const comp2 = *view(*instrument, "comp2");
-    Component const comp3 = *view(*instrument, "comp3");
-    Component const comp4 = *view(*instrument, "comp4");
+    auto const beamline = build(builder);
+    Component const compOrigin = *view(beamline, "origin");
+    Component const comp1 = *view(beamline, "comp1");
+    Component const comp2 = *view(beamline, "comp2");
+    Component const comp3 = *view(beamline, "comp3");
+    Component const comp4 = *view(beamline, "comp4");
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp1), 10);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp2), 10);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp3), 5);
@@ -408,13 +406,13 @@ public:
 
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "Instrument"), "origin", origin);
-    auto const instrument = ComponentCreationHelper::writableCopy(*build(builder));
-    auto &componentInfo = instrument->beamline()->mutableComponentInfo();
-    auto const index = view(*instrument, "origin")->index();
+    auto const beamline = writable(builder);
+    auto &componentInfo = beamline->mutableComponentInfo();
+    auto const index = view(beamline, "origin")->index();
     componentInfo.addString(index, "Hidden string parameter", "hidden values", nullptr, "false");
     componentInfo.addDouble(index, "Hidden double parameter", 0.0, nullptr, "false");
 
-    Component const parametrized = *view(*instrument, "origin");
+    Component const parametrized = *view(beamline, "origin");
     auto const names = parametrized.getParameterNames(false);
     TS_ASSERT_EQUALS(names.size(), 2);
     for (auto const &name : names) {
@@ -425,8 +423,8 @@ public:
   void testType() {
     BeamlineBuilder builder;
     builder.addComponent(builder.addAssembly(BeamlineBuilder::noParent, "instrument"), "comp");
-    auto const instrument = build(builder);
-    Component const comp = *view(*instrument, "comp");
+    auto const beamline = build(builder);
+    Component const comp = *view(beamline, "comp");
     TS_ASSERT_EQUALS(comp.type(), "LogicalComponent");
   }
 
@@ -435,12 +433,12 @@ public:
   void test_a_view_needs_a_beamline() { TS_ASSERT_THROWS(Component(nullptr, 0), std::invalid_argument const &); }
 
   void test_a_view_needs_an_index_in_its_beamline() {
-    auto const &beamline = m_instrument->beamline();
+    auto const &beamline = m_beamline;
     TS_ASSERT_THROWS(Component(beamline, beamline->componentInfo->size()), std::out_of_range const &);
   }
 
   void test_a_view_holds_its_index_and_beamline() {
-    auto const &beamline = m_instrument->beamline();
+    auto const &beamline = m_beamline;
     auto const index = beamline->componentInfo->indexOfAny("child");
     Component const component(beamline, index);
     TS_ASSERT_EQUALS(component.index(), index);
@@ -449,8 +447,8 @@ public:
   }
 
   void test_views_are_made_on_demand() {
-    auto const first = m_instrument->getComponentByName("child");
-    auto const second = m_instrument->getComponentByName("child");
+    auto const first = view("child");
+    auto const second = view("child");
     // Different objects, of the same component
     TS_ASSERT_DIFFERS(first.get(), second.get());
     TS_ASSERT_EQUALS(first->index(), second->index());
@@ -464,11 +462,11 @@ public:
 
   void test_a_view_of_a_base_instrument_is_not_parametrized() {
     TS_ASSERT(!view("child")->isParametrized());
-    TS_ASSERT(view(*writable(), "child")->isParametrized());
+    TS_ASSERT(view(writable(), "child")->isParametrized());
   }
 
   void test_the_structure_is_fixed() {
-    auto const q = view(*writable(), "child");
+    auto const q = view(writable(), "child");
     TS_ASSERT_THROWS(q->setParent(nullptr), Mantid::Kernel::Exception::NotImplementedError const &);
     TS_ASSERT_THROWS(q->setName("bertie"), Mantid::Kernel::Exception::NotImplementedError const &);
     TS_ASSERT_THROWS(q->setSideBySideViewPos(Mantid::Kernel::V2D(1, 2)),
@@ -490,32 +488,32 @@ public:
   }
 
   void test_a_move_is_seen_by_every_view_of_the_instrument_but_not_the_base() {
-    auto const instrument = writable();
-    view(*instrument, "origin")->setPos(V3D(5, 6, 7));
-    TS_ASSERT_EQUALS(view(*instrument, "origin")->getPos(), V3D(5, 6, 7));
+    auto const beamline = writable();
+    view(beamline, "origin")->setPos(V3D(5, 6, 7));
+    TS_ASSERT_EQUALS(view(beamline, "origin")->getPos(), V3D(5, 6, 7));
     TS_ASSERT_EQUALS(view("origin")->getPos(), V3D(0, 0, 0));
   }
 
   void test_setPos_is_relative_to_the_parent() {
-    auto const instrument = writable();
-    auto const q = view(*instrument, "child");
+    auto const beamline = writable();
+    auto const q = view(beamline, "child");
     q->setPos(V3D(1, 2, 3));
     TS_ASSERT_EQUALS(q->getRelativePos(), V3D(1, 2, 3));
     TS_ASSERT_EQUALS(q->getPos(), V3D(101, 102, 103));
   }
 
   void test_children_move_with_their_parent() {
-    auto const instrument = writable();
-    view(*instrument, "parent")->translate(V3D(1, 0, 0));
-    auto const child = view(*instrument, "child");
+    auto const beamline = writable();
+    view(beamline, "parent")->translate(V3D(1, 0, 0));
+    auto const child = view(beamline, "child");
     TS_ASSERT_EQUALS(child->getPos(), V3D(102, 101, 101));
     TS_ASSERT_EQUALS(child->getRelativePos(), V3D(1, 1, 1));
   }
 
   void test_a_parents_rotation_turns_its_children() {
-    auto const instrument = writable();
-    view(*instrument, "parent")->setRot(Quat(90.0, V3D(0, 0, 1)));
-    auto const child = view(*instrument, "child");
+    auto const beamline = writable();
+    view(beamline, "parent")->setRot(Quat(90.0, V3D(0, 0, 1)));
+    auto const child = view(beamline, "child");
     // relative values have not moved
     TS_ASSERT_EQUALS(child->getRelativePos(), V3D(1, 1, 1));
     TS_ASSERT_EQUALS(child->getRelativeRot(), Quat());
@@ -525,10 +523,10 @@ public:
   }
 
   void test_parameters_are_read_from_the_beamline() {
-    auto const instrument = writable();
-    auto &componentInfo = instrument->beamline()->mutableComponentInfo();
-    auto const parent = view(*instrument, "parent");
-    auto const child = view(*instrument, "child");
+    auto const beamline = writable();
+    auto &componentInfo = beamline->mutableComponentInfo();
+    auto const parent = view(beamline, "parent");
+    auto const child = view(beamline, "child");
     componentInfo.addDouble(parent->index(), "parent_double", 1.5);
     componentInfo.addString(child->index(), "child_string", "hello");
 
@@ -553,32 +551,44 @@ public:
   }
 
 private:
-  static Instrument_sptr build(BeamlineBuilder const &builder) { return Instrument::fromBeamline(builder.build()); }
+  /// A beamline of what the builder describes. Each call builds a beamline of its own, so a writable one may be
+  /// changed without touching any other.
+  static std::shared_ptr<BeamlineRef> build(BeamlineBuilder const &builder, bool const isWritable = false) {
+    auto beamline = std::make_shared<BeamlineRef>(builder.build());
+    beamline->writable = isWritable;
+    return beamline;
+  }
+
+  /// A writable beamline of its own, as a workspace has
+  static std::shared_ptr<BeamlineRef> writable(BeamlineBuilder const &builder) { return build(builder, true); }
 
   /// A view of the named component. Each view is an object of its own, so it may be had mutable.
-  static std::shared_ptr<Component> view(Instrument const &instrument, std::string const &name) {
-    auto const component = std::const_pointer_cast<Component>(
-        std::dynamic_pointer_cast<const Component>(instrument.getComponentByName(name)));
-    TS_ASSERT(component);
-    return component;
+  static std::shared_ptr<Component> view(std::shared_ptr<BeamlineRef> const &beamline, std::string const &name) {
+    return std::make_shared<Component>(beamline, beamline->componentInfo->indexOfAny(name));
+  }
+
+  /// A view of the root of the beamline
+  static std::shared_ptr<Component> rootView(std::shared_ptr<BeamlineRef> const &beamline) {
+    return std::make_shared<Component>(beamline, beamline->componentInfo->root());
   }
 
   /// instrument
   ///   parent at (100, 100, 100)
   ///     child at (1, 1, 1) relative
   ///   origin at (0, 0, 0)
-  static Instrument_sptr makeInstrument() {
+  static BeamlineBuilder makeBuilder() {
     BeamlineBuilder builder;
     auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
     builder.addComponent(builder.addAssembly(root, "parent", V3D(100, 100, 100)), "child", V3D(1, 1, 1));
     builder.addComponent(root, "origin", V3D(0, 0, 0));
-    return build(builder);
+    return builder;
   }
 
-  /// A writable view of a copy of the instrument, as a workspace has
-  Instrument_sptr writable() const { return ComponentCreationHelper::writableCopy(*m_instrument); }
+  /// A writable beamline of the fixture's instrument, apart from m_beamline and every other
+  static std::shared_ptr<BeamlineRef> writable() { return writable(makeBuilder()); }
 
-  std::shared_ptr<Component> view(std::string const &name) const { return view(*m_instrument, name); }
+  std::shared_ptr<Component> view(std::string const &name) const { return view(m_beamline, name); }
 
-  Instrument_sptr m_instrument;
+  /// The fixture's base beamline, which is not writable
+  std::shared_ptr<BeamlineRef> m_beamline;
 };
