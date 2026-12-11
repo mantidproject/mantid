@@ -6,7 +6,7 @@
             xsi:schemaLocation="http://www.mantidproject.org/IDF/1.0 http://schema.mantidproject.org/IDF/1.0/IDFSchema.xsd"
  name="POLREF" valid-from   ="1901-01-01 00:01:00"
                           valid-to     ="2016-06-27 23:59:59"
-		          last-modified="2012-07-16 23:59:59">
+		          last-modified="2026-12-08 09:00:00">
 
   <defaults>
     <length unit="meter" />
@@ -441,7 +441,7 @@
   
     <!-- Link to log file that stores the y position -->
      <parameter name="z">
-      <logfile id="linear_det_height" eq="0.001*value-0.18" extract-single-value-as="last_value" />
+      <logfile id="linear_det_height" eq="0.001*value-0.18" extract-single-value-as="last_value" default="180" />
     </parameter>
   
     <properties> 

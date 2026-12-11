@@ -217,6 +217,7 @@
           <xs:attribute name="id"/>
           <xs:attribute name="extract-single-value-as"/>
           <xs:attribute name="eq"/>
+          <xs:attribute name="default" type="xs:double"/>
         </xs:complexType>
       </xs:element>
       <xs:element name="lookuptable">

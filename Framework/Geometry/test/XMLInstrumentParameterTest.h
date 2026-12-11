@@ -26,7 +26,7 @@ private:
   Construction logic for the XMLInstrumentParameter type isn't great, so this
   method acts a helper to keep the test methods cleaner.
   */
-  XMLInstrumentParameter_sptr make_logfile_object(const std::string &filterBy) {
+  XMLInstrumentParameter_sptr make_logfile_object(const std::string &filterBy, const std::string &eq = "") {
     const std::string logfileID = "1";
     const std::string value;
     const std::shared_ptr<Kernel::Interpolation> &interpolation = std::make_shared<Interpolation>();
@@ -39,7 +39,6 @@ private:
     const std::vector<std::string> constraint;
     std::string penaltyFactor;
     const std::string fitFunc;
-    const std::string eq;
     const Geometry::IComponent *comp = nullptr;
     double angleConvertConst = 0.0;
 
@@ -209,5 +208,17 @@ public:
                                    "FilterBy", "eqTo", nullptr, 0.0, "test string.     Long test string.", "false");
 
     TS_ASSERT_EQUALS(testPar.m_visible, "false");
+  }
+  void test_evaluateEquation_replaces_every_value() {
+    XMLInstrumentParameter_sptr logFile = make_logfile_object("mean", "180.0+value-2*value");
+    TS_ASSERT_DELTA(logFile->evaluateEquation(0.0), 180.0, 1e-12);
+    TS_ASSERT_DELTA(logFile->evaluateEquation(10.0), 170.0, 1e-12);
+  }
+
+  void test_createParamValue_applies_equation() {
+    TimeSeriesProperty<double> series("doubleProperty");
+    series.addValue("2000-11-30T01:01:01", 1.5);
+    XMLInstrumentParameter_sptr logFile = make_logfile_object("first_value", "0.5+value");
+    TS_ASSERT_DELTA(logFile->createParamValue(&series, nullptr), 2.0, 1e-12);
   }
 };

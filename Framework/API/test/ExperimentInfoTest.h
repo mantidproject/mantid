@@ -22,6 +22,7 @@
 #include "MantidKernel/Interpolation.h"
 #include "MantidKernel/Matrix.h"
 #include "MantidKernel/SingletonHolder.h"
+#include "MantidKernel/TimeSeriesProperty.h"
 
 #include "MantidAPI/FileFinder.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
@@ -974,6 +975,49 @@ public:
     TS_ASSERT_EQUALS(componentInfo.getNumberParameter(compIndex, "a-double", false).at(0), 1.5);
   }
 
+  void test_logfile_parameter_with_missing_log_uses_default() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    inst->getLogfileCache().insert(
+        {{"roty", comp}, makeLogfileParameter("roty", "", comp, "missing_arc", "180.0+value", 90.0)});
+    inst->getLogfileCache().insert(
+        {{"r-position", comp}, makeLogfileParameter("r-position", "", comp, "missing_lin", "0.5+value")});
+    inst->getLogfileCache().insert(
+        {{"t-position", comp}, makeLogfileParameter("t-position", "", comp, "missing_arc", "", 90.0)});
+    ExperimentInfo expt;
+    expt.setInstrument(inst);
+
+    expt.populateInstrumentParameters();
+
+    // r = 0.5 at theta = 90 degrees puts the component on the +x axis, turned by 270 degrees about y
+    const auto &componentInfo = expt.componentInfo();
+    const auto position = componentInfo.position(comp->index());
+    TS_ASSERT_DELTA(position.X(), 0.5, 1e-12);
+    TS_ASSERT_DELTA(position.Y(), 0.0, 1e-12);
+    TS_ASSERT_DELTA(position.Z(), 0.0, 1e-12);
+    V3D beam(0, 0, 1);
+    componentInfo.rotation(comp->index()).rotate(beam);
+    TS_ASSERT_DELTA(beam.X(), -1.0, 1e-12);
+    TS_ASSERT_DELTA(beam.Y(), 0.0, 1e-12);
+    TS_ASSERT_DELTA(beam.Z(), 0.0, 1e-12);
+  }
+
+  void test_logfile_parameter_ignores_default_when_log_present() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    inst->getLogfileCache().insert(
+        {{"a-double", comp}, makeLogfileParameter("a-double", "", comp, "present_log", "180.0+value", 90.0)});
+    ExperimentInfo expt;
+    expt.setInstrument(inst);
+    auto log = std::make_unique<TimeSeriesProperty<double>>("present_log");
+    log->addValue("2000-11-30T01:01:01", 10.0);
+    expt.mutableRun().addProperty(std::move(log));
+
+    expt.populateInstrumentParameters();
+
+    TS_ASSERT_DELTA(expt.componentInfo().getNumberParameter(comp->index(), "a-double", false).at(0), 190.0, 1e-12);
+  }
+
   void test_logfile_parameters_added_to_one_workspace_are_not_seen_by_another_sharing_its_instrument() {
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
     const auto comp = inst->getChild(0).get();
@@ -1035,13 +1079,18 @@ public:
 private:
   /// A double-valued logfile parameter with a fixed value, as the instrument definition parser makes them.
   static std::shared_ptr<XMLInstrumentParameter> makeLogfileParameter(const std::string &name, const std::string &value,
-                                                                      const IComponent *comp) {
+                                                                      const IComponent *comp,
+                                                                      const std::string &logfileID = "",
+                                                                      const std::string &eq = "",
+                                                                      const double logfileDefault = 0.0) {
     std::string penaltyFactor;
-    return std::make_shared<XMLInstrumentParameter>(
-        /*logfileID*/ "", value, std::make_shared<Mantid::Kernel::Interpolation>(), /*formula*/ "", /*formulaUnit*/ "",
+    auto parameter = std::make_shared<XMLInstrumentParameter>(
+        logfileID, value, std::make_shared<Mantid::Kernel::Interpolation>(), /*formula*/ "", /*formulaUnit*/ "",
         /*resultUnit*/ "", name, /*type*/ "double", /*tie*/ "", std::vector<std::string>(2, ""), penaltyFactor,
-        /*fitFunc*/ "", /*extractSingleValueAs*/ "", /*eq*/ "", comp, /*angleConvertConst*/ 1.0, /*description*/ "",
-        /*visible*/ "true");
+        /*fitFunc*/ "", /*extractSingleValueAs*/ "mean", eq, comp, /*angleConvertConst*/ 1.0,
+        /*description*/ "", /*visible*/ "true");
+    parameter->m_logfileDefault = logfileDefault;
+    return parameter;
   }
 
   void addInstrumentWithParameter(ExperimentInfo &expt, const std::string &name, const std::string &value) {
