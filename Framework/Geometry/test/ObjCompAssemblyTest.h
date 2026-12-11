@@ -56,15 +56,15 @@ public:
 
   void testAddBad() {
     ObjCompAssembly bank("BankName");
-    Component det1("Det1Name");
+    LegacyComponent det1("Det1Name");
     TS_ASSERT_THROWS(bank.add(&det1), const Mantid::Kernel::Exception::InstrumentDefinitionError &);
   }
 
   void testAdd() {
     ObjCompAssembly bank("BankName");
-    Component *det1 = new ObjComponent("Det1Name");
-    Component *det2 = new ObjComponent("Det2Name");
-    Component *det3 = new ObjComponent("Det3Name");
+    LegacyComponent *det1 = new ObjComponent("Det1Name");
+    LegacyComponent *det2 = new ObjComponent("Det2Name");
+    LegacyComponent *det3 = new ObjComponent("Det3Name");
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
     bank.add(det1);
@@ -103,7 +103,7 @@ public:
   }
 
   void testCopyConstructor() {
-    auto parent = std::make_unique<Component>("Parent", V3D(1, 1, 1));
+    auto parent = std::make_unique<LegacyComponent>("Parent", V3D(1, 1, 1));
     // name and parent
     ObjCompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
@@ -127,7 +127,7 @@ public:
   }
 
   void testCopyAssignmentOperator() {
-    auto parent = std::make_unique<Component>("Parent", V3D(1, 1, 1));
+    auto parent = std::make_unique<LegacyComponent>("Parent", V3D(1, 1, 1));
     // name and parent
     ObjCompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
@@ -151,7 +151,7 @@ public:
   }
 
   void testClone() {
-    Component *parent = new Component("Parent", V3D(1, 1, 1));
+    LegacyComponent *parent = new LegacyComponent("Parent", V3D(1, 1, 1));
     // name and parent
     ObjCompAssembly q("Child", parent);
     q.setPos(V3D(5, 6, 7));
@@ -178,7 +178,7 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
 
     ObjCompAssembly q("Child", &parent);
 
@@ -189,8 +189,8 @@ public:
   }
 
   void testSetParent() {
-    Component parent("Parent", V3D(1, 1, 1));
-    Component parent2("Parent2", V3D(10, 10, 10));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent2("Parent2", V3D(10, 10, 10));
 
     ObjCompAssembly q("Child", &parent);
     q.setPos(V3D(5, 6, 7));
@@ -324,7 +324,7 @@ public:
     // Get the location of the ObjCompAssembly
     V3D beforeParentPos = comp.getPos();
     // assign a parent
-    Component parent("parent", V3D(0, 0, 0), parentRot);
+    LegacyComponent parent("parent", V3D(0, 0, 0), parentRot);
     comp.setParent(&parent);
     // check relative values have not moved
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1 * rot2);
@@ -346,9 +346,9 @@ public:
     compOrigin.setPos(origin);
     ObjCompAssembly comp1("comp1");
     comp1.setPos(pos1);
-    Component comp2("comp2", pos2);
-    Component comp3("comp3", pos3);
-    Component comp4("comp4", pos4);
+    LegacyComponent comp2("comp2", pos2);
+    LegacyComponent comp3("comp3", pos3);
+    LegacyComponent comp4("comp4", pos4);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp1), 10);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp2), 10);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp3), 5);
@@ -373,11 +373,11 @@ public:
     auto s = Mantid::Geometry::ShapeFactory().createShape(obj_str.str());
 
     ObjCompAssembly bank("BankName");
-    Component *det1 = new ObjComponent("Det1Name", s);
+    LegacyComponent *det1 = new ObjComponent("Det1Name", s);
     det1->setPos(V3D(0, -0.1, 0));
-    Component *det2 = new ObjComponent("Det2Name", s);
+    LegacyComponent *det2 = new ObjComponent("Det2Name", s);
     det2->setPos(V3D(0, 0.1, 0));
-    Component *det3 = new ObjComponent("Det3Name", s);
+    LegacyComponent *det3 = new ObjComponent("Det3Name", s);
     det3->setPos(V3D(0, 0.3, 0));
 
     bank.add(det1);
@@ -411,7 +411,7 @@ public:
 
     ObjCompAssembly bank("BankName");
     for (auto const &position : positions) {
-      Component *det = new ObjComponent("DetName", s);
+      LegacyComponent *det = new ObjComponent("DetName", s);
       det->setPos(position);
       bank.add(det);
     }
@@ -438,11 +438,11 @@ public:
     auto s = Mantid::Geometry::ShapeFactory().createShape(obj_str.str());
 
     ObjCompAssembly bank("BankName");
-    Component *det1 = new ObjComponent("Det1Name", s);
+    LegacyComponent *det1 = new ObjComponent("Det1Name", s);
     det1->setPos(V3D(0, -0.1, 0));
-    Component *det2 = new ObjComponent("Det2Name", s);
+    LegacyComponent *det2 = new ObjComponent("Det2Name", s);
     det2->setPos(V3D(0, 0.1, 0));
-    Component *det3 = new ObjComponent("Det3Name", s);
+    LegacyComponent *det3 = new ObjComponent("Det3Name", s);
     det3->setPos(V3D(0, 0.3, 0));
 
     bank.add(det1);

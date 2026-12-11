@@ -8,8 +8,8 @@
 #include <boost/python/class.hpp>
 
 using Mantid::Geometry::CompAssembly;
-using Mantid::Geometry::Component;
 using Mantid::Geometry::ICompAssembly;
+using Mantid::Geometry::LegacyComponent;
 using namespace boost::python;
 
 /**
@@ -17,5 +17,5 @@ using namespace boost::python;
  * appropriate CompAssembly leaf type
  */
 void export_CompAssembly() {
-  class_<CompAssembly, bases<ICompAssembly, Component>, boost::noncopyable>("CompAssembly", no_init);
+  class_<CompAssembly, bases<ICompAssembly, LegacyComponent>, boost::noncopyable>("CompAssembly", no_init);
 }

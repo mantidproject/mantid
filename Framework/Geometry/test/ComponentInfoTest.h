@@ -10,10 +10,10 @@
 
 #include "MantidBeamline/ComponentInfo.h"
 #include "MantidGeometry/IComponent.h"
-#include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/InstrumentVisitor.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
@@ -372,7 +372,7 @@ public:
     instrument.markAsSource(source);
 
     // A sample
-    Component *sample = new Component("some-surface-holder");
+    LegacyComponent *sample = new LegacyComponent("some-surface-holder");
     sample->setPos(V3D{0, 0, 0});
     instrument.add(sample);
     instrument.markAsSamplePos(sample);
@@ -997,7 +997,8 @@ public:
     // A component's own description is not inherited by its children.
     TS_ASSERT_EQUALS(componentInfo.getDescription(detectorIndex), "");
 
-    auto const parametrizedBank = std::dynamic_pointer_cast<const Component>(ParComponentFactory::create(bank, &pmap));
+    auto const parametrizedBank =
+        std::dynamic_pointer_cast<const LegacyComponent>(ParComponentFactory::create(bank, &pmap));
     TS_ASSERT_EQUALS(parametrizedBank->getDescription(), componentInfo.getDescription(bankIndex));
 
     // Setting it again replaces the description in place rather than adding a second parameter.

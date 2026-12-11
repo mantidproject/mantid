@@ -10,20 +10,11 @@
 
 #include "MantidAPI/Algorithm.h"
 #include "MantidAPI/AnalysisDataService.h"
-#include "MantidAPI/FrameworkManager.h"
-#include "MantidAPI/Workspace.h"
 #include "MantidAlgorithms/CreateCalFileByNames.h"
 #include "MantidDataHandling/LoadEmptyInstrument.h"
-#include "MantidDataObjects/Workspace2D.h"
-#include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/Component.h"
-#include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidKernel/ConfigService.h"
-#include "MantidKernel/Exception.h"
-#include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <vector>
 
 using namespace Mantid::API;
 using namespace Mantid::Algorithms;

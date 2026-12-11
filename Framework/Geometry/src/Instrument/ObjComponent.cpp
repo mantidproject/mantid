@@ -25,14 +25,14 @@ using Kernel::V3D;
  * @param base: the base (un-parametrized) IComponent
  * @param map: pointer to the ParameterMap
  * */
-ObjComponent::ObjComponent(const IComponent *base, const ParameterMap *map) : Component(base, map), m_shape() {}
+ObjComponent::ObjComponent(const IComponent *base, const ParameterMap *map) : LegacyComponent(base, map), m_shape() {}
 
 /** Constructor
  *  @param name ::   The name of the component
  *  @param parent :: The Parent geometry object of this component
  */
 ObjComponent::ObjComponent(const std::string &name, IComponent *parent)
-    : IObjComponent(), Component(name, parent), m_shape() {}
+    : IObjComponent(), LegacyComponent(name, parent), m_shape() {}
 
 /** Constructor
  *  @param name ::   The name of the component
@@ -41,7 +41,7 @@ ObjComponent::ObjComponent(const std::string &name, IComponent *parent)
  *  @param parent :: The Parent geometry object of this component
  */
 ObjComponent::ObjComponent(const std::string &name, std::shared_ptr<const IObject> shape, IComponent *parent)
-    : IObjComponent(), Component(name, parent), m_shape(std::move(shape)) {}
+    : IObjComponent(), LegacyComponent(name, parent), m_shape(std::move(shape)) {}
 
 /** Return the shape of the component
  */

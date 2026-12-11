@@ -11,7 +11,7 @@ using namespace Mantid::Kernel;
 namespace Mantid::Geometry {
 
 /** @return the top-level component created */
-Component *ComponentParser::getComponent() {
+LegacyComponent *ComponentParser::getComponent() {
   if (!m_current.empty())
     return m_current[0];
   else
@@ -27,7 +27,7 @@ void ComponentParser::characters(const Poco::XML::XMLChar ch[], int start, int l
 void ComponentParser::startElement(const Poco::XML::XMLString & /*uri*/, const Poco::XML::XMLString &localName,
                                    const Poco::XML::XMLString & /*qname*/, const Poco::XML::Attributes &attr) {
   // Find the parent of this new component.
-  Component *current = nullptr;
+  LegacyComponent *current = nullptr;
   if (!m_current.empty())
     current = m_current.back();
 
@@ -37,9 +37,9 @@ void ComponentParser::startElement(const Poco::XML::XMLString & /*uri*/, const P
   // Find the name in the attributes
   std::string name = attr.getValue("", "name");
 
-  Component *newComp = nullptr;
+  LegacyComponent *newComp = nullptr;
   if (localName == "Component")
-    newComp = new Component(name, current);
+    newComp = new LegacyComponent(name, current);
   else {
     // throw std::runtime_error("ComponentParser:: unexpected XML tag '" +
     // localName + "'.");
@@ -55,7 +55,7 @@ void ComponentParser::startElement(const Poco::XML::XMLString & /*uri*/, const P
 /// Signals end of element
 void ComponentParser::endElement(const Poco::XML::XMLString & /*uri*/, const Poco::XML::XMLString &localName,
                                  const Poco::XML::XMLString & /*qname*/) {
-  Component *current = nullptr;
+  LegacyComponent *current = nullptr;
   if (!m_current.empty())
     current = m_current.back();
 

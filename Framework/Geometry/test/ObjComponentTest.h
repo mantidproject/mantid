@@ -48,7 +48,7 @@ public:
   }
 
   void testNameParentConstructor() {
-    Component parent("Parent");
+    LegacyComponent parent("Parent");
     ObjComponent objComp("objComp1", &parent);
     TS_ASSERT_EQUALS(objComp.getName(), "objComp1");
     TS_ASSERT(objComp.getParent());
@@ -85,7 +85,7 @@ public:
     // Check that a point is not inside, that would be if no rotation
     TS_ASSERT(!ocyl.isValid(V3D(11, 0, 0)));
     // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    LegacyComponent parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
     ocyl.setParent(&parent);
 
     // Check centre point
@@ -129,7 +129,7 @@ public:
     TS_ASSERT(ocyl.isOnSide(V3D(10, -3.2, 0)));
     TS_ASSERT(!ocyl.isOnSide(V3D(0, 0, 0)));
     // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    LegacyComponent parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
     ocyl.setParent(&parent);
     TS_ASSERT(ocyl.isOnSide(V3D(0.5, 10, -10)));
     TS_ASSERT(ocyl.isOnSide(V3D(0, 9, -10.5)));
@@ -175,7 +175,7 @@ public:
     TS_ASSERT_EQUALS(it->entryPoint, V3D(9.5, 0, 0));
     TS_ASSERT_EQUALS(it->exitPoint, V3D(10.5, 0, 0));
     // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    LegacyComponent parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
     ocyl.setParent(&parent);
     // Check original track misses
     TS_ASSERT_EQUALS(ocyl.interceptSurface(track), 0);
@@ -209,7 +209,7 @@ public:
     TS_ASSERT_DELTA(A.solidAngle(V3D(10, -1, 0.5)), 2 * M_PI, satol);
 
     // Add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    LegacyComponent parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
     A.setParent(&parent);
 
     // See testSolidAngleCappedCylinder in ObjectTest - these tests are a subset
@@ -245,7 +245,7 @@ public:
     TS_ASSERT_DELTA(boundingBox.zMin(), -0.5, 1e-5);
 
     // Add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    LegacyComponent parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
     A.setParent(&parent);
     // note that input values are ignored in this case as cached results used.
     A.getBoundingBox(boundingBox);
@@ -291,7 +291,7 @@ public:
     TS_ASSERT_DELTA(point.Y(), 0.0, 1e-6);
     TS_ASSERT_DELTA(point.Z(), 0.0, 1e-6);
     // Add a parent with a rotation/translation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    LegacyComponent parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
     A.setParent(&parent);
     TS_ASSERT_EQUALS(A.getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 0.0, 1e-6);
