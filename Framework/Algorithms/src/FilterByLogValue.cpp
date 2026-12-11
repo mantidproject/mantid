@@ -184,6 +184,8 @@ void FilterByLogValue::exec() {
       PARALLEL_END_INTERRUPT_REGION
     }
     PARALLEL_CHECK_INTERRUPT_REGION
+    // The cached histograms no longer match the filtered events
+    inputWS->clearMRU();
 
     if (!roiInputWS.useAll()) {
       roi.update_intersection(roiInputWS);
