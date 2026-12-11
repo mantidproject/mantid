@@ -398,7 +398,7 @@ public:
     const std::size_t numSpectra = inPlaceInput->getNumberHistograms();
     std::vector<std::vector<double>> yBefore;
     for (std::size_t i = 0; i < numSpectra; ++i)
-      yBefore.emplace_back(inPlaceInput->readY(i));
+      yBefore.emplace_back(inPlaceInput->y(i).rawData());
 
     filterByPulseFilter("fblv_stale_in_place", "fblv_stale_in_place");
     filterByPulseFilter("fblv_stale_copy_input", "fblv_stale_copy_output");
@@ -409,11 +409,11 @@ public:
       return;
     TS_ASSERT_EQUALS(inPlaceInput->getNumberEvents(), copyWS->getNumberEvents());
     for (std::size_t i = 0; i < numSpectra; ++i) {
-      TSM_ASSERT_EQUALS(i, inPlaceInput->readY(i), copyWS->readY(i));
-      TSM_ASSERT_EQUALS(i, inPlaceInput->readE(i), copyWS->readE(i));
+      TSM_ASSERT_EQUALS(i, inPlaceInput->y(i).rawData(), copyWS->y(i).rawData());
+      TSM_ASSERT_EQUALS(i, inPlaceInput->e(i).rawData(), copyWS->e(i).rawData());
     }
     // the histograms read before the filtering are different from the filtered ones
-    TS_ASSERT_DIFFERS(yBefore[0], inPlaceInput->readY(0));
+    TS_ASSERT_DIFFERS(yBefore[0], inPlaceInput->y(0).rawData());
   }
 
   /// Times of a time series log of the run, in seconds from the run start
