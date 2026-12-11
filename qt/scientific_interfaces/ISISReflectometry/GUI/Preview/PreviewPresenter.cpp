@@ -332,6 +332,7 @@ void PreviewPresenter::notifyApplyRequested() {
     msg << " Applying to multiple rows with the same angle is not supported.";
     g_log.error(msg.str());
   }
+  updateApplyButtonState();
 }
 
 void PreviewPresenter::plotInstView() { m_dockedWidgets->plotInstView(); }
@@ -425,6 +426,7 @@ void PreviewPresenter::runReduction() {
   // Perform the reduction
   m_model->clearReducedWorkspaces();
   m_model->reduceAsync(*m_jobManager);
+  updateApplyButtonState();
 }
 
 PreviewRow const &PreviewPresenter::getPreviewRow() const { return m_model->getPreviewRow(); }
@@ -454,6 +456,10 @@ void PreviewPresenter::updateRegionSelectorWorkspace() {
     m_regionSelector->updateWorkspaceForGroupMember(m_model->getSelectedSummedWs(),
                                                     groupMemberNames[m_model->getSelectedGroupMember()]);
   }
+}
+
+void PreviewPresenter::updateApplyButtonState() {
+  m_view->setApplyButtonEnabled(mainPresenter().checkPreviewSettingsUpdated());
 }
 
 } // namespace MantidQt::CustomInterfaces::ISISReflectometry

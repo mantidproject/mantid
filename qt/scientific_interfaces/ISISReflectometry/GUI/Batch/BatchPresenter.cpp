@@ -432,6 +432,10 @@ void BatchPresenter::clearADSHandle() {
   updatePlottingWorkspaces();
 }
 
+bool BatchPresenter::checkPreviewSettingsUpdated() const {
+  return m_experimentPresenter->previewHasUpdatedSettings(m_previewPresenter->getPreviewRow());
+}
+
 void BatchPresenter::notifyPreviewApplyRequested() {
   auto const &previewRow = m_previewPresenter->getPreviewRow();
   m_experimentPresenter->notifyPreviewApplyRequested(previewRow);

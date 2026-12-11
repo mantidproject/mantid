@@ -121,6 +121,14 @@ bool hasUpdatedSettings(std::optional<LookupRow> const lookupRow, PreviewRow con
 }
 } // namespace
 
+bool ExperimentPresenter::previewHasUpdatedSettings(PreviewRow const &previewRow) const {
+  if (auto const &foundRow = m_model.findLookupRow(previewRow, m_thetaTolerance)) {
+    return hasUpdatedSettings(foundRow, previewRow);
+  }
+  g_log.information("No matching row was found in experiment settings.");
+  return false;
+}
+
 void ExperimentPresenter::notifyPreviewApplyRequested(PreviewRow const &previewRow) {
   if (!hasValidSettings()) {
     throw InvalidTableException("The Experiment Settings table contains invalid settings.");

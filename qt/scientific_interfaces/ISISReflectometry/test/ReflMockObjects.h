@@ -113,6 +113,7 @@ public:
   MOCK_METHOD0(notifyPreviewApplyRequested, void());
   MOCK_CONST_METHOD0(getMatchingProcessingInstructionsForPreviewRow, std::map<ROIType, ProcessingInstructions>());
   MOCK_CONST_METHOD0(getMatchingROIDetectorIDsForPreviewRow, std::optional<ProcessingInstructions>());
+  MOCK_CONST_METHOD0(checkPreviewSettingsUpdated, bool());
   MOCK_CONST_METHOD1(getBatchState, std::string(const std::vector<std::string> &));
   MOCK_METHOD((std::map<std::string, std::string>), modelsForWorkspaces, (std::vector<std::string> const &),
               (const, override));
@@ -187,6 +188,7 @@ public:
   MOCK_METHOD1(notifyPreviewApplyRequested, void(PreviewRow const &));
   MOCK_METHOD0(restoreDefaults, void());
   MOCK_METHOD(bool, hasValidSettings, (), (const, noexcept, override));
+  MOCK_METHOD(bool, previewHasUpdatedSettings, (PreviewRow const &), (const, override));
 };
 
 class MockInstrumentPresenter : public IInstrumentPresenter {
