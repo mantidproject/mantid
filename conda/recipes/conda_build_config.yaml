@@ -51,12 +51,6 @@ hdf5: # this is to move to libcurl>=8.4
 graphviz:
   - '>=2.47.0'
 
-gmock:
-  - '==1.17.0'
-
-gtest:
-  - '==1.17.0'
-
 jsoncpp:
   - '>=1.9.8'
 
