@@ -45,7 +45,7 @@ class ResultsTabView(QtWidgets.QWidget, ui_fitting_tab):
 
     def set_output_results_button_no_warning(self):
         self.output_results_table_btn.setToolTip("")
-        self.output_results_table_btn.setStyleSheet("QPushButton {color:black;}")
+        self.output_results_table_btn.setStyleSheet("")
 
     def results_table_name(self):
         """Return the name of the output table."""

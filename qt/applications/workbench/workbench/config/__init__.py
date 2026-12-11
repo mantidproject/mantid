@@ -85,7 +85,6 @@ DEFAULTS = {
     },
     "Editors": {
         "completion_enabled": True,
-        "apply_dark_theme": False,
     },
 }
 

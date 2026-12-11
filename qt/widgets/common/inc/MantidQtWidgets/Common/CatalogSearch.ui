@@ -779,7 +779,7 @@
            </sizepolicy>
           </property>
           <property name="styleSheet">
-           <string notr="true">background-color: rgb(216, 225, 255);</string>
+           <string notr="true">background-color: rgb(216, 225, 255); color: black;</string>
           </property>
           <property name="horizontalScrollBarPolicy">
            <enum>Qt::ScrollBarAsNeeded</enum>
@@ -1221,7 +1221,7 @@
            </sizepolicy>
           </property>
           <property name="styleSheet">
-           <string notr="true">background-color: rgb(216, 225, 255);</string>
+           <string notr="true">background-color: rgb(216, 225, 255); color: black;</string>
           </property>
           <property name="horizontalScrollBarPolicy">
            <enum>Qt::ScrollBarAsNeeded</enum>

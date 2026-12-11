@@ -76,7 +76,7 @@ class GonioTableModel(QtCore.QAbstractTableModel):
                 value = QString(str(self.steps[row]))
             return value
         elif role == QtCore.Qt.BackgroundRole:
-            brush = QtGui.QBrush(QtCore.Qt.white)
+            brush = None  # valid cells keep the theme background
             if column == 0 and len(self.labels[row]) > 0 and self.labels.count(self.labels[row]) == 1:
                 pass
             elif column == 1 and self.validDir(self.dirstrings[row]):
@@ -466,7 +466,7 @@ class InstrumentSetupWidget(QtWidgets.QWidget):
         state = sender.validator().validate(sender.text(), 0)[0]
         d = dict()
         if state == QtGui.QValidator.Acceptable:
-            color = "#ffffff"
+            color = "palette(base)"
             if sender == self.editS2:
                 self.S2 = float(sender.text())
                 d["S2"] = self.S2

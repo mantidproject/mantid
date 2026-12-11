@@ -121,9 +121,7 @@ class MaxEntView(QtWidgets.QWidget):
 
         # make buttons
         self.button = QtWidgets.QPushButton("Calculate MaxEnt", self)
-        self.button.setStyleSheet("background-color:lightgrey")
         self.cancel = QtWidgets.QPushButton("Cancel", self)
-        self.cancel.setStyleSheet("background-color:lightgrey")
         self.cancel.setEnabled(False)
         # connects
         self.button.clicked.connect(self.MaxEntButtonClick)

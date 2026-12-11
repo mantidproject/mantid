@@ -2248,7 +2248,7 @@ class MainWindow(QMainWindow):
                 )
             # set the new experiment number
             self._myControl.set_exp_number(exp_number)
-            self.ui.lineEdit_exp.setStyleSheet("color: black")
+            self.ui.lineEdit_exp.setStyleSheet("")
             self.setWindowTitle("Experiment %d" % exp_number)
 
             # try to set the default

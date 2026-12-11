@@ -47,6 +47,7 @@ from workbench.projectrecovery.projectrecovery import ProjectRecovery
 from workbench.utils.recentlyclosedscriptsmenu import RecentlyClosedScriptsMenu
 from mantidqt.utils.asynchronous import BlockingAsyncTaskWithCallback
 from mantidqt.utils.qt.qappthreadcall import QAppThreadCall
+from mantidqt.utils.theme import apply_color_scheme, is_dark_mode, saved_color_scheme
 from workbench.config import get_window_config
 
 # -----------------------------------------------------------------------------
@@ -97,6 +98,8 @@ class MainWindow(QMainWindow):
         # -- instance attributes --
         self.setWindowTitle(MAIN_WINDOW_TITLE)
         self.setObjectName(MAIN_WINDOW_OBJECT_NAME)
+        # the colour scheme applied when the application started
+        self.color_scheme = saved_color_scheme()
 
         # widgets
         self.memorywidget = None
@@ -700,12 +703,31 @@ class MainWindow(QMainWindow):
         """
         Updates the widgets that depend on settings from the Workbench Config.
         """
+        # before the editor, which takes its theme from the colour scheme
+        self.update_color_scheme()
         self.editor.load_settings_from_config(CONF)
         self.project.load_settings_from_config(CONF)
         self.algorithm_selector.refresh()
         self.populate_interfaces_menu()
         self.workspacewidget.refresh_workspaces()
         self.populate_layout_menu()
+
+    def update_color_scheme(self):
+        """
+        Switches to the colour scheme chosen in the settings, if it has changed. Colours that a widget or
+        plot chose when it was made stay until it is made again, so some only change after a restart.
+        """
+        color_scheme = saved_color_scheme()
+        if color_scheme == self.color_scheme:
+            return
+        self.color_scheme = color_scheme
+        was_dark_mode = is_dark_mode()
+        apply_color_scheme(QApplication.instance(), color_scheme)
+        if is_dark_mode() != was_dark_mode:
+            # imported here so that matplotlib is not imported before it is configured at startup
+            from workbench.plotting.config import update_rcparams_for_color_scheme
+
+            update_rcparams_for_color_scheme()
 
     def open_algorithm_descriptions_help(self):
         self.interface_manager.showAlgorithmHelp("")
