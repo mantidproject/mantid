@@ -31,32 +31,33 @@ namespace Geometry {
 //----------------------------------------------------------------------
 template <typename T> class ComponentPool;
 
-/** @class Component Component.h Geometry/Component.h
+/** @class LegacyComponent LegacyComponent.h Geometry/LegacyComponent.h
 
-Component is a wrapper for a Component which can modify some of its
+LegacyComponent is a wrapper for a LegacyComponent which can modify some of its
 parameters, e.g. position, orientation. Implements IComponent.
 
 @author Roman Tolchenov, Tessella Support Services plc
 @date 4/12/2008
 */
-class MANTID_GEOMETRY_DLL Component : public virtual IComponent {
+class MANTID_GEOMETRY_DLL LegacyComponent : public virtual IComponent {
 public:
   /// @return the name of this type
-  virtual std::string typeName() const { return "Component"; }
+  virtual std::string typeName() const { return "LegacyComponent"; }
 
   /// Constructor for parametrized component
-  Component(const IComponent *base, const ParameterMap *map);
+  LegacyComponent(const IComponent *base, const ParameterMap *map);
 
-  //! Create Empty Component at Origin, with no orientation and null parent
-  Component();
+  //! Create Empty LegacyComponent at Origin, with no orientation and null parent
+  LegacyComponent();
   //! Create a named component with a parent component (optional)
-  explicit Component(std::string name, IComponent *parent = nullptr);
+  explicit LegacyComponent(std::string name, IComponent *parent = nullptr);
   //! Create a named component with positioning vector, and parent component
   //(optional)
-  Component(std::string name, const Kernel::V3D &position, IComponent *parent = nullptr);
+  LegacyComponent(std::string name, const Kernel::V3D &position, IComponent *parent = nullptr);
   //! Create a named component with positioning vector, orientation and parent
   // component
-  Component(std::string name, const Kernel::V3D &position, const Kernel::Quat &rotation, IComponent *parent = nullptr);
+  LegacyComponent(std::string name, const Kernel::V3D &position, const Kernel::Quat &rotation,
+                  IComponent *parent = nullptr);
 
   IComponent *clone() const override;
 
@@ -310,9 +311,9 @@ protected:
   const IComponent *m_parent;
   /// The base component - this is the unmodified component (without the
   /// parameters). Stored
-  /// as a pointer to Component so that it's properties can be accessed without
+  /// as a pointer to LegacyComponent so that it's properties can be accessed without
   /// casting each time
-  const Component *m_base;
+  const LegacyComponent *m_base;
   /// A  pointer to const ParameterMap containing the parameters
   const ParameterMap *m_map;
 
@@ -359,7 +360,7 @@ protected:
   template <typename T> friend class ComponentPool;
   /// Swap the current references to the un-parameterized component and
   /// parameter map for new ones
-  void swap(const Component *base, const ParameterMap *pmap);
+  void swap(const LegacyComponent *base, const ParameterMap *pmap);
 
 private:
   friend class InstrumentVisitor;

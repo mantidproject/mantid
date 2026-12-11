@@ -4,7 +4,7 @@
 //   NScD Oak Ridge National Laboratory, European Spallation Source,
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
-#include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
@@ -30,10 +30,10 @@ using Kernel::V3D;
  * @param base :: a Component that is the base (un-parametrized) component
  * @param map :: a ParameterMap to parameterize the component
  */
-Component::Component(const IComponent *base, const ParameterMap *map)
-    : m_parent(nullptr), m_base(dynamic_cast<const Component *>(base)), m_map(map) {
+LegacyComponent::LegacyComponent(const IComponent *base, const ParameterMap *map)
+    : m_parent(nullptr), m_base(dynamic_cast<const LegacyComponent *>(base)), m_map(map) {
   if (!m_base) {
-    throw std::invalid_argument("Component::Component() - Cannot construct a "
+    throw std::invalid_argument("LegacyComponent::LegacyComponent() - Cannot construct a "
                                 "parameterized component from an invalid base component.");
   }
 }
@@ -41,78 +41,78 @@ Component::Component(const IComponent *base, const ParameterMap *map)
 /** Empty constructor
  *  Create a component with null parent
  */
-Component::Component() : m_parent(nullptr), m_base(nullptr), m_map(nullptr), m_name(), m_pos(), m_rot() {}
+LegacyComponent::LegacyComponent() : m_parent(nullptr), m_base(nullptr), m_map(nullptr), m_name(), m_pos(), m_rot() {}
 
 /** Constructor by value
- *  @param name :: Component name
- *  @param parent :: parent Component (optional)
+ *  @param name :: LegacyComponent name
+ *  @param parent :: parent LegacyComponent (optional)
  */
-Component::Component(std::string name, IComponent *parent)
+LegacyComponent::LegacyComponent(std::string name, IComponent *parent)
     : m_parent(parent), m_base(nullptr), m_map(nullptr), m_name(std::move(name)), m_pos(), m_rot() {}
 
 /** Constructor by value
- *  @param name :: Component name
+ *  @param name :: LegacyComponent name
  *  @param position :: position
  *  absolute or relative if the parent is defined
- *  @param parent :: parent Component
+ *  @param parent :: parent LegacyComponent
  */
-Component::Component(std::string name, const V3D &position, IComponent *parent)
+LegacyComponent::LegacyComponent(std::string name, const V3D &position, IComponent *parent)
     : m_parent(parent), m_base(nullptr), m_map(nullptr), m_name(std::move(name)), m_pos(position), m_rot() {}
 
 /** Constructor
- *  @param name :: Component name
+ *  @param name :: LegacyComponent name
  *  @param position :: position (relative to parent, if present)
  *  @param rotation :: orientation quaternion (relative to parent, if present)
- *  @param parent :: parent Component (optional)
+ *  @param parent :: parent LegacyComponent (optional)
  */
-Component::Component(std::string name, const V3D &position, const Quat &rotation, IComponent *parent)
+LegacyComponent::LegacyComponent(std::string name, const V3D &position, const Quat &rotation, IComponent *parent)
     : m_parent(parent), m_base(nullptr), m_map(nullptr), m_name(std::move(name)), m_pos(position), m_rot(rotation) {}
 
 //------------------------------------------------------------------------------------------------
-/** Return true if the Component is, in fact, parametrized
+/** Return true if the LegacyComponent is, in fact, parametrized
  *  (that is - it has a valid parameter map)
  */
-bool Component::isParametrized() const { return (m_map != nullptr); }
+bool LegacyComponent::isParametrized() const { return (m_map != nullptr); }
 
 /** Clone method
- *  Make a copy of the Component
+ *  Make a copy of the LegacyComponent
  *  @return new(*this)
  */
-IComponent *Component::clone() const {
+IComponent *LegacyComponent::clone() const {
   // TODO : overload to copy the new pmap
   // Create a new one with pmap parameter
   /// if pmap not present throw
-  return new Component(*this);
+  return new LegacyComponent(*this);
 }
 
 /**  Get the component's ID (pointer address)
  *   @return ID
  */
-ComponentID Component::getComponentID() const {
+ComponentID LegacyComponent::getComponentID() const {
   if (m_map)
-    return ComponentID(const_cast<Component *>(m_base));
+    return ComponentID(const_cast<LegacyComponent *>(m_base));
   else
-    return ComponentID(const_cast<Component *>(this));
+    return ComponentID(const_cast<LegacyComponent *>(this));
 }
 
-const IComponent *Component::getBaseComponent() const {
+const IComponent *LegacyComponent::getBaseComponent() const {
   if (m_map)
-    return const_cast<const Component *>(m_base);
+    return const_cast<const LegacyComponent *>(m_base);
   else
-    return const_cast<const Component *>(this);
+    return const_cast<const LegacyComponent *>(this);
 }
 
 //-------------------------------------------------------------------------------
 /** Set the parent. Previous parenting is lost.
- *  @param comp :: the parent Component
+ *  @param comp :: the parent LegacyComponent
  */
-void Component::setParent(IComponent *comp) { m_parent = comp; }
+void LegacyComponent::setParent(IComponent *comp) { m_parent = comp; }
 
 //--------------------------------------------------------------------------------------------
 /** Get a pointer to the parent.
  *  @return this.parent
  */
-std::shared_ptr<const IComponent> Component::getParent() const {
+std::shared_ptr<const IComponent> LegacyComponent::getParent() const {
   if (this->m_map) {
     std::shared_ptr<const IComponent> parent = m_base->getParent();
     return ParComponentFactory::create(parent, m_map);
@@ -128,7 +128,7 @@ std::shared_ptr<const IComponent> Component::getParent() const {
  *(default)
  * @return true if a parent matches, false otherwise
  */
-bool Component::isParentNamed(const std::string &expectedName, int maxDepth) const {
+bool LegacyComponent::isParentNamed(const std::string &expectedName, int maxDepth) const {
   int depth = 0;
   const IComponent *parent = m_parent;
   while (parent && (depth < maxDepth || maxDepth < 0)) {
@@ -146,7 +146,7 @@ bool Component::isParentNamed(const std::string &expectedName, int maxDepth) con
  *  starting with the direct parent and moving up
  *  @return An array of pointers to ancestor components
  */
-std::vector<std::shared_ptr<const IComponent>> Component::getAncestors() const {
+std::vector<std::shared_ptr<const IComponent>> LegacyComponent::getAncestors() const {
   std::vector<std::shared_ptr<const IComponent>> ancs;
 
   std::shared_ptr<const IComponent> current = this->getParent();
@@ -158,31 +158,31 @@ std::vector<std::shared_ptr<const IComponent>> Component::getAncestors() const {
 }
 
 //--------------------------------------------------------------------------------------------
-/** Set the name of the Component (currently does nothing)
+/** Set the name of the LegacyComponent (currently does nothing)
  *  @param s :: name string
  */
-void Component::setName(const std::string &s) {
+void LegacyComponent::setName(const std::string &s) {
   if (!m_map)
     this->m_name = s;
   else
-    throw Kernel::Exception::NotImplementedError("Component::setName (for Parametrized Component)");
+    throw Kernel::Exception::NotImplementedError("LegacyComponent::setName (for Parametrized LegacyComponent)");
 }
 
 //--------------------------------------------------------------------------------------------
-/** Get the name of the Component
+/** Get the name of the LegacyComponent
  *  @return this.name
  */
-std::string Component::getName() const {
+std::string LegacyComponent::getName() const {
   if (m_map)
     return m_base->getName();
   else
     return m_name;
 }
 
-/** Get the full path name of the Component
+/** Get the full path name of the LegacyComponent
  *  @return full path name
  */
-std::string Component::getFullName() const {
+std::string LegacyComponent::getFullName() const {
   std::vector<std::shared_ptr<const IComponent>> ancestors = this->getAncestors();
   if (ancestors.empty()) {
     return this->getName();
@@ -197,82 +197,82 @@ std::string Component::getFullName() const {
   }
 }
 
-/** Set the position of the Component
- *  The position is with respect to the parent Component
+/** Set the position of the LegacyComponent
+ *  The position is with respect to the parent LegacyComponent
  *  @param x :: x position
  *  @param y :: y position
  *   @param z :: z position
  */
-void Component::setPos(double x, double y, double z) {
+void LegacyComponent::setPos(double x, double y, double z) {
   if (!m_map)
     m_pos = V3D(x, y, z);
   else
-    throw Kernel::Exception::NotImplementedError("Component::setPos (for Parametrized Component)");
+    throw Kernel::Exception::NotImplementedError("LegacyComponent::setPos (for Parametrized LegacyComponent)");
 }
 
-/** Set the position of the Component
- *  The position is with respect to the parent Component
+/** Set the position of the LegacyComponent
+ *  The position is with respect to the parent LegacyComponent
  *  @param v :: vector position
  */
-void Component::setPos(const V3D &v) {
+void LegacyComponent::setPos(const V3D &v) {
   if (!m_map)
     m_pos = v;
   else
-    throw Kernel::Exception::NotImplementedError("Component::setPos (for Parametrized Component)");
+    throw Kernel::Exception::NotImplementedError("LegacyComponent::setPos (for Parametrized LegacyComponent)");
 }
 
-void Component::setSideBySideViewPos(const Kernel::V2D &pos) { m_sidebysideviewpos = pos; }
+void LegacyComponent::setSideBySideViewPos(const Kernel::V2D &pos) { m_sidebysideviewpos = pos; }
 
-/** Set the orientation of the Component
- *  The position is with respect to the parent Component
+/** Set the orientation of the LegacyComponent
+ *  The position is with respect to the parent LegacyComponent
  *  @param q :: rotation quaternion
  */
-void Component::setRot(const Quat &q) {
+void LegacyComponent::setRot(const Quat &q) {
   if (!m_map)
     m_rot = q;
   else
-    throw Kernel::Exception::NotImplementedError("Component::setRot (for Parametrized Component)");
+    throw Kernel::Exception::NotImplementedError("LegacyComponent::setRot (for Parametrized LegacyComponent)");
 }
 
-/** Translate the Component relative to the parent Component
+/** Translate the LegacyComponent relative to the parent LegacyComponent
  *  @param x :: translation on the x-axis
  *   @param y :: translation on the y-axis
  *  @param z :: translation on the z-axis
  */
-void Component::translate(const double x, const double y, const double z) {
+void LegacyComponent::translate(const double x, const double y, const double z) {
   if (!m_map) {
     m_pos[0] += x;
     m_pos[1] += y;
     m_pos[2] += z;
   } else
-    throw Kernel::Exception::NotImplementedError("Component::translate (for Parametrized Component)");
+    throw Kernel::Exception::NotImplementedError("LegacyComponent::translate (for Parametrized LegacyComponent)");
 }
 
-/** Translate the Component relative to the parent Component
+/** Translate the LegacyComponent relative to the parent LegacyComponent
  *  @param v :: translation vector
  */
-void Component::translate(const V3D &v) {
+void LegacyComponent::translate(const V3D &v) {
   if (!m_map)
     m_pos += v;
   else
-    throw Kernel::Exception::NotImplementedError("Component::translate (for Parametrized Component)");
+    throw Kernel::Exception::NotImplementedError("LegacyComponent::translate (for Parametrized LegacyComponent)");
 }
 
-/** Rotate the Component relative to the parent Component
+/** Rotate the LegacyComponent relative to the parent LegacyComponent
  *  @param r :: translation vector
  */
-void Component::rotate(const Quat &r) {
+void LegacyComponent::rotate(const Quat &r) {
   if (!m_map)
     m_rot = m_rot * r;
   else
-    throw Kernel::Exception::NotImplementedError("Component::rotate (for Parametrized Component)");
+    throw Kernel::Exception::NotImplementedError("LegacyComponent::rotate (for Parametrized LegacyComponent)");
 }
 
-/** Rotate the Component by an angle in degrees with respect to an axis.
+/** Rotate the LegacyComponent by an angle in degrees with respect to an axis.
  * @param angle :: the number of degrees to rotate
  * @param axis :: The Vector to rotate around
  */
-void Component::rotate(double angle, const V3D &axis) {
+void LegacyComponent::rotate(double angle, const V3D &axis) {
   (void)angle; // Avoid compiler warning
   (void)axis;  // Avoid compiler warning
   throw Kernel::Exception::NotImplementedError("Rotate(double angle, const V3D& axis) has not been implemented");
@@ -283,7 +283,7 @@ void Component::rotate(double angle, const V3D &axis) {
  *
  * @returns A vector of the scale factors (1,1,1) if not set
  */
-V3D Component::getScaleFactor() const {
+V3D LegacyComponent::getScaleFactor() const {
   if (m_map) {
     if (hasComponentInfo()) {
       return m_map->componentInfo().scaleFactor(index());
@@ -298,9 +298,9 @@ V3D Component::getScaleFactor() const {
 }
 
 /// Returns the index of the component, or ComponentInfo::invalidIndex if the instrument has not been cached
-size_t Component::index() const { return m_base ? m_base->m_index : m_index; }
+size_t LegacyComponent::index() const { return m_base ? m_base->m_index : m_index; }
 
-bool Component::hasComponentInfo() const {
+bool LegacyComponent::hasComponentInfo() const {
   const IComponent *root = m_base;
   while (auto parent = root->getBareParent())
     root = parent;
@@ -308,8 +308,8 @@ bool Component::hasComponentInfo() const {
   return m_map->hasComponentInfo(instrument);
 }
 
-/// Return the relative position to the parent Component
-Kernel::V3D Component::getRelativePos() const {
+/// Return the relative position to the parent LegacyComponent
+Kernel::V3D LegacyComponent::getRelativePos() const {
   if (m_map) {
 
     if (hasComponentInfo()) {
@@ -325,8 +325,8 @@ Kernel::V3D Component::getRelativePos() const {
   }
 }
 
-/// Return the absolute position of the Component
-Kernel::V3D Component::getPos() const {
+/// Return the absolute position of the LegacyComponent
+Kernel::V3D LegacyComponent::getPos() const {
   if (m_map) {
     if (hasComponentInfo()) {
       return m_map->componentInfo().position(index());
@@ -364,7 +364,7 @@ Kernel::V3D Component::getPos() const {
 }
 
 /// Return the position of the component required on the instrument side by side view
-std::optional<Kernel::V2D> Component::getSideBySideViewPos() const {
+std::optional<Kernel::V2D> LegacyComponent::getSideBySideViewPos() const {
   if (m_map) {
     return m_base->getSideBySideViewPos();
   } else if (!m_parent) {
@@ -381,7 +381,7 @@ std::optional<Kernel::V2D> Component::getSideBySideViewPos() const {
 }
 
 /// Return the relative rotation of the Compoonent to the parent
-Kernel::Quat Component::getRelativeRot() const {
+Kernel::Quat LegacyComponent::getRelativeRot() const {
   if (m_map) {
     if (hasComponentInfo()) {
       return m_map->componentInfo().relativeRotation(index());
@@ -396,8 +396,8 @@ Kernel::Quat Component::getRelativeRot() const {
   }
 }
 
-/// Return the absolute rotation of the Component
-Kernel::Quat Component::getRotation() const {
+/// Return the absolute rotation of the LegacyComponent
+Kernel::Quat LegacyComponent::getRotation() const {
   if (m_map) {
     if (hasComponentInfo()) {
       return m_map->componentInfo().rotation(index());
@@ -425,17 +425,17 @@ Kernel::Quat Component::getRotation() const {
 }
 
 /** Gets the distance between two Components
- *  @param comp :: The Component to measure against
+ *  @param comp :: The LegacyComponent to measure against
  *  @returns The distance
  */
-double Component::getDistance(const IComponent &comp) const { return getPos().distance(comp.getPos()); }
+double LegacyComponent::getDistance(const IComponent &comp) const { return getPos().distance(comp.getPos()); }
 
 /**
  * Get the bounding box for this component. It is no shape so gives an empty
  * box.
  * @param boundingBox :: [Out] The resulting bounding box is stored here.
  */
-void Component::getBoundingBox(BoundingBox &boundingBox) const { boundingBox = BoundingBox(); }
+void LegacyComponent::getBoundingBox(BoundingBox &boundingBox) const { boundingBox = BoundingBox(); }
 
 /**
  * Get the names of the parameters for this component.
@@ -443,7 +443,7 @@ void Component::getBoundingBox(BoundingBox &boundingBox) const { boundingBox = B
  * are also included
  * @returns A set of strings giving the parameter names for this component
  */
-std::set<std::string> Component::getParameterNames(bool recursive) const {
+std::set<std::string> LegacyComponent::getParameterNames(bool recursive) const {
   if (!m_map)
     return std::set<std::string>();
 
@@ -467,7 +467,7 @@ std::set<std::string> Component::getParameterNames(bool recursive) const {
  * (Default: true)
  * @returns A boolean indicating if the search was successful or not.
  */
-bool Component::hasParameter(const std::string &name, bool recursive) const {
+bool LegacyComponent::hasParameter(const std::string &name, bool recursive) const {
   if (!m_map)
     return false;
 
@@ -490,7 +490,7 @@ bool Component::hasParameter(const std::string &name, bool recursive) const {
 /** Prints a text representation of itself
  * @param os :: The output stream to write to
  */
-void Component::printSelf(std::ostream &os) const {
+void LegacyComponent::printSelf(std::ostream &os) const {
   std::shared_ptr<const IComponent> parent = getParent();
   os << "Name : " << getName() << '\n';
   os << "Type: " << this->type() << '\n';
@@ -508,12 +508,12 @@ void Component::printSelf(std::ostream &os) const {
  * @param comp :: The Component to output
  * @returns The output stream
  */
-std::ostream &operator<<(std::ostream &os, const Component &comp) {
+std::ostream &operator<<(std::ostream &os, const LegacyComponent &comp) {
   comp.printSelf(os);
   return os;
 }
 
-void Component::writeXML(Poco::XML::XMLWriter &writer) const {
+void LegacyComponent::writeXML(Poco::XML::XMLWriter &writer) const {
   Poco::XML::AttributesImpl attr;
   attr.addAttribute("", "pos", "", "", m_pos.toString());
   writer.startElement("", "Component", "", attr);
@@ -523,7 +523,7 @@ void Component::writeXML(Poco::XML::XMLWriter &writer) const {
 //------------------------------------------------------------------------------------------------
 /** Append to an open XML string
  * @param xmlStream :: string to append to. */
-void Component::appendXML(std::ostream &xmlStream) const {
+void LegacyComponent::appendXML(std::ostream &xmlStream) const {
   xmlStream << "<pos>";
   m_pos.write(xmlStream);
   xmlStream << "</pos>\n";
@@ -540,7 +540,7 @@ void Component::appendXML(std::ostream &xmlStream) const {
  * @param base A pointer to the new un-parameterized component
  * @param pmap A pointer to the new parameter map
  */
-void Component::swap(const Component *base, const ParameterMap *pmap) {
+void LegacyComponent::swap(const LegacyComponent *base, const ParameterMap *pmap) {
   m_base = base;
   m_map = pmap;
 }
@@ -555,7 +555,7 @@ void Component::swap(const Component *base, const ParameterMap *pmap) {
  * or empty string if not.
  */
 
-std::string Component::getParamDescription(const std::string &pname, bool recursive) const {
+std::string LegacyComponent::getParamDescription(const std::string &pname, bool recursive) const {
   if (!m_map) { // no description for non-parameterized components
     return std::string("");
   }
@@ -571,7 +571,7 @@ std::string Component::getParamDescription(const std::string &pname, bool recurs
     return std::string("");
 }
 /** Get this parameter's description -- no recursive search within children*/
-std::string Component::getDescription() const {
+std::string LegacyComponent::getDescription() const {
   auto name = this->getName();
   return this->getParamDescription(name, false);
 }
@@ -586,7 +586,7 @@ std::string Component::getDescription() const {
  * @returns std::string describing parameter if such description is defined
  * or empty string if not.
  */
-std::string Component::getParamShortDescription(const std::string &pname, bool recursive) const {
+std::string LegacyComponent::getParamShortDescription(const std::string &pname, bool recursive) const {
   if (!m_map) { // no tooltips for non-parameterized components
     return std::string("");
   }
@@ -604,14 +604,14 @@ std::string Component::getParamShortDescription(const std::string &pname, bool r
 
 /** Get a parameter's tooltip (short description) -- no recursive search within
  * children*/
-std::string Component::getShortDescription() const {
+std::string LegacyComponent::getShortDescription() const {
   auto name = this->getName();
   return this->getParamShortDescription(name, false);
 }
 /**Set components description. Works for parameterized components only
  * @param descr ::  String which describes the component.
  */
-void Component::setDescription(const std::string &descr) {
+void LegacyComponent::setDescription(const std::string &descr) {
   if (m_map) {
     std::string name = this->getName();
     auto param = m_map->getRecursive(this, name);
@@ -623,12 +623,12 @@ void Component::setDescription(const std::string &descr) {
       (const_cast<ParameterMap *>(m_map))->addString(this, name, "", &descr);
     }
   } else
-    throw Kernel::Exception::NotImplementedError("Component::setDescription "
+    throw Kernel::Exception::NotImplementedError("LegacyComponent::setDescription "
                                                  "not implemented for "
                                                  "non-Parametrized Component)");
 }
 
-size_t Component::registerContents(class ComponentVisitor &componentVisitor) const {
+size_t LegacyComponent::registerContents(class ComponentVisitor &componentVisitor) const {
   return componentVisitor.registerGenericComponent(*this);
 }
 
@@ -639,7 +639,7 @@ size_t Component::registerContents(class ComponentVisitor &componentVisitor) con
  * components
  * @returns A list of values
  */
-double Component::getFittingParameter(const std::string &pname, double xvalue) const {
+double LegacyComponent::getFittingParameter(const std::string &pname, double xvalue) const {
   if (m_map) {
     Parameter_sptr parameter = m_map->getRecursive(this, pname, "fitting");
     if (!parameter) {
