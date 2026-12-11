@@ -38,6 +38,21 @@ will be included also. If a log has a single point in time, then that
 log value is assumed to be constant for all time and if it falls within
 the range, then all events will be kept.
 
+The time ROI of the output workspace is the intersection of the time
+intervals found above with the time ROI of the input workspace, if one is
+set. The sample logs of the output workspace are trimmed to this time ROI,
+whether the events are written to a new workspace or filtered in place
+(when ``OutputWorkspace`` is the same as ``InputWorkspace``). For each
+time-series log, the entries inside the time ROI are kept, together with the
+entry immediately before and the entry immediately after each interval. A
+log whose values are all equal is reduced to its first value, except
+``proton_charge``, and a log with a single value is not changed. Logs that
+are not time series are not changed, except for ``duration``, which is set
+to the duration of the time ROI, and the integrated proton charge
+``gd_prtn_chrg``, which is recalculated from the ``proton_charge`` entries
+inside the time ROI. If the log ``gd_prtn_chrg_unfiltered`` exists, it is
+set to 0.
+
 .. warning::
 
    :ref:`FilterByLogValue <algm-FilterByLogValue>` is not suitable for
