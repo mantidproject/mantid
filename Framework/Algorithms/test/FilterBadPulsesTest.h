@@ -14,10 +14,27 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidKernel/TimeROI.h"
 #include <cxxtest/TestSuite.h>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace Mantid::API;
 using namespace Mantid::Algorithms;
 using namespace Mantid::DataObjects;
+
+/// Removes the named workspaces from the analysis data service when it goes out of scope, also if a test fails early
+struct RemoveFromADS {
+  explicit RemoveFromADS(std::vector<std::string> names) : m_names(std::move(names)) {}
+  ~RemoveFromADS() {
+    auto &ads = Mantid::API::AnalysisDataService::Instance();
+    for (const auto &name : m_names)
+      if (ads.doesExist(name))
+        ads.remove(name);
+  }
+
+private:
+  std::vector<std::string> m_names;
+};
 
 class FilterBadPulsesTest : public CxxTest::TestSuite {
 public:
@@ -96,9 +113,11 @@ public:
     auto &ads = AnalysisDataService::Instance();
     const std::string inPlaceName("filterBadPulsesInPlace"), copyInputName("filterBadPulsesCopyInput"),
         copyOutputName("filterBadPulsesCopyOutput");
+    RemoveFromADS cleanup({inPlaceName, copyInputName, copyOutputName});
     this->loadEvents(inPlaceName);
-    this->loadEvents(copyInputName);
     auto inPlaceInput = ads.retrieveWS<EventWorkspace>(inPlaceName);
+    // the copy run starts from a clone of the loaded workspace, so the file is read once
+    ads.addOrReplace(copyInputName, EventWorkspace_sptr(inPlaceInput->clone()));
     const size_t startNumEvents = inPlaceInput->getNumberEvents();
 
     FilterBadPulses inPlaceAlg;
@@ -114,8 +133,11 @@ public:
     TS_ASSERT_THROWS_NOTHING(copyAlg.execute());
     TS_ASSERT(copyAlg.isExecuted());
 
-    auto inPlaceOutput = ads.retrieveWS<EventWorkspace>(inPlaceName);
-    auto copyOutput = ads.retrieveWS<EventWorkspace>(copyOutputName);
+    EventWorkspace_sptr inPlaceOutput, copyOutput;
+    TS_ASSERT_THROWS_NOTHING(inPlaceOutput = ads.retrieveWS<EventWorkspace>(inPlaceName));
+    TS_ASSERT_THROWS_NOTHING(copyOutput = ads.retrieveWS<EventWorkspace>(copyOutputName));
+    if (!inPlaceOutput || !copyOutput)
+      return;
     // the events are filtered in the input workspace itself
     TS_ASSERT_EQUALS(inPlaceOutput.get(), inPlaceInput.get());
     TS_ASSERT_LESS_THAN(inPlaceOutput->getNumberEvents(), startNumEvents);
@@ -129,10 +151,6 @@ public:
       TSM_ASSERT(log->name(), copyOutput->run().hasProperty(log->name()));
       TSM_ASSERT_EQUALS(log->name(), log->value(), copyOutput->run().getProperty(log->name())->value());
     }
-
-    ads.remove(inPlaceName);
-    ads.remove(copyInputName);
-    ads.remove(copyOutputName);
   }
 
 private:
