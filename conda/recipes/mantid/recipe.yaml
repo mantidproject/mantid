@@ -108,7 +108,7 @@ outputs:
         - hdf5 ${{ hdf5 }}
         - muparser ${{ muparser }}
         - occt ${{ occt }}
-        - pycifrw
+        - pycifrw ${{ pycifrw }}
         - pydantic ${{ pydantic }}
         - python ${{ python }}
         - pyyaml ${{ pyyaml }}

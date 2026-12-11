@@ -223,7 +223,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/psutil-7.2.2-py314hfe1a184_4.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pthread-stubs-0.4-h7cc23a3_1004.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pugixml-1.15-h3f63f65_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/pycifrw-4.4.6-py314h5bd0f2a_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/pycifrw-5.0.1-py314h5bd0f2a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pydantic-core-2.50.5-py314h7e8cd81_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pyqt6-6.12.0-py314h0534870_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/pyqt6-sip-13.13.0-py314hc75f4c6_0.conda
@@ -369,6 +369,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/ply-3.11-pyhd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pooch-1.9.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pre-commit-4.7.0-pyha770c72_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/prettytable-3.19.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/prompt-toolkit-3.0.53-pyha770c72_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ptyprocess-0.7.0-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pure_eval-0.2.4-pyhd8ed1ab_0.conda
@@ -501,6 +502,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/ply-3.11-pyhd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pooch-1.9.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pre-commit-4.7.0-pyha770c72_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/prettytable-3.19.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/prompt-toolkit-3.0.53-pyha770c72_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ptyprocess-0.7.0-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pure_eval-0.2.4-pyhd8ed1ab_0.conda
@@ -721,7 +723,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/psutil-7.2.2-py314hef190fd_4.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pthread-stubs-0.4-hb001647_1004.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pugixml-1.15-hd3d436d_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pycifrw-4.4.6-py314hb84d1df_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pycifrw-5.0.1-py314h0612a62_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pydantic-core-2.50.5-py314h50bbb68_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pyobjc-core-13.1-py314h9331ae6_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pyobjc-framework-cocoa-13.1-py314ha2ad4d7_0.conda
@@ -838,6 +840,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/ply-3.11-pyhd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pooch-1.9.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pre-commit-4.7.0-pyha770c72_1.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/prettytable-3.19.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/prompt-toolkit-3.0.53-pyha770c72_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pure_eval-0.2.4-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/pyconify-0.3.0-pyhd8ed1ab_0.conda
@@ -1032,7 +1035,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/psutil-7.2.2-py314hc5dbbe4_4.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/pthread-stubs-0.4-hfa92662_1004.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/pugixml-1.15-h372dad0_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/win-64/pycifrw-4.4.6-py314h5a2d7ad_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/win-64/pycifrw-5.0.1-py314h5a2d7ad_0.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/pydantic-core-2.50.5-py314h4ff6afe_0.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/pyqt6-6.12.0-py314h02f525e_0.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/pyqt6-sip-13.13.0-py314h02f525e_0.conda
@@ -5876,21 +5879,22 @@ packages:
   run_exports: {}
   size: 15049429
   timestamp: 1793309611253
-- conda: https://conda.anaconda.org/conda-forge/linux-64/pycifrw-4.4.6-py314h5bd0f2a_3.conda
-  sha256: a35f7b3a244abbf97c484c561ee8e1b9d2f8a7d4e13c5c97afd80221d6a71095
-  md5: ce9d30d48c198b28de9a44fd4617eb37
+- conda: https://conda.anaconda.org/conda-forge/linux-64/pycifrw-5.0.1-py314h5bd0f2a_0.conda
+  sha256: 2f40096a6535841d02cef1bf0ff45b01daf132a15089880723966099b95e0537
+  md5: 181eef9c6a6d7aa66b76caad92374bd8
   depends:
   - __glibc >=2.17,<3.0.a0
   - libgcc >=14
   - numpy
   - ply
-  - python >=3.14.0rc3,<3.15.0a0
+  - prettytable
+  - python >=3.14,<3.15.0a0
   - python_abi 3.14.* *_cp314
   license: LicenseRef-PyCIFRW-PSF-2.0-like
   license_family: other
   run_exports: {}
-  size: 327319
-  timestamp: 1759645706481
+  size: 312870
+  timestamp: 1765508849710
 - conda: https://conda.anaconda.org/conda-forge/linux-64/pycosat-0.6.6-py315hb246bd9_6.conda
   sha256: 7132d6ec9fe99ab0ab927b982203fb706f74b2089ffbae6ee2184c54dc65fe16
   md5: e1aa97b50f66ee3ae6977fc7c87d7ebd
@@ -9438,6 +9442,19 @@ packages:
   run_exports: {}
   size: 202571
   timestamp: 1795420730902
+- conda: https://conda.anaconda.org/conda-forge/noarch/prettytable-3.19.0-pyhd8ed1ab_0.conda
+  sha256: cfe98fcd0e8caa04b8eacb6f6d2c9ba76d0b2631e1fa281e7dc4af044f0c25be
+  md5: 70b4d30b81fa3b5251efc1d00a1e3203
+  depends:
+  - python >=3.11
+  - wcwidth >=0.3.5
+  constrains:
+  - ptable >=9999
+  license: BSD-3-Clause
+  license_family: BSD
+  run_exports: {}
+  size: 39397
+  timestamp: 1794946688196
 - conda: https://conda.anaconda.org/conda-forge/noarch/prompt-toolkit-3.0.53-pyha770c72_0.conda
   sha256: efe8def2c93aa34cd8d3c9af1dc4c7d312791cf769d8b2b615e32733e6df6051
   md5: 39c92a39517316e5001d645ae63d9ab9
@@ -13461,21 +13478,22 @@ packages:
   run_exports: {}
   size: 13242554
   timestamp: 1793309637666
-- conda: https://conda.anaconda.org/conda-forge/osx-arm64/pycifrw-4.4.6-py314hb84d1df_3.conda
-  sha256: dbeb7f494f449d27e8e52a37dbc230ab4e2a20e0a533a3a93b2c310d1962fcf2
-  md5: ae32bd41569f13067455c3eee36b57b4
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/pycifrw-5.0.1-py314h0612a62_0.conda
+  sha256: 665c88c5b0d9a2a9efdafdd9de9b244f83c83e80cf36b1e9a7e23184ae15d21b
+  md5: 17ce62284502e2734f9d23b3d3d6f43a
   depends:
   - __osx >=11.0
   - numpy
   - ply
-  - python >=3.14.0rc3,<3.15.0a0
-  - python >=3.14.0rc3,<3.15.0a0 *_cp314
+  - prettytable
+  - python >=3.14,<3.15.0a0
+  - python >=3.14,<3.15.0a0 *_cp314
   - python_abi 3.14.* *_cp314
   license: LicenseRef-PyCIFRW-PSF-2.0-like
   license_family: other
   run_exports: {}
-  size: 325300
-  timestamp: 1759645945462
+  size: 313359
+  timestamp: 1765509185644
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pycosat-0.6.6-py315h374c6dc_6.conda
   sha256: 48d73c02c9059338234a197d4c07fa7577e2285983d40794c44a93315beb4e43
   md5: 6edd7224c1ca039143f71a9dddcb0b2b
@@ -17156,13 +17174,14 @@ packages:
   run_exports: {}
   size: 16468002
   timestamp: 1793309604859
-- conda: https://conda.anaconda.org/conda-forge/win-64/pycifrw-4.4.6-py314h5a2d7ad_3.conda
-  sha256: fc8840fd1c7fa3b8a665981b9a906848d2df7bcc8b37e15bf59cd3f8df03b1a2
-  md5: 969b6c6df2bc0d1c560afa676ff3cb80
+- conda: https://conda.anaconda.org/conda-forge/win-64/pycifrw-5.0.1-py314h5a2d7ad_0.conda
+  sha256: 512d26ef0c4b71c3cb5d8b17a4cf02629fc5196d2ddcbc7609010ad4548afadf
+  md5: 08e8aa0c38c254aa49f81753302ebd0d
   depends:
   - numpy
   - ply
-  - python >=3.14.0rc3,<3.15.0a0
+  - prettytable
+  - python >=3.14,<3.15.0a0
   - python_abi 3.14.* *_cp314
   - ucrt >=10.0.20348.0
   - vc >=14.3,<15
@@ -17170,8 +17189,8 @@ packages:
   license: LicenseRef-PyCIFRW-PSF-2.0-like
   license_family: other
   run_exports: {}
-  size: 324448
-  timestamp: 1759646102336
+  size: 314150
+  timestamp: 1765508935434
 - conda: https://conda.anaconda.org/conda-forge/win-64/pycosat-0.6.6-py315hbb43fd6_6.conda
   sha256: 92449e1c22aabf3b236cc76d5101ebbd13952b45e2721ea13b6eee60fcb3be76
   md5: 33c76d075239f8e9ec081b146fd255e1
