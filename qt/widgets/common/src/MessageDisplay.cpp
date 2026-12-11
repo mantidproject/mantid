@@ -11,6 +11,7 @@
 
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/Logger.h"
+#include "MantidQtWidgets/Common/ColorTheme.h"
 #include "MantidQtWidgets/Common/NotificationService.h"
 #include "MantidQtWidgets/Common/QSettingsChangeAware.h"
 
@@ -426,8 +427,10 @@ void MessageDisplay::initActions() {
 void MessageDisplay::initFormats() {
   m_formats.clear();
   QTextCharFormat textFormat;
+  // Pure red and royal blue are hard to read on a dark background, so use lighter shades there
+  const bool darkMode = isDarkMode();
 
-  textFormat.setForeground(Qt::red);
+  textFormat.setForeground(darkMode ? QColor::fromRgb(255, 100, 100) : QColor(Qt::red));
   m_formats[Message::Priority::PRIO_ERROR] = textFormat;
 
   textFormat.setForeground(QColor::fromRgb(255, 100, 0));
@@ -436,7 +439,7 @@ void MessageDisplay::initFormats() {
   textFormat.setForeground(Qt::gray);
   m_formats[Message::Priority::PRIO_INFORMATION] = textFormat;
 
-  textFormat.setForeground(QColor::fromRgb(65, 105, 225));
+  textFormat.setForeground(darkMode ? QColor::fromRgb(100, 149, 237) : QColor::fromRgb(65, 105, 225));
   m_formats[Message::Priority::PRIO_NOTICE] = textFormat;
 }
 

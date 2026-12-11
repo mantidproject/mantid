@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "QtInstrumentView.h"
 #include "MantidKernel/UsageService.h"
+#include "MantidQtWidgets/Common/ColorTheme.h"
 
 #include <QMessageBox>
 #include <QScrollBar>
@@ -15,15 +16,22 @@
 namespace MantidQt::CustomInterfaces::ISISReflectometry {
 
 namespace {
+// Light red on a light theme; dark red on a dark theme, so the theme's light text can still be read
+QColor invalidColour() { return MantidQt::MantidWidgets::isDarkMode() ? QColor("#6e2a24") : QColor("#ffb8ad"); }
+
 // Changing the palette for spin boxes doesn't work but we can
 // change the background colour with a style sheet. This also changes
 // the font slightly on Ubuntu so there may be a better way to do this,
 // but it's not a big issue so this should be fine for now.
-void showAsInvalid(QDoubleSpinBox &spinBox) { spinBox.setStyleSheet("QDoubleSpinBox { background-color: #ffb8ad; }"); }
+void showAsInvalid(QDoubleSpinBox &spinBox) {
+  spinBox.setStyleSheet(QString("QDoubleSpinBox { background-color: %1; }").arg(invalidColour().name()));
+}
 
 void showAsValid(QDoubleSpinBox &spinBox) { spinBox.setStyleSheet(""); }
 
-void showAsInvalid(QLineEdit &lineEdit) { lineEdit.setStyleSheet("QLineEdit { background-color: #ffb8ad; }"); }
+void showAsInvalid(QLineEdit &lineEdit) {
+  lineEdit.setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(invalidColour().name()));
+}
 
 void showAsValid(QLineEdit &lineEdit) { lineEdit.setStyleSheet(""); }
 } // namespace

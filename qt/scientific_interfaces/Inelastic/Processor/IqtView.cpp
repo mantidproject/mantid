@@ -140,7 +140,7 @@ void IqtView::setup() {
   // Format the tree widget so its easier to read the contents
   m_iqtTree->setIndentation(0);
   for (auto const &item : m_properties)
-    m_iqtTree->setBackgroundColor(m_iqtTree->topLevelItem(item), QColor(246, 246, 246));
+    m_iqtTree->setBackgroundColor(m_iqtTree->topLevelItem(item), m_iqtTree->palette().color(QPalette::AlternateBase));
 
   setPreviewSpectrumMaximum(0);
 

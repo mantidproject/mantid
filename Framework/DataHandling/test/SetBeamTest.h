@@ -9,6 +9,7 @@
 #include <cxxtest/TestSuite.h>
 
 #include "MantidDataHandling/SetBeam.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
@@ -42,13 +43,13 @@ public:
     alg->setProperty("Geometry", createRectangularBeamProps());
     TS_ASSERT_THROWS_NOTHING(alg->execute());
 
-    auto source = testInst->getSource();
-    const auto &instParams = inputWS->constInstrumentParameters();
-    auto beamWidth = instParams.get(source->getComponentID(), "beam-width");
+    auto const &componentInfo = inputWS->componentInfo();
+    auto const source = componentInfo.source();
+    auto beamWidth = componentInfo.parameter(source, "beam-width", "", false);
     TS_ASSERT(beamWidth);
     const double widthValue = beamWidth->value<double>();
     TS_ASSERT_DELTA(0.01, widthValue, 1e-10);
-    auto beamHeight = instParams.get(source->getComponentID(), "beam-height");
+    auto beamHeight = componentInfo.parameter(source, "beam-height", "", false);
     TS_ASSERT(beamHeight);
     const double heightValue = beamHeight->value<double>();
     TS_ASSERT_DELTA(0.0075, heightValue, 1e-10);
@@ -64,9 +65,9 @@ public:
     alg->setProperty("Geometry", createCircularBeamProps());
     TS_ASSERT_THROWS_NOTHING(alg->execute());
 
-    auto source = testInst->getSource();
-    const auto &instParams = inputWS->constInstrumentParameters();
-    auto beamRadius = instParams.get(source->getComponentID(), "beam-radius");
+    auto const &componentInfo = inputWS->componentInfo();
+    auto const source = componentInfo.source();
+    auto beamRadius = componentInfo.parameter(source, "beam-radius", "", false);
     TS_ASSERT(beamRadius);
     const double radiusValue = beamRadius->value<double>();
     TS_ASSERT_DELTA(0.01, radiusValue, 1e-10);

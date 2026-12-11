@@ -29,6 +29,7 @@ public:
   MOCK_METHOD(double, getAngle, (), (const, override));
   MOCK_METHOD(void, setAngle, (double), (override));
   MOCK_METHOD(void, setUpdateAngleButtonEnabled, (bool), (override));
+  MOCK_METHOD(void, setApplyButtonEnabled, (bool), (override));
   MOCK_METHOD(void, setTitle, (const std::string &), (override));
   MOCK_METHOD(void, setGroupMembers, (std::vector<std::string> const &), (override));
   MOCK_METHOD(void, setSlices, (std::vector<std::string> const &), (override));

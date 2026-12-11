@@ -16,6 +16,7 @@
 #include "MantidAPI/Run.h"
 #include "MantidAPI/Workspace.h"
 #include "MantidAPI/WorkspaceGroup.h"
+#include "MantidFrameworkTestHelpers/MuonWorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidKernel/PhysicalConstants.h"
 #include "MantidKernel/cow_ptr.h"
@@ -163,7 +164,7 @@ private:
   MatrixWorkspace_sptr createWorkspace(size_t nspec, size_t maxt, const std::string &units,
                                        const std::string &instrumentName, const std::string &mainFieldDirection) {
     auto ws = createWorkspace(nspec, maxt, units);
-    auto instrument = std::make_shared<Mantid::Geometry::Instrument>(instrumentName);
+    auto const instrument = MuonWorkspaceCreationHelper::emptyInstrument(instrumentName);
     ws->setInstrument(instrument);
     ws->mutableRun().addProperty("main_field_direction", mainFieldDirection);
     return ws;

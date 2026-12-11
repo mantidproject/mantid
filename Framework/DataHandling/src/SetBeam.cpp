@@ -9,6 +9,7 @@
 #include "MantidAPI/InstrumentValidator.h"
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/PropertyManager.h"
 #include "MantidKernel/PropertyManagerProperty.h"
@@ -99,9 +100,8 @@ void SetBeam::exec() {
   MatrixWorkspace_sptr inputWS = getProperty("InputWorkspace");
   PropertyManager_sptr geometryArgs = getProperty("Geometry");
 
-  auto instrument = inputWS->getInstrument();
-  auto source = instrument->getSource();
-  auto &pmap = inputWS->instrumentParameters();
+  auto &componentInfo = inputWS->mutableComponentInfo();
+  auto const source = componentInfo.source();
 
   std::string shape = geometryArgs->getProperty("Shape");
 
@@ -111,8 +111,8 @@ void SetBeam::exec() {
     radius *= 0.01;
 
     // Add the values as parameters on the source object
-    pmap.addDouble(source->getComponentID(), RADIUS_PARAM_NAME, radius);
-    pmap.addString(source->getComponentID(), SHAPE_PARAM_NAME, SHAPE_NAME_CIRCLE);
+    componentInfo.addDouble(source, RADIUS_PARAM_NAME, radius);
+    componentInfo.addString(source, SHAPE_PARAM_NAME, SHAPE_NAME_CIRCLE);
   } else {
     double width = geometryArgs->getProperty("Width");
     double height = geometryArgs->getProperty("Height");
@@ -121,9 +121,9 @@ void SetBeam::exec() {
     height *= 0.01;
 
     // Add the values as parameters on the source object
-    pmap.addDouble(source->getComponentID(), WIDTH_PARAM_NAME, width);
-    pmap.addDouble(source->getComponentID(), HEIGHT_PARAM_NAME, height);
-    pmap.addString(source->getComponentID(), SHAPE_PARAM_NAME, SHAPE_NAME_SLIT);
+    componentInfo.addDouble(source, WIDTH_PARAM_NAME, width);
+    componentInfo.addDouble(source, HEIGHT_PARAM_NAME, height);
+    componentInfo.addString(source, SHAPE_PARAM_NAME, SHAPE_NAME_SLIT);
   }
 }
 

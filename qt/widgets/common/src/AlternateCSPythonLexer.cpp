@@ -5,20 +5,14 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidQtWidgets/Common/AlternateCSPythonLexer.h"
-#include "MantidKernel/ConfigService.h"
+#include "MantidQtWidgets/Common/ColorTheme.h"
 
 /**
  * Construct a lexer with a font to be used for all text styles
  * @param font A font to used for the text
  */
-AlternateCSPythonLexer::AlternateCSPythonLexer(const QFont &font) : QsciLexerPython(), m_font(font) {
-  auto &config = Mantid::Kernel::ConfigService::Instance();
-  std::string apply_dark_theme = "False";
-  if (config.hasProperty("editors.apply_dark_theme")) {
-    apply_dark_theme = config.getString("editors.apply_dark_theme");
-  }
-  m_isDarkMode = (apply_dark_theme == "True");
-}
+AlternateCSPythonLexer::AlternateCSPythonLexer(const QFont &font)
+    : QsciLexerPython(), m_font(font), m_isDarkMode(MantidQt::MantidWidgets::isDarkMode()) {}
 
 /**
  * Returns the foreground colour of the text for a style.

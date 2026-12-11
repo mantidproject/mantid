@@ -1690,6 +1690,7 @@ std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline
     instrument->setXmlText(metadata->xmlText());
     instrument->setDefaultView(metadata->defaultView());
     instrument->setDefaultViewAxis(metadata->defaultAxis());
+    instrument->getLogfileUnit() = metadata->logfileUnits();
     if (metadata->hasPhysicalInstrument()) {
       // As the legacy parser's copy of the instrument had them
       auto physical = treeFromBeamline(metadata->physicalComponentInfo(), metadata->physicalDetectorInfo());

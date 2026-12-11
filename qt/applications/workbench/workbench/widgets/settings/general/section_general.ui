@@ -442,22 +442,6 @@
                 </property>
                 </widget>
             </item>
-            <item>
-                <widget class="QCheckBox" name="apply_dark_theme_enabled">
-                <property name="sizePolicy">
-                <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-                </sizepolicy>
-                </property>
-                <property name="text">
-                <string>Apply dark theme</string>
-                </property>
-                <property name="checked">
-                <bool>false</bool>
-                </property>
-                </widget>
-            </item>
             </layout>
             </widget>
             </item>
@@ -486,6 +470,39 @@
                 </property>
                 <property name="text">
                  <string>Select Font</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="horizontalLayout_color_scheme">
+              <item>
+               <widget class="QLabel" name="color_scheme_label">
+                <property name="text">
+                 <string>Theme</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QComboBox" name="color_scheme">
+                <property name="sizePolicy">
+                 <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                 </sizepolicy>
+                </property>
+                <property name="maximumSize">
+                 <size>
+                  <width>202</width>
+                  <height>16777215</height>
+                 </size>
+                </property>
+                <property name="focusPolicy">
+                 <enum>Qt::StrongFocus</enum>
+                </property>
+                <property name="toolTip">
+                 <string>Use light or dark colours in workbench. System follows your computer's setting. Note: This will not take effect until workbench has been restarted.</string>
                 </property>
                </widget>
               </item>

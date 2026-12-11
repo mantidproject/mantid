@@ -7,7 +7,7 @@
 
 from qtpy.QtWidgets import QCommandLinkButton
 from qtpy.QtCore import Qt, QSize
-from qtpy.QtGui import QFont, QFontInfo, QPixmap, QIcon, QGuiApplication, QPainter
+from qtpy.QtGui import QFont, QFontInfo, QPixmap, QIcon, QGuiApplication, QPainter, QPalette
 from qtpy.QtWidgets import (
     QVBoxLayout,
     QHBoxLayout,
@@ -328,6 +328,7 @@ font-size: {self.rescale_pixels_to_points(28)}pt"""
         usagelayout.setContentsMargins(0, 0, 0, 0)
         self.chk_allow_usage_data.setChecked(True)
         self.chk_allow_usage_data.setStyleSheet(f"padding: {self.rescale_w(4)}px;")
+        self.use_light_checkbox_palette(self.chk_allow_usage_data)
         usagelayout.addWidget(self.chk_allow_usage_data)
         usagelayout.addSpacerItem(QSpacerItem(self.rescale_w(40), self.rescale_h(20), hPolicy=QSizePolicy.Expanding))
         self.lbl_privacy_policy.setText(
@@ -394,6 +395,7 @@ font-size: {self.rescale_pixels_to_points(28)}pt"""
 
         do_not_show_checkbox_layout = QHBoxLayout()
         self.chk_do_not_show_until_next_release.setChecked(True)
+        self.use_light_checkbox_palette(self.chk_do_not_show_until_next_release)
         do_not_show_checkbox_layout.addWidget(self.chk_do_not_show_until_next_release)
         do_not_show_checkbox_layout.addSpacerItem(QSpacerItem(self.rescale_w(10), self.rescale_h(2), hPolicy=QSizePolicy.Fixed))
         lbl_do_not_show = QLabel()
@@ -417,6 +419,14 @@ font-size: {self.rescale_pixels_to_points(28)}pt"""
         self.setLayout(parent_layout)
 
         self.setAttribute(Qt.WA_DeleteOnClose, True)
+
+    @staticmethod
+    def use_light_checkbox_palette(checkbox):
+        """Give a checkbox a light indicator, so it matches this dialog's fixed light colours in a dark theme too"""
+        palette = checkbox.palette()
+        palette.setColor(QPalette.Base, Qt.white)
+        palette.setColor(QPalette.Text, Qt.black)
+        checkbox.setPalette(palette)
 
     def setup_command_link_button(self, link_button, text, image_location, width=40, height=40):
         link_button.setText(text)

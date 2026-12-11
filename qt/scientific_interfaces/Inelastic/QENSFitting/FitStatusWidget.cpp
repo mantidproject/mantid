@@ -26,9 +26,8 @@ QPalette getFitStatusColor(const std::string &status) {
     statusPalette.setColor(QPalette::WindowText, Qt::red);
   } else if (status.contains(FitStatusStrings::CHANGESTOOSMALL)) {
     statusPalette.setColor(QPalette::WindowText, QColor(255, 165, 0));
-  } else {
-    statusPalette.setColor(QPalette::WindowText, Qt::black);
   }
+  // Any other status keeps the application palette's text colour
   return statusPalette;
 }
 } // namespace

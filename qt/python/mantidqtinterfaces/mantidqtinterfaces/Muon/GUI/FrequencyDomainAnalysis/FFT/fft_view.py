@@ -91,7 +91,6 @@ class FFTView(QtWidgets.QWidget):
 
         # make button
         self.button = QtWidgets.QPushButton("Calculate FFT", self)
-        self.button.setStyleSheet("background-color:lightgrey")
         # connects
         self.FFTTable.cellClicked.connect(self.tableClick)
         self.button.clicked.connect(self.buttonClick)

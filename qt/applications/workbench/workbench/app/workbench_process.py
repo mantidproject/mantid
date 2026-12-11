@@ -20,9 +20,10 @@ import mantid.kernel.environment as mtd_env
 # Find Qt plugins for development builds on some platforms
 plugins.setup_library_paths()
 
-from qtpy.QtGui import QIcon, QSurfaceFormat, QColor, QPalette  # noqa: E402
+from qtpy.QtGui import QIcon, QSurfaceFormat  # noqa: E402
 from qtpy.QtWidgets import QApplication  # noqa: E402
 from qtpy.QtCore import QCoreApplication, Qt  # noqa: E402
+from mantidqt.utils.theme import apply_color_scheme, saved_color_scheme  # noqa: E402
 
 # Register the workbench Qt resources. This must happen before the QApplication is
 # created or paths to Qt's resources will not be set up correctly.
@@ -59,18 +60,8 @@ def qapplication():
         argv[0] = APPNAME  # replace application name
 
         app = QApplication(argv)
-        # Don't try to use the system GTK palette instead apply the standard theme palette
-        if mtd_env.is_linux():
-            app.setPalette(app.style().standardPalette())
-        elif mtd_env.is_windows():
-            from qtpy.QtCore import Qt as QtCore_Qt  # Qt.ColorScheme lives here
-
-            if app.styleHints().colorScheme() == QtCore_Qt.ColorScheme.Dark:
-                app.setStyle("Fusion")
-                palette = app.palette()
-                if hasattr(QPalette.ColorRole, "Accent"):
-                    palette.setColor(QPalette.ColorRole.Accent, QColor("#9a9a9a"))  # ticked fill
-                app.setPalette(palette)
+        # Use the light or dark colour scheme chosen in the settings, and set the palette for it
+        apply_color_scheme(app, saved_color_scheme())
         app.setOrganizationName(ORGANIZATION)
         app.setOrganizationDomain(ORG_DOMAIN)
         app.setApplicationName(APPNAME)

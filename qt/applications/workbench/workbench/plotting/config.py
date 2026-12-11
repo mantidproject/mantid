@@ -112,6 +112,17 @@ def reset_rcparams_to_default():
     mpl.use(MPL_BACKEND)
 
 
+def update_rcparams_for_color_scheme():
+    """
+    Switch the plot colours to match the current light or dark colour scheme, leaving the other rcParams alone.
+    Plots that are already open keep their colours.
+    """
+    if is_dark_mode():
+        set_rcparams(DARK_RCPARAMS)
+    else:
+        set_rcparams({key: mpl.rcParamsOrig[key] for key in DARK_RCPARAMS} | DEFAULT_RCPARAMS)
+
+
 def set_rcparams(rcp):
     """
     Update the current rcParams with the given set

@@ -44,6 +44,9 @@ struct eData {
   double operator()(const double, size_t);
 };
 
+/// An instrument with nothing but a root of the given name
+Mantid::Geometry::Instrument_sptr emptyInstrument(std::string const &name);
+
 /**
  * Create a matrix workspace appropriate for Group Asymmetry. One detector per
  * spectra, numbers starting from 1. The detector ID and spectrum number are
@@ -69,9 +72,7 @@ Mantid::API::MatrixWorkspace_sptr createAsymmetryWorkspace(std::size_t nspec, st
   // Add number of good frames (required for Asymmetry calculation)
   ws->mutableRun().addProperty("goodfrm", 10);
   // Add instrument and run number
-  std::shared_ptr<Mantid::Geometry::Instrument> inst1 = std::make_shared<Mantid::Geometry::Instrument>();
-  inst1->setName("EMU");
-  ws->setInstrument(inst1);
+  ws->setInstrument(emptyInstrument("EMU"));
   ws->mutableRun().addProperty("run_number", 12345);
 
   return ws;
