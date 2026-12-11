@@ -131,11 +131,11 @@ void export_ExperimentInfo() {
       .def("getInstrumentFilename", &InstrumentFileFinder::getInstrumentFilename,
            getInstrumentFilename_Overload("Returns IDF filename", (arg("instrument"), arg("date") = "")))
       .staticmethod("getInstrumentFilename")
-      .def("sample", &ExperimentInfo::sample, return_value_policy<reference_existing_object>(), args("self"),
+      .def("sample", &ExperimentInfo::sample, return_internal_reference<>(), args("self"),
            "Return the :class:`~mantid.api.Sample` object. This cannot be "
            "modified, use mutableSample to modify.")
-      .def("mutableSample", &ExperimentInfo::mutableSample, return_value_policy<reference_existing_object>(),
-           args("self"), "Return a modifiable :class:`~mantid.api.Sample` object.")
+      .def("mutableSample", &ExperimentInfo::mutableSample, return_internal_reference<>(), args("self"),
+           "Return a modifiable :class:`~mantid.api.Sample` object.")
       .def("getLabFrameSampleShape", &Mantid::API::labFrameSampleShape, args("self"),
            "Return the sample shape as it sits in the lab frame, rotated by whatever part of this "
            "workspace's goniometer rotation the shape does not already carry.\n\n"
@@ -147,32 +147,28 @@ void export_ExperimentInfo() {
       .def("getLabFrameSample", &getLabFrameSample, args("self"),
            "Return a copy of the :class:`~mantid.api.Sample` carrying the shape getLabFrameSampleShape "
            "gives. The environment is not currently rotated by the goniometer, so it is copied as defined.")
-      .def("run", &ExperimentInfo::run, return_value_policy<reference_existing_object>(), args("self"),
+      .def("run", &ExperimentInfo::run, return_internal_reference<>(), args("self"),
            "Return the :class:`~mantid.api.Run` object. This cannot be "
            "modified, use mutableRun to modify.")
-      .def("mutableRun", &ExperimentInfo::mutableRun, return_value_policy<reference_existing_object>(), args("self"),
+      .def("mutableRun", &ExperimentInfo::mutableRun, return_internal_reference<>(), args("self"),
            "Return a modifiable :class:`~mantid.api.Run` object.")
       .def("getRunNumber", &ExperimentInfo::getRunNumber, args("self"), "Returns the run identifier for this run.")
       .def("getEFixed", (double (ExperimentInfo::*)(const Mantid::detid_t) const) & ExperimentInfo::getEFixed,
            args("self", "detId"))
       .def("setEFixed", &ExperimentInfo::setEFixed, args("self", "detId", "value"))
       .def("getEMode", &ExperimentInfo::getEMode, args("self"), "Returns the energy mode.")
-      .def("detectorInfo", &ExperimentInfo::detectorInfo, return_value_policy<reference_existing_object>(),
-           args("self"),
+      .def("detectorInfo", &ExperimentInfo::detectorInfo, return_internal_reference<>(), args("self"),
            "Return a const reference to the "
            ":class:`~mantid.geometry.DetectorInfo` "
            "object.")
-      .def("spectrumInfo", &ExperimentInfo::spectrumInfo, return_value_policy<reference_existing_object>(),
-           args("self"),
+      .def("spectrumInfo", &ExperimentInfo::spectrumInfo, return_internal_reference<>(), args("self"),
            "Return a const reference to the :class:`~mantid.api.SpectrumInfo` "
            "object.")
-      .def("componentInfo", &ExperimentInfo::componentInfo, return_value_policy<reference_existing_object>(),
-           args("self"),
+      .def("componentInfo", &ExperimentInfo::componentInfo, return_internal_reference<>(), args("self"),
            "Return a const reference to the "
            ":class:`~mantid.geometry.ComponentInfo` "
            "object.")
-      .def("baseComponentInfo", &ExperimentInfo::baseComponentInfo, return_value_policy<reference_existing_object>(),
-           args("self"),
+      .def("baseComponentInfo", &ExperimentInfo::baseComponentInfo, return_internal_reference<>(), args("self"),
            "Return a const reference to a :class:`~mantid.geometry.ComponentInfo` "
            "describing the base instrument: the geometry as loaded from the instrument "
            "definition, before any moves, rotations or other parameters were applied.")
