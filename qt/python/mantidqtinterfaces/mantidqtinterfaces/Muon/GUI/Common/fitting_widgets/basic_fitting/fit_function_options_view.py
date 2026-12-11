@@ -160,7 +160,7 @@ class FitFunctionOptionsView(ui_form, base_widget):
             self.fit_status_success_failure.setStyleSheet("color: green")
         elif fit_status is None:
             self.fit_status_success_failure.setText("No Fit")
-            self.fit_status_success_failure.setStyleSheet("color: black")
+            self.fit_status_success_failure.setStyleSheet("")
         else:
             self.fit_status_success_failure.setText(f"Failure: {fit_status}")
             self.fit_status_success_failure.setStyleSheet("color: red")
@@ -169,7 +169,7 @@ class FitFunctionOptionsView(ui_form, base_widget):
     def clear_fit_status(self) -> None:
         """Clears the fit status and chi squared label."""
         self.fit_status_success_failure.setText("No Fit")
-        self.fit_status_success_failure.setStyleSheet("color: black")
+        self.fit_status_success_failure.setStyleSheet("")
         self.fit_status_chi_squared.setText("Chi squared: 0.0")
 
     def set_datasets_in_function_browser(self, dataset_names: list) -> None:

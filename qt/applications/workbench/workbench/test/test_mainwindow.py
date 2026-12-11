@@ -22,7 +22,7 @@ import matplotlib
 from mantidqt.utils.qt.testing import start_qapplication
 from mantid.api import FrameworkManager
 from qtpy.QtCore import QByteArray, QPoint, QSize
-from qtpy.QtWidgets import QMessageBox, QAction, QMenu
+from qtpy.QtWidgets import QApplication, QMessageBox, QAction, QMenu
 from workbench.config import CONF
 from workbench.utils.recentlyclosedscriptsmenu import RecentlyClosedScriptsMenu
 from io import StringIO
@@ -259,6 +259,63 @@ class MainWindowTest(unittest.TestCase):
         menu_items_ordered = [action.text() for action in self.main_window.view_menu_layouts.actions()]
 
         self.assertEqual(["BetterLayout", "MyFavouriteLayout", "", "Settings"], menu_items_ordered)
+
+    @patch("workbench.app.mainwindow.apply_color_scheme")
+    @patch("workbench.app.mainwindow.saved_color_scheme", return_value="Light")
+    def test_update_color_scheme_does_nothing_if_the_scheme_is_unchanged(self, _, mock_apply_color_scheme):
+        self.main_window.color_scheme = "Light"
+
+        self.main_window.update_color_scheme()
+
+        mock_apply_color_scheme.assert_not_called()
+
+    @patch("workbench.plotting.config.update_rcparams_for_color_scheme")
+    @patch("workbench.app.mainwindow.is_dark_mode", side_effect=[True, True])
+    @patch("workbench.app.mainwindow.apply_color_scheme")
+    @patch("workbench.app.mainwindow.saved_color_scheme", return_value="Dark")
+    def test_update_color_scheme_keeps_plot_colours_if_still_dark(self, _, mock_apply_color_scheme, __, mock_update_rcparams):
+        self.main_window.color_scheme = "System"
+
+        self.main_window.update_color_scheme()
+
+        mock_apply_color_scheme.assert_called_once_with(QApplication.instance(), "Dark")
+        mock_update_rcparams.assert_not_called()
+        self.assertEqual("Dark", self.main_window.color_scheme)
+
+    @patch("workbench.plotting.config.is_dark_mode")
+    @patch("workbench.app.mainwindow.is_dark_mode")
+    @patch("workbench.app.mainwindow.apply_color_scheme")
+    @patch("workbench.app.mainwindow.saved_color_scheme")
+    def test_update_color_scheme_switches_plot_colours(self, mock_saved_color_scheme, _, mock_is_dark_mode, mock_plot_is_dark_mode):
+        from workbench.plotting.config import DARK_RCPARAMS
+
+        original_rcparams = matplotlib.rcParams.copy()
+        try:
+            for scheme, dark in (("Dark", True), ("Light", False)):
+                mock_saved_color_scheme.return_value = scheme
+                mock_is_dark_mode.side_effect = [not dark, dark]
+                mock_plot_is_dark_mode.return_value = dark
+
+                self.main_window.update_color_scheme()
+
+                expected = DARK_RCPARAMS["axes.facecolor"] if dark else matplotlib.rcParamsOrig["axes.facecolor"]
+                self.assertEqual(expected, matplotlib.rcParams["axes.facecolor"])
+        finally:
+            matplotlib.rcParams.update(original_rcparams)
+
+    def test_config_updated_updates_color_scheme_before_editor(self):
+        parent = Mock()
+        self.main_window.update_color_scheme = parent.update_color_scheme
+        self.main_window.editor = parent.editor
+        self.main_window.project = Mock()
+        self.main_window.algorithm_selector = Mock()
+        self.main_window.workspacewidget = Mock()
+        self.main_window.populate_interfaces_menu = Mock()
+        self.main_window.populate_layout_menu = Mock()
+
+        self.main_window.config_updated()
+
+        self.assertEqual([call.update_color_scheme(), call.editor.load_settings_from_config(CONF)], parent.mock_calls)
 
     def test_main_window_does_not_close_when_project_is_saving(self):
         mock_event = Mock()

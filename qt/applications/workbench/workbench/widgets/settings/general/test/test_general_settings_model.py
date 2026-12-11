@@ -254,6 +254,11 @@ class GeneralSettingsModelTest(BaseSettingsModelTest):
             call(GeneralUserConfigProperties.PROMPT_SAVE_ON_CLOSE.value, type=bool),
         )
 
+    @patch("workbench.widgets.settings.general.general_settings_model.saved_color_scheme", return_value="Dark")
+    def test_get_color_scheme(self, saved_color_scheme_mock: MagicMock):
+        self.assertEqual("Dark", self.model.get_color_scheme())
+        saved_color_scheme_mock.assert_called_once()
+
     @patch(GET_SAVED_VALUE_PATCH_PATH)
     def test_get_use_notifications(self, get_saved_value_mock: MagicMock):
         self._assert_getter_with_different_values(
@@ -359,6 +364,12 @@ class GeneralSettingsModelTest(BaseSettingsModelTest):
             self.model.set_prompt_update_on_startup,
             [False, True],
             GeneralProperties.PROMPT_UPDATE_ON_STARTUP.value,
+        )
+
+    @patch(ADD_CHANGE_PATCH_PATH)
+    def test_set_color_scheme(self, add_change_mock: MagicMock):
+        self._assert_setter_with_different_values(
+            add_change_mock, self.model.set_color_scheme, ["Dark", "System"], GeneralProperties.COLOR_SCHEME.value
         )
 
     @patch(ADD_CHANGE_PATCH_PATH)

@@ -27,9 +27,8 @@ Editor Themes
 
 .. image:: ../images/Workbench/Editor/EditorDarkTheme.png
 
-The script window supports a dark theme in addition to the default theme. To enable the dark theme, go to :ref:`settings<WorkbenchSettings>` and check the
-"Apply dark theme" option under the Editor group in the General settings tab. Click Apply and close the settings window.
-Click the **+** button to open a new tab (or use the :code:`Ctrl+N` keyboard shortcut). A new tab will open with the dark theme applied.
+The script window supports a dark theme in addition to the default theme. It uses the same light or dark theme as the rest of Workbench,
+which you can choose with the Theme option in the General tab of the :ref:`settings<WorkbenchSettings>`.
 
 Editor Options
 --------------

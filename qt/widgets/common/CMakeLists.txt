@@ -747,6 +747,7 @@ set(QT${MANTID_QT_VERSION}_TEST_FILES
     test/WorkspaceUtilsTest.h
     test/Python/SipTest.h
     test/Batch/BuildSubtreeItemsTest.h
+    test/Batch/CellDelegateTest.h
     test/Batch/ExtractSubtreesTest.h
     test/Batch/FindSubtreeRootsTest.h
     test/Batch/QtAdaptedModelTest.h

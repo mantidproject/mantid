@@ -59,7 +59,7 @@ class BrowseFileWidgetView(QtWidgets.QWidget):
         self.file_path_edit.setToolTip("")
         self.file_path_edit.setObjectName("filePathEdit")
 
-        self.setStyleSheet("QLineEdit {background: #d7d6d5}")
+        self.setStyleSheet("QLineEdit {background: palette(window)}")
 
         self.horizontal_layout = QtWidgets.QHBoxLayout()
         self.horizontal_layout.setObjectName("horizontalLayout")
