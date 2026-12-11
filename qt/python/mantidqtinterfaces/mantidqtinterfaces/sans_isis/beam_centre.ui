@@ -192,16 +192,6 @@
               </property>
              </widget>
             </item>
-            <item>
-             <widget class="QCheckBox" name="COM_check_box">
-              <property name="toolTip">
-               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Option which controls whether the initial position is taken as the current centre position or determined from a centre of mass analysis of the scatter workspace.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-              </property>
-              <property name="text">
-               <string>Initial COM</string>
-              </property>
-             </widget>
-            </item>
            </layout>
           </widget>
          </item>
@@ -324,7 +314,6 @@
   <tabstop>max_iterations_line_edit</tabstop>
   <tabstop>tolerance_line_edit</tabstop>
   <tabstop>verbose_check_box</tabstop>
-  <tabstop>COM_check_box</tabstop>
   <tabstop>left_right_check_box</tabstop>
   <tabstop>up_down_check_box</tabstop>
   <tabstop>run_button</tabstop>
