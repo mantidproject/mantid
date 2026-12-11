@@ -7,9 +7,9 @@
 #pragma once
 
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include <cxxtest/TestSuite.h>
 
@@ -29,7 +29,7 @@ public:
   }
 
   void testNameParentConstructor() {
-    Component parent("Parent");
+    LegacyComponent parent("Parent");
     Detector det("det1", 0, &parent);
 
     ParameterMap_sptr pmap(new ParameterMap());

@@ -23,14 +23,14 @@ using Kernel::V3D;
 
 /** Empty constructor
  */
-CompAssembly::CompAssembly() : Component(), m_children(), m_cachedBoundingBox(nullptr) {}
+CompAssembly::CompAssembly() : LegacyComponent(), m_children(), m_cachedBoundingBox(nullptr) {}
 
 /** Constructor for a parametrized CompAssembly
  * @param base: the base (un-parametrized) IComponent
  * @param map: pointer to the ParameterMap
  * */
 CompAssembly::CompAssembly(const IComponent *base, const ParameterMap *map)
-    : Component(base, map), m_children(), m_cachedBoundingBox(nullptr) {}
+    : LegacyComponent(base, map), m_children(), m_cachedBoundingBox(nullptr) {}
 
 /** Valued constructor
  *  @param n :: name of the assembly
@@ -42,7 +42,7 @@ CompAssembly::CompAssembly(const IComponent *base, const ParameterMap *map)
  *  this is registered as a children of reference.
  */
 CompAssembly::CompAssembly(const std::string &n, IComponent *reference)
-    : Component(n, reference), m_children(), m_cachedBoundingBox(nullptr) {
+    : LegacyComponent(n, reference), m_children(), m_cachedBoundingBox(nullptr) {
   if (reference) {
     auto *test = dynamic_cast<ICompAssembly *>(reference);
     if (test) {
@@ -55,7 +55,7 @@ CompAssembly::CompAssembly(const std::string &n, IComponent *reference)
  *  @param assem :: assembly to copy
  */
 CompAssembly::CompAssembly(const CompAssembly &assem)
-    : ICompAssembly(assem), Component(assem), m_children(), m_cachedBoundingBox(nullptr) {
+    : ICompAssembly(assem), LegacyComponent(assem), m_children(), m_cachedBoundingBox(nullptr) {
   *this = assem;
 }
 

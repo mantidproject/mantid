@@ -7,8 +7,8 @@
 #pragma once
 
 #include "MantidGeometry/IDetector.h"
-#include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/Detector.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include <cmath>
 #include <cxxtest/TestSuite.h>
 
@@ -32,7 +32,7 @@ public:
   }
 
   void testNameParentConstructor() {
-    Component parent("Parent");
+    LegacyComponent parent("Parent");
     Detector det("det1", 0, &parent);
     TS_ASSERT_EQUALS(det.getName(), "det1");
     TS_ASSERT(det.getParent());

@@ -74,7 +74,7 @@ size_t componentObjectSize(const IComponent *comp) {
   else if (dynamic_cast<const CompAssembly *>(comp))
     result = sizeof(CompAssembly);
   else
-    result = sizeof(Component);
+    result = sizeof(LegacyComponent);
   return result;
 }
 
@@ -202,7 +202,7 @@ void addTreeChildren(ICompAssembly &parent, ComponentInfo const &componentInfo, 
       case Beamline::ComponentType::Generic:
         // Only a component made without a shape holds noShape()
         if (shapes[child] == ComponentInfo::noShape()) {
-          component = new Component(name);
+          component = new LegacyComponent(name);
         } else {
           component = new ObjComponent(name, shapes[child]);
         }
@@ -285,7 +285,7 @@ Instrument::Instrument(const Instrument &instr)
     }
     // Now check whether the current component is the source or sample.
     // As the majority of components will be detectors, we will rarely get to here
-    if (const auto *obj = dynamic_cast<const Component *>(it->get())) {
+    if (const auto *obj = dynamic_cast<const LegacyComponent *>(it->get())) {
       const std::string objName = obj->getName();
       // This relies on the source and sample having a unique name. I think the way our instrument definition files work
       // ensures this is the case.
@@ -560,8 +560,8 @@ IComponent_const_sptr Instrument::getSource() const {
       return IComponent_const_sptr(new ObjComponent(sourceCache, m_map));
     else if (dynamic_cast<const CompAssembly *>(sourceCache))
       return IComponent_const_sptr(new CompAssembly(sourceCache, m_map));
-    else if (dynamic_cast<const Component *>(sourceCache))
-      return IComponent_const_sptr(new Component(sourceCache, m_map));
+    else if (dynamic_cast<const LegacyComponent *>(sourceCache))
+      return IComponent_const_sptr(new LegacyComponent(sourceCache, m_map));
     else {
       g_log.error("In Instrument::getSource(). Source is not a recognised "
                   "component type.");
@@ -586,8 +586,8 @@ IComponent_const_sptr Instrument::getSample() const {
       return IComponent_const_sptr(new ObjComponent(sampleCache, m_map));
     else if (dynamic_cast<const CompAssembly *>(sampleCache))
       return IComponent_const_sptr(new CompAssembly(sampleCache, m_map));
-    else if (dynamic_cast<const Component *>(sampleCache))
-      return IComponent_const_sptr(new Component(sampleCache, m_map));
+    else if (dynamic_cast<const LegacyComponent *>(sampleCache))
+      return IComponent_const_sptr(new LegacyComponent(sampleCache, m_map));
     else {
       g_log.error("In Instrument::getSamplePos(). SamplePos is not a "
                   "recognised component type.");
@@ -1752,7 +1752,7 @@ std::unique_ptr<Instrument> Instrument::treeFromBeamline(ComponentInfo const &co
                                   " is not where the beamline puts it");
     }
     components[index] = component;
-    if (auto const *const comp = dynamic_cast<Component const *>(component)) {
+    if (auto const *const comp = dynamic_cast<LegacyComponent const *>(component)) {
       comp->m_index = index;
     }
     if (componentInfo.isDetector(index)) {

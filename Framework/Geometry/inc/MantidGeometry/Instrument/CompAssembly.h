@@ -7,7 +7,7 @@
 #pragma once
 #include "MantidGeometry/DllConfig.h"
 #include "MantidGeometry/ICompAssembly.h"
-#include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include <string>
 #include <vector>
 
@@ -28,7 +28,7 @@ namespace Geometry {
     in a hierarchical structure in the form of a tree.
     CompAssembly inherits from component.
 */
-class MANTID_GEOMETRY_DLL CompAssembly : public ICompAssembly, public Component {
+class MANTID_GEOMETRY_DLL CompAssembly : public ICompAssembly, public LegacyComponent {
 protected:
   using comp_it = std::vector<IComponent *>::iterator;             ///< Iterator type
   using const_comp_it = std::vector<IComponent *>::const_iterator; ///< Const iterator type

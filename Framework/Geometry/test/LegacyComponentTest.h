@@ -22,16 +22,16 @@ using namespace Mantid::Geometry;
 using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
-class ComponentTest : public CxxTest::TestSuite {
+class LegacyComponentTest : public CxxTest::TestSuite {
 public:
   void test_getParameterType_of_an_unparametrized_component_is_empty() {
-    Component component("unparametrized");
+    LegacyComponent component("unparametrized");
     TS_ASSERT_EQUALS(component.getParameterType("anything"), "");
     TS_ASSERT_EQUALS(component.getParameterType("anything", false), "");
   }
 
   void testEmptyConstructor() {
-    Component q;
+    LegacyComponent q;
     TS_ASSERT_EQUALS(q.getName(), "");
     TS_ASSERT(!q.getParent());
     TS_ASSERT_EQUALS(q.getRelativePos(), V3D(0, 0, 0));
@@ -41,7 +41,7 @@ public:
   }
 
   void testNameValueConstructor() {
-    Component q("Name");
+    LegacyComponent q("Name");
     TS_ASSERT_EQUALS(q.getName(), "Name");
     TS_ASSERT(!q.getParent());
     TS_ASSERT_EQUALS(q.getPos(), V3D(0, 0, 0));
@@ -51,9 +51,9 @@ public:
   }
 
   void testNameParentValueConstructor() {
-    Component parent("Parent");
+    LegacyComponent parent("Parent");
     // name and parent
-    Component q("Child", &parent);
+    LegacyComponent q("Child", &parent);
     TS_ASSERT_EQUALS(q.getName(), "Child");
     // check the parent
     TS_ASSERT(q.getParent());
@@ -66,9 +66,9 @@ public:
   }
 
   void testNameLocationParentValueConstructor() {
-    Component parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
     // name and parent
-    Component q("Child", V3D(5, 6, 7), &parent);
+    LegacyComponent q("Child", V3D(5, 6, 7), &parent);
     TS_ASSERT_EQUALS(q.getName(), "Child");
     // check the parent
     TS_ASSERT(q.getParent());
@@ -80,9 +80,9 @@ public:
   }
 
   void testNameLocationOrientationParentValueConstructor() {
-    Component parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
     // name and parent
-    Component q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
+    LegacyComponent q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
     TS_ASSERT_EQUALS(q.getName(), "Child");
     // check the parent
     TS_ASSERT(q.getParent());
@@ -94,10 +94,10 @@ public:
   }
 
   void testCopyConstructor() {
-    Component parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
     // name and parent
-    Component q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
-    Component copy = q;
+    LegacyComponent q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
+    LegacyComponent copy = q;
     TS_ASSERT_EQUALS(q.getName(), copy.getName());
     TS_ASSERT_EQUALS(q.getParent()->getName(), copy.getParent()->getName());
     TS_ASSERT_EQUALS(q.getRelativePos(), copy.getRelativePos());
@@ -106,9 +106,9 @@ public:
   }
 
   void testCloneConstructor() {
-    Component parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
     // name and parent
-    Component q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
+    LegacyComponent q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
     IComponent *copy = q.clone();
     TS_ASSERT_EQUALS(q.getName(), copy->getName());
     TS_ASSERT_EQUALS(q.getParent()->getName(), copy->getParent()->getName());
@@ -119,9 +119,9 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
 
-    Component q("Child", V3D(5, 6, 7), &parent);
+    LegacyComponent q("Child", V3D(5, 6, 7), &parent);
 
     TS_ASSERT(q.getParent());
     TS_ASSERT_EQUALS(q.getParent()->getName(), parent.getName());
@@ -130,9 +130,9 @@ public:
   }
 
   void test_isParentNamed() {
-    Component grandParent("GrandParent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1), &grandParent);
-    Component q("Child", V3D(5, 6, 7), &parent);
+    LegacyComponent grandParent("GrandParent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1), &grandParent);
+    LegacyComponent q("Child", V3D(5, 6, 7), &parent);
 
     TS_ASSERT(q.isParentNamed("Parent"));
     TS_ASSERT(q.isParentNamed("GrandParent"));
@@ -143,8 +143,8 @@ public:
   }
 
   void testGetAncestors() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
-    Component q("Child", V3D(5, 6, 7), &parent);
+    LegacyComponent parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    LegacyComponent q("Child", V3D(5, 6, 7), &parent);
 
     std::vector<std::shared_ptr<const IComponent>> ancs = q.getAncestors();
     TS_ASSERT(ancs.size() == 1);
@@ -152,11 +152,11 @@ public:
   }
 
   void testGetAncestors_Parametrized() {
-    Component parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
     // name and parent
-    Component q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
+    LegacyComponent q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
     ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    LegacyComponent pq(&q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     TS_ASSERT(pq.isParametrized());
@@ -176,7 +176,7 @@ public:
     parentAssembly->setPos(V3D(1, 1, 1));
     auto &parent = *parentAssembly;
     // name and parent
-    auto *const child = new Component("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), parentAssembly);
+    auto *const child = new LegacyComponent("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), parentAssembly);
     parentAssembly->add(child);
     auto &q = *child;
 
@@ -186,7 +186,7 @@ public:
     pmap->setInstrument(instrument.get());
     auto &componentInfo = pmap->mutableComponentInfo();
     componentInfo.addString(q.index(), "ChildMessage", "Message from a child");
-    Component pq(&q, pmap.get());
+    LegacyComponent pq(&q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     TS_ASSERT(pq.isParametrized());
@@ -204,18 +204,18 @@ public:
   }
 
   void testGetFullName() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
-    Component q("Child", V3D(5, 6, 7), &parent);
+    LegacyComponent parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    LegacyComponent q("Child", V3D(5, 6, 7), &parent);
 
     TS_ASSERT_EQUALS(parent.getFullName(), "Parent");
     TS_ASSERT_EQUALS(q.getFullName(), "Parent/Child");
   }
 
   void testSetParent() {
-    Component parent("Parent", V3D(1, 1, 1));
-    Component parent2("Parent2", V3D(10, 10, 10));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent2("Parent2", V3D(10, 10, 10));
 
-    Component q("Child", V3D(5, 6, 7), Quat(1, 0, 0, 0), &parent);
+    LegacyComponent q("Child", V3D(5, 6, 7), Quat(1, 0, 0, 0), &parent);
 
     TS_ASSERT_EQUALS(q.getParent()->getName(), parent.getName());
     TS_ASSERT_EQUALS(q.getPos(), V3D(6, 7, 8));
@@ -227,7 +227,7 @@ public:
   }
 
   void testSetName() {
-    Component q("fred");
+    LegacyComponent q("fred");
     TS_ASSERT_EQUALS(q.getName(), "fred");
     q.setName("bertie");
     TS_ASSERT_EQUALS(q.getName(), "bertie");
@@ -238,7 +238,7 @@ public:
     V3D pos2(5, 6, 7);
     V3D pos3(-999999, 999999, 999999);
     V3D pos4(0.31, -0.000000000000000001, 999999999999.8);
-    Component q("testSetPos", pos1);
+    LegacyComponent q("testSetPos", pos1);
     TS_ASSERT_EQUALS(q.getPos(), pos1);
     q.setPos(pos2);
     TS_ASSERT_EQUALS(q.getPos(), pos2);
@@ -252,7 +252,7 @@ public:
     Quat rot1(1, 0, 0, 0);
     Quat rot2(-1, 0.01, -0.01, 9999);
     Quat rot3(-999999, 999999, 999999, -9999999);
-    Component q("testSetRot", V3D(1, 1, 1), rot1);
+    LegacyComponent q("testSetRot", V3D(1, 1, 1), rot1);
     TS_ASSERT_EQUALS(q.getRelativeRot(), rot1);
     q.setRot(rot2);
     TS_ASSERT_EQUALS(q.getRelativeRot(), rot2);
@@ -267,7 +267,7 @@ public:
     V3D translate2(-16, -17, -18);
     V3D pos3(-10, -10, -10);
 
-    Component q("testTranslate", pos1);
+    LegacyComponent q("testTranslate", pos1);
     TS_ASSERT_EQUALS(q.getPos(), pos1);
     q.translate(translate1);
     TS_ASSERT_EQUALS(q.getPos(), pos2);
@@ -283,8 +283,8 @@ public:
     V3D translate2(-16, -17, -18);
     V3D pos3(-10, -10, -10);
 
-    Component parent("testTranslate", parentPos);
-    Component child("testTranslate", pos1, &parent);
+    LegacyComponent parent("testTranslate", parentPos);
+    LegacyComponent child("testTranslate", pos1, &parent);
     TS_ASSERT_EQUALS(child.getPos(), pos1 + parentPos);
     TS_ASSERT_EQUALS(child.getRelativePos(), pos1);
     child.translate(translate1);
@@ -298,7 +298,7 @@ public:
   void testRotate() {
     Quat rot1(1, 1, 1, 1);
     Quat rot2(-1, 2, 1, 3);
-    Component comp("testSetRot", V3D(1, 1, 1), rot1);
+    LegacyComponent comp("testSetRot", V3D(1, 1, 1), rot1);
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1);
     comp.rotate(rot2);
     Quat rot12 = rot1 * rot2;
@@ -312,14 +312,14 @@ public:
     Quat rot1(1, 1, 1, 1);
     Quat rot2(-1, 2, 1, 3);
     Quat parentRot(90.0, V3D(0, 0, 1));
-    Component comp("testSetRot", V3D(1, 1, 1), rot1);
+    LegacyComponent comp("testSetRot", V3D(1, 1, 1), rot1);
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1);
     comp.rotate(rot2);
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1 * rot2);
     // Get the location of the component
     V3D beforeParentPos = comp.getPos();
     // assign a parent
-    Component parent("parent", V3D(0, 0, 0), parentRot);
+    LegacyComponent parent("parent", V3D(0, 0, 0), parentRot);
     comp.setParent(&parent);
     // check relative values have not moved
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1 * rot2);
@@ -335,8 +335,8 @@ public:
     // complicated!
     Quat rot1(45, V3D(1, 0, 0));
     Quat rot2(45, V3D(1, 0, 0));
-    Component parent("c1", V3D(2, 0, 0), rot1);
-    Component child("c2", V3D(1, 0, 0), rot2, &parent);
+    LegacyComponent parent("c1", V3D(2, 0, 0), rot1);
+    LegacyComponent child("c2", V3D(1, 0, 0), rot2, &parent);
     TS_ASSERT_EQUALS(child.getRotation(), Quat(90, V3D(1, 0, 0)));
     // Check we get back just the child's rotation if we set the parent's to
     // none
@@ -356,11 +356,11 @@ public:
     V3D pos3(0, 3, 4);
     V3D pos4(-10, -10, -10);
 
-    Component compOrigin("origin", origin);
-    Component comp1("comp1", pos1);
-    Component comp2("comp2", pos2);
-    Component comp3("comp3", pos3);
-    Component comp4("comp4", pos4);
+    LegacyComponent compOrigin("origin", origin);
+    LegacyComponent comp1("comp1", pos1);
+    LegacyComponent comp2("comp2", pos2);
+    LegacyComponent comp3("comp3", pos3);
+    LegacyComponent comp4("comp4", pos4);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp1), 10);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp2), 10);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp3), 5);
@@ -372,7 +372,7 @@ public:
     V3D origin(0, 0, 0);
 
     auto const instrument = std::make_shared<Instrument>("Instrument");
-    auto *const comp = new Component("origin", origin);
+    auto *const comp = new LegacyComponent("origin", origin);
     instrument->add(comp);
     ParameterMap_sptr pmap(new ParameterMap());
     pmap->setInstrument(instrument.get());
@@ -381,7 +381,7 @@ public:
     componentInfo.addString(index, "Hidden string parameter", "hidden values", nullptr, "false");
     componentInfo.addDouble(index, "Hidden double parameter", 0.0, nullptr, "false");
 
-    Component const parametrized(comp, pmap.get());
+    LegacyComponent const parametrized(comp, pmap.get());
     auto const names = parametrized.getParameterNames(false);
     TS_ASSERT_EQUALS(names.size(), 2);
     for (auto const &name : names) {
@@ -390,7 +390,7 @@ public:
   }
 
   void testType() {
-    Component comp;
+    LegacyComponent comp;
     TS_ASSERT_EQUALS(comp.type(), "LogicalComponent");
   }
 };

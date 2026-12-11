@@ -9,8 +9,8 @@
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
-#include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/Quat.h"
@@ -42,10 +42,10 @@ public:
         m_quatName("QuatParam"), m_quatValue(2, 3, 4, 5) {}
 
   void testEmptyConstructor() {
-    Component q;
+    LegacyComponent q;
 
     ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    LegacyComponent pq(&q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.getName(), "");
     TS_ASSERT(!pq.getParent());
@@ -56,20 +56,20 @@ public:
   }
 
   void testIsParametrized() {
-    Component q;
+    LegacyComponent q;
     ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    LegacyComponent pq(&q, pmap.get());
 
     TS_ASSERT(!q.isParametrized());
     TS_ASSERT(pq.isParametrized());
   }
 
   void testNameLocationOrientationParentValueConstructor() {
-    Component parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
     // name and parent
-    Component q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
+    LegacyComponent q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
     ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    LegacyComponent pq(&q, pmap.get());
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     // check the parent
@@ -82,7 +82,7 @@ public:
   }
 
   void testGetParameterAndItsType() {
-    Component *paramComp = createSingleParameterizedComponent();
+    LegacyComponent *paramComp = createSingleParameterizedComponent();
     TS_ASSERT_EQUALS(paramComp->getStringParameter(m_strName).size(), 1);
     TS_ASSERT_EQUALS(paramComp->getStringParameter(m_strName)[0], m_strValue);
     TS_ASSERT_EQUALS(paramComp->getNumberParameter(m_dblName)[0], m_dblValue);
@@ -105,7 +105,7 @@ public:
 
   void testThatNonRecursiveGetParameterOnlySearchesCurrentComponent() {
     createParameterizedTree();
-    Component *grandchild = new Component(m_childTwoComp, m_paramMap.get());
+    LegacyComponent *grandchild = new LegacyComponent(m_childTwoComp, m_paramMap.get());
 
     TS_ASSERT_EQUALS(grandchild->getStringParameter(m_strName, false).size(), 0);
     TS_ASSERT_EQUALS(grandchild->getNumberParameter(m_dblName, false).size(), 0);
@@ -124,7 +124,7 @@ public:
   }
 
   void testThatCorrectParametersAreListed() {
-    Component *paramComp = createSingleParameterizedComponent();
+    LegacyComponent *paramComp = createSingleParameterizedComponent();
     auto paramNames = paramComp->getParameterNames();
 
     TS_ASSERT_EQUALS(paramNames.size(), 4);
@@ -135,9 +135,9 @@ public:
 
   void testThatRecursiveParameterSearchReturnsNamesOfAllParentParameters() {
     createParameterizedTree();
-    Component *parent = new Component(m_parentComp, m_paramMap.get());
-    Component *child = new Component(m_childOneComp, m_paramMap.get());
-    Component *grandchild = new Component(m_childTwoComp, m_paramMap.get());
+    LegacyComponent *parent = new LegacyComponent(m_parentComp, m_paramMap.get());
+    LegacyComponent *child = new LegacyComponent(m_childOneComp, m_paramMap.get());
+    LegacyComponent *grandchild = new LegacyComponent(m_childTwoComp, m_paramMap.get());
 
     // Parent
     auto paramNames = parent->getParameterNames();
@@ -163,12 +163,12 @@ public:
 
   void testThatNonRecursiveParameterSearchReturnsOnlyComponentParameters() {
     createParameterizedTree();
-    Component *child = new Component(m_childOneComp, m_paramMap.get());
+    LegacyComponent *child = new LegacyComponent(m_childOneComp, m_paramMap.get());
     auto paramNames = child->getParameterNames(false);
     TS_ASSERT_EQUALS(paramNames.size(), 1);
     TS_ASSERT_DIFFERS(paramNames.find(m_strName + "_child1"), paramNames.end());
 
-    Component *grandchild = new Component(m_childTwoComp, m_paramMap.get());
+    LegacyComponent *grandchild = new LegacyComponent(m_childTwoComp, m_paramMap.get());
     paramNames = grandchild->getParameterNames(false);
     TS_ASSERT_EQUALS(paramNames.size(), 1);
     TS_ASSERT_DIFFERS(paramNames.find(m_strName + "_child2"), paramNames.end());
@@ -180,8 +180,8 @@ public:
 
   void testThatParComponentHasDefinedParameter() {
     createParameterizedTree();
-    Component *child = new Component(m_childOneComp, m_paramMap.get());
-    Component *grandchild = new Component(m_childTwoComp, m_paramMap.get());
+    LegacyComponent *child = new LegacyComponent(m_childOneComp, m_paramMap.get());
+    LegacyComponent *grandchild = new LegacyComponent(m_childTwoComp, m_paramMap.get());
 
     TS_ASSERT_EQUALS(child->hasParameter(m_strName + "_child1"), true);
     TS_ASSERT_EQUALS(grandchild->hasParameter(m_strName + "_child2"), true);
@@ -203,10 +203,10 @@ private:
     TS_ASSERT_DIFFERS(paramNames.find(m_quatName), paramNames.end());
   }
 
-  Component *createSingleParameterizedComponent() {
+  LegacyComponent *createSingleParameterizedComponent() {
     createParameterizedTree();
     ParameterMap_const_sptr const_pmap = std::dynamic_pointer_cast<const ParameterMap>(m_paramMap);
-    return new Component(m_parentComp, const_pmap.get());
+    return new LegacyComponent(m_parentComp, const_pmap.get());
   }
 
   /// An instrument holding Parent -> Child1 -> Child2, with a map attached to it. The parameters are written by
@@ -217,7 +217,7 @@ private:
     parent->setPos(V3D(1, 1, 1));
     auto *const childOne = new CompAssembly("Child1", parent);
     childOne->setPos(V3D(1, 2, 3));
-    m_childTwoComp = new Component("Child2", V3D(3, 2, 1), childOne);
+    m_childTwoComp = new LegacyComponent("Child2", V3D(3, 2, 1), childOne);
     childOne->add(m_childTwoComp);
     m_parentComp = parent;
     m_childOneComp = childOne;
@@ -244,7 +244,7 @@ private:
   }
 
   std::shared_ptr<Instrument> m_instrument;
-  Component *m_parentComp, *m_childOneComp, *m_childTwoComp;
+  LegacyComponent *m_parentComp, *m_childOneComp, *m_childTwoComp;
   ParameterMap_sptr m_paramMap;
 
   const std::string m_strName;

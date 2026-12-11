@@ -63,6 +63,7 @@ set(SRC_FILES
     src/Instrument/InstrumentDefinitionParser.cpp
     src/Instrument/InstrumentMetadata.cpp
     src/Instrument/InstrumentVisitor.cpp
+    src/Instrument/LegacyComponent.cpp
     src/Instrument/ObjCompAssembly.cpp
     src/Instrument/ObjComponent.cpp
     src/Instrument/ParComponentFactory.cpp
@@ -217,6 +218,7 @@ set(INC_FILES
     inc/MantidGeometry/Instrument/InstrumentDefinitionParser.h
     inc/MantidGeometry/Instrument/InstrumentMetadata.h
     inc/MantidGeometry/Instrument/InstrumentVisitor.h
+    inc/MantidGeometry/Instrument/LegacyComponent.h
     inc/MantidGeometry/Instrument/ObjCompAssembly.h
     inc/MantidGeometry/Instrument/ObjComponent.h
     inc/MantidGeometry/Instrument/ParComponentFactory.h
@@ -317,8 +319,6 @@ set(TEST_FILES
     ComponentInfoBankHelpersTest.h
     ComponentInfoIteratorTest.h
     ComponentInfoTest.h
-    ComponentParserTest.h
-    ComponentTest.h
     CompositeBraggScattererTest.h
     CompositeImplicitFunctionTest.h
     ConeTest.h
@@ -354,6 +354,7 @@ set(TEST_FILES
     InstrumentTest.h
     InstrumentVisitorTest.h
     IsotropicAtomBraggScattererTest.h
+    LegacyComponentTest.h
     LineIntersectVisitTest.h
     LineTest.h
     MDBoxImplicitFunctionTest.h
