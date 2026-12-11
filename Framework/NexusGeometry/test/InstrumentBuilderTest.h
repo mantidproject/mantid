@@ -14,9 +14,9 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/CSGObject.h"
+#include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidNexusGeometry/InstrumentBuilder.h"
 #include "MantidNexusGeometry/TubeBuilder.h"
 
@@ -41,10 +41,9 @@ public:
     TS_ASSERT_THROWS_NOTHING(builder.addComponent(this->cTestName, this->testPos1));
     builder.addSample("sample", {0, 0, 0});
     builder.addSource("source", {-10, 0, 0});
-    auto iVisitor = Geometry::InstrumentVisitor(builder.createInstrument());
-    iVisitor.walkInstrument();
-    auto iCompInfo = iVisitor.componentInfo();
-    TS_ASSERT_EQUALS(iCompInfo->position(0), this->testPos1);
+    auto const instrument = builder.createInstrument();
+    auto const [iCompInfo, iDetInfo] = instrument->makeBaseBeamline();
+    TS_ASSERT_EQUALS(iCompInfo->position(0), Kernel::toV3D(this->testPos1));
   }
 
   void testAddDetector_and_testSortDetectors() {
@@ -53,24 +52,22 @@ public:
     builder.addSource("source", {-10, 0, 0});
     builder.addDetectorToInstrument(this->dTestName, 1, this->testPos2, this->shape);
     builder.addDetectorToInstrument(this->dTestName, 2, this->testPos1, this->shape);
-    auto iVisitor = Geometry::InstrumentVisitor(builder.createInstrument());
-    iVisitor.walkInstrument();
-    auto iDetInfo = iVisitor.detectorInfo();
-    TS_ASSERT_EQUALS(iDetInfo->position(0), this->testPos2);
-    TS_ASSERT_EQUALS(iDetInfo->position(1), this->testPos1);
+    auto const instrument = builder.createInstrument();
+    auto const [iCompInfo, iDetInfo] = instrument->makeBaseBeamline();
+    TS_ASSERT_EQUALS(iDetInfo->position(0), Kernel::toV3D(this->testPos2));
+    TS_ASSERT_EQUALS(iDetInfo->position(1), Kernel::toV3D(this->testPos1));
   }
 
   void testAddSample_and_testAddSource() {
     InstrumentBuilder builder(this->iTestName);
     TS_ASSERT_THROWS_NOTHING(builder.addSample(this->sampleName, this->testPos1));
     TS_ASSERT_THROWS_NOTHING(builder.addSource(this->sourceName, this->testPos2));
-    auto iVisitor = Geometry::InstrumentVisitor(builder.createInstrument());
-    iVisitor.walkInstrument();
-    auto iCompInfo = iVisitor.componentInfo();
+    auto const instrument = builder.createInstrument();
+    auto const [iCompInfo, iDetInfo] = instrument->makeBaseBeamline();
     TS_ASSERT(iCompInfo->hasSample());
-    TS_ASSERT(iCompInfo->samplePosition() == this->testPos1);
+    TS_ASSERT(iCompInfo->samplePosition() == Kernel::toV3D(this->testPos1));
     TS_ASSERT(iCompInfo->hasSource());
-    TS_ASSERT(iCompInfo->sourcePosition() == this->testPos2);
+    TS_ASSERT(iCompInfo->sourcePosition() == Kernel::toV3D(this->testPos2));
   }
 
   void test_banks_tubes_and_monitors() {
@@ -102,15 +99,14 @@ public:
     for (auto const &name : {"testInstrument", "bank", "bank_tube_0", "bank_tube_0_1", "monitor", "source"}) {
       TS_ASSERT_EQUALS(componentInfo->name(instrument->getComponentByName(name)->index()), name);
     }
-    Geometry::InstrumentVisitor visitor(instrument);
-    visitor.walkInstrument();
-    auto const [walked, walkedDetectors] = visitor.makeWrappers();
-    TS_ASSERT(!walked->hasSameBase(*componentInfo));
-    TS_ASSERT_EQUALS(walked->size(), componentInfo->size());
-    for (size_t i = 0; i < walked->size(); ++i) {
-      TS_ASSERT_EQUALS(walked->name(i), componentInfo->name(i));
-      TS_ASSERT_EQUALS(walked->position(i), componentInfo->position(i));
-      TS_ASSERT_EQUALS(walked->rotation(i), componentInfo->rotation(i));
+    // Every view of the tree reads its base beamline
+    for (size_t i = 0; i < componentInfo->size(); ++i) {
+      auto const component = instrument->getComponentByName(componentInfo->name(i));
+      TS_ASSERT(component);
+      if (component && component->index() == i) {
+        TS_ASSERT_EQUALS(component->getPos(), componentInfo->position(i));
+        TS_ASSERT_EQUALS(component->getRotation(), componentInfo->rotation(i));
+      }
     }
   }
 

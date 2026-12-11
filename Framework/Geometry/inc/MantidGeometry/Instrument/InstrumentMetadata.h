@@ -8,8 +8,10 @@
 
 #include "MantidGeometry/DllConfig.h"
 #include "MantidTypes/Core/DateAndTime.h"
+#include <map>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace Mantid {
 namespace Geometry {
@@ -47,6 +49,8 @@ public:
   /// INDIRECT GEOMETRY INSTRUMENTS ONLY : the DetectorInfo of the physical instrument.
   /// Throws if there is no physical instrument.
   const DetectorInfo &physicalDetectorInfo() const;
+  /// Units in which logfile parameters are given, by quantity, e.g. "angle" -> "radian"
+  const std::map<std::string, std::string> &logfileUnits() const { return m_logfileUnits; }
 
   void setFileName(const std::string &filename);
   void setXmlText(const std::string &xmlText);
@@ -57,6 +61,7 @@ public:
   /// INDIRECT GEOMETRY INSTRUMENTS ONLY : the physical instrument, distinct from the neutronic one
   void setPhysicalInstrument(std::shared_ptr<const ComponentInfo> componentInfo,
                              std::shared_ptr<const DetectorInfo> detectorInfo);
+  void setLogfileUnits(std::map<std::string, std::string> units) { m_logfileUnits = std::move(units); }
 
 private:
   Types::Core::DateAndTime m_validFromDate;
@@ -68,6 +73,7 @@ private:
   // The ComponentInfo is cross-linked to the DetectorInfo, so the two are always held together
   std::shared_ptr<const ComponentInfo> m_physicalComponentInfo;
   std::shared_ptr<const DetectorInfo> m_physicalDetectorInfo;
+  std::map<std::string, std::string> m_logfileUnits;
 };
 
 } // namespace Geometry

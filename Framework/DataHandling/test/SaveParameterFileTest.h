@@ -80,17 +80,13 @@ public:
   }
 
   void setParam(const std::string &cName, const std::string &pName, const std::string &value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    paramMap.addString(comp->getComponentID(), pName, value);
+    auto &componentInfo = m_ws->mutableComponentInfo();
+    componentInfo.addString(componentInfo.indexOfAny(cName), pName, value);
   }
 
   void setParam(const std::string &cName, const std::string &pName, double value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    paramMap.addDouble(comp->getComponentID(), pName, value);
+    auto &componentInfo = m_ws->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.indexOfAny(cName), pName, value);
   }
 
   void setParamByDetID(int id, const std::string &pName, double value) {
