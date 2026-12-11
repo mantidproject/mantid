@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - .github/actions/setup-pixi/
-      - .github/workflows/delete-old-nightlies.yml
+      - .github/workflows/delete-old-pkg.yml
       - .pixi-version
   schedule:
     - cron: '0 2 * * *'
@@ -76,8 +76,6 @@ jobs:
           sparse-checkout: |
             .github/actions/setup-pixi/
             .pixi-version
-            pixi.lock
-            pixi.toml
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup-pixi
       - uses: neutrons/gh-actions/pkg-remove@46e28a74c8872901c571e0493d26871afe2662fb # v2
@@ -112,8 +110,6 @@ jobs:
           sparse-checkout: |
             .github/actions/setup-pixi/
             .pixi-version
-            pixi.lock
-            pixi.toml
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup-pixi
       - uses: neutrons/gh-actions/pkg-remove@46e28a74c8872901c571e0493d26871afe2662fb # v2

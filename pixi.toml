@@ -1,22 +1,13 @@
 [workspace]
 name = "mantid"
 authors = ["Pete Peterson <petersonpf@ornl.gov>"]
-channels = [
-  "conda-forge",
-  "neutrons",
-  "mantid",
-  "https://prefix.dev/skill-forge",
-]
+channels = ["conda-forge", "neutrons", "mantid"]
 platforms = ["linux-64", "win-64", { subdir = "osx-arm64", macos = "14.0" }]
 
 [environments]
 rattler-builder = { features = [
   "jq",
   "rattler-builder",
-], no-default-feature = true }
-delete-old-packages = { features = [
-  "delete-old-packages",
-  "jq",
 ], no-default-feature = true }
 devsite = { features = ["devsite"], no-default-feature = true }
 publish-gh = { features = ["publish-gh"], no-default-feature = true }
@@ -42,9 +33,6 @@ jq = ">=1.8.1,<2"
 
 [feature.jq.target.win-64.dependencies]
 m2w64-jq = ">=1.6,<2"
-
-[feature.delete-old-packages.target.linux-64.dependencies]
-curl = "*"
 
 [feature.devsite.target.linux-64.dependencies]
 sphinx = "*"
@@ -142,7 +130,6 @@ graphviz = ">=2.47.0"
 mantid-sphinx-theme = ">=0.1.0,<1"
 myst-parser = ">=5.0.0,<6"
 sphinx = ">=9.0,<10"
-agent-skill-rattler-build = ">=0.0.2,<0.0.3"
 wcwidth = "<0.9"
 pyright = ">=1.1.407,<2"
 
@@ -152,7 +139,6 @@ xorg-libxcomposite = ">=0.4.5"
 xorg-libxcursor = ">=1.2.0"
 xorg-libxdamage = ">=1.1.5"
 xorg-libxi = ">=1.7.10"
-xorg-libxscrnsaver = ">=1.2.3"
 xorg-libxtst = ">=1.2.3"
 gcovr = ">=4.2"
 lz4 = ">=4.4.5,<5"
