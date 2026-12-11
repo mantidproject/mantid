@@ -51,12 +51,6 @@ hdf5: # this is to move to libcurl>=8.4
 graphviz:
   - '>=2.47.0'
 
-gmock:
-  - '==1.17.0'
-
-gtest:
-  - '==1.17.0'
-
 jsoncpp:
   - '>=1.9.8'
 
@@ -104,6 +98,9 @@ poco:
 
 psutil:
   - '>=5.8.0'
+
+pycifrw:
+  - '>=4.4.6,<6'
 
 pydantic:
   - '>=2.11.4,<3'
