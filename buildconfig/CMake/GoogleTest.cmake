@@ -12,7 +12,12 @@ set(gtest_force_shared_crt
     CACHE BOOL "" FORCE
 )
 
-find_package(GTest CONFIG REQUIRED)
+# GTest is only needed to build the C++ unit tests, which are excluded from the default target. Package builds do not
+# build them, so they can configure without it.
+find_package(GTest CONFIG)
+if(NOT GTest_FOUND)
+  message(STATUS "Could NOT find GTest - C++ unit tests cannot be built")
+endif()
 
 mark_as_advanced(
   BUILD_GMOCK
