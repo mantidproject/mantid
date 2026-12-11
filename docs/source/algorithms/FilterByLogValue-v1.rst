@@ -48,7 +48,10 @@ entry immediately before and the entry immediately after each interval. A
 log whose values are all equal is reduced to its first value, except
 ``proton_charge``, and a log with a single value is not changed. Logs that
 are not time series are not changed, except for ``duration``, which is set
-to the duration of the time ROI.
+to the duration of the time ROI, and the integrated proton charge
+``gd_prtn_chrg``, which is recalculated from the ``proton_charge`` entries
+inside the time ROI. If the log ``gd_prtn_chrg_unfiltered`` exists, it is
+set to 0.
 
 .. warning::
 
