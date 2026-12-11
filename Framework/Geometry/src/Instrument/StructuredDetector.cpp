@@ -6,8 +6,8 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/StructuredDetector.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/Detector.h"
+#include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -16,6 +16,7 @@
 #include "MantidKernel/Material.h"
 #include "MantidKernel/Matrix.h"
 #include <algorithm>
+#include <array>
 #include <boost/regex.hpp>
 #include <memory>
 #include <ostream>
@@ -25,32 +26,23 @@ namespace Mantid::Geometry {
 
 using Kernel::V3D;
 
-/** Empty constructor
- */
-StructuredDetector::StructuredDetector() : CompAssembly(), IObjComponent(nullptr), m_base(nullptr) { init(); }
+namespace {
+/// IDs are linear in x and y, so the extreme IDs are at the corners
+std::array<detid_t, 4> cornerDetectorIDs(StructuredDetector const &bank) {
+  auto const x = bank.xPixels() - 1;
+  auto const y = bank.yPixels() - 1;
+  return {bank.getDetectorIDAtXY(0, 0), bank.getDetectorIDAtXY(x, 0), bank.getDetectorIDAtXY(0, y),
+          bank.getDetectorIDAtXY(x, y)};
+}
+} // namespace
 
-/** Valued constructor
- *  @param name :: name of the assembly
- *  @param reference :: the parent Component
- *
- * 	If the reference is an object of class Component,
- *  normal parenting apply. If the reference object is
- *  an assembly itself, then in addition to parenting
- *  this is registered as a children of reference.
- */
-StructuredDetector::StructuredDetector(const std::string &name, IComponent *reference)
-    : CompAssembly(name, reference), IObjComponent(nullptr), m_base(nullptr) {
-  init();
-  this->setName(name);
+StructuredDetector::StructuredDetector(std::shared_ptr<BeamlineRef> beamline, std::size_t index)
+    : CompAssembly(std::move(beamline), index), IObjComponent(nullptr) {
+  setGeometryHandler(new GeometryHandler(this));
 }
 
-/** Constructor for a parametrized StructuredrDetector
- * @param base: the base (un-parametrized) StructuredDetector
- * @param map: pointer to the ParameterMap
- * */
-StructuredDetector::StructuredDetector(const StructuredDetector *base, const ParameterMap *map)
-    : CompAssembly(base, map), IObjComponent(nullptr), m_base(base) {
-  init();
+Beamline::StructuredGridComponent StructuredDetector::grid() const {
+  return componentInfo().structuredGridComponent(index());
 }
 
 bool StructuredDetector::compareName(const std::string &proposedMatch) {
@@ -60,24 +52,11 @@ bool StructuredDetector::compareName(const std::string &proposedMatch) {
   return boost::regex_match(proposedMatch, exp);
 }
 
-void StructuredDetector::init() {
-  m_xPixels = 0;
-  m_yPixels = 0;
-  m_minDetId = 0;
-  m_maxDetId = 0;
-  m_idStart = 0;
-  m_idFillByFirstY = false;
-  m_idStepByRow = 0;
-  m_idStep = 0;
-
-  setGeometryHandler(new GeometryHandler(this));
-}
-
 /** Clone method
  *  Make a copy of the component assembly
  *  @return new(*this)
  */
-IComponent *StructuredDetector::clone() const { return new StructuredDetector(*this); }
+IComponent *StructuredDetector::clone() const { return new StructuredDetector(beamline(), index()); }
 
 //-------------------------------------------------------------------------------------------------
 /** Return a pointer to the component in the assembly at the
@@ -113,12 +92,11 @@ std::shared_ptr<Detector> StructuredDetector::getAtXY(const size_t x, const size
  *range
  */
 detid_t StructuredDetector::getDetectorIDAtXY(const size_t x, const size_t y) const {
-  const StructuredDetector *me = m_map == nullptr ? this : this->m_base;
-
-  if (me->m_idFillByFirstY)
-    return static_cast<detid_t>(me->m_idStart + x * me->m_idStepByRow + y * me->m_idStep);
+  auto const record = grid();
+  if (record.idFillByFirstY)
+    return static_cast<detid_t>(record.idStart + x * record.idStepByRow + y * record.idStep);
   else
-    return static_cast<detid_t>(me->m_idStart + y * me->m_idStepByRow + x * me->m_idStep);
+    return static_cast<detid_t>(record.idStart + y * record.idStepByRow + x * record.idStep);
 }
 
 /** Given a detector ID, return the X,Y coords into the structured detector
@@ -127,19 +105,16 @@ detid_t StructuredDetector::getDetectorIDAtXY(const size_t x, const size_t y) co
  * @return pair of (x,y)
  */
 std::pair<size_t, size_t> StructuredDetector::getXYForDetectorID(const detid_t detectorID) const {
-  const StructuredDetector *me = this;
-  if (m_map)
-    me = this->m_base;
+  auto const record = grid();
+  int id = detectorID - record.idStart;
 
-  int id = detectorID - me->m_idStart;
-
-  if ((me->m_idStepByRow == 0) || (me->m_idStep == 0))
+  if ((record.idStepByRow == 0) || (record.idStep == 0))
     return std::pair<int, int>(-1, -1);
 
-  int row = id / me->m_idStepByRow;
-  int col = (id % me->m_idStepByRow) / me->m_idStep;
+  int row = id / record.idStepByRow;
+  int col = (id % record.idStepByRow) / record.idStep;
 
-  if (me->m_idFillByFirstY) // x is the fast-changing axis
+  if (record.idFillByFirstY) // x is the fast-changing axis
     return std::pair<int, int>(row, col);
   else
     return std::pair<int, int>(col, row);
@@ -147,287 +122,58 @@ std::pair<size_t, size_t> StructuredDetector::getXYForDetectorID(const detid_t d
 
 /// Returns the number of pixels in the X direction.
 /// @return number of X pixels
-size_t StructuredDetector::xPixels() const {
-  if (m_map)
-    return m_base->m_xPixels;
-  else
-    return this->m_xPixels;
-}
-
-/** Sets the colours for detector IDs based on color maps created by instrument
-actor
-* @param r red color channel
-* @param g green color channel
-* @param b blue color channel
-*/
-void StructuredDetector::setColors(const std::vector<int> &r, const std::vector<int> &g,
-                                   const std::vector<int> &b) const {
-  if (m_map)
-    m_base->setColors(r, g, b);
-  else {
-    this->r = r;
-    this->g = g;
-    this->b = b;
-  }
-}
+size_t StructuredDetector::xPixels() const { return static_cast<size_t>(grid().nX); }
 
 /// Returns the red color channel for detector colors
 /// @return red color channel
-std::vector<int> const &StructuredDetector::getR() const {
-  if (m_map)
-    return m_base->getR();
-  else
-    return r;
-}
 
 /// Returns the green color channel for detector colors
 /// @return green color channel
-std::vector<int> const &StructuredDetector::getG() const {
-  if (m_map)
-    return m_base->getG();
-  else
-    return g;
-}
 
 /// Returns the blue color channel for detector colors
 /// @return blue color channel
-std::vector<int> const &StructuredDetector::getB() const {
-  if (m_map)
-    return m_base->getB();
-  else
-    return b;
-}
 
 /// Returns the number of pixels in the Y direction.
 /// @return number of Y pixels
-size_t StructuredDetector::yPixels() const {
-  if (m_map)
-    return m_base->m_yPixels;
-  else
-    return this->m_yPixels;
-}
+size_t StructuredDetector::yPixels() const { return static_cast<size_t>(grid().nY); }
 
 /// Returns the idStart
-detid_t StructuredDetector::idStart() const {
-  if (m_map)
-    return m_base->m_idStart;
-  else
-    return this->m_idStart;
-}
+detid_t StructuredDetector::idStart() const { return grid().idStart; }
 
 /// Returns the idFillByFirstY
-bool StructuredDetector::idFillByFirstY() const {
-  if (m_map)
-    return m_base->m_idFillByFirstY;
-  else
-    return this->m_idFillByFirstY;
-}
+bool StructuredDetector::idFillByFirstY() const { return grid().idFillByFirstY; }
 
 /// Returns the idStepByRow
-int StructuredDetector::idStepByRow() const {
-  if (m_map)
-    return m_base->m_idStepByRow;
-  else
-    return this->m_idStepByRow;
-}
+int StructuredDetector::idStepByRow() const { return grid().idStepByRow; }
 
 /// Returns the idStep
-int StructuredDetector::idStep() const {
-  if (m_map)
-    return m_base->m_idStep;
-  else
-    return this->m_idStep;
-}
+int StructuredDetector::idStep() const { return grid().idStep; }
 
-std::vector<double> const &StructuredDetector::getXValues() const {
-  if (m_map)
-    return m_base->getXValues();
-  else
-    return this->m_xvalues;
-}
+std::vector<double> StructuredDetector::getXValues() const { return grid().xVertices; }
 
-std::vector<double> const &StructuredDetector::getYValues() const {
-  if (m_map)
-    return m_base->getYValues();
-  else
-    return this->m_yvalues;
-}
-
-/** Initialize a StructuredDetector by creating all of the pixels
- * contained within it. You should have set the name, position
- * and rotation and facing of this object BEFORE calling this.
- * NB xPixels and yPixels requires (xPixels+1)*(yPixels+1) vertices
- *
- * @param xPixels :: number of pixels in X
- * @param yPixels :: number of pixels in Y
- * @param x :: X vertices
- * @param y :: Y vertices
- * @param isZBeam :: Whether or not the alongBeam axis is z
- * @param idStart :: detector ID of the first pixel
- * @param idFillByFirstY :: set to true if ID numbers increase with Y indices
- *first. That is: (0,0)=0; (0,1)=1, (0,2)=2 and so on.
- * @param idStepByRow :: amount to increase the ID number on each row. e.g, if
- *you fill by Y first,
- *            and set  idStepByRow = 100, and have 50 Y pixels, you would get:
- *            (0,0)=0; (0,1)=1; ... (0,49)=49; (1,0)=100; (1,1)=101; etc.
- * @param idStep :: amount to increase each individual ID number with a row.
- *e.g, if you fill by Y first,
- *            and idStep=100 and idStart=1 then (0,0)=1; (0,1)=101; and so on
- *
- */
-void StructuredDetector::initialize(size_t xPixels, size_t yPixels, std::vector<double> &&x, std::vector<double> &&y,
-                                    bool isZBeam, detid_t idStart, bool idFillByFirstY, int idStepByRow, int idStep) {
-  if (m_map)
-    throw std::runtime_error("StructuredDetector::initialize() called for a "
-                             "parametrized StructuredDetector");
-
-  m_xPixels = xPixels;
-  m_yPixels = yPixels;
-
-  /// IDs start here
-  m_idStart = idStart;
-  /// IDs are filled in Y fastest
-  m_idFillByFirstY = idFillByFirstY;
-  /// Step size in ID in each row
-  m_idStepByRow = idStepByRow;
-  /// Step size in ID in each col
-  m_idStep = idStep;
-
-  // Some safety checks
-  if (m_xPixels == 0)
-    throw std::invalid_argument("StructuredDetector::initialize(): xPixels should be > 0");
-  if (m_yPixels == 0)
-    throw std::invalid_argument("StructuredDetector::initialize(): yPixels should be > 0");
-  if (x.size() != y.size())
-    throw std::invalid_argument("StructuredDetector::initialize(): x.size() should be = y.size()");
-  if (x.size() != (size_t)((m_xPixels + 1) * (m_yPixels + 1)))
-    throw std::invalid_argument("StructuredDetector::initialize(): x.size() "
-                                "should be = (xPixels+1)*(yPixels+1)");
-  if (!isZBeam) // StructuredDetector only allows z-axis aligned beams.
-    throw std::invalid_argument("Expecting reference_frame to provide z as "
-                                "beam axis. StructuredDetecor only allows "
-                                "z-axis aligned beams.");
-
-  // Store vertices
-  m_xvalues = std::move(x);
-  m_yvalues = std::move(y);
-
-  createDetectors();
-}
-
-/** Creates all detector pixels within the StructuredDetector.
- */
-void StructuredDetector::createDetectors() {
-  auto minDetId = m_idStart;
-  auto maxDetId = m_idStart;
-
-  for (size_t ix = 0; ix < m_xPixels; ix++) {
-    // Create an ICompAssembly for each x-column
-    std::ostringstream oss_col;
-
-    oss_col << this->getName() << "(x=" << ix << ")";
-    CompAssembly *xColumn = new CompAssembly(oss_col.str(), this);
-
-    for (size_t iy = 0; iy < m_yPixels; iy++) {
-      std::ostringstream oss;
-      oss << this->getName() << "(" << ix << "," << iy << ")";
-
-      // Calculate its id and set it.
-      auto id = this->getDetectorIDAtXY(ix, iy);
-
-      // Store min and max det IDs
-      // minimum structured detector id
-      if (id < minDetId) {
-        minDetId = id;
-      }
-      // maximum structured detector id
-      if (id > maxDetId) {
-        maxDetId = id;
-      }
-
-      // Create and store detector pixel
-      xColumn->add(addDetector(xColumn, oss.str(), ix, iy, id));
-    }
-  }
-
-  m_minDetId = minDetId;
-  m_maxDetId = maxDetId;
-}
-
-/** Creates new hexahedral detector pixel at row x column y using the
- *   detector vertex values.
- * @param parent :: The parent component assembly
- * @param name :: The pixel name identifier
- * @param x :: The pixel row
- * @param y :: The pixel column
- * @param id :: The pixel ID
- * @return newly created detector.
- */
-Detector *StructuredDetector::addDetector(CompAssembly *parent, const std::string &name, size_t x, size_t y,
-                                          detid_t id) {
-  auto w = m_xPixels + 1;
-
-  // Store hexahedral vertices for detector shape
-  auto xlb = m_xvalues[(y * w) + x];
-  auto xlf = m_xvalues[(y * w) + x + w];
-  auto xrf = m_xvalues[(y * w) + x + w + 1];
-  auto xrb = m_xvalues[(y * w) + x + 1];
-  auto ylb = m_yvalues[(y * w) + x];
-  auto ylf = m_yvalues[(y * w) + x + w];
-  auto yrf = m_yvalues[(y * w) + x + w + 1];
-  auto yrb = m_yvalues[(y * w) + x + 1];
-
-  // calculate midpoint of trapeziod
-  auto xpos = (xlb + xlf + xrf + xrb) / 4;
-  auto ypos = (ylb + ylf + yrf + yrb) / 4;
-
-  // Translate detector shape to origin
-  xlf -= xpos;
-  xrf -= xpos;
-  xrb -= xpos;
-  xlb -= xpos;
-  ylf -= ypos;
-  yrf -= ypos;
-  yrb -= ypos;
-  ylb -= ypos;
-
-  std::shared_ptr<Mantid::Geometry::IObject> detectorShape =
-      ShapeFactory{}.createHexahedralShape(xlb, xlf, xrf, xrb, ylb, ylf, yrf, yrb);
-
-  // Create detector
-  auto detector = new Detector(name, id, detectorShape, parent);
-
-  // Set detector position relative to parent
-  V3D pos(xpos, ypos, 0);
-
-  detector->translate(pos);
-
-  return detector;
-}
+std::vector<double> StructuredDetector::getYValues() const { return grid().yVertices; }
 
 /** Returns the minimum detector id
  * @return minimum detector id
  */
-int StructuredDetector::minDetectorID() {
-  if (m_map)
-    return m_base->m_minDetId;
-  return m_minDetId;
+detid_t StructuredDetector::minDetectorID() const {
+  auto const corners = cornerDetectorIDs(*this);
+  return *std::ranges::min_element(corners);
 }
 
 //-------------------------------------------------------------------------------------------------
 /** Returns the maximum detector id
  * @return maximum detector id
  */
-int StructuredDetector::maxDetectorID() {
-  if (m_map)
-    return m_base->m_maxDetId;
-  return m_maxDetId;
+detid_t StructuredDetector::maxDetectorID() const {
+  auto const corners = cornerDetectorIDs(*this);
+  return *std::ranges::max_element(corners);
 }
 
 std::shared_ptr<const IComponent> StructuredDetector::getComponentByName(const std::string &cname, int nlevels) const {
   // exact matches
   if (cname == this->getName())
-    return std::shared_ptr<const IComponent>(this, NoDeleting());
+    return makeComponentView(beamline(), index());
 
   // cache the detector's name as all the other names are longer
   // The extra ( is because all children of this have that as the next character
@@ -482,30 +228,7 @@ int StructuredDetector::getPointInObject(V3D & /*point*/) const {
  * @param assemblyBox :: A BoundingBox object that will be overwritten
  */
 void StructuredDetector::getBoundingBox(BoundingBox &assemblyBox) const {
-  if (m_map && hasComponentInfo()) {
-    assemblyBox = m_map->componentInfo().boundingBox(index(), &assemblyBox);
-    return;
-  }
-  if (!m_cachedBoundingBox) {
-    m_cachedBoundingBox = new BoundingBox();
-    // Get all the corners
-    BoundingBox compBox;
-
-    std::shared_ptr<Detector> det = getAtXY(0, 0);
-    det->getBoundingBox(compBox);
-    m_cachedBoundingBox->grow(compBox);
-    det = getAtXY(this->xPixels() - 1, 0);
-    det->getBoundingBox(compBox);
-    m_cachedBoundingBox->grow(compBox);
-    det = getAtXY(this->xPixels() - 1, this->yPixels() - 1);
-    det->getBoundingBox(compBox);
-    m_cachedBoundingBox->grow(compBox);
-    det = getAtXY(0, this->yPixels() - 1);
-    det->getBoundingBox(compBox);
-    m_cachedBoundingBox->grow(compBox);
-  }
-  // Use cached box
-  assemblyBox = *m_cachedBoundingBox;
+  assemblyBox = componentInfo().boundingBox(index(), &assemblyBox);
 }
 
 /**
@@ -538,15 +261,20 @@ void StructuredDetector::initDraw() const {
 /// Returns the shape of the Object
 const std::shared_ptr<const IObject> StructuredDetector::shape() const {
   // --- Create a hexahedral shape for your pixels ----
-  auto w = this->xPixels() + 1;
-  auto xlb = m_xvalues[0];
-  auto xlf = m_xvalues[w * m_yPixels];
-  auto xrf = m_xvalues[(w * m_yPixels) + m_xPixels];
-  auto xrb = m_xvalues[w];
-  auto ylb = m_yvalues[0];
-  auto ylf = m_yvalues[(w * m_yPixels)];
-  auto yrf = m_yvalues[(w * m_yPixels) + m_xPixels];
-  auto yrb = m_yvalues[w];
+  auto const record = grid();
+  auto const &xValues = record.xVertices;
+  auto const &yValues = record.yVertices;
+  auto const nX = static_cast<size_t>(record.nX);
+  auto const nY = static_cast<size_t>(record.nY);
+  auto w = nX + 1;
+  auto xlb = xValues[0];
+  auto xlf = xValues[w * nY];
+  auto xrf = xValues[(w * nY) + nX];
+  auto xrb = xValues[w];
+  auto ylb = yValues[0];
+  auto ylf = yValues[(w * nY)];
+  auto yrf = yValues[(w * nY) + nX];
+  auto yrb = yValues[w];
 
   std::ostringstream xmlShapeStream;
 
@@ -607,10 +335,6 @@ std::ostream &operator<<(std::ostream &os, const StructuredDetector &ass) {
   os << "Number of children :" << ass.nelements() << '\n';
   ass.printChildren(os);
   return os;
-}
-
-size_t StructuredDetector::registerContents(class ComponentVisitor &componentVisitor) const {
-  return componentVisitor.registerStructuredBank(*this);
 }
 
 } // namespace Mantid::Geometry

@@ -10,12 +10,12 @@
 #include "MantidBeamline/DetectorInfo.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/Parameter.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
@@ -29,7 +29,6 @@ using Mantid::Geometry::IComponent;
 using Mantid::Geometry::IComponent_sptr;
 using Mantid::Geometry::Instrument;
 using Mantid::Geometry::Instrument_sptr;
-using Mantid::Geometry::InstrumentVisitor;
 using Mantid::Geometry::Parameter_sptr;
 using Mantid::Geometry::ParameterMap;
 using Mantid::Geometry::ParameterMap_sptr;
@@ -494,7 +493,7 @@ public:
   void testClear_Keeps_Index_Domain_Shared_With_ComponentInfo() {
     ParameterMap pmap;
     const auto comp = m_testInstrument->getChild(0);
-    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    auto [componentInfo, detectorInfo] = ComponentCreationHelper::makeWrappers(*m_testInstrument, &pmap);
     const auto index = comp->index();
     componentInfo->addInt(index, "P1", 1);
     pmap.clear();
@@ -510,7 +509,7 @@ public:
 
   void test_attached_map_writes_by_component_at_its_component_index() {
     ParameterMap pmap;
-    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    auto [componentInfo, detectorInfo] = ComponentCreationHelper::makeWrappers(*m_testInstrument, &pmap);
     const auto comp = m_testInstrument->getChild(0);
     pmap.addInt(comp.get(), "P", 3);
 
@@ -518,12 +517,12 @@ public:
   }
 
   void test_attached_map_rejects_components_of_another_instrument() {
-    // A copy of an instrument, such as the physical instrument, has components of its own
+    // Another instrument built the same way, such as the physical instrument, has a beamline of its own
     ParameterMap pmap;
-    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
-    const Instrument copy(*m_testInstrument);
+    auto [componentInfo, detectorInfo] = ComponentCreationHelper::makeWrappers(*m_testInstrument, &pmap);
+    auto const other = ComponentCreationHelper::createTestInstrumentCylindrical(1);
     const auto comp = m_testInstrument->getChild(0);
-    const auto copyComp = copy.getChild(0);
+    const auto copyComp = other->getChild(0);
     pmap.addInt(comp.get(), "P", 1);
 
     TS_ASSERT_THROWS(pmap.addInt(copyComp.get(), "P", 2), const std::invalid_argument &);
@@ -532,8 +531,15 @@ public:
   }
 
   void test_physical_instrument_metadata_carries_no_parameters_of_the_neutronic_instrument() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    instrument->setPhysicalInstrument(std::make_unique<Instrument>(*instrument));
+    auto const neutronic = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    // The same instrument, with a copy of itself as its physical instrument
+    auto physical = neutronic->makeBaseBeamline();
+    auto beamline = *neutronic->beamline();
+    beamline.metadata = std::make_shared<Mantid::Geometry::InstrumentMetadata>(
+        Mantid::Types::Core::DateAndTime(), Mantid::Types::Core::DateAndTime(), "", "", "3D", "Z+",
+        std::shared_ptr<const Mantid::Geometry::ComponentInfo>(std::move(physical.first)),
+        std::shared_ptr<const Mantid::Geometry::DetectorInfo>(std::move(physical.second)));
+    Instrument_sptr const instrument = Instrument::fromBeamline(beamline);
     ParameterMap pmap;
     pmap.setInstrument(instrument.get());
     auto &componentInfo = pmap.mutableComponentInfo();
@@ -551,7 +557,7 @@ public:
 
   void test_entries_of_an_attached_map_give_component_indices() {
     ParameterMap pmap;
-    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    auto [componentInfo, detectorInfo] = ComponentCreationHelper::makeWrappers(*m_testInstrument, &pmap);
     const auto comp = m_testInstrument->getChild(0);
     pmap.addInt(comp.get(), "P", 3);
 
@@ -578,7 +584,6 @@ public:
 
   void test_map_attached_from_cached_beamline_shares_its_index_domain() {
     auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    instrument->parseTreeAndCacheBeamline();
     ParameterMap pmap;
     // An empty map takes a copy of the cached beamline rather than walking the tree
     auto [componentInfo, detectorInfo] = instrument->makeBeamline(pmap);
@@ -947,8 +952,6 @@ public:
     using namespace Mantid::Geometry;
     using namespace Mantid::Kernel;
 
-    m_testInst = std::make_shared<Instrument>(("basic"));
-
     // One object
     const double cylRadius(0.004), cylHeight(0.0002);
     IObject_sptr pixelShape = ComponentCreationHelper::createCappedCylinder(
@@ -957,24 +960,17 @@ public:
     // Create a hierarchy
     // Inst
     //   -- topbank
-    //     -- subbank_1
-    //       -- subbank_2
-    //        -- leaf
-
-    // Make a new top bank
-    CompAssembly *topbank = new CompAssembly("topbank");
-    // Make a new subbank
-    CompAssembly *subbank1 = new CompAssembly("subbank_1");
-    // Make a new subbank
-    CompAssembly *subbank2 = new CompAssembly("subbank_2");
-    subbank1->add(subbank2);
-    m_leaf = new Detector("pixel-00", 1, pixelShape,
-                          subbank2); // position irrelevant here
-    subbank2->add(m_leaf);
-
-    m_testInst->markAsDetector(m_leaf);
-    m_testInst->add(subbank1);
-    m_testInst->add(topbank);
+    //   -- subbank_1
+    //     -- subbank_2
+    //       -- leaf
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "basic");
+    auto const subbank1 = builder.addAssembly(root, "subbank_1");
+    auto const subbank2 = builder.addAssembly(subbank1, "subbank_2");
+    builder.addDetector(subbank2, "pixel-00", 1, V3D(), Quat(), pixelShape); // position irrelevant here
+    builder.addAssembly(root, "topbank");
+    m_testInst = Instrument::fromBeamline(builder.build());
+    m_leaf = m_testInst->getDetector(1);
 
     // Attach the map to the finished instrument, then add a double parameter at the top level
     m_pmap.setInstrument(m_testInst.get());
@@ -990,7 +986,7 @@ public:
     Mantid::Geometry::Parameter_sptr par_sptr;
 
     for (size_t i = 0; i < 10000; ++i) {
-      par_sptr = m_pmap.getRecursive(m_leaf->getComponentID(), "instlevel");
+      par_sptr = m_pmap.getRecursive(m_leaf.get(), "instlevel");
     }
     // Use it to ensure the compiler doesn't optimise the loop away
     TS_ASSERT_DELTA(10.0, par_sptr->value<double>(), 1e-12);
@@ -1000,7 +996,7 @@ public:
     Mantid::Geometry::Parameter_sptr par_sptr;
 
     for (size_t i = 0; i < 10000; ++i) {
-      par_sptr = m_pmap.getRecursive(m_leaf->getComponentID(), "leaflevel");
+      par_sptr = m_pmap.getRecursive(m_leaf.get(), "leaflevel");
     }
     // Use it to ensure the compiler doesn't optimise the loop away
     TS_ASSERT_DELTA(11.0, par_sptr->value<double>(), 1e-12);
@@ -1010,7 +1006,7 @@ public:
     Mantid::Geometry::Parameter_sptr par_sptr;
 
     for (size_t i = 0; i < 10000; ++i) {
-      par_sptr = m_pmap.get(m_leaf->getComponentID(), "leaflevel");
+      par_sptr = m_pmap.get(m_leaf.get(), "leaflevel");
     }
     // Use it to ensure the compiler doesn't optimise the loop away
     TS_ASSERT_DELTA(11.0, par_sptr->value<double>(), 1e-12);
@@ -1019,5 +1015,5 @@ public:
 private:
   Mantid::Geometry::Instrument_sptr m_testInst;
   Mantid::Geometry::ParameterMap m_pmap;
-  Mantid::Geometry::IDetector *m_leaf;
+  Mantid::Geometry::IDetector_const_sptr m_leaf;
 };

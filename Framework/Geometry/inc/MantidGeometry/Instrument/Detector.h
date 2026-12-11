@@ -32,13 +32,11 @@ public:
   /// A string representation of the component type
   std::string type() const override { return "DetectorComponent"; }
 
-  Detector(const std::string &name, int id, IComponent *parent);
-  Detector(const std::string &name, int id, const std::shared_ptr<IObject> &shape, IComponent *parent);
-  // functions inherited from IObjectComponent
-  Component *clone() const override { return new Detector(*this); }
+  /// A view of the detector at the given component index of the beamline
+  Detector(std::shared_ptr<BeamlineRef> beamline, std::size_t index);
 
-  // IDetector methods
-  Detector *cloneParameterized(const ParameterMap *map) const override { return new Detector(this, map); }
+  Component *clone() const override { return new Detector(beamline(), index()); }
+
   detid_t getID() const override;
   std::size_t nDets() const override { return 1; } ///< A Detector object represents a single physical detector
   double getDistance(const IComponent &comp) const override;
@@ -54,18 +52,7 @@ public:
      coordinate system */
   det_topology getTopology(Kernel::V3D &center) const override;
 
-  const ParameterMap &parameterMap() const override;
-
-  virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
-
-private:
-  /// The detector id
-  const detid_t m_id;
-
-protected:
-  /// Constructor for parametrized version
-  Detector(const Detector *base, const ParameterMap *map);
-  bool hasDetectorInfo() const;
+  const DetectorInfo &detectorInfo() const override;
 };
 
 } // namespace Geometry

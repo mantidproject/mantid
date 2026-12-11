@@ -12,7 +12,6 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfoItem.h"
 #include "MantidGeometry/Instrument/DetectorInfoIterator.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include <cxxtest/TestSuite.h>
 #include <iterator>
 #include <type_traits>
@@ -40,30 +39,23 @@ public:
 
   std::unique_ptr<Mantid::Geometry::DetectorInfo> create_detector_info_object() {
 
-    // Create a very basic instrument to visit
-    auto visitee = createMinimalInstrument(V3D(0, 0, 0),   // Source position
-                                           V3D(10, 0, 0),  // Sample position
-                                           V3D(11, 0, 0)); // Detector position
+    // A source, a sample and 11 detectors along the beam
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+    builder.setSource(builder.addObjComponent(root, "source", V3D(0, 0, 0), Mantid::Kernel::Quat(),
+                                              createSphere(0.01, V3D(0, 0, 0), "1")));
+    builder.setSample(builder.addComponent(root, "some-surface-holder", V3D(10, 0, 0)));
+    builder.addDetector(root, "point-detector", 1, V3D(11, 0, 0), Mantid::Kernel::Quat(),
+                        createSphere(0.01, V3D(0, 0, 0), "1"));
 
     // Total number of detectors will be 11
-    // Need to loop until 12
-    int numDetectors = 12;
-
-    // Add 10 more detectors to the instrument
-    for (int i = 2; i < numDetectors; i++) {
-      Detector *det = new Detector("point-detector", i /*detector id*/, nullptr);
-      det->setPos(V3D(10 + i, 0, 0));
-      std::string num = std::to_string(i);
-      det->setShape(createSphere(0.01 /*1cm*/, V3D(0, 0, 0), num));
-      visitee->add(det);
-      visitee->markAsDetector(det);
+    for (int i = 2; i < 12; i++) {
+      builder.addDetector(root, "point-detector", i, V3D(10 + i, 0, 0), Mantid::Kernel::Quat(),
+                          createSphere(0.01 /*1cm*/, V3D(0, 0, 0), std::to_string(i)));
     }
+    auto const visitee = Instrument::fromBeamline(builder.build());
 
-    // Create the instrument visitor
-    InstrumentVisitor visitor(visitee);
-
-    // Return the DetectorInfo object
-    return InstrumentVisitor::makeWrappers(*visitee, nullptr).second;
+    return ComponentCreationHelper::makeWrappers(*visitee, nullptr).second;
   }
 
   void test_iterator_cbegin() {

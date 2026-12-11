@@ -12,7 +12,6 @@
 // makeWrappers() returns a unique_ptr<DetectorInfo>, so the complete type is needed here.
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
@@ -154,7 +153,7 @@ public:
   /// Recursion walks ComponentInfo::parent(), so it needs a real hierarchy.
   void test_getRecursive_walks_up_the_component_hierarchy() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     auto const &componentInfo = *std::get<0>(wrappers);
 
     size_t const bankIndex = componentInfo.root() - 3;
@@ -174,7 +173,7 @@ public:
 
   void test_getRecursive_prefers_the_nearest_ancestor() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     auto const &componentInfo = *std::get<0>(wrappers);
 
     size_t const bankIndex = componentInfo.root() - 3;
@@ -189,7 +188,7 @@ public:
 
   void test_getRecursiveFittingParameter_disambiguates_by_function() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     auto const &componentInfo = *std::get<0>(wrappers);
     size_t const bankIndex = componentInfo.root() - 3;
 
@@ -204,8 +203,6 @@ public:
     TS_ASSERT(!parameters.getRecursiveFittingParameter(componentInfo, bankIndex, "Alpha0", "NoSuchFunction"));
   }
 
-  /// The rekeying performed by InstrumentVisitor must carry every parameter across, keyed by
-  /// the matching component index.
 private:
   static std::shared_ptr<Parameter> makeDouble(std::string const &name, double const value) {
     auto parameter = ParameterFactory::create("double", name);

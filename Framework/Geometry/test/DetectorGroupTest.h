@@ -8,6 +8,7 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/IDetector.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorGroup.h"
 #include "MantidKernel/WarningSuppressions.h"
@@ -30,9 +31,11 @@ public:
   static DetectorGroupTest *createSuite() { return new DetectorGroupTest(); }
   static void destroySuite(DetectorGroupTest *suite) { delete suite; }
 
-  DetectorGroupTest() : m_origin() {
-    m_detGroup = ComponentCreationHelper::createDetectorGroupWith5CylindricalDetectors();
-  }
+  DetectorGroupTest()
+      : m_detGroup(ComponentCreationHelper::createDetectorGroupWith5CylindricalDetectors()),
+        // The sample of this instrument is at the origin
+        m_instrument(ComponentCreationHelper::createMinimalInstrument(V3D(0, 0, -10), V3D(), V3D(0, 0, 1))),
+        m_origin(m_instrument->getSample()) {}
 
   void testConstructors() { TS_ASSERT_EQUALS(m_detGroup->getDetectorIDs().size(), 5); }
 
@@ -80,15 +83,17 @@ public:
   }
   void testGetID() { TS_ASSERT_EQUALS(m_detGroup->getID(), 1); }
 
-  void testGetDistance() { TS_ASSERT_DELTA(m_detGroup->getDistance(m_origin), 4.24614987, 1e-08); }
+  void testGetDistance() { TS_ASSERT_DELTA(m_detGroup->getDistance(*m_origin), 4.24614987, 1e-08); }
 
   void testBoundingBox() {}
 
   void testAddDetector() {
     std::shared_ptr<DetectorGroup> detg = ComponentCreationHelper::createDetectorGroupWith5CylindricalDetectors();
-    auto d = std::make_shared<Detector>("d", 6, nullptr);
-    d->setPos(6.0, 3.0, 2.0);
-    detg->addDetector(d);
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    builder.addDetector(root, "d", 6, V3D(6.0, 3.0, 2.0), Quat(), nullptr);
+    Instrument_const_sptr const instrument = Instrument::fromBeamline(builder.build());
+    detg->addDetector(instrument->getDetector(6));
     TS_ASSERT_EQUALS(detg->getID(), 1);
     TS_ASSERT_DELTA(detg->getPos()[0], 3.5, 1e-08);
     TS_ASSERT_DELTA(detg->getPos()[1], 2.16666667, 1e-08);
@@ -111,9 +116,12 @@ public:
   void test_signed_two_theta() {
     // Create a cluster consisting of a single detector.
     DetectorGroup cluster;
-    Detector *det = new Detector("det", 0, nullptr);
-    det->setPos(1, -1, 0);
-    cluster.addDetector(IDetector_const_sptr(det));
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    builder.addDetector(root, "det", 0, V3D(1, -1, 0), Quat(), nullptr);
+    Instrument_const_sptr const instrument = Instrument::fromBeamline(builder.build());
+    auto const det = instrument->getDetector(0);
+    cluster.addDetector(det);
 
     V3D axis(1, 0, 0);
     V3D sample(0, 0, 0);
@@ -129,7 +137,8 @@ public:
 
 private:
   std::shared_ptr<DetectorGroup> m_detGroup;
-  Component m_origin;
+  Instrument_sptr m_instrument;
+  IComponent_const_sptr m_origin;
 };
 
 MSVC_DIAG_ON(4996)

@@ -31,9 +31,6 @@ namespace Geometry {
 class IComponent;
 class ParameterMap;
 
-/// Define a type for a unique component identifier.
-using ComponentID = IComponent *;
-
 /** @class IComponent
 @brief base class for Geometric IComponent
 @version A
@@ -58,20 +55,12 @@ public:
   virtual IComponent *clone() const = 0;
   /// Destructor
   virtual ~IComponent() = default;
-  //! Returns the ComponentID - a unique identifier of the component.
-  virtual ComponentID getComponentID() const = 0;
-  //! Returns const pointer to base component if this component is parametrized
-  // or pointer to itself if not. Currently is the same as getComponentID bar
-  // const cast;
-  virtual IComponent const *getBaseComponent() const = 0;
   //! Returns the index of the component, or ComponentInfo::invalidIndex if none
   virtual size_t index() const = 0;
   //! Assign a parent IComponent. Previous parent link is lost
   virtual void setParent(IComponent *) = 0;
   //! Return a pointer to the current parent.
   virtual std::shared_ptr<const IComponent> getParent() const = 0;
-  /** Returns the bare pointer to the IComponent parent */
-  virtual const IComponent *getBareParent() const = 0;
   //! Return an array of all ancestors, the nearest first
   virtual std::vector<std::shared_ptr<const IComponent>> getAncestors() const = 0;
   //! Set the IComponent name
@@ -158,7 +147,6 @@ public:
   virtual void printSelf(std::ostream &) const = 0;
   //! Returns true if the Component is parametrized (has a parameter map)
   virtual bool isParametrized() const = 0;
-  virtual size_t registerContents(class ComponentVisitor &component) const = 0;
 };
 
 /// Typedef of a shared pointer to a IComponent

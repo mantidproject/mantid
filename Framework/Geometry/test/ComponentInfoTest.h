@@ -10,12 +10,13 @@
 
 #include "MantidBeamline/ComponentInfo.h"
 #include "MantidGeometry/IComponent.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -100,6 +101,19 @@ std::unique_ptr<Beamline::ComponentInfo> makeSingleBeamlineComponentInfo(
   return std::make_unique<Beamline::ComponentInfo>(
       detectorIndices, detectorRanges, componentIndices, componentRanges, parentIndices, children, positions, rotations,
       scaleFactors, componentType, names, sideBySideViewPositions, pixelGridComponents, -1, -1);
+}
+} // namespace
+
+namespace {
+/// An instrument with a source, a sample and one detector, in the given reference frame
+Mantid::Geometry::Instrument_sptr instrumentWithFrame(std::shared_ptr<const ReferenceFrame> frame) {
+  BeamlineBuilder builder;
+  auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
+  builder.setReferenceFrame(std::move(frame));
+  builder.setSource(builder.addComponent(root, "source", V3D(0, 0, -10)));
+  builder.setSample(builder.addComponent(root, "sample"));
+  builder.addDetector(root, "pixel", 1, V3D(0, 0, 1), Mantid::Kernel::Quat(), nullptr);
+  return Instrument::fromBeamline(builder.build());
 }
 } // namespace
 
@@ -291,11 +305,7 @@ public:
     // Create a very basic real instrument to visit
     auto instrument = ComponentCreationHelper::createMinimalInstrument(sourcePos, samplePos, detectorPos);
 
-    // CompAssembly (and hence Instrument 1.0) has getter and setter for
-    // position!
-    instrument->setPos(samplePos);
-
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     // Check bounding box of detector
     auto boundingBox = componentInfo->boundingBox(0 /*detector index*/);
@@ -323,11 +333,7 @@ public:
 
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular(1 /*1 bank*/, 10 /*10 by 10*/);
 
-    // CompAssembly (and hence Instrument 1.0) has getter and setter for
-    // position!
-    instrument->setPos(instrument->getSample()->getPos());
-
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     // Check bounding box of root (instrument)
     auto boundingBoxRoot = componentInfo->boundingBox(componentInfo->root() /*Root*/
@@ -353,7 +359,8 @@ public:
      *                                   bank2
      */
 
-    Mantid::Geometry::Instrument instrument;
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "");
 
     int pixels = 10; // 10*10 total
     double pixelSpacing = 0;
@@ -363,34 +370,28 @@ public:
     int idStart = 0;
     std::string bankName = "bank1";
     Mantid::Kernel::V3D bankPos{0, 1, 1};
-    ComponentCreationHelper::addRectangularBank(instrument, idStart, pixels, pixelSpacing, bankName, bankPos, bankRot);
+    ComponentCreationHelper::addRectangularBank(builder, root, idStart, pixels, pixelSpacing, bankName, bankPos,
+                                                bankRot);
 
     // A source
-    ObjComponent *source = new ObjComponent("source");
-    source->setPos(V3D{0, 0, -10});
-    instrument.add(source);
-    instrument.markAsSource(source);
+    builder.setSource(builder.addObjComponent(root, "source", V3D{0, 0, -10}, Mantid::Kernel::Quat(), nullptr));
 
     // A sample
-    Component *sample = new Component("some-surface-holder");
-    sample->setPos(V3D{0, 0, 0});
-    instrument.add(sample);
-    instrument.markAsSamplePos(sample);
+    builder.setSample(builder.addComponent(root, "some-surface-holder", V3D{0, 0, 0}));
 
     // A detector
-    Detector *det = new Detector("point-detector", (2 * pixels * pixels) + 1 /*detector id*/, nullptr);
-    det->setPos(V3D{0, 0, 3});
-    det->setShape(ComponentCreationHelper::createSphere(0.01 /*1cm*/, V3D(0, 0, 0), "1"));
-    instrument.add(det);
-    instrument.markAsDetector(det);
+    builder.addDetector(root, "point-detector", (2 * pixels * pixels) + 1 /*detector id*/, V3D{0, 0, 3},
+                        Mantid::Kernel::Quat(), ComponentCreationHelper::createSphere(0.01 /*1cm*/, V3D(0, 0, 0), "1"));
 
     // Add another rectangular bank
     idStart = pixels * pixels;
     bankName = "bank2";
     bankPos = Mantid::Kernel::V3D{0, -1, 2};
-    ComponentCreationHelper::addRectangularBank(instrument, idStart, pixels, pixelSpacing, bankName, bankPos, bankRot);
+    ComponentCreationHelper::addRectangularBank(builder, root, idStart, pixels, pixelSpacing, bankName, bankPos,
+                                                bankRot);
+    auto const instrument = Instrument::fromBeamline(builder.build());
 
-    auto wrappers = InstrumentVisitor::makeWrappers(instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     // Check bounding box of root (instrument)
     auto boundingBoxRoot = componentInfo->boundingBox(componentInfo->root() /*Root*/);
@@ -398,7 +399,7 @@ public:
     // Check free detector not ignored because it's sandwidged between banks.
     // Should not be skipped over.
     const double detRadius = 0.01; // See test helper for value
-    TS_ASSERT_DELTA(boundingBoxRoot.maxPoint().Z(), det->getPos().Z() + detRadius, 1e-9);
+    TS_ASSERT_DELTA(boundingBoxRoot.maxPoint().Z(), 3.0 /* the point detector */ + detRadius, 1e-9);
 
     // Check bank1 represents max point in y
     const size_t bank1Index = componentInfo->root() - 4 - 10;
@@ -430,7 +431,7 @@ public:
 
     auto instrument = ComponentCreationHelper::createCylInstrumentWithVerticalOffsetsSpecified(
         nTubes, offsets, nDetectorsPerTube, -width / 2, width / 2, -height / 2, height / 2);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
 
     size_t bankOfTubesIndex = componentInfo->root() - 3;
@@ -462,7 +463,7 @@ public:
 
     auto instrument = ComponentCreationHelper::createCylInstrumentWithVerticalOffsetsSpecified(
         nTubes, offsets, nDetectorsPerTube, -width / 2, width / 2, -height / 2, height / 2);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
 
     size_t bankOfTubesIndex = componentInfo->root() - 3;
@@ -492,7 +493,7 @@ public:
 
     auto instrument = ComponentCreationHelper::createCylInstrumentWithVerticalOffsetsSpecified(
         nTubes, offsets, nDetectorsPerTube, -width / 2, width / 2, -height / 2, height / 2);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
 
     size_t tube1Index = componentInfo->root() - 5;
@@ -520,7 +521,7 @@ public:
     const V3D samplePos(0, 0, 0);
     const V3D detectorPos(11, 0, 0);
     auto instrument = ComponentCreationHelper::createMinimalInstrument(sourcePos, samplePos, detectorPos);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
 
     const auto &componentInfo = std::get<0>(wrappers);
     componentInfo->setScanInterval({0, 1});
@@ -542,10 +543,10 @@ public:
     const V3D detectorPos(11, 0, 0);
     auto instrument = ComponentCreationHelper::createMinimalInstrument(sourcePos, samplePos, detectorPos);
 
-    auto wrappers1 = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers1 = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &infoScan1 = std::get<0>(wrappers1);
 
-    auto wrappers2 = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers2 = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &infoScan2 = std::get<0>(wrappers2);
 
     infoScan1->setScanInterval({0, 1});
@@ -561,7 +562,7 @@ public:
 
   void test_throws_if_ComponentType_is_not_Quadrilateral() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
 
     // find quadrilateral component
@@ -578,7 +579,7 @@ public:
 
   void test_QuadrilateralComponent_for_single_rectangular_bank() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
 
     // find quadrilateral component
@@ -594,7 +595,7 @@ public:
 
   void test_pixel_grid_component_for_rectangular_bank() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     size_t bankIndex = componentInfo->root() - 3;
 
@@ -624,7 +625,7 @@ public:
 
   void test_pixel_grid_component_throws_for_non_bank() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
 
     TS_ASSERT_THROWS(componentInfo->pixelGridComponent(componentInfo->root()), std::runtime_error &);
@@ -633,7 +634,7 @@ public:
 
   void test_is_grid_detector() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     size_t bankIndex = componentInfo->root() - 3;
 
@@ -644,7 +645,7 @@ public:
 
   void test_detector_index_at_xyz_matches_legacy_getAtXY() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     const auto &detectorInfo = std::get<1>(wrappers);
     size_t bankIndex = componentInfo->root() - 3;
@@ -662,7 +663,7 @@ public:
 
   void test_detector_index_at_xyz_throws_out_of_range() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     size_t bankIndex = componentInfo->root() - 3;
 
@@ -673,7 +674,7 @@ public:
 
   void test_xyz_for_detector_id_matches_legacy_getXYZForDetectorID() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     size_t bankIndex = componentInfo->root() - 3;
 
@@ -691,7 +692,7 @@ public:
 
   void test_has_detectors() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular(1 /*1 bank*/, 4 /*4 by 4 pixels*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
 
     TS_ASSERT(componentInfo->hasDetectors(componentInfo->root()));
@@ -703,7 +704,7 @@ public:
 
   void test_getMemorySize_nonzero() {
     auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     const auto &detectorInfo = std::get<1>(wrappers);
     TS_ASSERT_LESS_THAN(size_t{0}, componentInfo->getMemorySize());
@@ -714,9 +715,9 @@ public:
     auto instr1 = ComponentCreationHelper::createTestInstrumentCylindrical(2);
     auto instr2 = ComponentCreationHelper::createTestInstrumentCylindrical(4);
     auto instr3 = ComponentCreationHelper::createTestInstrumentCylindrical(6);
-    auto wrappers1 = InstrumentVisitor::makeWrappers(*instr1);
-    auto wrappers2 = InstrumentVisitor::makeWrappers(*instr2);
-    auto wrappers3 = InstrumentVisitor::makeWrappers(*instr3);
+    auto wrappers1 = ComponentCreationHelper::makeWrappers(*instr1);
+    auto wrappers2 = ComponentCreationHelper::makeWrappers(*instr2);
+    auto wrappers3 = ComponentCreationHelper::makeWrappers(*instr3);
     TS_ASSERT_LESS_THAN(std::get<0>(wrappers1)->getMemorySize(), std::get<0>(wrappers2)->getMemorySize());
     TS_ASSERT_LESS_THAN(std::get<0>(wrappers2)->getMemorySize(), std::get<0>(wrappers3)->getMemorySize());
     TS_ASSERT_LESS_THAN(std::get<1>(wrappers1)->getMemorySize(), std::get<1>(wrappers2)->getMemorySize());
@@ -738,7 +739,7 @@ public:
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
     auto bank = instrument->getComponentByName("bank1");
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     const auto &componentInfo = std::get<0>(wrappers);
     const size_t bankIndex = componentInfo->root() - 3;
     pmap.addDouble(bank.get(), "my_double", 42.0);
@@ -779,7 +780,7 @@ public:
   void test_named_parameter_recursive_lookup_and_no_recursion() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     const auto &componentInfo = std::get<0>(wrappers);
     const size_t bankIndex = componentInfo->root() - 3;
     componentInfo->addDouble(bankIndex, "bank_level_param", 1.5);
@@ -799,7 +800,7 @@ public:
     auto bank = instrument->getComponentByName("bank1");
     ParameterMap pmap;
 
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     const auto &componentInfo = std::get<0>(wrappers);
     const size_t bankIndex = componentInfo->root() - 3;
 
@@ -815,7 +816,7 @@ public:
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
     auto bank = instrument->getComponentByName("bank1");
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     const auto &componentInfo = std::get<0>(wrappers);
     const size_t bankIndex = bank->index();
 
@@ -828,7 +829,7 @@ public:
   void test_parameters_written_through_ComponentInfo_read_back_typed() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -848,7 +849,7 @@ public:
   void test_parameter_and_parameterByType() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     auto const bankIndex = componentInfo.root() - 3;
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -876,7 +877,7 @@ public:
   void test_getParameterType_reports_the_stored_type() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
     const size_t detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -902,7 +903,7 @@ public:
   void test_position_and_rotation_parameters_read_back() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     auto const bankIndex = componentInfo.root() - 3;
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -919,22 +920,19 @@ public:
     TS_ASSERT(componentInfo.getRotationParameter(bankIndex, "no_such_parameter").empty());
   }
 
-  void test_getParameterAsString_matches_the_legacy_component() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    auto bank = instrument->getComponentByName("bank1");
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    auto &componentInfo = *std::get<0>(wrappers);
+  void test_getParameterAsString_matches_the_component_view() {
+    auto const instrument =
+        ComponentCreationHelper::writableCopy(*ComponentCreationHelper::createTestInstrumentRectangular2(1, 2));
+    auto const bank = instrument->getComponentByName("bank1");
+    auto &componentInfo = instrument->beamline()->mutableComponentInfo();
     auto const bankIndex = bank->index();
     componentInfo.addDouble(bankIndex, "a_double", 2.5);
     componentInfo.addInt(bankIndex, "an_int", 7);
     componentInfo.addString(bankIndex, "a_string", "hello");
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
-    auto const parametrizedBank = ParComponentFactory::create(bank, &pmap);
 
     for (auto const &name : {"a_double", "an_int", "a_string", "no_such_parameter"}) {
-      TS_ASSERT_EQUALS(componentInfo.getParameterAsString(bankIndex, name),
-                       parametrizedBank->getParameterAsString(name));
+      TS_ASSERT_EQUALS(componentInfo.getParameterAsString(bankIndex, name), bank->getParameterAsString(name));
     }
     TS_ASSERT_EQUALS(componentInfo.getParameterAsString(bankIndex, "no_such_parameter"), "");
     TS_ASSERT_EQUALS(componentInfo.getParameterAsString(detectorIndex, "a_string"), "hello");
@@ -944,7 +942,7 @@ public:
   void test_getParameterVisible() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     auto const bankIndex = componentInfo.root() - 3;
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -963,7 +961,7 @@ public:
   void test_parameter_descriptions() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     auto const bankIndex = componentInfo.root() - 3;
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -980,12 +978,11 @@ public:
     TS_ASSERT_EQUALS(componentInfo.getParamShortDescription(bankIndex, "no_such_parameter"), "");
   }
 
-  void test_setDescription_round_trips_through_ComponentInfo_and_the_legacy_component() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    auto bank = instrument->getComponentByName("bank1");
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    auto &componentInfo = *std::get<0>(wrappers);
+  void test_setDescription_round_trips_through_ComponentInfo_and_the_component_view() {
+    auto const instrument =
+        ComponentCreationHelper::writableCopy(*ComponentCreationHelper::createTestInstrumentRectangular2(1, 2));
+    auto const bank = std::dynamic_pointer_cast<const Component>(instrument->getComponentByName("bank1"));
+    auto &componentInfo = instrument->beamline()->mutableComponentInfo();
     auto const bankIndex = bank->index();
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
 
@@ -997,8 +994,7 @@ public:
     // A component's own description is not inherited by its children.
     TS_ASSERT_EQUALS(componentInfo.getDescription(detectorIndex), "");
 
-    auto const parametrizedBank = std::dynamic_pointer_cast<const Component>(ParComponentFactory::create(bank, &pmap));
-    TS_ASSERT_EQUALS(parametrizedBank->getDescription(), componentInfo.getDescription(bankIndex));
+    TS_ASSERT_EQUALS(bank->getDescription(), componentInfo.getDescription(bankIndex));
 
     // Setting it again replaces the description in place rather than adding a second parameter.
     componentInfo.setDescription(bankIndex, "Renamed.");
@@ -1009,7 +1005,7 @@ public:
   void test_getParameterAsString_reads_any_type() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     size_t const bankIndex = componentInfo.root() - 3;
     size_t const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -1035,7 +1031,7 @@ public:
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     auto bank = instrument->getComponentByName("bank1");
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = bank->index();
 
@@ -1052,7 +1048,7 @@ public:
   void test_addParameter_replaces_case_insensitively_like_the_legacy_map() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -1066,7 +1062,7 @@ public:
   void test_clearParameter_removes_it() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -1079,7 +1075,7 @@ public:
   void test_clearParameters_removes_all_of_them_from_the_shared_store() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -1093,10 +1089,9 @@ public:
   }
 
   void test_referenceFrame_is_the_instruments() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     const auto frame = std::make_shared<ReferenceFrame>(X, Y, Left, "source");
-    instrument->setReferenceFrame(frame);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto const instrument = instrumentWithFrame(frame);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = *std::get<0>(wrappers);
 
     TS_ASSERT_EQUALS(componentInfo.referenceFrame(), frame);
@@ -1105,11 +1100,10 @@ public:
   }
 
   void test_referenceFrame_of_a_parametrized_instrument_is_the_base_instruments() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     const auto frame = std::make_shared<ReferenceFrame>(Z, X, Right, "source");
-    instrument->setReferenceFrame(frame);
+    auto const instrument = instrumentWithFrame(frame);
     ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument, &pmap);
 
     TS_ASSERT_EQUALS(std::get<0>(wrappers)->referenceFrame(), frame);
   }
@@ -1136,22 +1130,20 @@ public:
   }
 
   void test_referenceFrame_is_kept_by_a_copy() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     const auto frame = std::make_shared<ReferenceFrame>(X, Y, Left, "source");
-    instrument->setReferenceFrame(frame);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto const instrument = instrumentWithFrame(frame);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto copy = std::get<0>(wrappers)->cloneWithoutDetectorInfo();
 
     TS_ASSERT_EQUALS(copy->referenceFrame(), frame);
   }
 
   void test_referenceFrame_is_the_default_when_none_was_given() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    InstrumentVisitor visitor(instrument);
-    visitor.walkInstrument();
     // built without a frame, as by a caller that passes none
-    ComponentInfo componentInfo(visitor.componentInfo(),
-                                std::make_shared<std::vector<std::shared_ptr<const IObject>>>(visitor.size()));
+    BeamlineBuilder builder;
+    builder.addAssembly(BeamlineBuilder::noParent, "root");
+    auto const beamline = builder.build();
+    auto const &componentInfo = *beamline.componentInfo;
 
     TS_ASSERT(componentInfo.referenceFrame());
     TS_ASSERT_EQUALS(componentInfo.referenceFrame()->pointingUp(), Y);
@@ -1160,7 +1152,7 @@ public:
 
   void test_clearParameters_on_a_ComponentInfo_without_parameters_leaves_it_empty() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
 
     TS_ASSERT_THROWS_NOTHING(componentInfo.clearParameters());
@@ -1171,7 +1163,7 @@ public:
   /// non-parametrized instrument arrives.
   void test_parameters_can_be_added_to_a_ComponentInfo_built_without_a_store() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -1181,7 +1173,7 @@ public:
 
   void test_indexOfFullName_is_the_exact_inverse_of_fullName() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(2, 3);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = *std::get<0>(wrappers);
 
     // The property that matters: every component's full name resolves back to that component.
@@ -1192,7 +1184,7 @@ public:
 
   void test_indexOfFullName_rejects_names_it_should_not_resolve() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = *std::get<0>(wrappers);
     const size_t root = componentInfo.root();
 
@@ -1212,7 +1204,7 @@ public:
   void test_indexOfAny_matches_the_legacy_getComponentByName() {
     // Every bank holds pixels with the same names, so the lookup order matters
     auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(2);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     auto const &componentInfo = *std::get<0>(wrappers);
 
     for (size_t i = 0; i < componentInfo.size(); ++i) {
@@ -1224,7 +1216,7 @@ public:
 
   void test_fullName_matches_the_legacy_getFullName() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
 
     // The root has no parent, so its full name is just its own name -- no leading separator.
@@ -1244,7 +1236,7 @@ public:
   void test_named_parameter_no_owning_parameter_map() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
     // No ParameterMap supplied: the resulting ComponentInfo has none of its own.
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto wrappers = ComponentCreationHelper::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     const size_t bankIndex = componentInfo->root() - 3;
 

@@ -58,16 +58,8 @@ class InstrumentTest(unittest.TestCase):
     def test_getFilename(self):
         inst = self._instrument()
 
-        # get the filename
-        NAME_ORIG = inst.getFilename()
-
-        # check that the filename can be set
-        NAME_NEW = "testable"
-        inst.setFilename(NAME_NEW)
-        self.assertEqual(inst.getFilename(), NAME_NEW)
-
-        # put the filename back to what it was
-        inst.setFilename(NAME_ORIG)
+        # The filename is that of the definition the instrument was loaded from, which is fixed
+        self.assertIsInstance(inst.getFilename(), str)
 
     def test_getXmlText(self):
         inst = self._instrument()

@@ -17,6 +17,7 @@
 
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -48,13 +49,6 @@ tests.
 */
 
 //----------------------------------------------------------------------------------------------
-
-/// Add a sample at samplePos to given instrument.
-void addSampleToInstrument(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &samplePos);
-
-/// Add a source with given name and sourcePos to given instrument
-void addSourceToInstrument(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &sourcePos,
-                           const std::string &name = "moderator");
 
 /// Add a sample to an instrument being built, moving the instrument's root to samplePos.
 void addSampleToInstrument(Mantid::Geometry::BeamlineBuilder &builder, Mantid::Geometry::BeamlineBuilder::Node root,
@@ -158,7 +152,7 @@ GNU_DIAG_ON("deprecated-declarations")
  * z     -- axial z-coordinate of the detectors position;
   The detectors are the cylinders with 1.5cm height and 0.5 cm radius
  */
-std::vector<std::shared_ptr<Mantid::Geometry::IDetector const>>
+std::vector<std::shared_ptr<Mantid::Geometry::IDetector>>
 createVectorOfCylindricalDetectors(const double R_min = 4.5, const double R_max = 5, const double z0 = 4);
 
 /**
@@ -205,10 +199,6 @@ Mantid::Geometry::Instrument_sptr createTestInstrumentCylindrical(
     const Mantid::Kernel::V3D &samplePos = Mantid::Kernel::V3D(), const double cylRadius = 0.004,
     const double cylHeight = 0.0002, const std::string &instrumentName = "basic");
 
-void addRectangularBank(Mantid::Geometry::Instrument &testInstrument, int idStart, int pixels, double pixelSpacing,
-                        const std::string &bankName, const Mantid::Kernel::V3D &bankPos,
-                        const Mantid::Kernel::Quat &bankRot);
-/// Adds a rectangular bank of capped-cylinder pixels under `parent` of an instrument being built.
 void addRectangularBank(Mantid::Geometry::BeamlineBuilder &builder, Mantid::Geometry::BeamlineBuilder::Node parent,
                         int idStart, int pixels, double pixelSpacing, const std::string &bankName,
                         const Mantid::Kernel::V3D &bankPos, const Mantid::Kernel::Quat &bankRot);
@@ -235,9 +225,13 @@ Mantid::Geometry::Instrument_sptr createTestUnnamedRectangular2(int num_banks, i
 /// Creates a geometrically nonsensical virtual instrument to be populated with detectors later
 Mantid::Geometry::Instrument_sptr createEmptyInstrument();
 
-/// A ComponentInfo and DetectorInfo of the instrument, with a parameter store of their own
+/// A ComponentInfo and DetectorInfo of the instrument: with the parameters of `pmap` (which is attached to
+/// the instrument) if one is given, or with a parameter store of their own otherwise
 std::pair<std::unique_ptr<Mantid::Geometry::ComponentInfo>, std::unique_ptr<Mantid::Geometry::DetectorInfo>>
-makeWrappers(Mantid::Geometry::Instrument const &instrument);
+makeWrappers(Mantid::Geometry::Instrument const &instrument, Mantid::Geometry::ParameterMap *pmap = nullptr);
+
+/// A writable view of a copy of the instrument's beamline, based on the instrument, as a workspace's instrument is
+Mantid::Geometry::Instrument_sptr writableCopy(Mantid::Geometry::Instrument const &instrument);
 
 /// Creates a mimimal valid virtual instrument.
 Mantid::Geometry::Instrument_sptr createMinimalInstrument(const Mantid::Kernel::V3D &sourcePos,

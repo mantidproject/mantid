@@ -33,19 +33,13 @@ namespace Mantid::DataObjects {
 
 namespace {
 /**
- * Calls func with an InstrumentRayTracer for the given instrument. The
- * instrument's own ComponentInfo/DetectorInfo are used if it is parametrized,
- * otherwise they are built for the duration of the call.
+ * Calls func with an InstrumentRayTracer for the given instrument's ComponentInfo/DetectorInfo.
  * @param inst :: The instrument to trace
  * @param func :: Callable taking a const InstrumentRayTracer &
  * @return The result of func
  */
 template <typename Func> bool withRayTracer(Instrument const &inst, Func const &func) {
-  if (inst.isParametrized()) {
-    auto const &pmap = *inst.getParameterMap();
-    return func(InstrumentRayTracer(pmap.componentInfo(), pmap.detectorInfo()));
-  }
-  auto const [compInfo, detInfo] = inst.makeBaseBeamline();
+  auto const [compInfo, detInfo] = inst.cachedBeamline();
   return func(InstrumentRayTracer(*compInfo, *detInfo));
 }
 } // namespace

@@ -6,7 +6,6 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/IObject.h"
@@ -21,49 +20,11 @@ namespace Mantid::Geometry {
 using Kernel::Quat;
 using Kernel::V3D;
 
-/** Constructor for a parametrized ObjComponent
- * @param base: the base (un-parametrized) IComponent
- * @param map: pointer to the ParameterMap
- * */
-ObjComponent::ObjComponent(const IComponent *base, const ParameterMap *map) : Component(base, map), m_shape() {}
+ObjComponent::ObjComponent(std::shared_ptr<BeamlineRef> beamline, std::size_t index)
+    : IObjComponent(), Component(std::move(beamline), index) {}
 
-/** Constructor
- *  @param name ::   The name of the component
- *  @param parent :: The Parent geometry object of this component
- */
-ObjComponent::ObjComponent(const std::string &name, IComponent *parent)
-    : IObjComponent(), Component(name, parent), m_shape() {}
-
-/** Constructor
- *  @param name ::   The name of the component
- *  @param shape ::  A pointer to the object describing the shape of this
- * component
- *  @param parent :: The Parent geometry object of this component
- */
-ObjComponent::ObjComponent(const std::string &name, std::shared_ptr<const IObject> shape, IComponent *parent)
-    : IObjComponent(), Component(name, parent), m_shape(std::move(shape)) {}
-
-/** Return the shape of the component
- */
-const IObject_const_sptr ObjComponent::shape() const {
-  if (m_map) {
-    auto base = dynamic_cast<const ObjComponent *>(m_base);
-    if (!base) {
-      throw std::logic_error("Failed to cast base component to ObjComponent");
-    }
-    return base->m_shape;
-  } else
-    return m_shape;
-}
-
-/// Set a new shape on the component
-void ObjComponent::setShape(std::shared_ptr<const IObject> newShape) {
-  if (m_map)
-    throw std::runtime_error("ObjComponent::setShape - Cannot change the shape "
-                             "of a parameterized object");
-  else
-    m_shape = std::move(newShape);
-}
+/// Return the shape of the component
+const IObject_const_sptr ObjComponent::shape() const { return componentInfo().sharedShape(index()); }
 
 /**
  * Return the material of the component. Currently
@@ -143,26 +104,7 @@ int ObjComponent::interceptSurface(Track &track) const {
  * been set
  */
 double ObjComponent::solidAngle(const Geometry::SolidAngleParams &params) const {
-  if (m_map) {
-    if (hasComponentInfo()) {
-      return m_map->componentInfo().solidAngle(index(), params);
-    }
-  }
-  // If the form of this component is not defined, throw NullPointerException
-  if (!shape())
-    throw Kernel::Exception::NullPointerException("ObjComponent::solidAngle", "shape");
-  // Otherwise pass through the shifted point to the Object::solidAngle method
-  V3D scaleFactor = this->getScaleFactor();
-  // This is the observer position in the shape's coordinate system.
-  const auto paramsWithFactoredOutComponentPosition =
-      params.copyWithNewObserver(factorOutComponentPosition(params.observer()));
-  if ((scaleFactor - V3D(1.0, 1.0, 1.0)).norm() < 1e-12)
-    return shape()->solidAngle(paramsWithFactoredOutComponentPosition);
-  else {
-    // This function will scale the object shape when calculating the solid
-    // angle.
-    return shape()->solidAngle(paramsWithFactoredOutComponentPosition, scaleFactor);
-  }
+  return componentInfo().solidAngle(index(), params);
 }
 
 /**
@@ -179,55 +121,7 @@ double ObjComponent::solidAngle(const Geometry::SolidAngleParams &params) const 
  * the absoluteBB
  */
 void ObjComponent::getBoundingBox(BoundingBox &absoluteBB) const {
-  if (m_map) {
-    if (hasComponentInfo()) {
-      absoluteBB = m_map->componentInfo().boundingBox(index(), &absoluteBB);
-      return;
-    }
-  }
-  // Start with the box in the shape's coordinates
-  const IObject_const_sptr s = shape();
-  if (!s) {
-    absoluteBB.nullify();
-    return;
-  }
-  const BoundingBox &shapeBox = s->getBoundingBox();
-  if (shapeBox.isNull()) {
-    absoluteBB.nullify();
-    return;
-  }
-  std::vector<V3D> Coord_system;
-  if (!absoluteBB.isAxisAligned()) { // copy coordinate system (it is better
-                                     // then copying the whole BB later)
-    Coord_system.assign(absoluteBB.getCoordSystem().begin(), absoluteBB.getCoordSystem().end());
-  }
-  absoluteBB = BoundingBox(shapeBox);
-  // modify in place for speed
-  V3D scaleFactor = getScaleFactor();
-  // Scale
-  absoluteBB.xMin() *= scaleFactor.X();
-  absoluteBB.xMax() *= scaleFactor.X();
-  absoluteBB.yMin() *= scaleFactor.Y();
-  absoluteBB.yMax() *= scaleFactor.Y();
-  absoluteBB.zMin() *= scaleFactor.Z();
-  absoluteBB.zMax() *= scaleFactor.Z();
-  // Rotate
-  (this->getRotation())
-      .rotateBB(absoluteBB.xMin(), absoluteBB.yMin(), absoluteBB.zMin(), absoluteBB.xMax(), absoluteBB.yMax(),
-                absoluteBB.zMax());
-
-  // Shift
-  const V3D localPos = this->getPos();
-  absoluteBB.xMin() += localPos.X();
-  absoluteBB.xMax() += localPos.X();
-  absoluteBB.yMin() += localPos.Y();
-  absoluteBB.yMax() += localPos.Y();
-  absoluteBB.zMin() += localPos.Z();
-  absoluteBB.zMax() += localPos.Z();
-
-  if (!Coord_system.empty()) {
-    absoluteBB.realign(&Coord_system);
-  }
+  absoluteBB = componentInfo().boundingBox(index(), &absoluteBB);
 }
 
 /**
@@ -335,16 +229,6 @@ void ObjComponent::initDraw() const {
   if (shape() != nullptr)
     shape()->initDraw();
   Handle()->initialize();
-}
-
-/**
- * Register the contents of this ObjComponent
- */
-size_t ObjComponent::registerContents(class ComponentVisitor &componentVisitor) const {
-  if (this->shape() != nullptr && this->shape()->isFiniteGeometry())
-    return componentVisitor.registerGenericObjComponent(*this);
-  else
-    return componentVisitor.registerInfiniteObjComponent(*this);
 }
 
 } // namespace Mantid::Geometry

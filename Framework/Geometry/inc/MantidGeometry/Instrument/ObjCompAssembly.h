@@ -28,32 +28,17 @@ namespace Geometry {
     ObjCompAssembly inherits from component.
 */
 class MANTID_GEOMETRY_DLL ObjCompAssembly : public virtual ICompAssembly, public virtual ObjComponent {
-  using comp_it = std::vector<ObjComponent *>::iterator;             ///< Iterator type
-  using const_comp_it = std::vector<ObjComponent *>::const_iterator; ///< Const iterator type
 public:
   /// String description of the type of component
   std::string type() const override { return "ObjCompAssembly"; }
-  //! Empty constructor
-  // ObjCompAssembly();
 
-  ObjCompAssembly(const IComponent *base, const ParameterMap *map);
+  /// A view of the assembly at the given index of the beamline
+  ObjCompAssembly(std::shared_ptr<BeamlineRef> beamline, std::size_t index);
 
-  //! Constructor with a name and parent reference
-  ObjCompAssembly(const std::string &, IComponent *reference = nullptr);
-  //! Copy constructor
-  ObjCompAssembly(const ObjCompAssembly &);
-  ObjCompAssembly &operator=(const ObjCompAssembly &);
-  ~ObjCompAssembly() override;
   //! Make a clone of the present component
   IComponent *clone() const override;
   //! Return the number of elements in the assembly
   int nelements() const override;
-  //! Add a component to the assembly
-  int add(IComponent *) override;
-  //! Add a copy (clone) of a component
-  int addCopy(IComponent *) override;
-  //! Add a copy (clone) of a component and rename it
-  int addCopy(IComponent *, const std::string &) override;
   //! Get a pointer to the ith component within the assembly. Easier to use than
   //[] when you have a pointer
   std::shared_ptr<IComponent> getChild(const int i) const override { return (*this)[i]; }
@@ -66,30 +51,17 @@ public:
   void printChildren(std::ostream &) const override;
   void printTree(std::ostream &) const override;
 
-  //! Set the outline of the assembly
-  std::shared_ptr<IObject> createOutline();
   //! The outline of an assembly of components at the given relative positions, the first of the given shape
   static std::shared_ptr<IObject> createOutline(std::vector<Kernel::V3D> const &relativePositions,
                                                 std::shared_ptr<const IObject> const &firstShape);
-  void setOutline(std::shared_ptr<const IObject> obj);
 
   /** Test the intersection of the ray with the children of the component
    * assembly  */
   void testIntersectionWithChildren(Track & /*testRay*/,
                                     std::deque<IComponent_const_sptr> & /*searchQueue*/) const override;
 
-  size_t registerContents(class Mantid::Geometry::ComponentVisitor &visitor) const override;
-
-protected:
   //! Get all children
   void getChildren(std::vector<IComponent_const_sptr> &outVector, bool recursive) const override;
-
-private:
-  /// Private copy assignment operator
-  ObjCompAssembly &operator=(const ICompAssembly &);
-
-  /// the group of child components
-  std::vector<ObjComponent *> m_group;
 };
 
 /// Shared pointer to ObjCompAssembly

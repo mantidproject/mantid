@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidBeamline/StructuredGridComponent.h"
 #include "MantidGeometry/DllConfig.h"
 #include "MantidGeometry/IObjComponent.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
@@ -16,7 +17,6 @@
 
 namespace Mantid {
 namespace Geometry {
-class ComponentVisitor;
 /**
 *  StructuredDetector is a type of CompAssembly, an assembly of components.
 *  It is designed to be a more efficient way of defining instruments which
@@ -36,18 +36,8 @@ public:
   /// Matches name to Structured Detector
   static bool compareName(const std::string &proposedMatch);
 
-  //! Empty constructor
-  StructuredDetector();
-
-  //! Constructor with a name and parent reference
-  StructuredDetector(const std::string &name, IComponent *reference = nullptr);
-
-  //! Parametrized constructor
-  StructuredDetector(const StructuredDetector *base, const ParameterMap *map);
-
-  /// Create all the detector pixels of this rectangular detector.
-  void initialize(size_t xPixels, size_t yPixels, std::vector<double> &&x, std::vector<double> &&y, bool isZBeam,
-                  detid_t idStart, bool idFillByFirstY, int idStepByRow, int idStep = 1);
+  /// A view of the bank at the given index of the beamline
+  StructuredDetector(std::shared_ptr<BeamlineRef> beamline, std::size_t index);
 
   //! Make a clone of the present component
   IComponent *clone() const override;
@@ -57,14 +47,8 @@ public:
   detid_t getDetectorIDAtXY(const size_t X, const size_t Y) const;
   std::pair<size_t, size_t> getXYForDetectorID(const detid_t detectorID) const;
 
-  std::vector<double> const &getXValues() const;
-  std::vector<double> const &getYValues() const;
-
-  void setColors(const std::vector<int> &r, const std::vector<int> &g, const std::vector<int> &b) const;
-
-  std::vector<int> const &getR() const;
-  std::vector<int> const &getG() const;
-  std::vector<int> const &getB() const;
+  std::vector<double> getXValues() const;
+  std::vector<double> getYValues() const;
 
   size_t xPixels() const;
   size_t yPixels() const;
@@ -74,9 +58,9 @@ public:
   int idStep() const;
 
   /// minimum detector id
-  detid_t minDetectorID();
+  detid_t minDetectorID() const;
   /// maximum detector id
-  detid_t maxDetectorID();
+  detid_t maxDetectorID() const;
 
   std::shared_ptr<const IComponent> getComponentByName(const std::string &cname, int nlevels = 0) const override;
 
@@ -122,48 +106,10 @@ public:
   /// Returns the material of the detector
   const Kernel::Material material() const override;
 
-  /// Register the structured detector for Instrument 2.0 usage
-  virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
-
   // ------------ End of IObjComponent methods ----------------
 private:
-  /// initialize members to bare defaults
-  void init();
-
-  void createDetectors();
-
-  Detector *addDetector(CompAssembly *parent, const std::string &name, size_t x, size_t y, detid_t id);
-  /// Pointer to the base RectangularDetector, for parametrized
-  /// instruments
-  const StructuredDetector *m_base;
-  /// Private copy assignment operator
-  StructuredDetector &operator=(const ICompAssembly &);
-
-  /// The number of pixels in the X (horizontal) direction;
-  size_t m_xPixels;
-  /// The number of pixels in the Y (vertical) direction;
-  size_t m_yPixels;
-
-  /// minimum detector id
-  detid_t m_minDetId;
-  /// maximum detector id
-  detid_t m_maxDetId;
-
-  /// IDs start here
-  detid_t m_idStart;
-  /// IDs are filled in Y fastest
-  bool m_idFillByFirstY;
-  /// Step size in ID in each row
-  int m_idStepByRow;
-  /// Step size in ID in each col
-  int m_idStep;
-
-  std::vector<double> m_xvalues;
-  std::vector<double> m_yvalues;
-
-  mutable std::vector<int> r;
-  mutable std::vector<int> g;
-  mutable std::vector<int> b;
+  /// The grid record of the bank
+  Beamline::StructuredGridComponent grid() const;
 };
 
 MANTID_GEOMETRY_DLL std::ostream &operator<<(std::ostream &, const StructuredDetector &);

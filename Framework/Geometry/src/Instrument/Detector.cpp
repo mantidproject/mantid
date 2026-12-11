@@ -7,9 +7,7 @@
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidBeamline/DetectorInfo.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidKernel/Logger.h"
 
@@ -21,43 +19,13 @@ Kernel::Logger g_log("Detector");
 
 using Kernel::V3D;
 
-/** Constructor for a parametrized Detector
- * @param base: the base (un-parametrized) IComponent
- * @param map: pointer to the ParameterMap
- * */
-Detector::Detector(const Detector *base, const ParameterMap *map) : ObjComponent(base, map), m_id(base->m_id) {}
-
-/** Constructor
- *  @param name :: The name of the component
- *  @param id :: Index for the component
- *  @param parent :: The parent component
- */
-Detector::Detector(const std::string &name, int id, IComponent *parent)
-    : IDetector(), ObjComponent(name, parent), m_id(id) {}
-
-/** Constructor
- *  @param name :: The name of the component
- *  @param id :: Index for the component
- *  @param shape ::  A pointer to the object describing the shape of this
- * component
- *  @param parent :: The parent component
- */
-Detector::Detector(const std::string &name, int id, const std::shared_ptr<IObject> &shape, IComponent *parent)
-    : IDetector(), ObjComponent(name, shape, parent), m_id(id) {}
+Detector::Detector(std::shared_ptr<BeamlineRef> beamline, std::size_t index)
+    : IDetector(), ObjComponent(std::move(beamline), index) {}
 
 /** Gets the detector id
  *  @returns the detector id
  */
-detid_t Detector::getID() const {
-  if (m_map) {
-    const auto *d = dynamic_cast<const Detector *>(m_base);
-    if (d) {
-      return d->getID();
-    }
-  }
-
-  return m_id;
-}
+detid_t Detector::getID() const { return Component::detectorInfo().detectorIDs()[index()]; }
 
 /// Get the distance between the detector and another component
 ///@param comp :: The other component
@@ -122,19 +90,6 @@ det_topology Detector::getTopology(V3D &center) const {
   return rect;
 }
 
-/// Helper for legacy access mode. Returns a reference to the ParameterMap.
-const ParameterMap &Detector::parameterMap() const { return *m_map; }
-
-size_t Detector::registerContents(ComponentVisitor &componentVisitor) const {
-  return componentVisitor.registerDetector(*this);
-}
-
-bool Detector::hasDetectorInfo() const {
-  const IComponent *root = m_base;
-  while (auto parent = root->getBareParent())
-    root = parent;
-  auto instrument = dynamic_cast<const Instrument *>(root);
-  return m_map->hasDetectorInfo(instrument);
-}
+const DetectorInfo &Detector::detectorInfo() const { return Component::detectorInfo(); }
 
 } // namespace Mantid::Geometry
