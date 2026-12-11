@@ -1,0 +1,1 @@
+- The broken **Initial COM** option has been removed from the Beam Centre tab of the :ref:`ISIS SANS interface <ISIS_SANS_Beam_Centre_Tab-ref>`.

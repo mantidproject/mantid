@@ -152,8 +152,6 @@ Description Of Tab
 |                          | conclude its search.                                                                    |
 +--------------------------+-----------------------------------------------------------------------------------------+
 | **General Options**      | The **Verbose** option will store the output workspaces from all iterations in memory.  |
-|                          | The **Initial COM** option will if checked use a centre of mass estimate as the starting|
-|                          | point of the search rather than the user input value.                                   |
 +--------------------------+-----------------------------------------------------------------------------------------+
 | **Left/Right**           | Controls whether the beam centre finder searches for the centre in the                  |
 |                          | left/right and up/down directions.                                                      |

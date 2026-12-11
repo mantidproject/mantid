@@ -122,7 +122,6 @@ class BeamCentre(QtWidgets.QWidget, Ui_BeamCentre):
         self.left_right = options.left_right
         self.up_down = options.up_down
         self.verbose = options.verbose
-        self.COM = options.COM
         self.q_min = options.q_min
         self.q_max = options.q_max
         self.component = options.component
@@ -230,14 +229,6 @@ class BeamCentre(QtWidgets.QWidget, Ui_BeamCentre):
     @verbose.setter
     def verbose(self, value):
         self.verbose_check_box.setChecked(value)
-
-    @property
-    def COM(self):
-        return self.COM_check_box.isChecked()
-
-    @COM.setter
-    def COM(self, value):
-        self.COM_check_box.setChecked(value)
 
     @property
     def rear_pos_1(self):

@@ -29,7 +29,6 @@ class BeamCentreModelTest(unittest.TestCase):
         self.assertEqual(self.beam_centre_model.rear_pos_2, "")
         self.assertEqual(self.beam_centre_model.front_pos_2, "")
         self.assertEqual(self.beam_centre_model.front_pos_1, "")
-        self.assertEqual(self.beam_centre_model.COM, False)
         self.assertEqual(self.beam_centre_model.verbose, False)
         self.assertEqual(self.beam_centre_model.q_min, 0.01)
         self.assertEqual(self.beam_centre_model.q_max, 0.1)
