@@ -192,8 +192,9 @@ void ProcessBankData::run() {
         auto &el = outputWS.getSpectrum(wi);
         // set the sort order based on what is known
         el.setSortOrder(pulseSortingType);
-        // compress events if requested
-        if (compress)
+        // compress events if requested. The pre-count includes events that were then filtered out, so skip lists that
+        // received no events: compressing an empty list would change its event type
+        if (compress && (trackUsedDetIds || !el.empty()))
           el.compressEvents(alg->compressTolerance, &el);
       }
     }
