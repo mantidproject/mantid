@@ -268,13 +268,12 @@ LoadBankFromDiskTask::LoadBankFromDiskTask(DefaultEventLoader &loader, std::stri
                                            API::Progress *prog, Kernel::ThreadScheduler &scheduler,
                                            std::vector<int> framePeriodNumbers)
     : m_loader(loader), entry_name(std::move(entry_name)), entry_type(std::move(entry_type)), prog(prog),
-      scheduler(scheduler), m_loadError(false), m_have_weight(false),
+      scheduler(scheduler), m_loadError(false),
+      // some field names changed over time
+      m_detIdFieldName(oldNeXusFileNames ? "event_pixel_id" : "event_id"),
+      m_timeOfFlightFieldName(oldNeXusFileNames ? "event_time_of_flight" : "event_time_offset"), m_have_weight(false),
       m_framePeriodNumbers(std::move(framePeriodNumbers)) {
   m_cost = static_cast<double>(numEvents);
-
-  // some field names changed over time
-  m_timeOfFlightFieldName = oldNeXusFileNames ? "event_time_of_flight" : "event_time_offset";
-  m_detIdFieldName = oldNeXusFileNames ? "event_pixel_id" : "event_id";
 
   // detector id range
   m_min_id = std::numeric_limits<uint32_t>::max();
