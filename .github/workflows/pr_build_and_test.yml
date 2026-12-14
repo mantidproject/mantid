@@ -166,6 +166,7 @@ jobs:
 
 
   build-and-test:
+    name: build-and-test (${{ matrix.os }}, ${{ matrix.cmake_preset }})
     needs: [cppcheck, doxygen, check-filters]
     # Without a limit a hung step holds the runner for GitHub's six hour default
     timeout-minutes: 180
