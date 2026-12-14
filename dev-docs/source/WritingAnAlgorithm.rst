@@ -321,6 +321,11 @@ A finished algorithm can be removed from the manager at any moment, so code that
 Algorithm IDs are never reused, so such a lookup cannot return a different algorithm.
 If you need the algorithm to stay alive, keep the shared pointer instead of the ID.
 
+The manager tracks a managed algorithm only for its first execution.
+Once it has finished it can be removed from the manager, and executing the same object again does not add it back.
+A re-run is therefore not shown with a progress bar or cancel button, and ``cancelAll()`` and ``shutdown()`` neither cancel it nor wait for it.
+Create a new algorithm for each run instead of executing a managed algorithm more than once.
+
 WorkspaceGroup history from processGroups
 -----------------------------------------
 

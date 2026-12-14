@@ -248,6 +248,13 @@ class ExperimentInfoTest(unittest.TestCase):
             with self.subTest(accessor=name):
                 self._get_holding_parent(ws, lambda w: getattr(w, name)())
 
+    def test_child_accessors_keep_their_parent_alive(self):
+        ws = CreateSampleWorkspace(StoreInADS=False)
+        run = ws.run()
+        self._get_holding_parent(run, lambda r: r.getGoniometer())
+        self._get_holding_parent(run, lambda r: r.getTimeROI())
+        self._get_holding_parent(ws.componentInfo(), lambda c: c.shape(0))
+
 
 if __name__ == "__main__":
     unittest.main()
