@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <limits>
 #include <mutex>
-#include <optional>
 #include <string>
 
 class BankPulseTimes;
@@ -136,9 +135,9 @@ public:
   TofFilter tofFilter() const;
   /// Add a task's time-of-flight limits and counts to the algorithm's. Safe to call from several tasks at once.
   void addTofStats(const TofStats &stats) const;
-  /// The workspace index for a detector ID (spectrum number if event_id_is_spec), or nothing if the ID is outside the
-  /// map. The index is past the last spectrum when the ID has none.
-  std::optional<size_t> workspaceIndexOf(const detid_t id) const;
+  /// The workspace index for a detector ID (spectrum number if event_id_is_spec), or std::numeric_limits<size_t>::max()
+  /// when the ID has no spectrum or is outside the map, as getDetectorIDToWorkspaceIndexVector marks missing IDs
+  size_t workspaceIndexOf(const detid_t id) const;
 
 private:
   DefaultEventLoader(LoadEventNexus *alg, EventWorkspaceCollection &ws, bool haveWeights, bool event_id_is_spec,
