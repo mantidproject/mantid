@@ -67,7 +67,7 @@ class FitControlsView(ui_form, base_widget):
         number_of_fits = len(fit_success)
         if number_of_fits == 0:
             self.global_fit_status_label.setText("No Fit")
-            self.global_fit_status_label.setStyleSheet("color: black")
+            self.global_fit_status_label.setStyleSheet("")
         elif all(fit_success):
             self.global_fit_status_label.setText("Fit Successful")
             self.global_fit_status_label.setStyleSheet("color: green")

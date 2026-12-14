@@ -28,7 +28,7 @@
      <item>
       <widget class="QLabel" name="errors">
        <property name="styleSheet">
-        <string notr="true">.QLabel{background-color: #F18888; border: 1px solid gray; border-radius: 5px}</string>
+        <string notr="true">.QLabel{background-color: #F18888; color: black; border: 1px solid gray; border-radius: 5px}</string>
        </property>
        <property name="text">
         <string>Error Text</string>

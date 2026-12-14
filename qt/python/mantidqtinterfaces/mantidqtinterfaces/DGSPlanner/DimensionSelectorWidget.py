@@ -220,7 +220,7 @@ class DimensionSelectorWidget(QtWidgets.QWidget):
         validator = sender.validator()
         state = validator.validate(sender.text(), 0)[0]
         if state == QtGui.QValidator.Acceptable:
-            color = "#ffffff"
+            color = "palette(base)"
         else:
             color = "#ff0000"
         sender.setStyleSheet("QLineEdit { background-color: %s }" % color)
@@ -239,13 +239,13 @@ class DimensionSelectorWidget(QtWidgets.QWidget):
             senderIndex = minSenders.index(sender)
             if len(str(sender.text()).strip()) == 0:
                 self.dimMin[senderIndex] = -numpy.inf
-                color = "#ffffff"
+                color = "palette(base)"
             else:
                 try:
                     tempvalue = float(sender.text())
                     self.dimMin[senderIndex] = tempvalue
                     if tempvalue < self.dimMax[senderIndex]:
-                        color = "#ffffff"
+                        color = "palette(base)"
                     else:
                         color = "#ff0000"
                 except ValueError:
@@ -254,20 +254,20 @@ class DimensionSelectorWidget(QtWidgets.QWidget):
             senderIndex = maxSenders.index(sender)
             if len(str(sender.text()).strip()) == 0:
                 self.dimMax[senderIndex] = numpy.inf
-                color = "#ffffff"
+                color = "palette(base)"
             else:
                 try:
                     tempvalue = float(sender.text())
                     self.dimMax[senderIndex] = tempvalue
                     if tempvalue > self.dimMin[senderIndex]:
-                        color = "#ffffff"
+                        color = "palette(base)"
                     else:
                         color = "#ff0000"
                 except ValueError:
                     color = "#ff0000"
         minSenders[senderIndex].setStyleSheet("QLineEdit { background-color: %s }" % color)
         maxSenders[senderIndex].setStyleSheet("QLineEdit { background-color: %s }" % color)
-        if color == "#ffffff":
+        if color == "palette(base)":
             self.updateChanges()
 
     def basisChanged(self):
@@ -275,7 +275,7 @@ class DimensionSelectorWidget(QtWidgets.QWidget):
         validator = sender.validator()
         state = validator.validate(sender.text(), 0)[0]
         if state == QtGui.QValidator.Acceptable:
-            color = "#ffffff"
+            color = "palette(base)"
         elif state == QtGui.QValidator.Intermediate:
             color = "#ffaaaa"
         else:
@@ -295,7 +295,7 @@ class DimensionSelectorWidget(QtWidgets.QWidget):
             b2 = numpy.fromstring(str(self._editBasis2.text()), sep=",")
             b3 = numpy.fromstring(str(self._editBasis3.text()), sep=",")
             if numpy.abs(numpy.inner(b1, numpy.cross(b2, b3))) > 1e-5:
-                color = "#ffffff"
+                color = "palette(base)"
                 self.basis = [str(self._editBasis1.text()), str(self._editBasis2.text()), str(self._editBasis3.text())]
                 self.updateNames([b1, b2, b3])
         self._editBasis1.setStyleSheet("QLineEdit { background-color: %s }" % color)

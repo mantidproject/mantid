@@ -8,7 +8,7 @@
 #
 from qtpy.QtWidgets import QVBoxLayout, QWidget, QTableWidget, QHeaderView, QTableWidgetItem
 from qtpy.QtCore import Qt
-from qtpy.QtGui import QColor
+from qtpy.QtGui import QPalette
 from mantid.plots.plotfunctions import create_subplots
 from mantidqt.MPLwidgets import FigureCanvas
 from mantidqt.plotting.mantid_navigation_toolbar import MantidNavigationToolbar
@@ -123,7 +123,9 @@ class CutViewerView(QWidget):
 
     def plot_cut_ws(self, wsname):
         if len(self.figure.axes[0].tracked_workspaces) == 0:
-            self.figure.axes[0].errorbar(ADS.retrieve(wsname), wkspIndex=None, marker="o", capsize=2, color="k", markersize=3)
+            self.figure.axes[0].errorbar(
+                ADS.retrieve(wsname), wkspIndex=None, marker="o", capsize=2, color=plt.rcParams["text.color"], markersize=3
+            )
         self._format_cut_figure()
         self.figure.canvas.draw()
 
@@ -204,7 +206,7 @@ class CutViewerView(QWidget):
                     item.setData(Qt.EditRole, float(1))
                 if irow == self.table.rowCount() - 1:
                     item.setFlags(item.flags() ^ Qt.ItemIsEditable)  # disable editing in last row (out of plane dim)
-                    item.setBackground(QColor(250, 250, 250))
+                    item.setBackground(self.table.palette().color(QPalette.AlternateBase))
                 else:
                     item.setFlags(item.flags() | Qt.ItemIsEditable)
                 self.table.setItem(irow, icol, item)

@@ -161,7 +161,7 @@ class ClassicUBInputWidget(QtWidgets.QWidget):
         validator = senderWidget.validator()
         state = validator.validate(senderWidget.text(), 0)[0]
         if state == QtGui.QValidator.Acceptable:
-            color = "#ffffff"
+            color = "palette(base)"
         elif state == QtGui.QValidator.Intermediate:
             color = "#ffaaaa"
         else:
@@ -173,9 +173,9 @@ class ClassicUBInputWidget(QtWidgets.QWidget):
                 uvector = numpy.array([float(self._editux.text()), float(self._edituy.text()), float(self._edituz.text())])
                 vvector = numpy.array([float(self._editvx.text()), float(self._editvy.text()), float(self._editvz.text())])
                 if numpy.linalg.norm(numpy.cross(uvector, vvector)) > 1e-5:
-                    # change all colors to white
+                    # change all colors back to the theme background
                     for edit in edits:
-                        edit.setStyleSheet("QLineEdit { background-color: #ffffff }")
+                        edit.setStyleSheet("QLineEdit { background-color: palette(base) }")
                     self.validateAll()
                 else:
                     self.sender().setStyleSheet("QLineEdit { background-color: #ff0000 }")
@@ -187,7 +187,7 @@ class ClassicUBInputWidget(QtWidgets.QWidget):
         validator = senderWidget.validator()
         state = validator.validate(senderWidget.text(), 0)[0]
         if state == QtGui.QValidator.Acceptable:
-            color = "#ffffff"
+            color = "palette(base)"
         else:
             color = "#ff0000"
         senderWidget.setStyleSheet("QLineEdit { background-color: %s }" % color)
