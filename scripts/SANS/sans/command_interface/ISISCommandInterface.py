@@ -824,6 +824,7 @@ def WavRangeReduction(
     use_reduction_mode_as_suffix=False,
     saveAlgs=None,
     save_as_zero_error_free=False,
+    save_can=False,
     output_diagnostic_names=False,
 ):
     """
@@ -857,6 +858,7 @@ def WavRangeReduction(
     @param output_mode: the way the data should be put out: Can be PublishToADS, SaveToFile or Both
     @param use_reduction_mode_as_suffix: If true then a second suffix will be used which is
                                          based on the reduction mode.
+    @param save_can: Whether or not to save out can workspaces after the reduction.
     @param output_diagnostic_names: Whether output of SANSBatch returns a list of non-reduced ADS workspaces that can be used for deletion
     @return Name of one of the workspaces created
     """
@@ -907,7 +909,7 @@ def WavRangeReduction(
     # Run the reduction
     batch_alg = SANSBatchReduction()
     _, _, new_names = batch_alg(
-        states=[state], use_optimizations=True, output_mode=output_mode, output_diagnostic_names=output_diagnostic_names
+        states=[state], use_optimizations=True, output_mode=output_mode, save_can=save_can, output_diagnostic_names=output_diagnostic_names
     )
     # -----------------------------------------------------------
     # Return the name fo the reduced workspace (or WorkspaceGroup)
