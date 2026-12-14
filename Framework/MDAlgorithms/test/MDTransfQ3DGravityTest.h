@@ -76,15 +76,16 @@ MatrixWorkspace_sptr makeWorkspace() {
   return ws;
 }
 
-MDWSDescription describe(const MatrixWorkspace_sptr &ws, const std::string &qMode = "Q3DGravity",
-                         const DeltaEMode::Type emode = DeltaEMode::Elastic, const bool lorentz = false) {
+MDWSDescription describe(const MatrixWorkspace_sptr &ws, const DeltaEMode::Type emode = DeltaEMode::Elastic,
+                         const bool lorentz = false) {
   const size_t nDims = emode == DeltaEMode::Elastic ? 3 : 4;
   MDWSDescription description(static_cast<unsigned int>(nDims));
   description.setMinMax(std::vector<double>(nDims, -100.), std::vector<double>(nDims, 100.));
   if (emode != DeltaEMode::Elastic)
     ws->mutableRun().addProperty("Ei", 13., "meV", true);
-  description.buildFromMatrixWS(ws, qMode, DeltaEMode::asString(emode), {});
+  description.buildFromMatrixWS(ws, "Q3D", DeltaEMode::asString(emode), {});
   description.setLorentsCorr(lorentz);
+  description.setGravityCorr(true);
   auto preprocess = Mantid::API::AlgorithmManager::Instance().createUnmanaged("PreprocessDetectorsToMD");
   preprocess->initialize();
   preprocess->setChild(true);
@@ -105,13 +106,28 @@ public:
   void test_identity_and_modes() {
     MDTransfQ3DGravity transform;
     TS_ASSERT_EQUALS("Q3DGravity", transform.transfID());
-    TS_ASSERT(MDTransfFactory::Instance().exists("Q3DGravity"));
+    // not a QDimensions mode of its own: GravityCorrection selects it for Q3D
+    TS_ASSERT(!MDTransfFactory::Instance().exists("Q3DGravity"));
     TS_ASSERT_EQUALS(std::vector<std::string>{"Elastic"}, transform.getEmodes());
     TS_ASSERT_EQUALS(3, transform.getNMatrixDimensions(DeltaEMode::Elastic));
     TS_ASSERT_EQUALS("Momentum", transform.inputUnitID(DeltaEMode::Elastic));
-    TS_ASSERT(MDWSDescription::isQ3DFamily("Q3D"));
-    TS_ASSERT(MDWSDescription::isQ3DFamily("Q3DGravity"));
-    TS_ASSERT(!MDWSDescription::isQ3DFamily("|Q|"));
+  }
+
+  void test_description_creates_gravity_transformation_for_q3d_only() {
+    TS_ASSERT(std::dynamic_pointer_cast<MDTransfQ3DGravity>(MDWSDescription::createQTransformation("Q3D", true)));
+    const auto plain = MDWSDescription::createQTransformation("Q3D", false);
+    TS_ASSERT(!std::dynamic_pointer_cast<MDTransfQ3DGravity>(plain));
+    TS_ASSERT_EQUALS("Q3D", plain->transfID());
+    TS_ASSERT_THROWS(MDWSDescription::createQTransformation("|Q|", true), const std::invalid_argument &);
+
+    const auto description = describe(makeWorkspace());
+    TS_ASSERT(description.isGravityCorrection());
+    TS_ASSERT(description.isQ3DMode());
+    TS_ASSERT(std::dynamic_pointer_cast<MDTransfQ3DGravity>(description.createQTransformation()));
+    // ConvertToMD copies the flag from the matrix description onto the description of an existing MD workspace
+    MDWSDescription copy;
+    copy.setUpMissingParameters(description);
+    TS_ASSERT(copy.isGravityCorrection());
   }
 
   void test_incoming_leg_reproduces_figaro_table() {
@@ -359,9 +375,8 @@ public:
 
   void test_input_checks() {
     MDTransfQ3DGravity gravity;
-    TS_ASSERT_THROWS(gravity.initialize(describe(makeWorkspace(), "Q3DGravity", DeltaEMode::Direct)),
-                     const std::invalid_argument &);
-    TS_ASSERT_THROWS(gravity.initialize(describe(makeWorkspace(), "Q3DGravity", DeltaEMode::Elastic, true)),
+    TS_ASSERT_THROWS(gravity.initialize(describe(makeWorkspace(), DeltaEMode::Direct)), const std::invalid_argument &);
+    TS_ASSERT_THROWS(gravity.initialize(describe(makeWorkspace(), DeltaEMode::Elastic, true)),
                      const std::invalid_argument &);
     for (const std::string name : {"gravity_slit_near_distance", "gravity_slit_far_distance"}) {
       auto ws = makeWorkspace();

@@ -12,7 +12,6 @@
 #include "MantidKernel/PhysicalConstants.h"
 #include "MantidKernel/StringTokenizer.h"
 #include "MantidKernel/V3D.h"
-#include "MantidMDAlgorithms/MDTransfFactory.h"
 #include "MantidMDAlgorithms/MDTransfQ3D.h"
 #include "MantidMDAlgorithms/MDWSDescription.h"
 
@@ -28,7 +27,9 @@
 
 namespace Mantid::MDAlgorithms {
 
-DECLARE_MD_TRANSFID(MDTransfQ3DGravity, Q3DGravity)
+// Not registered with MDTransfFactory: ConvertToMD uses it for QDimensions=Q3D
+// with GravityCorrection, through MDWSDescription::createQTransformation.
+const std::string MDTransfQ3DGravity::transfID() const { return "Q3DGravity"; }
 
 namespace {
 const std::string NEAR_SLIT("gravity_slit_near_distance");
@@ -48,10 +49,10 @@ constexpr double KG_STEP = 1e-6;
 
 double requiredLog(const API::Run &run, const std::string &name) {
   if (!run.hasProperty(name))
-    throw std::invalid_argument("Q3DGravity needs the run log " + name);
+    throw std::invalid_argument("GravityCorrection needs the run log " + name);
   const double value = run.getPropertyAsSingleValue(name);
   if (!std::isfinite(value))
-    throw std::invalid_argument("Q3DGravity: the run log " + name + " is not a finite number");
+    throw std::invalid_argument("GravityCorrection: the run log " + name + " is not a finite number");
   return value;
 }
 
@@ -72,7 +73,8 @@ Kernel::V3D vectorLog(const API::Run &run, const std::string &name) {
     }
   }
   if (!ok)
-    throw std::invalid_argument("Q3DGravity: the run log " + name + " must be three numbers x,y,z, not '" + text + "'");
+    throw std::invalid_argument("GravityCorrection: the run log " + name + " must be three numbers x,y,z, not '" +
+                                text + "'");
   return {values[0], values[1], values[2]};
 }
 } // namespace
@@ -111,9 +113,9 @@ MDTransfQ3DGravity::IncomingLeg MDTransfQ3DGravity::incomingLeg(const double kg,
 
 void MDTransfQ3DGravity::initialize(const MDWSDescription &ConvParams) {
   if (ConvParams.getEMode() != Kernel::DeltaEMode::Elastic)
-    throw std::invalid_argument("Q3DGravity supports the Elastic dEAnalysisMode only");
+    throw std::invalid_argument("GravityCorrection supports the Elastic dEAnalysisMode only");
   if (ConvParams.isLorentsCorrections())
-    throw std::invalid_argument("Q3DGravity does not support LorentzCorrection");
+    throw std::invalid_argument("GravityCorrection cannot be combined with LorentzCorrection");
   MDTransfQ3D::initialize(ConvParams);
   readRunParameters(ConvParams);
   buildPixelGeometry(ConvParams);
@@ -122,20 +124,20 @@ void MDTransfQ3DGravity::initialize(const MDWSDescription &ConvParams) {
 void MDTransfQ3DGravity::readRunParameters(const MDWSDescription &ConvParams) {
   const auto inWS = ConvParams.getInWS();
   if (!inWS)
-    throw std::runtime_error("Q3DGravity: no input workspace in the target workspace description");
+    throw std::runtime_error("GravityCorrection: no input workspace in the target workspace description");
   const API::Run &run = inWS->run();
 
   m_x1 = requiredLog(run, NEAR_SLIT);
   m_x2 = requiredLog(run, FAR_SLIT);
   if (m_x1 <= 0.)
-    throw std::invalid_argument("Q3DGravity: " + NEAR_SLIT + " must be positive");
+    throw std::invalid_argument("GravityCorrection: " + NEAR_SLIT + " must be positive");
   if (m_x2 <= m_x1)
-    throw std::invalid_argument("Q3DGravity: " + FAR_SLIT + " must be larger than " + NEAR_SLIT);
+    throw std::invalid_argument("GravityCorrection: " + FAR_SLIT + " must be larger than " + NEAR_SLIT);
 
   // the beam is lab +z; true vertical lies in the lab y-z plane, tilted from lab y by the beam elevation
   const double elevation = run.hasProperty(BEAM_ELEVATION) ? requiredLog(run, BEAM_ELEVATION) : 0.;
   if (std::abs(elevation) >= M_PI_2)
-    throw std::invalid_argument("Q3DGravity: " + BEAM_ELEVATION + " must be within (-pi/2, pi/2) rad");
+    throw std::invalid_argument("GravityCorrection: " + BEAM_ELEVATION + " must be within (-pi/2, pi/2) rad");
   m_up = Kernel::V3D(0., std::cos(elevation), std::sin(elevation));
   m_hHatI = Kernel::V3D(0., -std::sin(elevation), std::cos(elevation));
   m_tanEi = std::tan(elevation);
@@ -146,7 +148,7 @@ void MDTransfQ3DGravity::readRunParameters(const MDWSDescription &ConvParams) {
     const Kernel::V3D normal = run.getGoniometerMatrix() * vectorLog(run, SURFACE_NORMAL);
     const double length = normal.norm();
     if (length == 0.)
-      throw std::invalid_argument("Q3DGravity: " + SURFACE_NORMAL + " must not be zero");
+      throw std::invalid_argument("GravityCorrection: " + SURFACE_NORMAL + " must not be zero");
     // the incoming path lies in the plane of true vertical and the incident horizontal
     // direction, so only the normal's components along those two matter
     const double vertical = normal.scalar_prod(m_up) / length;

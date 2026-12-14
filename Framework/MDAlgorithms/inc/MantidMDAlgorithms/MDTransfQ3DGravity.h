@@ -18,7 +18,9 @@ namespace Mantid {
 namespace MDAlgorithms {
 
 /** Elastic Q3D transformation that corrects the incoming and outgoing neutron
- * directions for gravity, event by event, as a function of wavelength.
+ * directions for gravity, event by event, as a function of wavelength. ConvertToMD
+ * uses it for QDimensions=Q3D with GravityCorrection; it is not registered with
+ * MDTransfFactory.
  *
  * A neutron follows a parabola in the vertical plane, y = s tan(e) - kg s^2,
  * with kg = g m_n^2 lambda^2 / (2 h^2). For a segment of horizontal length L

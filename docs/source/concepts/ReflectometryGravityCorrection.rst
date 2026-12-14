@@ -20,7 +20,7 @@ from event to event.
 
 Gravity breaks this assumption. A neutron follows a parabola in the vertical
 plane, so its true incoming and outgoing directions depend on its wavelength.
-The ``Q3DGravity`` transformation corrects both directions for every event.
+The ``GravityCorrection`` option of ``Q3D`` corrects both directions for every event.
 It keeps everything else of ``Q3D``: frames, scalings, goniometer and lattice.
 
 The effect matters for horizontal-sample reflectometry at long wavelength and

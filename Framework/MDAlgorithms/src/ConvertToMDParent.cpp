@@ -52,10 +52,9 @@ void ConvertToMDParent::init() {
   declareProperty("QDimensions", Q_modes[0], std::make_shared<StringListValidator>(Q_modes),
                   "String, describing available analysis modes, registered "
                   "with MD Transformation factory."
-                  "There are 4 modes currently available and described in "
+                  "There are 3 modes currently available and described in "
                   "details on *MD Transformation factory* page."
-                  "The modes names are **CopyToMD**, **|Q|**, **Q3D** and **Q3DGravity** "
-                  "(elastic Q3D corrected for gravity, for reflectometry)",
+                  "The modes names are **CopyToMD**, **|Q|** and **Q3D**",
                   Direction::InOut);
   /// temporary, until dEMode is not properly defined on Workspace
   std::vector<std::string> dE_modes = Kernel::DeltaEMode::availableTypes();
@@ -91,13 +90,9 @@ void ConvertToMDParent::init() {
                   "depending on the target coordinate "
                   "system, defined by the property **OutputDimensions**. ");
 
-  auto visibleForQ3DFamily = []() {
-    return std::make_unique<Kernel::VisibleWhenProperty>(
-        Kernel::VisibleWhenProperty("QDimensions", IS_EQUAL_TO, "Q3D"),
-        Kernel::VisibleWhenProperty("QDimensions", IS_EQUAL_TO, "Q3DGravity"), Kernel::OR);
-  };
-  setPropertySettings("Q3DFrames", visibleForQ3DFamily());
-  setPropertySettings("QconversionScales", visibleForQ3DFamily());
+  setPropertySettings("Q3DFrames", std::make_unique<Kernel::VisibleWhenProperty>("QDimensions", IS_EQUAL_TO, "Q3D"));
+  setPropertySettings("QconversionScales",
+                      std::make_unique<Kernel::VisibleWhenProperty>("QDimensions", IS_EQUAL_TO, "Q3D"));
 
   declareProperty(std::make_unique<ArrayProperty<std::string>>("OtherDimensions", Direction::Input),
                   "List(comma separated) of additional to **Q** and **DeltaE** variables "
@@ -148,6 +143,15 @@ void ConvertToMDParent::init() {
                   "by the Lorentz multiplier:\n :math:`sin(\\theta)^2/\\lambda^4`. "
                   "Currently works in Q3D Elastic case only "
                   "and is ignored in any other case.");
+  declareProperty(std::make_unique<PropertyWithValue<bool>>("GravityCorrection", false, Direction::Input),
+                  "Correct the incoming and outgoing neutron directions of every event for "
+                  "gravity, for reflectometry. Works with **Q3D** in **Elastic** mode only, "
+                  "and needs the sample logs gravity_slit_near_distance and "
+                  "gravity_slit_far_distance (see the algorithm documentation).");
+  setPropertySettings("GravityCorrection",
+                      std::make_unique<Kernel::VisibleWhenProperty>(
+                          Kernel::VisibleWhenProperty("QDimensions", IS_EQUAL_TO, "Q3D"),
+                          Kernel::VisibleWhenProperty("dEAnalysisMode", IS_EQUAL_TO, "Elastic"), Kernel::AND));
   declareProperty(std::make_unique<PropertyWithValue<bool>>("IgnoreZeroSignals", false, Direction::Input),
                   "Enabling this property forces the algorithm to ignore bins with zero "
                   "signal for an input matrix workspace. Input event workspaces are not "
@@ -184,6 +188,26 @@ void ConvertToMDParent::init() {
                   "in QSample radius than this value. Needed for 3D"
                   "views to remove noise. ");
 }
+/** Check the options that only some Q and energy modes support.
+ * @return a map from property name to the problem with its value
+ */
+std::map<std::string, std::string> ConvertToMDParent::validateInputs() {
+  std::map<std::string, std::string> result;
+  const bool gravity = getProperty("GravityCorrection");
+  if (gravity) {
+    const std::string qMode = getProperty("QDimensions");
+    const std::string dEMode = getProperty("dEAnalysisMode");
+    const bool lorentz = getProperty("LorentzCorrection");
+    if (qMode != "Q3D")
+      result["GravityCorrection"] = "GravityCorrection needs QDimensions Q3D, not " + qMode + ".";
+    else if (dEMode != Kernel::DeltaEMode::asString(Kernel::DeltaEMode::Elastic))
+      result["GravityCorrection"] = "GravityCorrection needs dEAnalysisMode Elastic, not " + dEMode + ".";
+    else if (lorentz)
+      result["GravityCorrection"] = "GravityCorrection cannot be combined with LorentzCorrection.";
+  }
+  return result;
+}
+
 /**The method responsible for analyzing input workspace parameters and
  *preprocessing detectors positions into reciprocal space
  *

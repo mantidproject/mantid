@@ -32,6 +32,7 @@
 
 #include "MantidMDAlgorithms/ConvToMDEventsWSIndexing.h"
 #include "MantidMDAlgorithms/ConvToMDSelector.h"
+#include "MantidMDAlgorithms/MDTransfQ3D.h"
 #include "MantidMDAlgorithms/MDWSTransform.h"
 
 using namespace Mantid::API;
@@ -122,7 +123,7 @@ const std::string ConvertToMD::name() const { return "ConvertToMD"; }
 int ConvertToMD::version() const { return 1; }
 
 std::map<std::string, std::string> ConvertToMD::validateInputs() {
-  std::map<std::string, std::string> result;
+  std::map<std::string, std::string> result = ConvertToMDParent::validateInputs();
 
   const std::string treeBuilderType = this->getProperty("ConverterType");
   const bool topLevelSplittingChecked = this->getProperty("TopLevelSplitting");
@@ -238,16 +239,16 @@ void ConvertToMD::exec() {
   std::vector<double> dimMax = getProperty("MaxValues");
 
   // Sanity check some options
-  if (!MDWSDescription::isQ3DFamily(QModReq)) {
+  if (QModReq != MDTransfQ3D().transfID()) {
     MDWSTransform transform;
     const std::string autoSelect = transform.getTargetFrames()[CnvrtToMD::AutoSelect];
     if (QFrame != autoSelect) {
-      g_log.warning("Q3DFrames value ignored unless QDimensions is Q3D or Q3DGravity");
+      g_log.warning("Q3DFrames value ignored with QDimensions != " + MDTransfQ3D().transfID());
       QFrame = autoSelect;
     }
     const std::string noScaling = transform.getQScalings()[CnvrtToMD::NoScaling];
     if (convertTo_ != noScaling) {
-      g_log.warning("QConversionScales value ignored unless QDimensions is Q3D or Q3DGravity");
+      g_log.warning("QConversionScales value ignored with QDimensions != " + MDTransfQ3D().transfID());
       convertTo_ = noScaling;
     }
   }
@@ -476,13 +477,15 @@ bool ConvertToMD::buildTargetWSDescription(const API::IMDEventWorkspace_sptr &sp
 
   bool LorentzCorrections = getProperty("LorentzCorrection");
   targWSDescr.setLorentsCorr(LorentzCorrections);
+  const bool gravityCorrection = getProperty("GravityCorrection");
+  targWSDescr.setGravityCorr(gravityCorrection);
 
   double m_AbsMin = getProperty("AbsMinQ");
   targWSDescr.setAbsMin(m_AbsMin);
 
   // Set optional projections for Q3D mode
   MDAlgorithms::MDWSTransform MsliceProj;
-  if (MDWSDescription::isQ3DFamily(QModReq)) {
+  if (QModReq == MDTransfQ3D().transfID()) {
     try {
       // otherwise input uv are ignored -> later it can be modified to set ub
       // matrix if no given, but this may over-complicate things.
@@ -495,7 +498,7 @@ bool ConvertToMD::buildTargetWSDescription(const API::IMDEventWorkspace_sptr &sp
     auto warnIfSet = [this](const std::string &propName) {
       Property *prop = this->getProperty(propName);
       if (!prop->isDefault()) {
-        g_log.warning(propName + " value ignored unless QDimensions is Q3D or Q3DGravity");
+        g_log.warning(propName + " value ignored with QDimensions != " + MDTransfQ3D().transfID());
       }
     };
     for (const auto &name : {"UProj", "VProj", "WProj"}) {
@@ -680,6 +683,8 @@ void ConvertToMD::findMinMax(const Mantid::API::MatrixWorkspace_sptr &inWS, cons
   childAlg->setProperty("Q3DFrames", QFrame);
   childAlg->setProperty("OtherDimensions", otherDim);
   childAlg->setProperty("QConversionScales", ConvertTo);
+  const bool gravityCorrection = getProperty("GravityCorrection");
+  childAlg->setProperty("GravityCorrection", gravityCorrection);
   childAlg->setProperty("PreprocDetectorsWS", std::string(getProperty("PreprocDetectorsWS")));
   childAlg->execute();
   if (!childAlg->isExecuted())

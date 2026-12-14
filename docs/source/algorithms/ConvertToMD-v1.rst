@@ -96,11 +96,11 @@ Use of this method comes with the following restrictions:
 #. `FileBackEnd` and `TopLevelSplitting` are not applicable and should be disabled
 #. Indexing adds a small numerical error to the event coordinates, the magnitude of this error is listed in the log (`Error with using Morton indexes is`)
 
-Gravity correction (Q3DGravity)
--------------------------------
+Gravity correction
+------------------
 
-``QDimensions=Q3DGravity`` gives the same three momentum-transfer dimensions as
-``Q3D``, with the incoming and outgoing neutron directions corrected for gravity
+``GravityCorrection=True`` with ``QDimensions=Q3D`` gives the same three
+momentum-transfer dimensions as without it, with the incoming and outgoing neutron directions corrected for gravity
 event by event, as a function of wavelength. It is written for elastic
 reflectometry, but any elastic measurement can use it: a sample without a
 reflecting surface is treated as bulk. With a horizontal sample gravity acts in
@@ -138,9 +138,11 @@ horizontal path is not bent, so the impact point is at the sample centre
 horizontally but a height :math:`k_g X_1 X_2` below it: the incoming slope is
 :math:`\tan\theta_c` and the outgoing chord starts from that lower point.
 
-``Q3DGravity`` supports ``dEAnalysisMode=Elastic`` only and does not support
-``LorentzCorrection``. ``Q3DFrames`` and ``QConversionScales`` work as for ``Q3D``.
-It takes the geometry from these sample logs of the input workspace.
+``GravityCorrection`` needs ``QDimensions=Q3D`` and ``dEAnalysisMode=Elastic``,
+and cannot be combined with ``LorentzCorrection``. ``Q3DFrames`` and
+``QConversionScales`` work as without it. :ref:`algm-ConvertToMDMinMaxLocal`
+accepts the same property, to find the limits of the corrected data. The
+correction takes the geometry from these sample logs of the input workspace.
 
 .. list-table::
    :header-rows: 1
@@ -183,8 +185,8 @@ are dropped. The time-of-flight to wavelength conversion is unchanged.
    AddSampleLog(ws, LogName="gravity_beam_elevation", LogText="-0.0112", LogType="Number", LogUnit="rad")
    # horizontal sample: its normal is true vertical, (0, cos e, sin e) in the lab frame
    AddSampleLog(ws, LogName="gravity_surface_normal", LogText="0,0.99993728,-0.01119977", LogType="String")
-   md = ConvertToMD(InputWorkspace=ws, QDimensions="Q3DGravity", dEAnalysisMode="Elastic",
-                    Q3DFrames="Q_lab", MinValues="-0.1,-0.1,-0.1", MaxValues="0.1,0.1,0.1")
+   md = ConvertToMD(InputWorkspace=ws, QDimensions="Q3D", GravityCorrection=True,
+                    dEAnalysisMode="Elastic", Q3DFrames="Q_lab", MinValues="-0.1,-0.1,-0.1", MaxValues="0.1,0.1,0.1")
 
 How to write custom ConvertToMD plugin
 --------------------------------------

@@ -62,9 +62,10 @@ void ConvertToMDMinMaxLocal::exec() {
   // the parameters, supplied to the algorithm
   MDWSDescription targWSDescr;
 
-  // get raw pointer to Q-transformation (do not delete this pointer, it's held
-  // by MDTransfFactory!)
-  MDTransfInterface *pQtransf = MDTransfFactory::Instance().create(QModReq).get();
+  // the Q-transformation: the factory's shared instance, or a gravity-corrected Q3D
+  const bool gravityCorrection = getProperty("GravityCorrection");
+  const auto qTransformation = MDWSDescription::createQTransformation(QModReq, gravityCorrection);
+  MDTransfInterface *pQtransf = qTransformation.get();
   // get number of dimensions this Q transformation generates from the
   // workspace.
   auto iEmode = Kernel::DeltaEMode::fromString(dEModReq);
@@ -80,6 +81,7 @@ void ConvertToMDMinMaxLocal::exec() {
   // dimensions defined by properties and min is less max
   targWSDescr.setMinMax(MinValues, MaxValues);
   targWSDescr.buildFromMatrixWS(InWS2D, QModReq, dEModReq, otherDimNames);
+  targWSDescr.setGravityCorr(gravityCorrection);
   // add expInfoIndex to the target workspace description for further usage as the
   // identifier for the events, which come from this run.
   targWSDescr.addProperty("EXP_INFO_INDEX", uint16_t(0), true);

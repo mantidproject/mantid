@@ -76,16 +76,16 @@ Mantid::API::MatrixWorkspace_sptr createGravityTestWorkspace() {
 }
 
 Mantid::API::IMDEventWorkspace_sptr runElasticConversion(const Mantid::API::MatrixWorkspace_sptr &ws,
-                                                         const std::string &qMode, const bool lorentz = false) {
+                                                         const bool gravity) {
   auto convert = Mantid::API::AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
   convert->initialize();
   convert->setChild(true);
   convert->setRethrows(false);
   convert->setProperty("InputWorkspace", ws);
-  convert->setProperty("QDimensions", qMode);
+  convert->setProperty("QDimensions", "Q3D");
   convert->setProperty("dEAnalysisMode", "Elastic");
   convert->setProperty("Q3DFrames", "Q_lab");
-  convert->setProperty("LorentzCorrection", lorentz);
+  convert->setProperty("GravityCorrection", gravity);
   convert->setPropertyValue("MinValues", "-50,-50,-50");
   convert->setPropertyValue("MaxValues", "50,50,50");
   convert->setPropertyValue("PreprocDetectorsWS", "-");
@@ -125,7 +125,7 @@ public:
     TS_ASSERT_THROWS_NOTHING(pAlg->initialize())
     TS_ASSERT(pAlg->isInitialized())
 
-    TSM_ASSERT_EQUALS("algorithm should have 27 properties", 27, (size_t)(pAlg->getProperties().size()));
+    TSM_ASSERT_EQUALS("algorithm should have 28 properties", 28, (size_t)(pAlg->getProperties().size()));
   }
 
   void testSetUpThrow() {
@@ -367,10 +367,10 @@ public:
   }
 
   // DO NOT DISABLE THIS TEST
-  void testExecQ3DGravity() {
+  void testExecGravityCorrection() {
     auto inputWS = createGravityTestWorkspace();
-    const auto plain = runElasticConversion(inputWS, "Q3D");
-    const auto gravity = runElasticConversion(inputWS, "Q3DGravity");
+    const auto plain = runElasticConversion(inputWS, false);
+    const auto gravity = runElasticConversion(inputWS, true);
     TS_ASSERT(plain && gravity);
     if (!plain || !gravity)
       return;
@@ -403,33 +403,67 @@ public:
     TS_ASSERT_LESS_THAN(shift, -1e-5);
     TS_ASSERT_LESS_THAN(-1e-4, shift);
 
-    // Lorentz corrections and inelastic modes are refused
-    TS_ASSERT_THROWS(runElasticConversion(inputWS, "Q3DGravity", true), const std::invalid_argument &);
-    // the min/max helpers accept the transformation
-    auto minMax = AlgorithmManager::Instance().createUnmanaged("ConvertToMDMinMaxLocal");
-    minMax->initialize();
-    minMax->setChild(true);
-    minMax->setProperty("InputWorkspace", inputWS);
-    minMax->setProperty("QDimensions", "Q3DGravity");
-    minMax->setProperty("dEAnalysisMode", "Elastic");
-    TS_ASSERT_THROWS_NOTHING(minMax->execute());
-    TS_ASSERT(minMax->isExecuted());
-    std::vector<double> minValues = minMax->getProperty("MinValues");
-    TS_ASSERT_EQUALS(3, minValues.size());
+    // the min/max helper applies the correction too
+    const auto minMaxQ = [&inputWS](const bool gravityCorrection) {
+      auto minMax = AlgorithmManager::Instance().createUnmanaged("ConvertToMDMinMaxLocal");
+      minMax->initialize();
+      minMax->setChild(true);
+      minMax->setProperty("InputWorkspace", inputWS);
+      minMax->setProperty("QDimensions", "Q3D");
+      minMax->setProperty("dEAnalysisMode", "Elastic");
+      minMax->setProperty("Q3DFrames", "Q_lab");
+      minMax->setProperty("GravityCorrection", gravityCorrection);
+      minMax->setPropertyValue("PreprocDetectorsWS", "-");
+      minMax->execute();
+      TS_ASSERT(minMax->isExecuted());
+      std::vector<double> minValues = minMax->getProperty("MinValues");
+      return minValues;
+    };
+    const auto plainMin = minMaxQ(false);
+    const auto gravityMin = minMaxQ(true);
+    TS_ASSERT_EQUALS(3, gravityMin.size());
+    if (plainMin.size() == 3 && gravityMin.size() == 3)
+      TS_ASSERT_DIFFERS(plainMin[1], gravityMin[1]);
   }
 
-  void testQ3DFramesVisibleForQ3DGravity() {
+  void testGravityCorrectionNeedsElasticQ3D() {
+    const auto problem = [](const std::string &qMode, const std::string &dEMode, const bool lorentz) {
+      auto alg = AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
+      alg->initialize();
+      alg->setPropertyValue("QDimensions", qMode);
+      alg->setPropertyValue("dEAnalysisMode", dEMode);
+      alg->setProperty("LorentzCorrection", lorentz);
+      alg->setProperty("GravityCorrection", true);
+      const auto issues = alg->validateInputs();
+      const auto it = issues.find("GravityCorrection");
+      return it == issues.end() ? std::string() : it->second;
+    };
+    TS_ASSERT_EQUALS("", problem("Q3D", "Elastic", false));
+    TS_ASSERT_DIFFERS("", problem("|Q|", "Elastic", false));
+    TS_ASSERT_DIFFERS("", problem("CopyToMD", "Elastic", false));
+    TS_ASSERT_DIFFERS("", problem("Q3D", "Direct", false));
+    TS_ASSERT_DIFFERS("", problem("Q3D", "Elastic", true));
+
+    // the min/max helper refuses the same combinations
+    auto minMax = AlgorithmManager::Instance().createUnmanaged("ConvertToMDMinMaxLocal");
+    minMax->initialize();
+    minMax->setPropertyValue("QDimensions", "|Q|");
+    minMax->setPropertyValue("dEAnalysisMode", "Elastic");
+    minMax->setProperty("GravityCorrection", true);
+    TS_ASSERT_EQUALS(1, minMax->validateInputs().count("GravityCorrection"));
+  }
+
+  void testGravityCorrectionVisibleForElasticQ3DOnly() {
     ConvertToMD alg;
     alg.initialize();
-    alg.setPropertyValue("QDimensions", "Q3DGravity");
-    for (const auto &name : {"Q3DFrames", "QConversionScales"}) {
-      alg.setPropertyValue("QDimensions", "Q3DGravity");
-      TS_ASSERT(alg.getPointerToProperty(name)->getSettings().front()->isVisible(&alg));
-      alg.setPropertyValue("QDimensions", "Q3D");
-      TS_ASSERT(alg.getPointerToProperty(name)->getSettings().front()->isVisible(&alg));
-      alg.setPropertyValue("QDimensions", "|Q|");
-      TS_ASSERT(!alg.getPointerToProperty(name)->getSettings().front()->isVisible(&alg));
-    }
+    const auto visible = [&alg](const std::string &qMode, const std::string &dEMode) {
+      alg.setPropertyValue("QDimensions", qMode);
+      alg.setPropertyValue("dEAnalysisMode", dEMode);
+      return alg.getPointerToProperty("GravityCorrection")->getSettings().front()->isVisible(&alg);
+    };
+    TS_ASSERT(visible("Q3D", "Elastic"));
+    TS_ASSERT(!visible("Q3D", "Direct"));
+    TS_ASSERT(!visible("|Q|", "Elastic"));
   }
 
   void testAlgorithmProperties() {
@@ -475,13 +509,10 @@ public:
     TSM_ASSERT_EQUALS("QDimensions property values have changed. This has "
                       "broken Create MD Workspace GUI. Fix "
                       "CreateMDWorkspaceGUI!",
-                      4, QDimValues.size());
+                      3, QDimValues.size());
     TSM_ASSERT("QDimensions property values have changed. This has broken "
                "Create MD Workspace GUI. Fix CreateMDWorkspaceGUI!",
                findValue(QDimValues, "CopyToMD"));
-    TSM_ASSERT("QDimensions property values have changed. This has broken "
-               "Create MD Workspace GUI. Fix CreateMDWorkspaceGUI!",
-               findValue(QDimValues, "Q3DGravity"));
     TSM_ASSERT("QDimensions property values have changed. This has broken "
                "Create MD Workspace GUI. Fix CreateMDWorkspaceGUI!",
                findValue(QDimValues, "|Q|"));
