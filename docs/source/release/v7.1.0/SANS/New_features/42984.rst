@@ -1,0 +1,2 @@
+- The :ref:`ISIS Command Interface's <ScriptingSANSReductions>` ``WavRangeReduction`` command has a new parameter ``save_can``,
+  which causes the reduction to also save out the can workspaces after it is complete.
