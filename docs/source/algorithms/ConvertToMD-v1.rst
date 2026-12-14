@@ -114,14 +114,15 @@ of the sample centre:
 
 .. math::
 
-   \tan\theta_c = \tan\epsilon - k_g (X_1 + X_2), \qquad
-   k_g x'^2 + \tan\theta_c\, x' + k_g X_1 X_2 = 0, \qquad
+   \tan\theta_c = \tan\epsilon - k_g' (X_1 + X_2), \qquad
+   k_g' x'^2 + \tan\theta_c\, x' + k_g' X_1 X_2 = 0, \qquad
+   k_g' = k_g (1 + \tan^2\epsilon), \qquad
    k_g = \frac{g\, m_n^2 \lambda^2}{2 h^2},
 
 .. math::
 
-   \tan\theta' = \tan\theta_c + 2 k_g x', \qquad
-   \tan\theta_f = \tan\alpha + k_g L_{2h},
+   \tan\theta' = \tan\theta_c + 2 k_g' x', \qquad
+   L_{2h} \tan\alpha = L_{2h} \tan\theta_f - k_g (1 + \tan^2\theta_f) L_{2h}^2,
 
 with all slopes signed relative to true horizontal along the direction of
 travel: :math:`\epsilon` is the elevation of the nominal incident beam,
@@ -135,7 +136,7 @@ elevation of the straight line from the impact point to the pixel and
 impact point :math:`x' \tan\beta` below the centre. For a surface that
 contains true vertical, such as a vertical sample, and for a bulk sample, the
 horizontal path is not bent, so the impact point is at the sample centre
-horizontally but a height :math:`k_g X_1 X_2` below it: the incoming slope is
+horizontally but a height :math:`k_g' X_1 X_2` below it: the incoming slope is
 :math:`\tan\theta_c` and the outgoing chord starts from that lower point.
 
 ``GravityCorrection`` needs ``QDimensions=Q3D`` and ``dEAnalysisMode=Elastic``,

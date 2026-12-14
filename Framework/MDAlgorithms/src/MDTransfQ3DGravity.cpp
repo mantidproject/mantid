@@ -112,6 +112,17 @@ MDTransfQ3DGravity::IncomingLeg MDTransfQ3DGravity::incomingLeg(const double kg,
   return {.tanTheta = c1 - 2. * kg * impact, .impact = impact, .height = *surfaceSlope * impact, .valid = true};
 }
 
+std::optional<double> MDTransfQ3DGravity::outgoingSlope(const double kg, const double rise,
+                                                        const double horizontalLength) {
+  // The path y = t s - kg (1 + t^2) s^2 reaches (horizontalLength, rise) when
+  // kg L^2 t^2 - L t + rise + kg L^2 = 0. The root that goes to the chord slope as kg -> 0, in a form
+  // that is stable there, is
+  const double discriminant = 1. - 4. * kg * (rise + kg * horizontalLength * horizontalLength);
+  if (discriminant < 0.)
+    return std::nullopt;
+  return 2. * (rise / horizontalLength + kg * horizontalLength) / (1. + std::sqrt(discriminant));
+}
+
 void MDTransfQ3DGravity::initialize(const MDWSDescription &ConvParams) {
   if (ConvParams.getEMode() != Kernel::DeltaEMode::Elastic)
     throw std::invalid_argument("GravityCorrection supports the Elastic dEAnalysisMode only");
@@ -196,19 +207,24 @@ Kernel::V3D MDTransfQ3DGravity::direction(const Kernel::V3D &hHat, const double 
 
 bool MDTransfQ3DGravity::calcLabQ(const double k0, const double kg, const PixelGeometry &pix, double &qx, double &qy,
                                   double &qz) const {
-  const auto incoming = incomingLeg(kg, m_tanEi, m_x1, m_x2, m_surfaceSlope);
+  // The horizontal speed is v cos(theta), so a path of slope tan(theta) curves by kg (1 + tan^2 theta)
+  // per horizontal distance squared. The incoming path stays within kg (X1 + X2) of the nominal beam,
+  // so its curvature is taken at the beam elevation, which is exact to first order in kg.
+  const auto incoming = incomingLeg(kg * (1. + m_tanEi * m_tanEi), m_tanEi, m_x1, m_x2, m_surfaceSlope);
   if (!incoming.valid)
     return false;
   const Kernel::V3D ki = direction(m_hHatI, incoming.tanTheta);
 
-  // outgoing chord from the impact point to the pixel
+  // outgoing path from the impact point to the pixel
   const double s = incoming.impact;
   const double horizontalLength = std::sqrt(pix.L2h * pix.L2h - 2. * s * pix.L2h * pix.hDotHi + s * s);
   if (horizontalLength == 0.)
     return false;
   const Kernel::V3D hHat = (pix.hHat * pix.L2h - m_hHatI * s) / horizontalLength;
-  // the slope at the start of the outgoing segment
-  const Kernel::V3D kf = direction(hHat, (pix.L2v - incoming.height) / horizontalLength + kg * horizontalLength);
+  const auto tanF = outgoingSlope(kg, pix.L2v - incoming.height, horizontalLength);
+  if (!tanF)
+    return false;
+  const Kernel::V3D kf = direction(hHat, *tanF);
 
   qx = k0 * (ki.X() - kf.X());
   qy = k0 * (ki.Y() - kf.Y());

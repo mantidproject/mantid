@@ -41,15 +41,19 @@ Trajectory
 
 With :math:`s` the horizontal distance along the direction of travel and
 :math:`y` the height above true horizontal, a neutron of wavelength
-:math:`\lambda` and speed :math:`v` follows
+:math:`\lambda` and speed :math:`v`, leaving :math:`s = 0` with slope
+:math:`\tan\epsilon_0`, follows
 
 .. math::
 
-   y = y_0 + s \tan\epsilon_0 - k_g s^2, \qquad
+   y = y_0 + s \tan\epsilon_0 - k_g (1 + \tan^2\epsilon_0)\, s^2, \qquad
    k_g = \frac{g}{2 v^2} = \frac{g\, m_n^2 \lambda^2}{2 h^2}
        = \frac{g\, m_n^2}{2\hbar^2 k^2}.
 
-For a segment of horizontal length :math:`L`, the slope of the path at its
+The factor :math:`1 + \tan^2\epsilon_0` appears because the horizontal speed
+is :math:`v \cos\epsilon_0`; it differs from 1 by about :math:`10^{-4}` at
+reflectometry angles, but by a third at :math:`30^\circ`. For a segment of
+horizontal length :math:`L` at a small slope, the slope of the path at its
 start is the chord slope :math:`+\,k_g L`, and at its end the chord slope
 :math:`-\,k_g L`. All slopes are signed along the direction of travel, so the
 same rules hold whether the beam comes down onto the sample ("reflection up")
@@ -64,17 +68,22 @@ The parabola through both slit centres has, at the sample centre, the slope
 
 .. math::
 
-   \tan\theta' = \tan\epsilon - k_g (X_1 + X_2).
+   \tan\theta' = \tan\epsilon - k_g' (X_1 + X_2), \qquad
+   k_g' = k_g (1 + \tan^2\epsilon).
+
+The path stays within :math:`k_g (X_1 + X_2)` of the nominal beam, so taking
+its curvature at the beam slope is exact to first order in :math:`k_g`. The
+formulae below use :math:`k_g'` for the incoming leg.
 
 The path meets the horizontal sample plane a distance :math:`x'` upstream of
-the centre, at the root of :math:`k_g x'^2 + \tan\theta'\, x' + k_g X_1 X_2 = 0`
+the centre, at the root of :math:`k_g' x'^2 + \tan\theta'\, x' + k_g' X_1 X_2 = 0`
 nearest the centre. The incoming slope is taken there, as
-:math:`\tan\theta' + 2 k_g x'` in signed form. This is the same result as
+:math:`\tan\theta' + 2 k_g' x'` in signed form. This is the same result as
 Campbell *et al.* (2011), Eqs. 3 and 4, with Eq. 4 as corrected in the 2015
 erratum. The slope at the centre is within about 2 % of it.
 
 A surface that rises with slope :math:`\tan\beta` along the incident
-direction is met where :math:`k_g x'^2 + (\tan\theta' - \tan\beta)\, x' + k_g X_1 X_2 = 0`,
+direction is met where :math:`k_g' x'^2 + (\tan\theta' - \tan\beta)\, x' + k_g' X_1 X_2 = 0`,
 a height :math:`x' \tan\beta` below the centre, where :math:`\tan\beta` is
 the slope of the line where the surface cuts the vertical plane through the
 beam. The path never leaves that plane, so nothing else about the surface
@@ -84,11 +93,18 @@ Outgoing leg
 ############
 
 The straight line from the sample to a pixel, of slope :math:`\tan\alpha` over
-the horizontal distance :math:`L_{2h}`, lies below the true outgoing direction:
+the horizontal distance :math:`L_{2h}`, lies below the true outgoing direction.
+The path that reaches the pixel leaves with the slope
 
 .. math::
 
-   \tan\theta_f = \tan\alpha + k_g L_{2h}.
+   \tan\theta_f = \frac{2 (\tan\alpha + k_g L_{2h})}
+                         {1 + \sqrt{1 - 4 k_g L_{2h} (\tan\alpha + k_g L_{2h})}}
+                  \approx \tan\alpha + k_g L_{2h} (1 + \tan^2\alpha),
+
+the exact root of the trajectory equation. To first order this raises the
+pixel by :math:`k_g L_2^2`, with :math:`L_2` the full sample-pixel distance,
+as in the SANS gravity correction of :ref:`algm-Q1D`.
 
 The outgoing chord starts at the point where the incoming path met the sample
 plane rather than at the sample centre. Compared with a chord from the centre,
@@ -99,9 +115,9 @@ Vertical or bulk sample
 #######################
 
 The horizontal path is a straight line, so the neutron meets a vertical surface
-at the sample centre horizontally, a height :math:`k_g X_1 X_2` below it. The incoming slope is the slope at the centre,
-:math:`\tan\epsilon - k_g (X_1 + X_2)`, and the outgoing chord starts from the
-lower point, which raises its slope by :math:`k_g X_1 X_2 / L_{2h}`. Both legs
+at the sample centre horizontally, a height :math:`k_g' X_1 X_2` below it. The incoming slope is the slope at the centre,
+:math:`\tan\epsilon - k_g' (X_1 + X_2)`, and the outgoing chord starts from the
+lower point, which raises its slope by :math:`k_g' X_1 X_2 / L_{2h}`. Both legs
 tilt :math:`\mathbf{k}_i` and :math:`\mathbf{k}_f` vertically, which is out of
 the scattering plane; the in-plane components change only at second order.
 A bulk sample, with no surface, is treated the same way: the beam defined by

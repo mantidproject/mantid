@@ -22,11 +22,14 @@ namespace MDAlgorithms {
  * uses it for QDimensions=Q3D with GravityCorrection; it is not registered with
  * MDTransfFactory.
  *
- * A neutron follows a parabola in the vertical plane, y = s tan(e) - kg s^2,
- * with kg = g m_n^2 lambda^2 / (2 h^2). For a segment of horizontal length L
- * the slope at its start is the chord slope + kg L and at its end the chord
- * slope - kg L. The incoming leg is the chord through the two beam-defining
- * slits, the outgoing leg the chord from the sample to the pixel.
+ * A neutron follows a parabola in the vertical plane, y = s t - kg (1 + t^2) s^2,
+ * with s the horizontal distance, t the slope at s = 0 and
+ * kg = g m_n^2 lambda^2 / (2 h^2): the horizontal speed is v / sqrt(1 + t^2).
+ * For a segment of horizontal length L at a small slope, the slope at its start
+ * is the chord slope + kg L and at its end the chord slope - kg L. The incoming
+ * leg is the parabola through the two beam-defining slits, with its curvature
+ * taken at the beam elevation; the outgoing leg is the parabola from the sample
+ * to the pixel, solved exactly (outgoingSlope).
  *
  * Geometry is taken from the run logs (instrument-neutral names):
  *  - gravity_slit_near_distance (m): near slit to sample, X1
@@ -90,6 +93,10 @@ public:
    * a bulk sample, which the path meets at the sample centre's horizontal position. */
   static IncomingLeg incomingLeg(double kg, double tanBeam, double x1, double x2,
                                  std::optional<double> surfaceSlope = 0.);
+
+  /** Slope at its start of the path that reaches a point rise above its start over
+   * horizontalLength, for y = t s - kg (1 + t^2) s^2; none if no such path exists. */
+  static std::optional<double> outgoingSlope(double kg, double rise, double horizontalLength);
 
   /// lab-frame Q (ki - kf, before the convention sign) for one event; false if
   /// the neutron path never meets the sample plane

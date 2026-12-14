@@ -189,6 +189,33 @@ public:
     TS_ASSERT_LESS_THAN(0., up.impact);
   }
 
+  void test_outgoing_slope_reaches_the_pixel_at_any_angle() {
+    // a projectile launched at angle theta with speed v, and an independent kg from its speed
+    const double lambda = 17.5, v = PhysicalConstants::h / (PhysicalConstants::NeutronMass * lambda * 1e-10);
+    const double kg = PhysicalConstants::g / (2. * v * v), L = 2.;
+    for (const double thetaDeg : {-60., -10., 0., 0.64, 10., 30., 60.}) {
+      const double theta = thetaDeg * DEG;
+      const double time = L / (v * std::cos(theta));
+      const double rise = v * std::sin(theta) * time - 0.5 * PhysicalConstants::g * time * time;
+      const auto tanF = MDTransfQ3DGravity::outgoingSlope(kg, rise, L);
+      TS_ASSERT(tanF);
+      if (!tanF)
+        continue;
+      TSM_ASSERT_DELTA(thetaDeg, std::tan(theta), *tanF, 1e-12 * (1. + std::abs(std::tan(theta))));
+      // to first order it is GravitySANSHelper's line of sight, raised by kg times the squared
+      // sample-pixel distance; the small-angle form uses the horizontal distance instead
+      const double sansSlope = (rise + kg * (L * L + rise * rise)) / L;
+      const double smallAngleSlope = rise / L + kg * L;
+      TSM_ASSERT_LESS_THAN(thetaDeg, std::abs(*tanF - sansSlope), 1e-3 * kg * L * (1. + rise * rise / (L * L)));
+      if (std::abs(thetaDeg) >= 10.)
+        TSM_ASSERT_LESS_THAN(thetaDeg, 1e-2 * kg * L, std::abs(*tanF - smallAngleSlope));
+    }
+    // no gravity: the chord
+    TS_ASSERT_EQUALS(0.25, *MDTransfQ3DGravity::outgoingSlope(0., 0.5, 2.));
+    // no path climbs that high
+    TS_ASSERT(!MDTransfQ3DGravity::outgoingSlope(1., 1., 1.));
+  }
+
   void test_short_wavelength_limit_gives_q3d() {
     const auto description = describe(makeWorkspace());
     MDTransfQ3DGravity gravity;
@@ -245,7 +272,9 @@ public:
     run.addProperty("gravity_surface_normal", vectorLog(upFor(-0.64 * DEG)), true);
     gravity.initialize(describe(ws));
     const double kg = kgForWavelength(17.5), k0 = 2. * M_PI / 17.5;
-    const auto leg = MDTransfQ3DGravity::incomingLeg(kg, std::tan(-0.64 * DEG), 0.135, 1.485);
+    // the incoming curvature is taken at the beam slope
+    const double tanBeam = std::tan(-0.64 * DEG);
+    const auto leg = MDTransfQ3DGravity::incomingLeg(kg * (1. + tanBeam * tanBeam), tanBeam, 0.135, 1.485);
     // a pixel at twice the beam angle above the incident beam, in the scattering plane
     const double l2 = 1.362, beam = -0.64 * DEG, alpha = 0.64 * DEG;
     const V3D d(0., std::sin(alpha - beam), std::cos(alpha - beam));
@@ -256,15 +285,17 @@ public:
     h /= hn;
     const MDTransfQ3DGravity::PixelGeometry pix{vertical / hn, l2 * hn, l2 * vertical, 1., h};
     TS_ASSERT(gravity.calcLabQ(k0, kg, pix, qx, qy, qz));
-    // outgoing chord from the impact point (leg.impact along the beam's horizontal direction) to the pixel
-    const double horizontal = l2 * hn - leg.impact;
-    const double expectedTanF = l2 * vertical / horizontal + kg * horizontal;
+    // outgoing path from the impact point (leg.impact along the beam's horizontal direction) to the pixel
+    const double horizontal = l2 * hn - leg.impact, rise = l2 * vertical - leg.height;
     // recover tan of the outgoing direction from kf = ki - Q
     const V3D hI = (V3D(0., 0., 1.) - up * std::sin(beam)) / std::cos(beam);
     const V3D kiDir = (hI + up * leg.tanTheta) / std::sqrt(1. + leg.tanTheta * leg.tanTheta);
     const V3D kf = kiDir * k0 - V3D(qx, qy, qz);
     const double tanF = kf.scalar_prod(up) / (kf - up * kf.scalar_prod(up)).norm();
-    TS_ASSERT_DELTA(expectedTanF, tanF, 1e-13);
+    // the path y = t s - kg (1 + t^2) s^2 leaving at that slope lands on the pixel
+    TS_ASSERT_DELTA(rise, tanF * horizontal - kg * (1. + tanF * tanF) * horizontal * horizontal, 1e-13);
+    // near the chord slope plus kg L, which leaves the curvature at the beam slope out
+    TS_ASSERT_DELTA(rise / horizontal + kg * horizontal, tanF, 1e-3 * kg * horizontal);
     // the shift is a relative change of about impact / L2 in the chord angle
     TS_ASSERT_LESS_THAN(0., -leg.impact);
   }
