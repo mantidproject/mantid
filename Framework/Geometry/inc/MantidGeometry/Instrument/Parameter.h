@@ -129,6 +129,7 @@ public:
 private:
   friend class ComponentInfo;
   friend class Parameter;
+  friend class ParameterMap;
   /// Set the value of the parameter
   void setValue(const Type &value);
   ParameterType &operator=(const Type &value);

@@ -18,6 +18,7 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/OptionalBool.h"
 
@@ -38,11 +39,8 @@ public:
     // Create workspace wsName
     load_IDF2();
     TS_ASSERT_THROWS_NOTHING(output = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>(wsName));
-    std::string descr;
-    {
-      auto const &componentInfo = output->componentInfo();
-      descr = componentInfo.getParamDescription(componentInfo.indexOfAny("nickel-holder"), "fjols", false);
-    }
+    const auto &paramMap = output->constInstrumentParameters();
+    std::string descr = paramMap.getDescription("nickel-holder", "fjols");
     TS_ASSERT_EQUALS(descr, "test fjols description.");
 
     // load in additional parameters
@@ -85,21 +83,20 @@ public:
     param = paramInfo.get(det1301Index, "testString");
     TS_ASSERT_EQUALS(param->getShortDescription(), "its test hello word.");
     TS_ASSERT_EQUALS(param->getDescription(), "its test hello word.");
-    TS_ASSERT_EQUALS(componentInfo.getParamDescription(det1301Index, "testString", false), "its test hello word.");
+    TS_ASSERT_EQUALS(paramMap.getDescription("pixel", "testString"), "its test hello word.");
 
-    auto const nickelHolder = componentInfo.indexOfAny("nickel-holder");
-    std::vector<double> dummy = componentInfo.getNumberParameter(nickelHolder, "klovn", false);
+    std::vector<double> dummy = paramMap.getDouble("nickel-holder", "klovn");
     TS_ASSERT_DELTA(dummy[0], 1.0, 0.0001);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "pos", false);
+    dummy = paramMap.getDouble("nickel-holder", "pos");
     TS_ASSERT_EQUALS(dummy.size(), 0);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "rot", false);
+    dummy = paramMap.getDouble("nickel-holder", "rot");
     TS_ASSERT_EQUALS(dummy.size(), 0);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "taabe", false);
+    dummy = paramMap.getDouble("nickel-holder", "taabe");
     TS_ASSERT_DELTA(dummy[0], 200.0, 0.0001);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "mistake", false);
+    dummy = paramMap.getDouble("nickel-holder", "mistake");
     TS_ASSERT_EQUALS(dummy.size(), 0);
 
-    dummy = componentInfo.getNumberParameter(nickelHolder, "fjols-test-paramfile", false);
+    dummy = paramMap.getDouble("nickel-holder", "fjols-test-paramfile");
     TS_ASSERT_DELTA(dummy[0], 2000.0, 0.0001);
 
     AnalysisDataService::Instance().remove(wsName);
@@ -147,6 +144,7 @@ public:
     MatrixWorkspace_sptr output;
     TS_ASSERT_THROWS_NOTHING(output = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>(wsName));
 
+    const auto &paramMap = output->constInstrumentParameters();
     const auto &detectorInfo = output->detectorInfo();
     const auto &componentInfo = output->componentInfo();
     const auto &paramInfo = *componentInfo.sharedParameterInfo();
@@ -173,20 +171,19 @@ public:
     param = paramInfo.get(det1301Index, "testString");
     TS_ASSERT_EQUALS(param->getShortDescription(), "its test goodbye world.");
     TS_ASSERT_EQUALS(param->getDescription(), "its test goodbye world.");
-    TS_ASSERT_EQUALS(componentInfo.getParamDescription(det1301Index, "testString", false), "its test goodbye world.");
+    TS_ASSERT_EQUALS(paramMap.getDescription("pixel", "testString"), "its test goodbye world.");
 
-    auto const nickelHolder = componentInfo.indexOfAny("nickel-holder");
-    std::vector<double> dummy = componentInfo.getNumberParameter(nickelHolder, "klovn", false);
+    std::vector<double> dummy = paramMap.getDouble("nickel-holder", "klovn");
     TS_ASSERT_DELTA(dummy[0], 1.0, 0.0001);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "pos", false);
+    dummy = paramMap.getDouble("nickel-holder", "pos");
     TS_ASSERT_EQUALS(dummy.size(), 0);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "rot", false);
+    dummy = paramMap.getDouble("nickel-holder", "rot");
     TS_ASSERT_EQUALS(dummy.size(), 0);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "taabe", false);
+    dummy = paramMap.getDouble("nickel-holder", "taabe");
     TS_ASSERT_DELTA(dummy[0], 200.0, 0.0001);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "mistake", false);
+    dummy = paramMap.getDouble("nickel-holder", "mistake");
     TS_ASSERT_EQUALS(dummy.size(), 0);
-    dummy = componentInfo.getNumberParameter(nickelHolder, "fjols-test-paramfile", false);
+    dummy = paramMap.getDouble("nickel-holder", "fjols-test-paramfile");
     TS_ASSERT_DELTA(dummy[0], 2010.0, 0.0001);
 
     AnalysisDataService::Instance().remove(wsName);

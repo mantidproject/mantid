@@ -18,6 +18,7 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/OptionalBool.h"
 
 using namespace Mantid::Algorithms;
@@ -99,8 +100,8 @@ public:
     const auto &componentInfo = ws->componentInfo();
     TS_ASSERT(!componentInfo.hasParameter(root, "before"));
     TS_ASSERT_EQUALS(componentInfo.getNumberParameter(root, "after"), std::vector<double>{2.0});
-    // the raw parameter store must agree
-    auto const entries = componentInfo.sharedParameterInfo()->entries();
+    // the legacy view shares the same store, so must agree
+    const auto entries = ws->constInstrumentParameters().entries();
     const auto hasRootEntry = [&entries, root](const std::string &name) {
       return std::any_of(entries.cbegin(), entries.cend(), [root, &name](const auto &entry) {
         return entry.first == root && entry.second->name() == name;

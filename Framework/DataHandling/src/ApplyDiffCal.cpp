@@ -17,6 +17,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/EnabledWhenProperty.h"
 
 using namespace Mantid::API;
@@ -169,10 +170,10 @@ void ApplyDiffCal::exec() {
   auto experimentInfo = std::dynamic_pointer_cast<API::ExperimentInfo>(InstrumentWorkspace);
   bool clearCalibration = getProperty("ClearCalibration");
   if (clearCalibration) {
-    auto &compInfo = experimentInfo->mutableComponentInfo();
-    compInfo.clearParameter("DIFC");
-    compInfo.clearParameter("DIFA");
-    compInfo.clearParameter("TZERO");
+    auto &paramMap = experimentInfo->instrumentParameters();
+    paramMap.clearParametersByName("DIFC");
+    paramMap.clearParametersByName("DIFA");
+    paramMap.clearParametersByName("TZERO");
   } else {
     this->getCalibrationWS(InstrumentWorkspace);
 

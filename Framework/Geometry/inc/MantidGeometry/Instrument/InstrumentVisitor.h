@@ -35,6 +35,7 @@ class IObjComponent;
 class Instrument;
 class IObject;
 class ParameterInfo;
+class ParameterMap;
 class RectangularDetector;
 class ObjCompAssembly;
 
@@ -90,6 +91,9 @@ private:
   /// Instrument to build around
   std::shared_ptr<const Mantid::Geometry::Instrument> m_instrument;
 
+  /// Parameter map to purge.
+  Mantid::Geometry::ParameterMap *m_pmap;
+
   /// Source id to look for
   Mantid::Geometry::IComponent *m_sourceId;
 
@@ -128,7 +132,7 @@ private:
 
   void markAsSourceOrSample(Mantid::Geometry::IComponent *componentId, const size_t componentIndex);
 
-  /// A parameter store for the walked instrument
+  /// Rekey the ParameterMap's parameters from legacy component pointers to component indices.
   std::shared_ptr<ParameterInfo> makeParameterInfo() const;
 
   /// Extract the common aspects relevant to all component types
@@ -175,7 +179,7 @@ public:
   std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeWrappers() const;
 
   static std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
-  makeWrappers(const Instrument &instrument);
+  makeWrappers(const Instrument &instrument, ParameterMap *pmap = nullptr);
 };
 } // namespace Geometry
 } // namespace Mantid

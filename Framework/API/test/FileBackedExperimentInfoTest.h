@@ -11,9 +11,6 @@
 #include "MantidAPI/FileFinder.h"
 #include "MantidAPI/Run.h"
 #include "MantidAPI/Sample.h"
-#include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidNexus/NexusFile.h"
 #include <cxxtest/TestSuite.h>
 #include <utility>
@@ -58,33 +55,32 @@ public:
     delete clonedFileBacked;
   }
 
-  void test_instrument_parameters_populate_object() {
+  void test_getInstrument_populates_object() {
     auto fileBacked = createTestObject();
 
-    auto const differences = Mantid::Geometry::ParameterInfo::diff(std::as_const(*fileBacked).componentInfo(),
-                                                                   m_inMemoryExptInfo->componentInfo());
-    TS_ASSERT_EQUALS(differences, "");
+    // Compared in place: TS_ASSERT_EQUALS would compare copies, which have no ComponentInfo to name components by
+    TS_ASSERT(fileBacked->constInstrumentParameters() == m_inMemoryExptInfo->constInstrumentParameters());
   }
 
-  void test_componentInfo_parameters_populate_object() {
+  void test_instrumentParameters_const_ref_method_populate_object() {
     auto fileBacked = createTestObject();
-    auto const &componentInfo = std::as_const(*fileBacked).componentInfo();
+    const auto &pmap = fileBacked->instrumentParameters(); // const
 
-    TS_ASSERT(componentInfo.sharedParameterInfo()->size() > 0);
+    TS_ASSERT(pmap.size() > 0);
   }
 
-  void test_mutableComponentInfo_parameters_populate_object() {
+  void test_nonconst_ref_instrumentParameters_method_populate_object() {
     auto fileBacked = createTestObject();
-    auto &componentInfo = fileBacked->mutableComponentInfo();
+    auto &pmap = fileBacked->instrumentParameters(); // non-const
 
-    TS_ASSERT(componentInfo.sharedParameterInfo()->size() > 0);
+    TS_ASSERT(pmap.size() > 0);
   }
 
-  void test_detectorInfo_populates_object() {
+  void test_constInstrumentParameters_method_populate_object() {
     auto fileBacked = createTestObject();
-    auto const &detectorInfo = std::as_const(*fileBacked).detectorInfo();
+    const auto &pmap = fileBacked->constInstrumentParameters();
 
-    TS_ASSERT_EQUALS(detectorInfo.size(), m_inMemoryExptInfo->detectorInfo().size());
+    TS_ASSERT(pmap.size() > 0);
   }
 
   void test_componentInfo_populates_object() {
@@ -111,10 +107,10 @@ public:
   void test_populateInstrumentParameters_method_populate_object() {
     auto fileBacked = createTestObject();
     fileBacked->populateInstrumentParameters();
-    auto const &parameterInfo = *std::as_const(*fileBacked).componentInfo().sharedParameterInfo();
+    const auto &pmap = fileBacked->constInstrumentParameters();
 
-    TS_ASSERT(parameterInfo.size() > 0);
-    for (auto const &param : parameterInfo.entries())
+    TS_ASSERT(pmap.size() > 0);
+    for (auto const &param : pmap.entries())
       TS_ASSERT_EQUALS((param.second)->visible(), true);
   }
 

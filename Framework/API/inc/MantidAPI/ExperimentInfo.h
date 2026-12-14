@@ -35,7 +35,7 @@ class ComponentInfo;
 class DetectorInfo;
 class IDetector;
 class InstrumentMetadata;
-struct BeamlineRef;
+class ParameterMap;
 class PositionAndRotationAccumulator;
 class ReferenceFrame;
 class XMLInstrumentParameter;
@@ -77,7 +77,13 @@ public:
   /// Returns the parameterized instrument
   Geometry::Instrument_const_sptr getInstrument() const;
 
-  // Add the instrument definition's parameters that take their values from the logs
+  /// Returns the set of parameters modifying the base instrument (const-version)
+  const Geometry::ParameterMap &instrumentParameters() const;
+  /// Returns a modifiable set of instrument parameters
+  Geometry::ParameterMap &instrumentParameters();
+  /// Const version
+  const Geometry::ParameterMap &constInstrumentParameters() const;
+  // Add parameters to the instrument parameter map
   void populateInstrumentParameters();
 
   void setNumberOfDetectorGroups(const size_t count) const;
@@ -140,7 +146,7 @@ public:
   void loadSampleAndLogInfoNexus(Nexus::File *file, std::string const &prefix);
   /// Load the sample and log info from an open NeXus file.
   void loadSampleAndLogInfoNexus(Nexus::File *file);
-  /// Add the instrument parameters given in the string form saved in NeXus files
+  /// Populate the parameter map given a string
   void readParameterMap(const std::string &parameterStr);
 
   /// Returns the start date for this experiment (or current time if no info available)
@@ -181,21 +187,24 @@ protected:
   void setSpectrumDefinitions(Kernel::cow_ptr<std::vector<SpectrumDefinition>> spectrumDefinitions);
 
   virtual void updateCachedDetectorGrouping(const size_t index) const;
+  /// Parameters modifying the base instrument
+  std::shared_ptr<Geometry::ParameterMap> m_parmap;
   /// The base (unparametrized) instrument
   Geometry::Instrument_const_sptr sptr_instrument;
 
-  /** The writable beamline of this experiment: the 2.0 instrument layers, of which this object is the primary owner.
+  /** The 2.0 instrument layers, of which this object is the primary owner.
    *
-   * Shared rather than held exclusively: getInstrument() hands out parametrized instruments that are views of it
-   * and may outlive this ExperimentInfo. Set only by adoptBeamline(). */
-  std::shared_ptr<const Geometry::BeamlineRef> m_beamline;
-  /// The layers of m_beamline, held for writing
+   * Co-owned with m_parmap rather than held exclusively: a parametrized legacy Component
+   * reaches ComponentInfo only through its ParameterMap, and getInstrument() hands out
+   * parametrized instruments that share m_parmap and may outlive this ExperimentInfo.
+   * Kept in step with m_parmap by adoptBeamline(), which is the only place they are set. */
   std::shared_ptr<Geometry::ComponentInfo> m_componentInfo;
   std::shared_ptr<Geometry::DetectorInfo> m_detectorInfo;
-  std::shared_ptr<const Geometry::InstrumentMetadata> m_instrumentMetadata;
+  std::shared_ptr<Geometry::InstrumentMetadata> m_instrumentMetadata;
 
-  /// Make the given writable beamline this experiment's, replacing any it had
-  void adoptBeamline(std::shared_ptr<const Geometry::BeamlineRef> beamline);
+  /// Take co-ownership of whatever m_parmap currently holds. Call after anything that
+  /// (re)builds the beamline, so the two never disagree about which objects are current.
+  void adoptBeamline();
 
 private:
   /// Fill with given instrument parameter
