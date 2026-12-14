@@ -24,7 +24,6 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidHistogramData/Histogram.h"
 #include "MantidIndexing/IndexInfo.h"
 #include "MantidKernel/Logger.h"
@@ -123,8 +122,7 @@ public:
     Mantid::Kernel::Logger logger("test_logger");
     auto instr = NexusGeometryParser::createInstrument(fileInfo.fullPath(), makeLogger(&logger));
 
-    Mantid::Geometry::ParameterMap pmap;
-    auto beamline = instr->makeBeamline(pmap);
+    auto const beamline = instr->makeBaseBeamline();
     const auto &outDetInfo = beamline.second;
     const auto &outCompInfo = beamline.first;
     // Same detector info
