@@ -74,7 +74,14 @@ private:
 using EventLists = std::vector<std::vector<Types::Event::TofEvent> *>;
 
 /** Count each range's events for each list, in parallel
+ * @param ranges :: the ranges of pulses to count
+ * @param pulseTimes :: the bank's pulse times
+ * @param ids :: the detector ID of each event
+ * @param tofs :: the time-of-flight of each event, matching ids
  * @param isKept :: isKept(id, tof) is whether the filters keep an event with an ID in [minId, minId + width)
+ * @param lists :: the event list for each detector ID, null for IDs with no list
+ * @param minId :: the first detector ID counted
+ * @param width :: how many detector IDs are counted, from minId
  * @return counts[range][id - minId]
  */
 template <typename IsKept>
