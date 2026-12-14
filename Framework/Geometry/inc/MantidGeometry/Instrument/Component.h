@@ -7,7 +7,8 @@
 #pragma once
 
 #include "MantidGeometry/DllConfig.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/IComponent.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidKernel/Quat.h"
 #include "MantidKernel/V2D.h"
 #include "MantidKernel/V3D.h"
@@ -29,7 +30,6 @@ namespace Geometry {
 //----------------------------------------------------------------------
 // Forward declarations
 //----------------------------------------------------------------------
-template <typename T> class ComponentPool;
 struct BeamlineRef;
 
 /** @class Component Component.h Geometry/Component.h
@@ -45,8 +45,6 @@ public:
   /// @return the name of this type
   virtual std::string typeName() const { return "Component"; }
 
-  /// Constructor for parametrized component
-  Component(const IComponent *base, const ParameterMap *map);
   /// Constructor for a component parametrized by a beamline
   Component(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 
@@ -136,63 +134,17 @@ public:
   /// Get the bounding box for this component and store it in the given argument
   void getBoundingBox(BoundingBox &boundingBox) const override;
 
-  /** @name ParameterMap access */
+  /** @name Parameter access, through the beamline's ComponentInfo. A component that is not parametrized has none. */
   //@{
-  // 06/05/2010 MG: Templated virtual functions cannot be defined so we have to
-  // resort to
-  // one for each type, luckily there won't be too many
   /// Return the parameter names
   std::set<std::string> getParameterNames(bool recursive = true) const override;
   /// Returns a boolean indicating if the component has the named parameter
   bool hasParameter(const std::string &name, bool recursive = true) const override;
 
-  /**
-   * Get a parameter defined as a double
-   * @param pname :: The name of the parameter
-   * @param recursive :: If true the search will walk up through the parent
-   * components
-   * @returns A list of values
-   */
-  std::vector<double> getNumberParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<double>(pname, recursive);
-  }
-
-  /**
-   * Get a parameter defined as an int
-   * @param pname :: The name of the parameter
-   * @param recursive :: If true the search will walk up through the parent
-   * components
-   * @returns A list of values
-   */
-  std::vector<int> getIntParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<int>(pname, recursive);
-  }
-
-  /**
-   * Get a parameter's type -- this is HACK until Python can export property
-   * regardless of the property type
-   * @param pname :: The name of the parameter
-   * @param recursive :: If true the search will walk up through the parent
-   * components
-   * @returns std::string describing parameter type or empty string if the type
-   * is not found
-   */
-  std::string getParameterType(const std::string &pname, bool recursive = true) const override {
-    if (!m_map) {
-      // Not parametrized = no parameters
-      return std::string("");
-    }
-    Parameter_sptr param;
-    if (recursive) {
-      param = m_map->getRecursive(this, pname);
-    } else {
-      param = m_map->get(this, pname);
-    }
-    if (param)
-      return std::string(param->type());
-    else
-      return std::string("");
-  }
+  std::vector<double> getNumberParameter(const std::string &pname, bool recursive = true) const override;
+  std::vector<int> getIntParameter(const std::string &pname, bool recursive = true) const override;
+  /// Get a parameter's type, or an empty string if the component has no such parameter
+  std::string getParameterType(const std::string &pname, bool recursive = true) const override;
   /** Get this component parameter's description -- no recursive search within
    * children*/
   std::string getDescription() const;
@@ -206,84 +158,16 @@ public:
   std::string getShortDescription() const;
   /**Set components description. Works for parameterized components only */
   void setDescription(const std::string &descr);
-  /**
-   * Get a parameter defined as a bool
-   * @param pname :: The name of the parameter
-   * @param recursive :: If true the search will walk up through the parent
-   * components
-   * @returns A list of values
-   */
-  std::vector<bool> getBoolParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<bool>(pname, recursive);
-  }
-
-  /**
-   * Get a parameter defined as a Kernel::V3D
-   * @param pname :: The name of the parameter
-   * @param recursive :: If true the search will walk up through the parent
-   * components
-   * @returns A list of values
-   */
-  std::vector<Kernel::V3D> getPositionParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<Kernel::V3D>(pname, recursive);
-  }
-
-  /**
-   * Get a parameter defined as a Kernel::Quaternion
-   * @param pname :: The name of the parameter
-   * @param recursive :: If true the search will walk up through the parent
-   * components
-   * @returns A list of values
-   */
-  std::vector<Kernel::Quat> getRotationParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<Kernel::Quat>(pname, recursive);
-  }
-
-  /**
-   * Get a parameter defined as a string
-   * @param pname :: The name of the parameter
-   * @param recursive :: If true the search will walk up through the parent
-   * components
-   * @returns A list of values
-   */
-  std::vector<std::string> getStringParameter(const std::string &pname, bool recursive = true) const override {
-    return getParameter<std::string>(pname, recursive);
-  }
+  std::vector<bool> getBoolParameter(const std::string &pname, bool recursive = true) const override;
+  std::vector<Kernel::V3D> getPositionParameter(const std::string &pname, bool recursive = true) const override;
+  std::vector<Kernel::Quat> getRotationParameter(const std::string &pname, bool recursive = true) const override;
+  std::vector<std::string> getStringParameter(const std::string &pname, bool recursive = true) const override;
   //@}
 
-  std::string getParameterAsString(const std::string &pname, bool recursive = true) const override {
-    std::string retVal;
-    if (m_map) {
-      retVal = m_map->getString(this, pname, recursive);
-    }
-    return retVal;
-  }
+  std::string getParameterAsString(const std::string &pname, bool recursive = true) const override;
 
-  /**
-   *  Get a visibility attribute of a parameter from the parameter map
-   * @param p_name :: The name of the parameter
-   * @param recursive :: If true then the lookup will walk up the tree if this
-   * component does not have parameter
-   * @return A boolean containing the visibility attribute of the parameter, false if does not exist
-   */
-  bool getParameterVisible(const std::string &p_name, bool recursive) const override {
-    if (m_map) {
-      Parameter_sptr param;
-      if (recursive) {
-        param = m_map->getRecursive(this, p_name);
-      } else {
-        param = m_map->get(this, p_name);
-      }
-      if (param != Parameter_sptr()) {
-        return param->visible();
-      } else {
-        return false;
-      }
-    } else {
-      // Not parametrized = not visible by default
-      return false;
-    }
-  }
+  /// Get a visibility attribute of a parameter, false if it does not exist
+  bool getParameterVisible(const std::string &p_name, bool recursive) const override;
 
   /// Get fitting parameter
   double getFittingParameter(const std::string &pname, double xvalue) const;
@@ -305,10 +189,12 @@ public:
   bool isParametrized() const override;
 
   virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
-  bool hasComponentInfo() const;
   size_t index() const override;
   /// The beamline a parametrized component is a view of
   BeamlineRef const &beamline() const;
+
+  /// The beamline a parametrized component is a view of. Throws std::logic_error if it is not parametrized.
+  const BeamlineRef &beamline() const;
 
 protected:
   /// Parent component in the tree
@@ -318,11 +204,8 @@ protected:
   /// as a pointer to Component so that it's properties can be accessed without
   /// casting each time
   const Component *m_base;
-  /// A  pointer to const ParameterMap containing the parameters
-  const ParameterMap *m_map;
-  /// The beamline of a component made from one, and the map of it that m_map points to
+  /// The beamline of a component made from one
   std::shared_ptr<BeamlineRef const> m_beamline;
-  std::shared_ptr<ParameterMap const> m_beamlineMap;
 
   //! Name of the component
   std::string m_name;
@@ -332,42 +215,6 @@ protected:
   Kernel::Quat m_rot;
   //! Position of component in instrument viewer side by side view
   std::optional<Kernel::V2D> m_sidebysideviewpos;
-
-  /**
-   *  Get a parameter from the parameter map
-   * @param p_name :: The name of the parameter
-   * @param recursive :: If true then the lookup will walk up the tree if this
-   * component does not have parameter
-   * @return A list of size 0 or 1 containing the parameter value or
-   * nothing if it does not exist
-   */
-  template <class TYPE> std::vector<TYPE> getParameter(const std::string &p_name, bool recursive) const {
-    if (m_map) {
-      Parameter_sptr param;
-      if (recursive) {
-        param = m_map->getRecursive(this, p_name);
-      } else {
-        param = m_map->get(this, p_name);
-      }
-      if (param != Parameter_sptr()) {
-        return std::vector<TYPE>(1, param->value<TYPE>());
-      } else {
-        return std::vector<TYPE>(0);
-      }
-    } else {
-      // Not parametrized = return empty vector
-      return std::vector<TYPE>(0);
-    }
-  }
-
-protected:
-  // This method is only required for efficient caching of parameterized
-  // components and
-  // should not form part of the interface. It is an implementation detail.
-  template <typename T> friend class ComponentPool;
-  /// Swap the current references to the un-parameterized component and
-  /// parameter map for new ones
-  void swap(const Component *base, const ParameterMap *pmap);
 
 private:
   friend class InstrumentVisitor;

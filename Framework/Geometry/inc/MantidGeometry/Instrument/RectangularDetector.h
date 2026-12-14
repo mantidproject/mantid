@@ -40,7 +40,6 @@ public:
   RectangularDetector(const std::string &, IComponent *reference = nullptr);
 
   //! Parametrized constructor
-  RectangularDetector(const RectangularDetector *base, const ParameterMap *map);
   RectangularDetector(RectangularDetector const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 
   /// Matches name to Structured Detector

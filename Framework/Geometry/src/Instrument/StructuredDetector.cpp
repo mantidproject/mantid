@@ -46,10 +46,10 @@ StructuredDetector::StructuredDetector(const std::string &name, IComponent *refe
 
 /** Constructor for a parametrized StructuredrDetector
  * @param base: the base (un-parametrized) StructuredDetector
- * @param map: pointer to the ParameterMap
+ * @param beamline: the beamline the component is a view of
  * */
-StructuredDetector::StructuredDetector(const StructuredDetector *base, const ParameterMap *map)
-    : CompAssembly(base, map), IObjComponent(nullptr), m_base(base) {
+StructuredDetector::StructuredDetector(const StructuredDetector *base, std::shared_ptr<const BeamlineRef> beamline)
+    : CompAssembly(base, std::move(beamline)), IObjComponent(nullptr), m_base(base) {
   init();
 }
 StructuredDetector::StructuredDetector(StructuredDetector const *base,
@@ -118,7 +118,7 @@ std::shared_ptr<Detector> StructuredDetector::getAtXY(const size_t x, const size
  *range
  */
 detid_t StructuredDetector::getDetectorIDAtXY(const size_t x, const size_t y) const {
-  const StructuredDetector *me = m_map == nullptr ? this : this->m_base;
+  const StructuredDetector *me = m_beamline == nullptr ? this : this->m_base;
 
   if (me->m_idFillByFirstY)
     return static_cast<detid_t>(me->m_idStart + x * me->m_idStepByRow + y * me->m_idStep);
@@ -133,7 +133,7 @@ detid_t StructuredDetector::getDetectorIDAtXY(const size_t x, const size_t y) co
  */
 std::pair<size_t, size_t> StructuredDetector::getXYForDetectorID(const detid_t detectorID) const {
   const StructuredDetector *me = this;
-  if (m_map)
+  if (m_beamline)
     me = this->m_base;
 
   int id = detectorID - me->m_idStart;
@@ -153,7 +153,7 @@ std::pair<size_t, size_t> StructuredDetector::getXYForDetectorID(const detid_t d
 /// Returns the number of pixels in the X direction.
 /// @return number of X pixels
 size_t StructuredDetector::xPixels() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->m_xPixels;
   else
     return this->m_xPixels;
@@ -167,7 +167,7 @@ actor
 */
 void StructuredDetector::setColors(const std::vector<int> &r, const std::vector<int> &g,
                                    const std::vector<int> &b) const {
-  if (m_map)
+  if (m_beamline)
     m_base->setColors(r, g, b);
   else {
     this->r = r;
@@ -179,7 +179,7 @@ void StructuredDetector::setColors(const std::vector<int> &r, const std::vector<
 /// Returns the red color channel for detector colors
 /// @return red color channel
 std::vector<int> const &StructuredDetector::getR() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->getR();
   else
     return r;
@@ -188,7 +188,7 @@ std::vector<int> const &StructuredDetector::getR() const {
 /// Returns the green color channel for detector colors
 /// @return green color channel
 std::vector<int> const &StructuredDetector::getG() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->getG();
   else
     return g;
@@ -197,7 +197,7 @@ std::vector<int> const &StructuredDetector::getG() const {
 /// Returns the blue color channel for detector colors
 /// @return blue color channel
 std::vector<int> const &StructuredDetector::getB() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->getB();
   else
     return b;
@@ -206,7 +206,7 @@ std::vector<int> const &StructuredDetector::getB() const {
 /// Returns the number of pixels in the Y direction.
 /// @return number of Y pixels
 size_t StructuredDetector::yPixels() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->m_yPixels;
   else
     return this->m_yPixels;
@@ -214,7 +214,7 @@ size_t StructuredDetector::yPixels() const {
 
 /// Returns the idStart
 detid_t StructuredDetector::idStart() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->m_idStart;
   else
     return this->m_idStart;
@@ -222,7 +222,7 @@ detid_t StructuredDetector::idStart() const {
 
 /// Returns the idFillByFirstY
 bool StructuredDetector::idFillByFirstY() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->m_idFillByFirstY;
   else
     return this->m_idFillByFirstY;
@@ -230,7 +230,7 @@ bool StructuredDetector::idFillByFirstY() const {
 
 /// Returns the idStepByRow
 int StructuredDetector::idStepByRow() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->m_idStepByRow;
   else
     return this->m_idStepByRow;
@@ -238,21 +238,21 @@ int StructuredDetector::idStepByRow() const {
 
 /// Returns the idStep
 int StructuredDetector::idStep() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->m_idStep;
   else
     return this->m_idStep;
 }
 
 std::vector<double> const &StructuredDetector::getXValues() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->getXValues();
   else
     return this->m_xvalues;
 }
 
 std::vector<double> const &StructuredDetector::getYValues() const {
-  if (m_map)
+  if (m_beamline)
     return m_base->getYValues();
   else
     return this->m_yvalues;
@@ -282,7 +282,7 @@ std::vector<double> const &StructuredDetector::getYValues() const {
  */
 void StructuredDetector::initialize(size_t xPixels, size_t yPixels, std::vector<double> &&x, std::vector<double> &&y,
                                     bool isZBeam, detid_t idStart, bool idFillByFirstY, int idStepByRow, int idStep) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("StructuredDetector::initialize() called for a "
                              "parametrized StructuredDetector");
 
@@ -414,7 +414,7 @@ Detector *StructuredDetector::addDetector(CompAssembly *parent, const std::strin
  * @return minimum detector id
  */
 int StructuredDetector::minDetectorID() {
-  if (m_map)
+  if (m_beamline)
     return m_base->m_minDetId;
   return m_minDetId;
 }
@@ -424,7 +424,7 @@ int StructuredDetector::minDetectorID() {
  * @return maximum detector id
  */
 int StructuredDetector::maxDetectorID() {
-  if (m_map)
+  if (m_beamline)
     return m_base->m_maxDetId;
   return m_maxDetId;
 }
@@ -487,8 +487,8 @@ int StructuredDetector::getPointInObject(V3D & /*point*/) const {
  * @param assemblyBox :: A BoundingBox object that will be overwritten
  */
 void StructuredDetector::getBoundingBox(BoundingBox &assemblyBox) const {
-  if (m_map && hasComponentInfo()) {
-    assemblyBox = m_map->componentInfo().boundingBox(index(), &assemblyBox);
+  if (m_beamline) {
+    assemblyBox = m_beamline->componentInfo->boundingBox(index(), &assemblyBox);
     return;
   }
   if (!m_cachedBoundingBox) {
