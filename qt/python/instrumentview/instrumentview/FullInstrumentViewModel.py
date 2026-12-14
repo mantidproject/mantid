@@ -779,7 +779,21 @@ class FullInstrumentViewModel:
             tmp_ws = self._sum_spectra_for_line_plot(tmp_ws, unit)
 
         self.line_plot_workspace = tmp_ws
-        self._lineplot_limits = self._extract_limits_from_workspace(self.line_plot_workspace)
+        self._lineplot_limits = self._limit_to_integration_range(self._extract_limits_from_workspace(self.line_plot_workspace))
+
+    def _limit_to_integration_range(self, data_limits: tuple) -> tuple:
+        """Narrow the line plot x range to the integration range, so the plot shows the same region
+        as the instrument view and the peaks drawn on it (which are only those within the range).
+        This only makes sense when the line plot is in the same unit as the integration range.
+        """
+        if self.line_plot_workspace.getAxis(0).getUnit().unitID() != self.get_integration_units():
+            return data_limits
+        integration_min, integration_max = float(self._integration_limits[0]), float(self._integration_limits[1])
+        x_min, x_max = max(data_limits[0], integration_min), min(data_limits[1], integration_max)
+        if x_min >= x_max:
+            # The plotted spectra have no data in the integration range, so show that empty range
+            return (integration_min, integration_max) if integration_min < integration_max else data_limits
+        return (x_min, x_max)
 
     def save_line_plot_workspace_to_ads(self) -> None:
         if self.line_plot_workspace is None or len(self.picked_workspace_indices) == 0:
