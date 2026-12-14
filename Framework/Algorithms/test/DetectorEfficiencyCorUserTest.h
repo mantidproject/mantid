@@ -13,7 +13,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 
 using Mantid::Algorithms::DetectorEfficiencyCorUser;
 
@@ -121,11 +121,9 @@ private:
     dataws->getAxis(0)->setUnit("DeltaE");
     dataws->mutableRun().addProperty("Ei", double(m_Ei));
     // Efficiency formula should be the same as in efficiency().
-    const auto instrument = dataws->getInstrument();
-    auto bank = instrument->getComponentByName("bank1");
-    dataws->instrumentParameters().addString(bank.get(), "formula_eff", "exp(-1/sqrt(e))*(1-exp(-1/sqrt(e)))");
-    bank = instrument->getComponentByName("bank2");
-    dataws->instrumentParameters().addString(bank.get(), "formula_eff", "exp(-2/sqrt(e))*(1-exp(-2/sqrt(e)))");
+    auto &componentInfo = dataws->mutableComponentInfo();
+    componentInfo.addString(componentInfo.indexOfAny("bank1"), "formula_eff", "exp(-1/sqrt(e))*(1-exp(-1/sqrt(e)))");
+    componentInfo.addString(componentInfo.indexOfAny("bank2"), "formula_eff", "exp(-2/sqrt(e))*(1-exp(-2/sqrt(e)))");
     API::AnalysisDataService::Instance().addOrReplace(m_inWSName, dataws);
   }
 };

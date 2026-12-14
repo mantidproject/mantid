@@ -12,8 +12,8 @@
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/GridDetectorPixel.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidKernel/Timer.h"
 #include "MantidKernel/V3D.h"
@@ -56,8 +56,9 @@ public:
     // Bank 1 got scaled
     V3D pos;
     pos = det->getPosAtXY(1, 1);
-    TS_ASSERT(ws->constInstrumentParameters().contains(det.get(), "scalex"));
-    TS_ASSERT(ws->constInstrumentParameters().contains(det.get(), "scaley"));
+    auto const &componentInfo = ws->componentInfo();
+    TS_ASSERT(componentInfo.hasParameter(det->index(), "scalex", false));
+    TS_ASSERT(componentInfo.hasParameter(det->index(), "scaley", false));
     TS_ASSERT_EQUALS(pos, V3D(0.008 * 2, 0.008 * 0.5, 5.0));
     TS_ASSERT_DELTA(det->xstep(), 0.008 * 2, 1e-6);
 
