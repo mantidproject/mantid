@@ -25,12 +25,11 @@ ProcessBankData::ProcessBankData(DefaultEventLoader &m_loader, const std::string
                                  std::shared_ptr<BankPulseTimes> const &thisBankPulseTimes, bool have_weight,
                                  std::shared_ptr<std::vector<float>> const &tevent_weight, detid_t min_event_id,
                                  detid_t max_event_id, std::shared_ptr<std::vector<size_t> const> eventsPerDetId,
-                                 detid_t eventsPerDetIdMin)
+                                 detid_t firstDetIdCounted)
     : Task(), m_loader(m_loader), entry_name(std::move(entry_name)), prog(prog), event_detid(event_id),
       event_time_of_flight(tevent_time_of_flight), numEvents(numEvents), startAt(startAt), event_index(tevent_index),
       thisBankPulseTimes(thisBankPulseTimes), have_weight(have_weight), event_weight(tevent_weight),
-      m_min_detid(min_event_id), m_max_detid(max_event_id), m_eventsPerDetId(std::move(eventsPerDetId)),
-      m_eventsPerDetIdMin(eventsPerDetIdMin) {
+      m_min_detid(min_event_id), m_max_detid(max_event_id), m_eventsPerDetId(std::move(eventsPerDetId)) {
   // Cost is approximately proportional to the number of events to process.
   m_cost = static_cast<double>(numEvents);
 
@@ -39,37 +38,28 @@ ProcessBankData::ProcessBankData(DefaultEventLoader &m_loader, const std::string
     msg << "max detid (" << m_max_detid << ") < min (" << m_min_detid << ")";
     throw std::runtime_error(msg.str());
   }
+  if (m_eventsPerDetId)
+    m_counts = std::span<const size_t>(*m_eventsPerDetId)
+                   .subspan(static_cast<size_t>(m_min_detid - firstDetIdCounted),
+                            static_cast<size_t>(m_max_detid - m_min_detid) + 1);
 }
 
 /*
  * Pre-counting the events per pixel ID allows for allocating the proper amount of memory in each output event vector
  */
 void ProcessBankData::preCountAndReserveMem() {
-  // ---- Pre-counting events per pixel ID ----
-  // use the counts shared by this bank's tasks when they cover this range, rather than scanning all the events again
-  if (!eventsPerDetIdInRange()) {
-    m_localCounts.assign(m_max_detid - m_min_detid + 1, 0);
-    for (size_t i = 0; i < numEvents; i++) {
-      const auto thisId = static_cast<detid_t>((*event_detid)[i]);
-      if (!(thisId < m_min_detid || thisId > m_max_detid)) // or allows for skipping out early
-        m_localCounts[thisId - m_min_detid]++;
-    }
-  }
-  // index 0 is m_min_detid
-  const size_t *counts = eventsPerDetIdInRange();
-
   // Now we pre-allocate (reserve) the vectors of events in each pixel counted
   auto &outputWS = m_loader.m_ws;
   const auto *alg = m_loader.alg;
   const size_t numEventLists = outputWS.getNumberHistograms();
   for (detid_t pixID = m_min_detid; pixID <= m_max_detid; ++pixID) {
     const auto pixelIndex = pixID - m_min_detid; // index from zero
-    if (counts[pixelIndex] > 0) {
+    if (m_counts[pixelIndex] > 0) {
       const size_t wi = getWorkspaceIndexFromPixelID(pixID);
       // Find the workspace index corresponding to that pixel ID
       // Allocate it
       if (wi < numEventLists) {
-        outputWS.reserveEventListAt(wi, counts[pixelIndex]);
+        outputWS.reserveEventListAt(wi, m_counts[pixelIndex]);
       }
       if ((wi % 20 == 0) && alg->getCancel())
         return; // User cancellation
@@ -89,7 +79,8 @@ void ProcessBankData::run() {
 
   prog->report(entry_name + ": precount");
   // ---- Pre-counting events per pixel ID ----
-  if (m_loader.precount) {
+  // LoadBankFromDiskTask passes the counts whenever precount is on
+  if (m_loader.precount && !m_counts.empty()) {
     this->preCountAndReserveMem();
     if (m_loader.alg->getCancel())
       return; // User cancellation
@@ -107,11 +98,8 @@ void ProcessBankData::run() {
   // Will we need to compress?
   const bool compress = (alg->compressEvents);
 
-  // Which detector IDs were touched? The pre-count already knows which detector IDs have events, so only track them
-  // here when there is no pre-count
-  const size_t *counts = eventsPerDetIdInRange();
-  const bool trackUsedDetIds = (counts == nullptr);
-  std::vector<bool> usedDetIds(trackUsedDetIds ? m_max_detid - m_min_detid + 1 : 0, false);
+  // Which detector IDs were touched?
+  std::vector<bool> usedDetIds(m_max_detid - m_min_detid + 1, false);
 
   const auto tofFilter = m_loader.tofFilter();
 
@@ -161,11 +149,9 @@ void ProcessBankData::run() {
           tofStats.add(tof);
 
           // Track all the touched wi
-          if (trackUsedDetIds) {
-            const auto detidIndex = detId - m_min_detid;
-            if (!usedDetIds[detidIndex])
-              usedDetIds[detidIndex] = true;
-          }
+          const auto detidIndex = detId - m_min_detid;
+          if (!usedDetIds[detidIndex])
+            usedDetIds[detidIndex] = true;
         } // valid time-of-flight
 
       } // valid detector IDs
@@ -184,17 +170,15 @@ void ProcessBankData::run() {
   auto &outputWS = m_loader.m_ws;
   const size_t numEventLists = outputWS.getNumberHistograms();
   for (detid_t pixID = m_min_detid; pixID <= m_max_detid; ++pixID) {
-    const auto detidIndex = static_cast<size_t>(pixID - m_min_detid);
-    if (trackUsedDetIds ? usedDetIds[detidIndex] : counts[detidIndex] > 0) {
+    if (usedDetIds[pixID - m_min_detid]) {
       // Find the workspace index corresponding to that pixel ID
       size_t wi = getWorkspaceIndexFromPixelID(pixID);
       if (wi < numEventLists) {
         auto &el = outputWS.getSpectrum(wi);
         // set the sort order based on what is known
         el.setSortOrder(pulseSortingType);
-        // compress events if requested. The pre-count includes events that were then filtered out, so skip lists that
-        // received no events: compressing an empty list would change its event type
-        if (compress && (trackUsedDetIds || !el.empty()))
+        // compress events if requested
+        if (compress)
           el.compressEvents(alg->compressTolerance, &el);
       }
     }
@@ -219,20 +203,6 @@ void ProcessBankData::run() {
 } // END-OF-RUN()
 
 /**
- * The number of events on each detector ID in [m_min_detid, m_max_detid], from the counts shared by this bank's
- * tasks when they cover this range, or else from this task's own pre-count.
- * @return pointer where index 0 is m_min_detid, or nullptr if the events have not been counted
- */
-const size_t *ProcessBankData::eventsPerDetIdInRange() const {
-  if (m_eventsPerDetId && m_min_detid >= m_eventsPerDetIdMin &&
-      static_cast<size_t>(m_max_detid - m_eventsPerDetIdMin) < m_eventsPerDetId->size())
-    return m_eventsPerDetId->data() + (m_min_detid - m_eventsPerDetIdMin);
-  if (!m_localCounts.empty())
-    return m_localCounts.data();
-  return nullptr;
-}
-
-/**
  * Get the workspace index for a given pixel ID. Throws if the pixel ID is
  * not in the expected range.
  *
@@ -240,13 +210,14 @@ const size_t *ProcessBankData::eventsPerDetIdInRange() const {
  * @return The workspace index for this pixel
  */
 size_t ProcessBankData::getWorkspaceIndexFromPixelID(const detid_t pixID) {
-  const auto wi = m_loader.workspaceIndexOf(pixID);
-  if (!wi) {
+  // Check that the vector index is not out of range
+  const detid_t offset_pixID = pixID + m_loader.pixelID_to_wi_offset;
+  if (offset_pixID < 0 || offset_pixID >= static_cast<int32_t>(m_loader.pixelID_to_wi_vector.size())) {
     std::stringstream msg;
     msg << "Error finding workspace index; pixelID " << pixID << " with offset " << m_loader.pixelID_to_wi_offset
         << " is out of range (length=" << m_loader.pixelID_to_wi_vector.size() << ")";
     throw std::runtime_error(msg.str());
   }
-  return *wi;
+  return m_loader.pixelID_to_wi_vector[offset_pixID];
 }
 } // namespace Mantid::DataHandling

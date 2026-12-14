@@ -177,10 +177,10 @@ void DefaultEventLoader::addTofStats(const TofStats &stats) const {
   alg->discarded_events += stats.discardedEvents;
 }
 
-std::optional<size_t> DefaultEventLoader::workspaceIndexOf(const detid_t id) const {
+size_t DefaultEventLoader::workspaceIndexOf(const detid_t id) const {
   const detid_t offsetId = id + pixelID_to_wi_offset;
   if (offsetId < 0 || static_cast<size_t>(offsetId) >= pixelID_to_wi_vector.size())
-    return std::nullopt;
+    return std::numeric_limits<size_t>::max();
   return pixelID_to_wi_vector[static_cast<size_t>(offsetId)];
 }
 

@@ -238,9 +238,9 @@ void ProcessBankCompressed::run() {
   const size_t numEventLists = m_loader.m_ws.getNumberHistograms();
   for (detid_t detid = m_detid_min; detid <= m_detid_max; ++detid) {
     const auto wi = m_loader.workspaceIndexOf(detid);
-    if (wi && *wi < numEventLists) {
+    if (wi < numEventLists) {
       const auto sortOrder = m_sorting[static_cast<size_t>(detid - m_detid_min)];
-      outputWS.getSpectrum(*wi).setSortOrder(sortOrder);
+      outputWS.getSpectrum(wi).setSortOrder(sortOrder);
     }
   }
 

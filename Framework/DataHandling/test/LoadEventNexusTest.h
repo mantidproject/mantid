@@ -555,7 +555,10 @@ public:
   void test_precount_gives_the_same_events_in_the_same_order() {
     // With Precount, unweighted events are written straight into lists sized to fit. They must match the events that
     // appending one at a time gives, in the same order, including with the time-of-flight and time filters.
-    const auto load = [](const std::string &wsName, const bool precount) {
+    EventWorkspace_sptr appended;
+    EventWorkspace_sptr filled;
+    for (const bool precount : {false, true}) {
+      const std::string wsName = precount ? "cncs_filled" : "cncs_appended";
       LoadEventNexus ld;
       ld.initialize();
       ld.setRethrows(true);
@@ -569,10 +572,8 @@ public:
       ld.setProperty<bool>("LoadLogs", false);
       ld.execute();
       TS_ASSERT(ld.isExecuted());
-      return AnalysisDataService::Instance().retrieveWS<EventWorkspace>(wsName);
-    };
-    const auto appended = load("cncs_appended", false);
-    const auto filled = load("cncs_filled", true);
+      (precount ? filled : appended) = AnalysisDataService::Instance().retrieveWS<EventWorkspace>(wsName);
+    }
 
     TS_ASSERT_EQUALS(filled->getNumberHistograms(), appended->getNumberHistograms());
     TS_ASSERT_EQUALS(filled->getNumberEvents(), appended->getNumberEvents());
