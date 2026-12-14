@@ -15,6 +15,7 @@
 #include "MantidMDAlgorithms/MDTransfQ3D.h"
 #include "MantidMDAlgorithms/MDWSDescription.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -230,9 +231,11 @@ bool MDTransfQ3DGravity::calcMatrixCoord(const double &k0, std::vector<coord_t> 
 
 /** Within a pixel each output coordinate behaves as c(k) = a k + b / k, where
  * b / k is the gravity term. Besides the band edges, return the stationary
- * points k = sqrt(b / a) that fall inside the band. */
+ * points k = sqrt(b / a) that fall inside the band. The edges may come in
+ * either order: wavelength converts to momentum in descending order. */
 std::vector<double> MDTransfQ3DGravity::getExtremumPoints(const double xMin, const double xMax, size_t det_num) const {
   std::vector<double> points{xMin, xMax};
+  const double kLow = std::min(xMin, xMax), kHigh = std::max(xMin, xMax);
   const auto &pix = (*m_pixels)[det_num];
   const double sign = (convention == "Crystallography") ? -1. : 1.;
   auto rotatedUnitQ = [&](const double kg, std::array<double, 3> &c) {
@@ -250,7 +253,7 @@ std::vector<double> MDTransfQ3DGravity::getExtremumPoints(const double xMin, con
     const double b = GRAVITY_CONSTANT * (aDelta[i] - a[i]) / KG_STEP;
     if (a[i] != 0. && b / a[i] > 0.) {
       const double k = std::sqrt(b / a[i]);
-      if (k > xMin && k < xMax)
+      if (k > kLow && k < kHigh)
         points.emplace_back(k);
     }
   }

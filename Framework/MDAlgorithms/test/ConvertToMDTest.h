@@ -17,8 +17,11 @@
 #include "MantidMDAlgorithms/PreprocessDetectorsToMD.h"
 
 #include "MantidAPI/AlgorithmManager.h"
+#include <cmath>
 #include <cxxtest/TestSuite.h>
 #include <filesystem>
+#include <iomanip>
+#include <sstream>
 
 #include <utility>
 
@@ -451,6 +454,69 @@ public:
     minMax->setPropertyValue("dEAnalysisMode", "Elastic");
     minMax->setProperty("GravityCorrection", true);
     TS_ASSERT_EQUALS(1, minMax->validateInputs().count("GravityCorrection"));
+  }
+
+  void testGravityCorrectionWithSurfaceRejectsUseLogTimes() {
+    auto inputWS = createGravityTestWorkspace();
+    const auto problem = [&inputWS]() {
+      auto alg = AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
+      alg->initialize();
+      alg->setProperty("InputWorkspace", inputWS);
+      alg->setPropertyValue("QDimensions", "Q3D");
+      alg->setPropertyValue("dEAnalysisMode", "Elastic");
+      alg->setProperty("GravityCorrection", true);
+      alg->setProperty("UseLogTimes", true);
+      return alg->validateInputs().count("UseLogTimes");
+    };
+    // a bulk sample has no surface for the goniometer to turn
+    TS_ASSERT_EQUALS(0, problem());
+    inputWS->mutableRun().addProperty("gravity_surface_normal", std::string("0,1,0"), true);
+    TS_ASSERT_EQUALS(1, problem());
+  }
+
+  void testGravityMinMaxIgnoresPathsThatMissTheSurface() {
+    // a beam rising at 1.5e-4 rad onto a horizontal surface: gravity bends every path between 17.4 and
+    // 17.6 A back down before it reaches the surface, since the rise is between 0.72 kg and 2.5 kg
+    auto create = AlgorithmManager::Instance().createUnmanaged("CreateSampleWorkspace");
+    create->initialize();
+    create->setChild(true);
+    create->setPropertyValue("NumBanks", "1");
+    create->setPropertyValue("BankPixelWidth", "2");
+    create->setPropertyValue("XUnit", "Wavelength");
+    create->setPropertyValue("XMin", "17.4");
+    create->setPropertyValue("XMax", "17.6");
+    create->setPropertyValue("BinWidth", "0.1");
+    create->setPropertyValue("OutputWorkspace", "gravity_miss");
+    create->execute();
+    Mantid::API::MatrixWorkspace_sptr ws = create->getProperty("OutputWorkspace");
+    const double elevation = 1.5e-4;
+    auto &run = ws->mutableRun();
+    run.addProperty("gravity_slit_near_distance", 0.135, "m", true);
+    run.addProperty("gravity_slit_far_distance", 1.485, "m", true);
+    run.addProperty("gravity_beam_elevation", elevation, "rad", true);
+    std::ostringstream normal;
+    normal << std::setprecision(17) << "0," << std::cos(elevation) << "," << std::sin(elevation);
+    run.addProperty("gravity_surface_normal", normal.str(), true);
+
+    const auto findLimits = [&ws]() {
+      auto minMax = AlgorithmManager::Instance().createUnmanaged("ConvertToMDMinMaxLocal");
+      minMax->initialize();
+      minMax->setChild(true);
+      minMax->setRethrows(true);
+      minMax->setProperty("InputWorkspace", ws);
+      minMax->setProperty("QDimensions", "Q3D");
+      minMax->setProperty("dEAnalysisMode", "Elastic");
+      minMax->setProperty("Q3DFrames", "Q_lab");
+      minMax->setProperty("GravityCorrection", true);
+      minMax->setPropertyValue("PreprocDetectorsWS", "-");
+      minMax->execute();
+    };
+    // no point transforms, so there are no limits to report, rather than limits from unset coordinates
+    TS_ASSERT_THROWS(findLimits(), const std::runtime_error &);
+    // the same band, aimed level, transforms
+    run.addProperty("gravity_beam_elevation", 0., "rad", true);
+    run.addProperty("gravity_surface_normal", std::string("0,1,0"), true);
+    TS_ASSERT_THROWS_NOTHING(findLimits());
   }
 
   void testGravityCorrectionVisibleForElasticQ3DOnly() {

@@ -436,6 +436,12 @@ public:
         TS_ASSERT_EQUALS(kMin, points[0]);
         TS_ASSERT_EQUALS(kMax, points[1]);
         nInterior += points.size() - 2;
+        // a wavelength band converts to momentum endpoints in descending order: same interior points
+        const auto reversed = gravity.getExtremumPoints(kMax, kMin, i);
+        TS_ASSERT_EQUALS(kMax, reversed[0]);
+        TS_ASSERT_EQUALS(kMin, reversed[1]);
+        TS_ASSERT_EQUALS(std::vector<double>(points.begin() + 2, points.end()),
+                         std::vector<double>(reversed.begin() + 2, reversed.end()));
         std::array<double, 3> lo{1e30, 1e30, 1e30}, hi{-1e30, -1e30, -1e30};
         double signal{1.}, error{1.};
         for (const double k : points) {

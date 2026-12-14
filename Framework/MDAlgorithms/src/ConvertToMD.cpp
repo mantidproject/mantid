@@ -197,6 +197,11 @@ std::map<std::string, std::string> ConvertToMD::validateInputs() {
         }
       }
     }
+    // the gravity correction meets the surface as oriented by the goniometer at the start of the run
+    const bool gravityCorrection = getProperty("GravityCorrection");
+    if (gravityCorrection && inWS && inWS->run().hasProperty("gravity_surface_normal"))
+      result["UseLogTimes"] = "UseLogTimes cannot be combined with GravityCorrection for a sample with a "
+                              "gravity_surface_normal log.";
   }
 
   return result;

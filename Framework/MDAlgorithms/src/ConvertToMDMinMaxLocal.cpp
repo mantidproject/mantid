@@ -7,6 +7,7 @@
 #include "MantidMDAlgorithms/ConvertToMDMinMaxLocal.h"
 
 #include <cfloat>
+#include <stdexcept>
 
 #include "MantidKernel/ArrayProperty.h"
 
@@ -142,6 +143,11 @@ void ConvertToMDMinMaxLocal::findMinMaxValues(MDWSDescription &WSDescription, MD
   std::vector<coord_t> locCoord(nDims);
 
   pQtransf->calcGenericVariables(locCoord, nDims);
+  // The gravity correction rejects momenta whose incoming path misses the sample surface, leaving
+  // locCoord unset, so its rejected points are skipped. Other transformations keep counting every
+  // point, which the automatic extents of ConvertToDiffractionMDWorkspace rely on.
+  const bool skipRejected = WSDescription.isGravityCorrection();
+  bool anyTransformed{false};
   // PRAGMA_OMP(parallel for reduction(||:rangeChanged))
   for (size_t i = 0; i < nSpectra; i++) {
     // get valid spectrum number
@@ -164,8 +170,10 @@ void ConvertToMDMinMaxLocal::findMinMaxValues(MDWSDescription &WSDescription, MD
     std::vector<double> range = pQtransf->getExtremumPoints(x1, x2, i);
     // transform coordinates
     for (double &k : range) {
-
-      pQtransf->calcMatrixCoord(k, locCoord, signal, errorSq);
+      const bool transformed = pQtransf->calcMatrixCoord(k, locCoord, signal, errorSq);
+      if (skipRejected && !transformed)
+        continue;
+      anyTransformed = true;
       // identify min-max ranges for current spectrum
       for (size_t j = 0; j < nDims; j++) {
         if (locCoord[j] < MinValues[j])
@@ -175,5 +183,8 @@ void ConvertToMDMinMaxLocal::findMinMaxValues(MDWSDescription &WSDescription, MD
       }
     }
   }
+  if (skipRejected && !anyTransformed)
+    throw std::runtime_error("ConvertToMDMinMaxLocal: with GravityCorrection no incoming path meets the sample "
+                             "surface, so there is no range to report");
 }
 } // namespace Mantid::MDAlgorithms

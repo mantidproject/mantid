@@ -139,7 +139,8 @@ horizontally but a height :math:`k_g X_1 X_2` below it: the incoming slope is
 :math:`\tan\theta_c` and the outgoing chord starts from that lower point.
 
 ``GravityCorrection`` needs ``QDimensions=Q3D`` and ``dEAnalysisMode=Elastic``,
-and cannot be combined with ``LorentzCorrection``. ``Q3DFrames`` and
+and cannot be combined with ``LorentzCorrection``, nor, when the input has a
+``gravity_surface_normal`` log, with ``UseLogTimes``. ``Q3DFrames`` and
 ``QConversionScales`` work as without it. :ref:`algm-ConvertToMDMinMaxLocal`
 accepts the same property, to find the limits of the corrected data. The
 correction takes the geometry from these sample logs of the input workspace.
