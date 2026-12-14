@@ -35,8 +35,6 @@ outputs:
       host:
       - eigen ${{ eigen }}
       - gsl ${{ gsl }}
-      - gtest ${{ gtest }}
-      - gmock ${{ gmock }}
       - hdf4 ${{ hdf4 }}
       - h5py
       - hdf5 ${{ hdf5 }}
@@ -108,7 +106,7 @@ outputs:
         - hdf5 ${{ hdf5 }}
         - muparser ${{ muparser }}
         - occt ${{ occt }}
-        - pycifrw
+        - pycifrw ${{ pycifrw }}
         - pydantic ${{ pydantic }}
         - python ${{ python }}
         - pyyaml ${{ pyyaml }}
