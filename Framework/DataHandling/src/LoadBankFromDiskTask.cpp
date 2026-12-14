@@ -16,6 +16,7 @@
 #include "MantidKernel/Timer.h"
 #include "MantidKernel/Unit.h"
 #include "MantidKernel/VectorHelper.h"
+#include "MantidNexus/H5Util.h"
 #include "MantidNexus/NexusException.h"
 #include "MantidNexus/NexusFile.h"
 #include "MantidNexus/NexusIOHelper.h"
@@ -337,6 +338,12 @@ void LoadBankFromDiskTask::run() {
   std::shared_ptr<std::vector<float>> event_time_of_flight;
   std::shared_ptr<std::vector<float>> event_weight;
   std::shared_ptr<std::vector<uint64_t>> event_index;
+
+  // Without a thread-safe HDF5 library, only one bank reads at a time. The lock is declared before the file so it is
+  // released after the file's destructor makes its last HDF5 call.
+  std::unique_lock<std::mutex> hdf5Lock(m_loader.m_hdf5Mutex, std::defer_lock);
+  if (!Nexus::H5Util::isThreadSafe())
+    hdf5Lock.lock();
 
   // Copy the algorithm's open file: shares the HDF5 handle so the descriptor is not rebuilt
   Nexus::File file(*m_loader.alg->m_file);

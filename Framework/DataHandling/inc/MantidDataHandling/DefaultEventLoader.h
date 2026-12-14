@@ -128,6 +128,8 @@ public:
   std::vector<std::shared_ptr<BankPulseTimes>> m_bankPulseTimes;
   /// Guards m_bankPulseTimes, which the bank tasks search and add to concurrently
   std::mutex m_bankPulseTimesMutex;
+  /// Serialises the bank tasks' reads when the HDF5 library is not thread-safe
+  std::mutex m_hdf5Mutex;
 
   /// The pulses to load from a bank, after the time and bad pulse filters; empty to load them all
   std::vector<size_t> pulseIndicesToLoad(const BankPulseTimes &pulseTimes) const;

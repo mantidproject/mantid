@@ -12,6 +12,7 @@
 #include "MantidKernel/ThreadPool.h"
 #include "MantidKernel/ThreadScheduler.h"
 #include "MantidKernel/TimeROI.h"
+#include "MantidNexus/H5Util.h"
 
 #include <algorithm>
 
@@ -27,6 +28,9 @@ void DefaultEventLoader::load(LoadEventNexus *alg, EventWorkspaceCollection &ws,
   DefaultEventLoader loader(alg, ws, haveWeights, event_id_is_spec, bankNames.size(), precount, chunk, totalChunks);
 
   auto bankRange = loader.setupChunking(bankNames, bankNumEvents);
+
+  if (!Nexus::H5Util::isThreadSafe())
+    alg->getLogger().information("The HDF5 library is not thread-safe, so banks are read one at a time\n");
 
   // Make the thread pool
   auto scheduler = new ThreadSchedulerLargestCost;
