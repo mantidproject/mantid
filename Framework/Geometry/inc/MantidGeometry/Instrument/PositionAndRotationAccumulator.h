@@ -26,8 +26,7 @@ namespace Geometry {
  * to a nonsense place, and the order the rotation angles arrive in is not guaranteed, while the
  * composition order of the resulting quaternion must be fixed.
  *
- * This replaces the temporary ParameterMap that used to serve the same purpose via
- * ParameterMap::addPositionCoordinate()/addRotationParam(). The behaviour it reproduces:
+ * It replaces the temporary parameter map that used to serve the same purpose, and reproduces its behaviour:
  *  - a position starts from the component's current position the first time any coordinate is
  *    set, so specifying only "y" leaves x and z alone;
  *  - a rotation starts from zero on every axis, NOT from the component's current rotation;

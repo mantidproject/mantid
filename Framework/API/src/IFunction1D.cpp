@@ -21,7 +21,6 @@
 #include "MantidAPI/TextAxis.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/UnitFactory.h"
 #include <muParser.h>

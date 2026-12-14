@@ -254,7 +254,8 @@ void SaveIsawDetCal::sizeBanks(const std::string &bankName, int &NCOLS, int &NRO
     NROWS = static_cast<int>(grandchildren.size());
     NCOLS = static_cast<int>(children.size());
     // NOTE: measure via ComponentInfo::position(), not by dereferencing componentID(). The latter yields the *base*
-    //       component, whose getDistance() ignores the ParameterMap and so reports uncalibrated IDF geometry.
+    //       component, whose getDistance() ignores the workspace's calibrated beamline and so reports uncalibrated IDF
+    //       geometry.
     xsize = componentInfo.position(children[0]).distance(componentInfo.position(children[NCOLS - 1]));
     ysize = componentInfo.position(grandchildren[0]).distance(componentInfo.position(grandchildren[NROWS - 1]));
   }

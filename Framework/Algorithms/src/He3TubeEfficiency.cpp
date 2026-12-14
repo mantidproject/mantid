@@ -15,7 +15,6 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/IObject.h"
 #include "MantidGeometry/Objects/Track.h"
 #include "MantidKernel/ArrayBoundedValidator.h"
@@ -44,8 +43,7 @@ DECLARE_ALGORITHM(He3TubeEfficiency)
 
 /// Default constructor
 He3TubeEfficiency::He3TubeEfficiency()
-    : Algorithm(), m_inputWS(), m_outputWS(), m_paraMap(nullptr), m_shapeCache(), m_samplePos(), m_spectraSkipped(),
-      m_progress(nullptr) {
+    : Algorithm(), m_inputWS(), m_outputWS(), m_shapeCache(), m_samplePos(), m_spectraSkipped(), m_progress(nullptr) {
   m_shapeCache.clear();
 }
 
@@ -97,7 +95,6 @@ void He3TubeEfficiency::exec() {
   }
 
   // Get the detector parameters
-  m_paraMap = &(m_inputWS->constInstrumentParameters());
 
   // Store some information about the instrument setup that will not change
   m_samplePos = m_inputWS->getInstrument()->getSample()->getPos();

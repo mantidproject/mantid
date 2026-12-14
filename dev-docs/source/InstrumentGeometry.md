@@ -57,7 +57,7 @@ Code should work with indexes, which are positions in the arrays, and use IDs on
 - the default view and view axis for the instrument viewer, and
 - for indirect geometry instruments, the separate physical instrument, if the definition has one.
 
-`ParameterMap::buildInstrumentMetadata` creates it from the legacy instrument when the instrument is set on a workspace, and `ExperimentInfo` shares ownership of it in the same way as the `ComponentInfo` and `DetectorInfo`.
+`Instrument::makeOwnedBeamline()` creates it from the legacy instrument when the instrument is set on a workspace, and `ExperimentInfo` shares ownership of it in the same way as the `ComponentInfo` and `DetectorInfo`.
 Use `ExperimentInfo::instrumentMetadata()` instead of the matching `Instrument` methods:
 
 | Legacy `Instrument` method                | Replacement                                              |
@@ -116,7 +116,7 @@ Instrument definitions are still loaded into the legacy tree first, and older co
 - Each component stores its position and rotation relative to its parent, and `getPos()` and `getRotation()` work out the absolute values.
   For the instrument of a workspace these now read from `ComponentInfo`.
 - The instrument tree is shared between workspaces, so values that differ between workspaces, such as moved components and instrument parameters, cannot be stored on it.
-  They were stored in the workspace's `ParameterMap`, which now delegates to `ParameterInfo` and `ComponentInfo`.
+  They are stored in the workspace's `ComponentInfo`, `DetectorInfo` and `ParameterInfo`; a parametrized component is a view of these, held through a `BeamlineRef`, and reads everything from them by its component index.
 
 Do not add new uses of the legacy tree.
 In particular, `DetectorInfo::detector` and `DetectorInfo::getDetector` have been deprecated, and loops over `Instrument::getChildren` should become loops over `ComponentInfo::componentsInSubtree`.
