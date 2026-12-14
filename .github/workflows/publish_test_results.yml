@@ -49,6 +49,18 @@ jobs:
           comment_mode: failures
           files: artifacts/junit-unit-Windows/*unittest.xml
 
+      - name: Publish unit test results (macOS)
+        if: hashFiles('artifacts/junit-unit-macOS/*unittest.xml') != ''
+        uses: EnricoMi/publish-unit-test-result-action/linux@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
+        with:
+          check_name: "Unit test results (macOS)"
+          commit: ${{ github.event.workflow_run.head_sha }}
+          event_file: artifacts/event-file/event.json
+          event_name: ${{ github.event.workflow_run.event }}
+          check_run_annotations: skipped tests
+          comment_mode: failures
+          files: artifacts/junit-unit-macOS/*unittest.xml
+
       - name: Publish system test results (Linux)
         if: hashFiles('artifacts/junit-system/**/TEST-systemtests*.xml') != ''
         uses: EnricoMi/publish-unit-test-result-action/linux@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
