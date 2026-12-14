@@ -951,7 +951,7 @@ public:
     TS_ASSERT(table->cell<std::string>(0, 0).contains("Sample mismatch"));
   }
 
-  void testDifferentParameterMaps() {
+  void testDifferentInstrumentParameters() {
     if (!checker.isInitialized())
       checker.initialize();
 
@@ -966,8 +966,7 @@ public:
     TS_ASSERT_DIFFERS(checker.getPropertyValue("Result"), PROPERTY_VALUE_TRUE);
 
     ITableWorkspace_sptr table = AnalysisDataService::Instance().retrieveWS<TableWorkspace>("compare_msgs");
-    TS_ASSERT_EQUALS(table->cell<std::string>(0, 0),
-                     "Instrument parameter mismatch (differences in ordering ignored)");
+    TS_ASSERT_EQUALS(table->cell<std::string>(0, 0), "Instrument parameter mismatch (differences in ordering ignored)");
 
     // Same, using the !Mantid::API::equals() function
     TS_ASSERT((!Mantid::API::equals(ws1, ws2)));
