@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
@@ -86,26 +87,15 @@ ParameterMap::ParameterMap(const ParameterMap &other)
     : m_parameterFileNames(other.m_parameterFileNames),
       m_parameterInfo(std::make_shared<ParameterInfo>(*other.m_parameterInfo)), m_domain(other.m_domain),
       m_instrument(other.m_instrument) {
-  // Deliberately does NOT rebuild the beamline. That is now ExperimentInfo's job, via rebuildBeamlineFrom()
+  // Deliberately does NOT copy the beamline
 }
 
-void ParameterMap::rebuildBeamlineFrom(const ParameterMap &source) {
-  if (!m_instrument) {
-    return;
-  }
-  auto [newComponentInfo, newDetectorInfo] = m_instrument->makeBeamline(*this, &source);
-  m_componentInfo = std::move(newComponentInfo);
-  m_detectorInfo = std::move(newDetectorInfo);
-  // Deliberately does NOT adopt m_componentInfo's store here, unlike setInstrument().
-  // This map was copy-constructed and therefore already holds its own deep copy of the parameters
-  // The metadata is read-only and refers to nothing in the source map, so it can be shared rather
-  // than rebuilt, which would walk the physical instrument again on every workspace copy.
-  if (source.m_instrumentMetadata) {
-    m_instrumentMetadata = source.m_instrumentMetadata;
-  } else {
-    buildInstrumentMetadata();
-  }
-}
+ParameterMap::ParameterMap(BeamlineRef const &beamline, IComponent const &base)
+    : m_parameterInfo(beamline.componentInfo->sharedParameterInfo()),
+      m_domain(dynamic_cast<Instrument const *>(baseRoot(base))),
+      m_detectorInfo(std::const_pointer_cast<DetectorInfo>(beamline.detectorInfo)),
+      m_componentInfo(std::const_pointer_cast<ComponentInfo>(beamline.componentInfo)),
+      m_instrumentMetadata(std::const_pointer_cast<InstrumentMetadata>(beamline.metadata)), m_instrument(m_domain) {}
 
 // Defined as default in source for forward declaration with std::unique_ptr.
 ParameterMap::~ParameterMap() = default;
@@ -1138,9 +1128,9 @@ void ParameterMap::setInstrument(const Instrument *instrument) {
   m_instrument = instrument;
   // Assigned one at a time rather than through std::tie: the members are shared_ptr while
   // makeBeamline returns unique_ptr, and the conversion is clearer spelled out.
-  auto [newComponentInfo, newDetectorInfo] = m_instrument->makeBeamline(*this);
-  m_componentInfo = std::move(newComponentInfo);
-  m_detectorInfo = std::move(newDetectorInfo);
+  auto const beamline = m_instrument->makeOwnedBeamline();
+  m_componentInfo = std::const_pointer_cast<ComponentInfo>(beamline->componentInfo);
+  m_detectorInfo = std::const_pointer_cast<DetectorInfo>(beamline->detectorInfo);
   // makeBeamline() called rekey() while building the beamline, so this map and the new
   // ComponentInfo now share one store. Re-point at it to be certain of that.
   if (m_componentInfo) {

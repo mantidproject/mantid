@@ -38,6 +38,13 @@ Component::Component(const IComponent *base, const ParameterMap *map)
   }
 }
 
+Component::Component(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
+    : Component(base, static_cast<ParameterMap const *>(nullptr)) {
+  m_beamline = beamline;
+  m_beamlineMap = std::make_shared<ParameterMap const>(*beamline, *base);
+  m_map = m_beamlineMap.get();
+}
+
 /** Empty constructor
  *  Create a component with null parent
  */
@@ -115,7 +122,7 @@ void Component::setParent(IComponent *comp) { m_parent = comp; }
 std::shared_ptr<const IComponent> Component::getParent() const {
   if (this->m_map) {
     std::shared_ptr<const IComponent> parent = m_base->getParent();
-    return ParComponentFactory::create(parent, m_map);
+    return ParComponentFactory::create(parent, m_beamline);
   } else
     return std::shared_ptr<const IComponent>(m_parent, NoDeleting());
 }

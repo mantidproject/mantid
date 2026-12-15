@@ -17,9 +17,7 @@
 
 namespace Mantid {
 namespace Geometry {
-
 class ParameterMap;
-
 /** Describes the topology of a detectors group used to calculate angular
  * position and angular
  *  measures for detectors. The topology defines the meaning of angular
@@ -40,7 +38,7 @@ enum det_topology {
 class MANTID_GEOMETRY_DLL IDetector : public virtual IObjComponent {
 public:
   /// Create a cloned instance with a parameter map applied
-  virtual IDetector *cloneParameterized(const ParameterMap *map) const = 0;
+  virtual IDetector *cloneParameterized(std::shared_ptr<BeamlineRef const> const &beamline) const = 0;
 
   /// Get the detector ID
   virtual detid_t getID() const = 0;

@@ -42,6 +42,7 @@ public:
 
   //! Parametrized constructor
   GridDetector(const GridDetector *base, const ParameterMap *map);
+  GridDetector(GridDetector const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 
   /// Matches name to Structured Detector
   static bool compareName(const std::string &proposedMatch);

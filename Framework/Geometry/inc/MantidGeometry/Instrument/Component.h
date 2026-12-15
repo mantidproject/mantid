@@ -30,6 +30,7 @@ namespace Geometry {
 // Forward declarations
 //----------------------------------------------------------------------
 template <typename T> class ComponentPool;
+struct BeamlineRef;
 
 /** @class Component Component.h Geometry/Component.h
 
@@ -46,6 +47,8 @@ public:
 
   /// Constructor for parametrized component
   Component(const IComponent *base, const ParameterMap *map);
+  /// Constructor for a component parametrized by a beamline
+  Component(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 
   //! Create Empty Component at Origin, with no orientation and null parent
   Component();
@@ -304,6 +307,8 @@ public:
   virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
   bool hasComponentInfo() const;
   size_t index() const override;
+  /// The beamline a parametrized component is a view of
+  BeamlineRef const &beamline() const { return *m_beamline; }
 
 protected:
   /// Parent component in the tree
@@ -315,6 +320,9 @@ protected:
   const Component *m_base;
   /// A  pointer to const ParameterMap containing the parameters
   const ParameterMap *m_map;
+  /// The beamline of a component made from one, and the map of it that m_map points to
+  std::shared_ptr<BeamlineRef const> m_beamline;
+  std::shared_ptr<ParameterMap const> m_beamlineMap;
 
   //! Name of the component
   std::string m_name;
