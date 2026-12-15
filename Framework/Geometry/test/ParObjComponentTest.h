@@ -53,7 +53,7 @@ public:
 
   void testThrowsWithoutBeamline() {
     ObjComponent objComp("objComp");
-    TS_ASSERT_THROWS(ObjComponent(&objComp, nullptr), const std::invalid_argument &);
+    TS_ASSERT_THROWS(ObjComponent(&objComp, std::shared_ptr<BeamlineRef const>()), const std::invalid_argument &);
     TS_ASSERT_THROWS(ObjComponent(&objComp, std::make_shared<BeamlineRef>()), const std::invalid_argument &);
   }
 

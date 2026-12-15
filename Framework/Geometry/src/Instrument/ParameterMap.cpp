@@ -1128,6 +1128,7 @@ void ParameterMap::setInstrument(const Instrument *instrument) {
   m_instrument = instrument;
   // Assigned one at a time rather than through std::tie: the members are shared_ptr while
   // makeBeamline returns unique_ptr, and the conversion is clearer spelled out.
+  m_domain = instrument;
   auto const beamline = m_instrument->makeOwnedBeamline();
   m_componentInfo = std::const_pointer_cast<ComponentInfo>(beamline->componentInfo);
   m_detectorInfo = std::const_pointer_cast<DetectorInfo>(beamline->detectorInfo);

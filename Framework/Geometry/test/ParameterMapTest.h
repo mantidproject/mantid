@@ -494,7 +494,8 @@ public:
   void testClear_Keeps_Index_Domain_Shared_With_ComponentInfo() {
     ParameterMap pmap;
     const auto comp = m_testInstrument->getChild(0);
-    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    pmap.setInstrument(m_testInstrument.get());
+    auto *const componentInfo = &pmap.mutableComponentInfo();
     const auto index = comp->index();
     componentInfo->addInt(index, "P1", 1);
     pmap.clear();
@@ -510,7 +511,8 @@ public:
 
   void test_attached_map_writes_by_component_at_its_component_index() {
     ParameterMap pmap;
-    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    pmap.setInstrument(m_testInstrument.get());
+    auto *const componentInfo = &pmap.mutableComponentInfo();
     const auto comp = m_testInstrument->getChild(0);
     pmap.addInt(comp.get(), "P", 3);
 
@@ -520,7 +522,7 @@ public:
   void test_attached_map_rejects_components_of_another_instrument() {
     // A copy of an instrument, such as the physical instrument, has components of its own
     ParameterMap pmap;
-    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    pmap.setInstrument(m_testInstrument.get());
     const Instrument copy(*m_testInstrument);
     const auto comp = m_testInstrument->getChild(0);
     const auto copyComp = copy.getChild(0);
@@ -551,7 +553,7 @@ public:
 
   void test_entries_of_an_attached_map_give_component_indices() {
     ParameterMap pmap;
-    auto [componentInfo, detectorInfo] = InstrumentVisitor::makeWrappers(*m_testInstrument, &pmap);
+    pmap.setInstrument(m_testInstrument.get());
     const auto comp = m_testInstrument->getChild(0);
     pmap.addInt(comp.get(), "P", 3);
 
@@ -581,7 +583,8 @@ public:
     instrument->parseTreeAndCacheBeamline();
     ParameterMap pmap;
     // An empty map takes a copy of the cached beamline rather than walking the tree
-    auto [componentInfo, detectorInfo] = instrument->makeBeamline(pmap);
+    pmap.setInstrument(instrument.get());
+    auto *const componentInfo = &pmap.mutableComponentInfo();
     const auto comp = instrument->getChild(0);
     pmap.addInt(comp.get(), "P", 4);
 

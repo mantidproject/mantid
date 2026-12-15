@@ -84,7 +84,7 @@ public:
 
   void testThrowsWithoutBeamline() {
     CompAssembly q("Name");
-    TS_ASSERT_THROWS(CompAssembly(&q, nullptr), const std::invalid_argument &);
+    TS_ASSERT_THROWS(CompAssembly(&q, std::shared_ptr<BeamlineRef const>()), const std::invalid_argument &);
     TS_ASSERT_THROWS(CompAssembly(&q, std::make_shared<BeamlineRef>()), const std::invalid_argument &);
   }
 

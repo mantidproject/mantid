@@ -308,7 +308,7 @@ public:
   bool hasComponentInfo() const;
   size_t index() const override;
   /// The beamline a parametrized component is a view of
-  BeamlineRef const &beamline() const { return *m_beamline; }
+  BeamlineRef const &beamline() const;
 
 protected:
   /// Parent component in the tree

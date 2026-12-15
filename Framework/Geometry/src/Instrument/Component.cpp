@@ -7,6 +7,7 @@
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
@@ -40,6 +41,10 @@ Component::Component(const IComponent *base, const ParameterMap *map)
 
 Component::Component(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
     : Component(base, static_cast<ParameterMap const *>(nullptr)) {
+  if (!beamline || !beamline->componentInfo) {
+    throw std::invalid_argument("Component::Component() - Cannot construct a "
+                                "parameterized component without a beamline.");
+  }
   m_beamline = beamline;
   m_beamlineMap = std::make_shared<ParameterMap const>(*beamline, *base);
   m_map = m_beamlineMap.get();
@@ -306,6 +311,13 @@ V3D Component::getScaleFactor() const {
 
 /// Returns the index of the component, or ComponentInfo::invalidIndex if the instrument has not been cached
 size_t Component::index() const { return m_base ? m_base->m_index : m_index; }
+
+BeamlineRef const &Component::beamline() const {
+  if (!m_beamline) {
+    throw std::logic_error("Component::beamline: " + getName() + " is not parametrized");
+  }
+  return *m_beamline;
+}
 
 bool Component::hasComponentInfo() const {
   const IComponent *root = m_base;
