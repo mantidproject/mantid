@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# Review every pull request, but keep the review to issues that block merging.
+# See https://docs.coderabbit.ai/configuration/guides/reduce-noise
+language: en-US
+early_access: false
+
+reviews:
+  # Only critical and major findings are posted inline
+  profile: quiet
+  request_changes_workflow: false
+
+  # Shorter walkthrough comment
+  high_level_summary: true
+  collapse_walkthrough: true
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  poem: false
+  suggested_labels: false
+  suggested_reviewers: false
+
+  auto_review:
+    enabled: true
+    drafts: true
+    # The default branch (main) is always reviewed; add release-next only, not backport branches like ornl-next
+    base_branches:
+      - "^release-next$"
+    # Re-review at most two pushes; comment "@coderabbitai resume" for more
+    auto_pause_after_reviewed_commits: 2
+    ignore_usernames:
+      - "dependabot[bot]"
+      - "pre-commit-ci[bot]"
+
+  # Exclusions only: an include pattern would turn this into an allowlist
+  path_filters:
+    - "!pixi.lock"
+    - "!instrument/**"
+    - "!**/*.md5"
+    - "!Testing/Data/**"
+    - "!**/*.png"
+    - "!**/*.PNG"
+    - "!**/*.jpg"
+    - "!**/*.gif"
+    - "!**/*.webp"
+
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        - Comment only on issues that block merging: bugs, crashes, wrong results, thread-safety, security and data loss.
+        - Ignore style and formatting; pre-commit (clang-format, ruff, cmake-format, mdformat, codespell) covers them.
+        - Mention a repeated pattern once, at summary level, instead of on every occurrence.
+
+  # Turn off tools that duplicate pre-commit and CI checks
+  tools:
+    actionlint:
+      enabled: false
+    clang:
+      enabled: false
+    cppcheck:
+      enabled: false
+    flake8:
+      enabled: false
+    gitleaks:
+      enabled: false
+    languagetool:
+      enabled: false
+    markdownlint:
+      enabled: false
+    pylint:
+      enabled: false
+    ruff:
+      enabled: false
+    yamllint:
+      enabled: false
+
+chat:
+  # Reply only when mentioned
+  auto_reply: false
