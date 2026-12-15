@@ -270,7 +270,7 @@ void SaveNexusProcessed::doExec(const Workspace_sptr &inputWorkspace, std::share
 
   // write instrument data, if present and writer enabled
   if (matrixWorkspace) {
-    // Save the instrument names, ParameterMap, sample, run
+    // Save the instrument names, parameters, sample, run
     matrixWorkspace->saveExperimentInfoNexus(nexusFile->filehandle().get(), saveLegacyInstrument());
     prog_init.reportIncrement(1, "Writing sample and instrument");
 
@@ -315,7 +315,7 @@ void SaveNexusProcessed::doExec(const Workspace_sptr &inputWorkspace, std::share
   } // finish matrix workspace specifics
 
   if (peaksWorkspace) {
-    // Save the instrument names, ParameterMap, sample, run
+    // Save the instrument names, parameters, sample, run
     peaksWorkspace->saveExperimentInfoNexus(nexusFile->filehandle().get());
     prog_init.reportIncrement(1, "Writing sample and instrument");
     peaksWorkspace->saveNexus(nexusFile->filehandle().get());

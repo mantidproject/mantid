@@ -20,11 +20,9 @@ namespace Geometry {
 // Forward declarations
 class CSGObject;
 class IComponent;
-class ParameterMap;
 
 /**
-  A set of helper functions for dealing with components, i.e. movement, rotation
-  that require interaction with the ParameterMap.
+  A set of helper functions for dealing with components, i.e. movement, rotation.
 */
 namespace ComponentHelper {
 /**

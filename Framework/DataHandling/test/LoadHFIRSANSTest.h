@@ -13,8 +13,8 @@
 #include "MantidDataHandling/LoadHFIRSANS.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Parameter.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/PropertyWithValue.h"
 #include <vector>
 
@@ -115,20 +115,20 @@ public:
     Mantid::Geometry::IComponent_const_sptr sample_aperture = i->getComponentByName("sample_aperture");
     TS_ASSERT_EQUALS(sample_aperture->getNumberParameter("Size")[0], 14.0);
 
-    // Check parameter map access
-    const auto *m_paraMap = &(ws2d->constInstrumentParameters());
+    // Check parameter access through the ComponentInfo
+    auto const sampleApertureIndex = ws2d->componentInfo().indexOfAny("sample_aperture");
 
     // Check that we can get a parameter
-    std::shared_ptr<Mantid::Geometry::Parameter> sample_aperture_size = m_paraMap->get(sample_aperture.get(), "Size");
+    auto sample_aperture_size = ws2d->componentInfo().parameter(sampleApertureIndex, "Size", "", false);
+    TS_ASSERT(sample_aperture_size);
     TS_ASSERT_EQUALS(sample_aperture_size->type(), "double");
     TS_ASSERT_EQUALS(sample_aperture_size->value<double>(), 14.0);
 
     // Check that we can modify a parameter
-    Mantid::Geometry::ParameterMap &pmap_nonconst = ws2d->instrumentParameters();
-    pmap_nonconst.addDouble(sample_aperture.get(), "Size", 15.0);
-    // The parameter map was copied by the non-const access, get new reference.
-    m_paraMap = &(ws2d->constInstrumentParameters());
-    sample_aperture_size = m_paraMap->get(sample_aperture.get(), "Size");
+    ws2d->mutableComponentInfo().addDouble(sampleApertureIndex, "Size", 15.0);
+    // The parameters may have been copied by the non-const access, so get the ComponentInfo again.
+    sample_aperture_size = ws2d->componentInfo().parameter(sampleApertureIndex, "Size", "", false);
+    TS_ASSERT(sample_aperture_size);
     TS_ASSERT_EQUALS(sample_aperture_size->value<double>(), 15.0);
 
     TS_ASSERT_EQUALS(ws2d->run().getProperty("sample-detector-distance")->type(), "number");

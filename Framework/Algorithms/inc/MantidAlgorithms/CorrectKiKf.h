@@ -77,8 +77,8 @@ private:
    * @param emodeStr the energy mode description
    */
   template <class T> void correctKiKfEventHelper(std::vector<T> &wevector, double efixed, const std::string &emodeStr);
-  void getEfixedFromParameterMap(double &Efi, int64_t i, const Mantid::API::SpectrumInfo &spectrumInfo,
-                                 const Mantid::Geometry::ComponentInfo &componentInfo);
+  void getEfixedFromParameters(double &Efi, int64_t i, const Mantid::API::SpectrumInfo &spectrumInfo,
+                               const Mantid::Geometry::ComponentInfo &componentInfo);
 };
 
 } // namespace Algorithms

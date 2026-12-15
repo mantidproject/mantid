@@ -33,10 +33,6 @@ class DateAndTime;
 }
 } // namespace Types
 
-namespace Geometry {
-class ParameterMap;
-}
-
 const std::vector<std::string> validPlotTypes{"plot", "marker", "histogram", "errorbar_x", "errorbar_y", "errorbar_xy"};
 const std::vector<std::string> validMarkerStyles{"square",
                                                  "plus (filled)",

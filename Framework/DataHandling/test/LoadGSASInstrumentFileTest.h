@@ -17,8 +17,8 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include <filesystem>
 #include <fstream>
 
@@ -236,74 +236,72 @@ public:
     WorkspaceGroup_sptr gws;
     gws = AnalysisDataService::Instance().retrieveWS<WorkspaceGroup>(wsName);
     auto ws = std::dynamic_pointer_cast<MatrixWorkspace>(gws->getItem(0));
-    const auto &paramMap = ws->constInstrumentParameters();
-    std::shared_ptr<const Mantid::Geometry::Instrument> instr = ws->getInstrument();
+    auto const &componentInfo = ws->componentInfo();
 
     // To check parameters in workspace
     Mantid::Geometry::FitParameter fitParam;
-    Mantid::Geometry::Parameter_sptr param;
+    std::shared_ptr<const Mantid::Geometry::Parameter> param;
 
     // Check Alpha0 parameter
-    param = paramMap.get(&(*instr), "Alpha0", "fitting");
+    param = componentInfo.parameter(componentInfo.root(), "Alpha0", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(boost::lexical_cast<double>(fitParam.getFormula()), 0.00);
     // Check Alpha1 parameter
-    param = paramMap.get(&(*instr), "Alpha1", "fitting");
+    param = componentInfo.parameter(componentInfo.root(), "Alpha1", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(boost::lexical_cast<double>(fitParam.getFormula()), 0.21);
     // Check Beta0 parameter
-    param = paramMap.get(&(*instr), "Beta0", "fitting");
+    param = componentInfo.parameter(componentInfo.root(), "Beta0", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(boost::lexical_cast<double>(fitParam.getFormula()), 31.7927);
     // Check Beta1 parameter
-    param = paramMap.get(&(*instr), "Kappa", "fitting");
+    param = componentInfo.parameter(componentInfo.root(), "Kappa", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(boost::lexical_cast<double>(fitParam.getFormula()), 51.4205);
     // Check SigmsSquared parameter
     // This is a formula, so values are not exact
-    param = paramMap.get(&(*instr), "SigmaSquared", "fitting");
+    param = componentInfo.parameter(componentInfo.root(), "SigmaSquared", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_DELTA(fitParam.getValue(0.0), 0.01, 0.000001);
     TS_ASSERT_DELTA(fitParam.getValue(0.5), 7814.7468, 0.000001);
     // Check Gamma parameter
     // Although this is a formula, all coefficients should be zero
     // and so values should be exactly 0 as well
-    param = paramMap.get(&(*instr), "Gamma", "fitting");
+    param = componentInfo.parameter(componentInfo.root(), "Gamma", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(fitParam.getValue(0.0), 0.0);
     TS_ASSERT_EQUALS(fitParam.getValue(0.0), 0.0);
 
     // Now check second workspace
     ws = std::dynamic_pointer_cast<MatrixWorkspace>(gws->getItem(1));
-    const auto &paramMap2 = ws->constInstrumentParameters();
-    instr = ws->getInstrument();
+    auto const &componentInfo2 = ws->componentInfo();
 
     // Check Alpha0 parameter
-    param = paramMap2.get(&(*instr), "Alpha0", "fitting");
+    param = componentInfo2.parameter(componentInfo2.root(), "Alpha0", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(boost::lexical_cast<double>(fitParam.getFormula()), 0.001);
     // Check Alpha1 parameter
-    param = paramMap2.get(&(*instr), "Alpha1", "fitting");
+    param = componentInfo2.parameter(componentInfo2.root(), "Alpha1", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(boost::lexical_cast<double>(fitParam.getFormula()), 0.22);
     // Check Beta0 parameter
-    param = paramMap2.get(&(*instr), "Beta0", "fitting");
+    param = componentInfo2.parameter(componentInfo2.root(), "Beta0", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(boost::lexical_cast<double>(fitParam.getFormula()), 32.7927);
     // Check Beta1 parameter
-    param = paramMap2.get(&(*instr), "Kappa", "fitting");
+    param = componentInfo2.parameter(componentInfo2.root(), "Kappa", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(boost::lexical_cast<double>(fitParam.getFormula()), 52.4205);
     // Check SigmsSquared parameter
     // This is a formula, so values are not exact
-    param = paramMap2.get(&(*instr), "SigmaSquared", "fitting");
+    param = componentInfo2.parameter(componentInfo2.root(), "SigmaSquared", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_DELTA(fitParam.getValue(0.0), 0.04, 0.000001);
     TS_ASSERT_DELTA(fitParam.getValue(0.5), 21840.741796, 0.000001);
     // Check Gamma parameter
     // Although this is a formula, all coefficients should be zero
     // and so values should be exactly 0 as well
-    param = paramMap2.get(&(*instr), "Gamma", "fitting");
+    param = componentInfo2.parameter(componentInfo2.root(), "Gamma", "fitting", false);
     fitParam = param->value<Mantid::Geometry::FitParameter>();
     TS_ASSERT_EQUALS(fitParam.getValue(0.0), 0.0);
     TS_ASSERT_EQUALS(fitParam.getValue(0.0), 0.0);

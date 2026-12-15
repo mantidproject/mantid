@@ -36,7 +36,6 @@ class DetectorGroup;
 class DetectorsRing;
 class IDetector;
 class Instrument;
-class ParameterMap;
 } // namespace Geometry
 } // namespace Mantid
 

@@ -29,7 +29,7 @@ class Quat;
 
 namespace Geometry {
 class IComponent;
-class ParameterMap;
+struct BeamlineRef;
 
 /// Define a type for a unique component identifier.
 using ComponentID = IComponent *;
@@ -125,7 +125,7 @@ public:
    */
   virtual Kernel::V3D getScaleFactor() const { return Kernel::V3D(1.0, 1.0, 1.0); }
 
-  /** @name ParameterMap access */
+  /** @name Parameter access */
   //@{
   /// Return the names of the parameters for this component
   virtual std::set<std::string> getParameterNames(bool recursive = true) const = 0;

@@ -15,7 +15,6 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/V3D.h"
 
 using namespace Mantid;
@@ -60,8 +59,8 @@ public:
     TS_ASSERT_EQUALS(wsNew->detectorInfo().sourcePosition().Z(), positionSourceNew.Z());
   }
 
-  void test_fixUpBankParameterMap_applies_move_to_rectangular_detectors() {
-    setUpFixUpBankParameterMap();
+  void test_adjustBankPositionsAndSizes_applies_move_to_rectangular_detectors() {
+    setUpAdjustBankPositionsAndSizes();
 
     auto &componentInfoWsNew = wsNew->mutableComponentInfo();
     const auto &newPos = V3D(1.0, 2.0, 3.0);
@@ -84,8 +83,8 @@ public:
     TS_ASSERT_EQUALS(detectorInfoWsNew.rotation(FIRST_DET_INDEX_BANK_3), oldRotFirstBank3);
   }
 
-  void test_fixUpBankParameterMap_applies_scale_to_rectangular_detectors() {
-    setUpFixUpBankParameterMap();
+  void test_adjustBankPositionsAndSizes_applies_scale_to_rectangular_detectors() {
+    setUpAdjustBankPositionsAndSizes();
 
     auto &componentInfoWsNew = wsNew->mutableComponentInfo();
     const auto &newPos = V3D(0.0, 0.0, 0.0);
@@ -106,8 +105,8 @@ public:
     TS_ASSERT_EQUALS(detectorInfoWsNew.position(LAST_DET_INDEX_BANK_3).Z(), oldPosLastBank3.Z());
   }
 
-  void test_fixUpBankParameterMap_applies_rotation_to_rectangular_detectors() {
-    setUpFixUpBankParameterMap();
+  void test_adjustBankPositionsAndSizes_applies_rotation_to_rectangular_detectors() {
+    setUpAdjustBankPositionsAndSizes();
 
     auto &componentInfoWsNew = wsNew->mutableComponentInfo();
     const auto &newPos = V3D(0.0, 0.0, 0.0);
@@ -129,8 +128,8 @@ public:
     TS_ASSERT_EQUALS(detectorInfoWsNew.rotation(FIRST_DET_INDEX_BANK_3), newRot * oldRotFirstBank3);
   }
 
-  void test_fixUpBankParameterMap_applies_all_changes_to_rectangular_detectors() {
-    setUpFixUpBankParameterMap();
+  void test_adjustBankPositionsAndSizes_applies_all_changes_to_rectangular_detectors() {
+    setUpAdjustBankPositionsAndSizes();
 
     auto &componentInfoWsNew = wsNew->mutableComponentInfo();
     const auto &newPos = V3D(1.0, 2.0, 3.0);
@@ -195,7 +194,7 @@ private:
 
   std::vector<std::string> bankNames = {"bank1", "bank3"};
 
-  void setUpFixUpBankParameterMap() {
+  void setUpAdjustBankPositionsAndSizes() {
     wsOld = WorkspaceCreationHelper::create2DWorkspaceWithRectangularInstrument(3, 3, 3);
     wsNew = wsOld->clone();
 

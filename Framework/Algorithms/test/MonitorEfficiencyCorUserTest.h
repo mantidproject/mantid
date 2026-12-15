@@ -13,7 +13,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 
 using Mantid::Algorithms::MonitorEfficiencyCorUser;
 
@@ -109,8 +109,9 @@ private:
     dataws->mutableRun().addProperty("Ei", m_Ei);
     dataws->mutableRun().addProperty("monitor_counts", m_monitor_counts);
 
-    dataws->instrumentParameters().addString(dataws->getInstrument()->getChild(0).get(), "formula_mon_eff",
-                                             "sqrt(e/25.3)"); // TOFTOF
+    auto &componentInfo = dataws->mutableComponentInfo();
+    auto const firstComponent = componentInfo.children(componentInfo.root()).front();
+    componentInfo.addString(firstComponent, "formula_mon_eff", "sqrt(e/25.3)"); // TOFTOF
 
     API::AnalysisDataService::Instance().addOrReplace(m_inWSName, dataws);
   }
@@ -131,8 +132,9 @@ public:
     input->mutableRun().addProperty("Ei", 3.27);
     input->mutableRun().addProperty("monitor_counts", 1000.0);
 
-    input->instrumentParameters().addString(input->getInstrument()->getChild(0).get(), "formula_mon_eff",
-                                            "sqrt(e/25.3)"); // TOFTOF
+    auto &componentInfo = input->mutableComponentInfo();
+    auto const firstComponent = componentInfo.children(componentInfo.root()).front();
+    componentInfo.addString(firstComponent, "formula_mon_eff", "sqrt(e/25.3)"); // TOFTOF
 
     API::AnalysisDataService::Instance().addOrReplace("input", input);
   }

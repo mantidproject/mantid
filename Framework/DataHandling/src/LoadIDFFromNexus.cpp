@@ -9,7 +9,7 @@
 #include "MantidAPI/InstrumentFileFinder.h"
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/Strings.h"
 #include "MantidNexus/NexusFile.h"
@@ -108,7 +108,7 @@ void LoadIDFFromNexus::exec() {
     LoadParameters(&nxfile, localWorkspace);
   } else { // Else clear the parameters
     g_log.notice() << "Parameters to be replaced are cleared.\n";
-    localWorkspace->instrumentParameters().clear();
+    localWorkspace->mutableComponentInfo().clearParameters();
   }
 
   // Load parameters from correction parameter file, if it exists

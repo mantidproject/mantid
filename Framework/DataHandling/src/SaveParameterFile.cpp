@@ -14,7 +14,6 @@
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 
 #include <boost/lexical_cast.hpp>
 #include <boost/tuple/tuple.hpp>

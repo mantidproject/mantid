@@ -466,7 +466,6 @@ void VesuvioCalculateGammaBackground::cacheInstrumentGeometry() {
 
   // foil geometry
   // there should be the same number in each position
-  const auto &pmap = m_inputWS->constInstrumentParameters();
   auto foils0 = inst->getAllComponentsWithName("foil-pos0");
   auto foils1 = inst->getAllComponentsWithName("foil-pos1");
   const size_t nfoils = foils0.size();
@@ -490,16 +489,16 @@ void VesuvioCalculateGammaBackground::cacheInstrumentGeometry() {
     FoilInfo descr;
     descr.thetaMin = thetaRng0.first;
     descr.thetaMax = thetaRng0.second;
-    descr.lorentzWidth = ConvertToYSpace::getComponentParameter(*foil0, pmap, "hwhm_lorentz");
-    descr.gaussWidth = ConvertToYSpace::getComponentParameter(*foil0, pmap, "sigma_gauss");
+    descr.lorentzWidth = ConvertToYSpace::getComponentParameter(componentInfo, foil0->index(), "hwhm_lorentz");
+    descr.gaussWidth = ConvertToYSpace::getComponentParameter(componentInfo, foil0->index(), "sigma_gauss");
     m_foils0[i] = descr; // copy
 
     const auto &foil1 = foils1[i];
     auto thetaRng1 = calculateThetaRange(foil1, m_foilRadius, refFrame->pointingHorizontal());
     descr.thetaMin = thetaRng1.first;
     descr.thetaMax = thetaRng1.second;
-    descr.lorentzWidth = ConvertToYSpace::getComponentParameter(*foil1, pmap, "hwhm_lorentz");
-    descr.gaussWidth = ConvertToYSpace::getComponentParameter(*foil1, pmap, "sigma_gauss");
+    descr.lorentzWidth = ConvertToYSpace::getComponentParameter(componentInfo, foil1->index(), "hwhm_lorentz");
+    descr.gaussWidth = ConvertToYSpace::getComponentParameter(componentInfo, foil1->index(), "sigma_gauss");
     m_foils1[i] = descr; // copy
   }
 

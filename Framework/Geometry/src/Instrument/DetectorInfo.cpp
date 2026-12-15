@@ -11,6 +11,7 @@
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfoIterator.h"
+#include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidKernel/Exception.h"
@@ -569,7 +570,7 @@ size_t DetectorInfo::getMemorySize() const {
   // Count the heap-allocated map object + each node (key + value + ~2 pointers for bucket/chain overhead)
   const size_t detIDToIndexMem =
       sizeof(std::unordered_map<detid_t, size_t>) + n * (sizeof(detid_t) + sizeof(size_t) + 2 * sizeof(void *));
-  // m_parameterInfo is a shared_ptr to the ParameterMap already held in ComponentInfo; only count the pointer wrapper
+  // m_parameterInfo is a shared_ptr to the ParameterInfo already held in ComponentInfo; only count the pointer wrapper
   const size_t paramInfoSize = sizeof(std::shared_ptr<Geometry::ParameterInfo>);
   // m_referenceFrame is a shared_ptr to the ReferenceFrame already held by instrument; only count the pointer wrapper
   const size_t refFrameSize = sizeof(std::shared_ptr<Geometry::ReferenceFrame const>);

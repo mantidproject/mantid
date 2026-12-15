@@ -18,8 +18,8 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Crystal/AngleUnits.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Timer.h"
 
 #include <Poco/DOM/DOMParser.h>
@@ -327,8 +327,8 @@ public:
 
     inputWS->getAxis(0)->setUnit("TOF");
     inputWS->mutableRun().addProperty("wavelength", 1.0);
-    auto &paramMap = inputWS->instrumentParameters();
-    paramMap.addString(inputWS->getInstrument().get(), "l2", std::to_string(5.));
+    auto &componentInfo = inputWS->mutableComponentInfo();
+    componentInfo.addString(componentInfo.root(), "l2", std::to_string(5.));
 
     GenerateGroupingPowder alg;
     alg.setChild(true);

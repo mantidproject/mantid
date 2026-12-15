@@ -43,7 +43,7 @@ class SpectrumInfo;
  * errors in some circumstances in the current version of boost used by
  * Mantid (1.43) based on tr1::tie. This issue is fixed in later versions
  * of boost, but should in theory be guarded against by this file only being
- * included in ParameterMap.
+ * included in WorkspaceNearestNeighbours.cpp.
  *
  *
  */
