@@ -253,7 +253,7 @@ public:
     InstrumentVisitor visitor(instrument);
     visitor.walkInstrument();
 
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, nullptr /*parameter map*/);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto compInfo = std::move(std::get<0>(wrappers));
     auto detInfo = std::move(std::get<1>(wrappers));
 
@@ -272,37 +272,33 @@ public:
                                                    //  detector
   }
 
-  void test_makeWrappers_of_a_parametrized_instrument_leaves_its_parameter_map_alone() {
-    // As for an indirect-geometry workspace's physical instrument: a second instrument, with its own
-    // components, parametrized with the workspace's map, whose parameters are on the first.
-    auto neutronic = createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 1));
-    auto const physical = std::make_shared<const Instrument>(*neutronic);
-    auto const pmap = attachedMap(neutronic);
-    auto const sample = neutronic->getSample();
-    auto &componentInfo = pmap->mutableComponentInfo();
-    componentInfo.addDouble(componentInfo.sample(), "a-double", 1.5);
-    Instrument const parametrizedPhysical(physical, pmap);
-
-    InstrumentVisitor::makeWrappers(parametrizedPhysical);
-
-    TS_ASSERT(pmap->contains(sample.get(), "a-double"));
-    TS_ASSERT_EQUALS(pmap->get(sample.get(), "a-double")->value<double>(), 1.5);
-  }
-
-  void test_makeWrappers_of_a_parametrized_instrument_keeps_its_legacy_position_parameters() {
-    auto instrument = createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 1));
-    auto const pmap = attachedMap(instrument);
-    auto const sample = instrument->getSample();
-    auto &componentInfo = pmap->mutableComponentInfo();
-    componentInfo.addV3D(componentInfo.sample(), ParameterMap::pos(), V3D(0, 0, 0.5));
-    Instrument const parametrized(instrument, pmap);
+  void test_makeWrappers_of_a_parametrized_instrument_copies_its_beamline() {
+    auto const instrument = createMinimalInstrument(V3D(0, 0, -10), V3D(0, 0, 0), V3D(0, 0, 1));
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
+    auto const sampleIndex = componentInfo.sample();
+    componentInfo.setPosition(sampleIndex, V3D(0, 0, 0.5));
+    componentInfo.setScaleFactor(0, V3D(2, 2, 2));
+    componentInfo.addDouble(sampleIndex, "a-double", 1.5);
+    // A legacy position parameter is an ordinary parameter now: it neither moves the sample nor is removed
+    componentInfo.addV3D(sampleIndex, ParameterInfo::pos(), V3D(0, 0, 0.25));
+    Instrument const parametrized(instrument, beamline);
 
     auto const wrappers = InstrumentVisitor::makeWrappers(parametrized);
+    auto &copy = *std::get<0>(wrappers);
 
-    // The wrappers see the moved sample...
-    TS_ASSERT_EQUALS(std::get<0>(wrappers)->samplePosition(), V3D(0, 0, 0.5));
-    // ...without the visitor removing the parameter from a map it was only lent.
-    TS_ASSERT(pmap->contains(sample.get(), ParameterMap::pos()));
+    // The copy has the beamline's geometry...
+    TS_ASSERT_EQUALS(copy.samplePosition(), V3D(0, 0, 0.5));
+    TS_ASSERT_EQUALS(copy.scaleFactor(0), V3D(2, 2, 2));
+    // ...and its parameters, which are left in the beamline
+    TS_ASSERT_EQUALS(copy.getNumberParameter(sampleIndex, "a-double").at(0), 1.5);
+    TS_ASSERT_EQUALS(copy.getPositionParameter(sampleIndex, ParameterInfo::pos()).at(0), V3D(0, 0, 0.25));
+    TS_ASSERT_EQUALS(componentInfo.getNumberParameter(sampleIndex, "a-double").at(0), 1.5);
+    TS_ASSERT(componentInfo.hasParameter(sampleIndex, ParameterInfo::pos()));
+    // The parameters are copied, not shared
+    TS_ASSERT_DIFFERS(copy.sharedParameterInfo(), componentInfo.sharedParameterInfo());
+    copy.addDouble(sampleIndex, "a-double", 2.5);
+    TS_ASSERT_EQUALS(componentInfo.getNumberParameter(sampleIndex, "a-double").at(0), 1.5);
   }
 
   void test_visitation_of_structured_detector() {
@@ -321,7 +317,7 @@ public:
       }
     }
 
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, nullptr /*parameter map*/);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto const &compInfo = *std::get<0>(wrappers);
 
     auto const bankIndex = compInfo.indexOfAny("structured_bank");
@@ -350,7 +346,7 @@ public:
     using Mantid::Beamline::ComponentType;
 
     auto instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1 /*n banks*/);
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, nullptr /*parameter map*/);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto compInfo = std::move(std::get<0>(wrappers));
     auto detInfo = std::move(std::get<1>(wrappers));
 
@@ -388,7 +384,7 @@ public:
                                                                                1 /*sample-bank distance*/);
 
     // Visit everything
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, nullptr /*parameter map*/);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto componentInfo = std::move(std::get<0>(wrappers));
 
     // Instrument
@@ -412,7 +408,7 @@ public:
                                                                                1 /*sample-bank distance*/);
 
     // Visit everything
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, nullptr /*parameter map*/);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto componentInfo = std::move(std::get<0>(wrappers));
 
     // Check root name

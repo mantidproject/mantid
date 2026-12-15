@@ -20,43 +20,45 @@ namespace Mantid::Geometry {
 
 /**
  * Create a parameterized detector from the given base detector and
- * ParameterMap. This version
+ * beamline. This version
  * avoids a cast by directly returning the Detector pointer
  * @param base A pointer to the unparameterized version
- * @param map A pointer to the ParameterMap
+ * @param beamline The beamline the component is a view of
  * @returns A pointer to a parameterized component
  */
-std::shared_ptr<IDetector> ParComponentFactory::createDetector(const IDetector *base, const ParameterMap *map) {
+std::shared_ptr<IDetector> ParComponentFactory::createDetector(const IDetector *base,
+                                                               std::shared_ptr<const BeamlineRef> const &beamline) {
   // Clone may be a Detector or GridDetectorPixel instance (or nullptr)
-  auto clone = base->cloneParameterized(map);
+  auto clone = base->cloneParameterized(beamline);
   return std::shared_ptr<IDetector>(clone);
 }
 
 /**
  * Create a parameterized instrument from the given base detector and
- * ParameterMap. This version
+ * beamline. This version
  * avoids a cast by directly returning the Instrument pointer
  * @param base A pointer to the unparameterized version
- * @param map A pointer to the ParameterMap
+ * @param beamline The beamline the component is a view of
  * @returns A pointer to a parameterized component
  */
 std::shared_ptr<Instrument> ParComponentFactory::createInstrument(const std::shared_ptr<const Instrument> &base,
-                                                                  const std::shared_ptr<ParameterMap> &map) {
-  return std::make_shared<Instrument>(base, map);
+                                                                  std::shared_ptr<const BeamlineRef> const &beamline) {
+  return std::make_shared<Instrument>(base, beamline);
 }
 
 /**
  * Create a parameterized component from the given base component and
- * ParameterMap
+ * beamline
  * SLOW VERSION as it has to check each possible type
  * @param base A pointer to the unparameterized version
- * @param map A pointer to the ParameterMap
+ * @param beamline The beamline the component is a view of
  * @returns A pointer to a parameterized component
  */
-IComponent_sptr ParComponentFactory::create(const std::shared_ptr<const IComponent> &base, const ParameterMap *map) {
+IComponent_sptr ParComponentFactory::create(const std::shared_ptr<const IComponent> &base,
+                                            std::shared_ptr<const BeamlineRef> const &beamline) {
   std::shared_ptr<const IDetector> det_sptr = std::dynamic_pointer_cast<const IDetector>(base);
   if (det_sptr) {
-    return createDetector(det_sptr.get(), map);
+    return createDetector(det_sptr.get(), beamline);
   }
 
   std::shared_ptr<const Instrument> inst_sptr = std::dynamic_pointer_cast<const Instrument>(base);
@@ -65,8 +67,7 @@ IComponent_sptr ParComponentFactory::create(const std::shared_ptr<const ICompone
   // short out this problem with different classes carrying different types of
   // pointers around
   if (inst_sptr) {
-    return createInstrument(std::const_pointer_cast<Instrument>(inst_sptr),
-                            std::shared_ptr<ParameterMap>(const_cast<ParameterMap *>(map), NoDeleting()));
+    return createInstrument(inst_sptr, beamline);
   }
 
   // Everything gets created on the fly. Note that the order matters here
@@ -74,30 +75,30 @@ IComponent_sptr ParComponentFactory::create(const std::shared_ptr<const ICompone
   // maybe?
   const auto *sd = dynamic_cast<const StructuredDetector *>(base.get());
   if (sd)
-    return std::make_shared<StructuredDetector>(sd, map);
+    return std::make_shared<StructuredDetector>(sd, beamline);
 
   const auto *rd = dynamic_cast<const RectangularDetector *>(base.get());
   if (rd)
-    return std::make_shared<RectangularDetector>(rd, map);
+    return std::make_shared<RectangularDetector>(rd, beamline);
 
   const auto *gd = dynamic_cast<const GridDetector *>(base.get());
   if (gd)
-    return std::make_shared<GridDetector>(gd, map);
+    return std::make_shared<GridDetector>(gd, beamline);
 
   const auto *ac = dynamic_cast<const CompAssembly *>(base.get());
   if (ac)
-    return std::make_shared<CompAssembly>(ac, map);
+    return std::make_shared<CompAssembly>(ac, beamline);
   const auto *oac = dynamic_cast<const ObjCompAssembly *>(base.get());
   if (oac)
-    return std::make_shared<ObjCompAssembly>(oac, map);
+    return std::make_shared<ObjCompAssembly>(oac, beamline);
 
   const auto *oc = dynamic_cast<const ObjComponent *>(base.get());
   if (oc)
-    return std::make_shared<ObjComponent>(oc, map);
+    return std::make_shared<ObjComponent>(oc, beamline);
   // Must be a component
   const auto *cc = dynamic_cast<const IComponent *>(base.get());
   if (cc)
-    return std::make_shared<Component>(cc, map);
+    return std::make_shared<Component>(cc, beamline);
 
   return IComponent_sptr();
 }

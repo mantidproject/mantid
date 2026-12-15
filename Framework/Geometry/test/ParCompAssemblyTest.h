@@ -7,9 +7,9 @@
 #pragma once
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Quat.h"
 #include "MantidKernel/V3D.h"
 #include <cmath>
@@ -23,46 +23,51 @@ using Mantid::Kernel::V3D;
 class ParCompAssemblyTest : public CxxTest::TestSuite {
 public:
   void testEmptyConstructor() {
-    CompAssembly q;
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pq(&q, pmap.get());
+    // A parametrized component is a view of a beamline, so the assembly sits in an instrument, which owns it
+    auto const instrument = std::make_shared<Instrument>();
+    auto *q = new CompAssembly;
+    instrument->add(q);
+    auto const beamline = instrument->makeOwnedBeamline();
+    CompAssembly pq(q, beamline);
 
     TS_ASSERT_EQUALS(pq.nelements(), 0);
     TS_ASSERT_THROWS(pq[0], const std::runtime_error &);
 
     TS_ASSERT_EQUALS(pq.getName(), "");
-    TS_ASSERT(!pq.getParent());
+    // The instrument at the origin is the parent
+    TS_ASSERT(pq.getParent());
     TS_ASSERT_EQUALS(pq.getRelativePos(), V3D(0, 0, 0));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
+    // as the parent is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
   }
 
   void testNameValueConstructor() {
-    CompAssembly q("Name");
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pq(&q, pmap.get());
+    auto const instrument = std::make_shared<Instrument>();
+    auto *q = new CompAssembly("Name");
+    instrument->add(q);
+    auto const beamline = instrument->makeOwnedBeamline();
+    CompAssembly pq(q, beamline);
 
     TS_ASSERT_EQUALS(pq.nelements(), 0);
     TS_ASSERT_THROWS(pq[0], const std::runtime_error &);
 
     TS_ASSERT_EQUALS(pq.getName(), "Name");
-    TS_ASSERT(!pq.getParent());
+    TS_ASSERT(pq.getParent());
     TS_ASSERT_EQUALS(pq.getRelativePos(), V3D(0, 0, 0));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
+    // as the parent is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
   }
 
   void testNameParentValueConstructor() {
-    CompAssembly *parent = new CompAssembly("Parent");
+    auto const instrument = std::make_shared<Instrument>();
+    auto *parent = new CompAssembly("Parent");
+    instrument->add(parent);
     // name and parent
-    CompAssembly *q = new CompAssembly("Child", parent);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pq(q, pmap.get());
+    auto *q = new CompAssembly("Child", parent);
+    auto const beamline = instrument->makeOwnedBeamline();
+    CompAssembly pq(q, beamline);
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     TS_ASSERT_EQUALS(pq.nelements(), 0);
@@ -75,11 +80,16 @@ public:
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
     // as the parent is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
-    delete parent;
+  }
+
+  void testThrowsWithoutBeamline() {
+    CompAssembly q("Name");
+    TS_ASSERT_THROWS(CompAssembly(&q, nullptr), const std::invalid_argument &);
+    TS_ASSERT_THROWS(CompAssembly(&q, std::make_shared<BeamlineRef>()), const std::invalid_argument &);
   }
 
   void testAdd() {
-    // The bank sits in an instrument, which owns it, so that the map can be attached
+    // The bank sits in an instrument, which owns it, so that the beamline can be made
     auto const instrument = std::make_shared<Instrument>("Instrument");
     CompAssembly &bank = *new CompAssembly("BankName", instrument.get());
     Component *det1 = new Component("Det1Name");
@@ -91,9 +101,8 @@ public:
     bank.add(det2);
     bank.add(det3);
 
-    ParameterMap_sptr pmap(new ParameterMap());
-    pmap->setInstrument(instrument.get());
-    CompAssembly pbank(&bank, pmap.get()); // parametrized one
+    auto const beamline = instrument->makeOwnedBeamline();
+    CompAssembly pbank(&bank, beamline); // parametrized one
 
     TS_ASSERT_EQUALS(pbank.nelements(), 3);
     std::shared_ptr<IComponent> det1copy;
@@ -104,7 +113,7 @@ public:
     det1->setName("ChangedName");
     TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
 
-    auto &componentInfo = pmap->mutableComponentInfo();
+    auto &componentInfo = beamline->mutableComponentInfo();
     componentInfo.setPosition(det2->index(), V3D(1, 1, 1));
     std::shared_ptr<IComponent> det2copy;
     TS_ASSERT_THROWS_NOTHING(det2copy = pbank[1]);
@@ -112,15 +121,20 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    // The parent must be an assembly in the instrument for the child to be in its beamline
+    auto const instrument = std::make_shared<Instrument>();
+    auto *parent = new CompAssembly("Parent");
+    parent->setPos(V3D(1, 1, 1));
+    parent->setRot(Quat(1, 1, 1, 1));
+    instrument->add(parent);
 
-    CompAssembly q("Child", &parent);
+    auto *q = new CompAssembly("Child", parent);
 
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pq(&q, pmap.get());
+    auto const beamline = instrument->makeOwnedBeamline();
+    CompAssembly pq(q, beamline);
 
     TS_ASSERT(pq.getParent());
-    TS_ASSERT_EQUALS(pq.getParent()->getName(), parent.getName());
+    TS_ASSERT_EQUALS(pq.getParent()->getName(), parent->getName());
     TS_ASSERT_EQUALS(pq.getParent()->getPos(), V3D(1, 1, 1));
     TS_ASSERT_EQUALS(pq.getParent()->getRelativeRot(), Quat(1, 1, 1, 1));
 
@@ -129,32 +143,12 @@ public:
   }
 
   void testType() {
-    CompAssembly comp;
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    CompAssembly pcomp(&comp, pmap.get());
+    auto const instrument = std::make_shared<Instrument>();
+    auto *comp = new CompAssembly;
+    instrument->add(comp);
+    auto const beamline = instrument->makeOwnedBeamline();
+    CompAssembly pcomp(comp, beamline);
 
     TS_ASSERT_EQUALS(pcomp.type(), "CompAssembly");
   }
-
-  // void test_That_The_Bounding_Box_Is_In_The_Correct_Position()
-  //{
-  //  CompAssembly *bank = createTestParAssembly();
-  //}
-
-  // private:
-
-  //  CompAssembly * createTestParAssembly()
-  //  {
-  //    std::shared_ptr<CompAssembly> bank =
-  //    std::make_shared<CompAssembly>("Bank");
-  //    m_det1 = std::make_shared<Component>("Det1Name");
-  //    m_det2 = std::make_shared<Component>("Det2Name");
-  //    m_det3 = std::make_shared<Component>("Det3Name");
-  //    bank->add(det1.get());
-  //    bank->add(det2.get());
-  //    bank->add(det3.get());
-  //  }
-  //  // Keep references to detectors alive
-  //  std::shared_ptr<Component> m_det1, m_det2, m_det3
 };

@@ -10,7 +10,6 @@
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/InstrumentDefinitionParser.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidKernel/ChecksumHelper.h"
@@ -1192,7 +1191,6 @@ private:
   const std::string m_instrumentDirectoryPath;
 
   std::unique_ptr<Geometry::DetectorInfo> extractDetectorInfo(const Mantid::Geometry::Instrument &instrument) {
-    Geometry::ParameterMap pmap;
-    return std::move(std::get<1>(instrument.makeBeamline(pmap)));
+    return std::get<1>(instrument.makeBaseBeamline());
   }
 };

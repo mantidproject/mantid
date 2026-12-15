@@ -8,10 +8,10 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/Track.h"
 #include "MantidGeometry/Surfaces/Cylinder.h"
@@ -35,9 +35,12 @@ public:
   void test_material_of_a_parametrized_component_is_that_of_its_shape() {
     auto shape = ComponentCreationHelper::createCuboid(0.5);
     shape->setMaterial(Material("vanadium", Mantid::PhysicalConstants::getNeutronAtom(23, 0), 0.07));
-    ObjComponent base("obj", shape);
-    ParameterMap pmap;
-    ObjComponent parametrized(&base, &pmap);
+    // A parametrized component is a view of a beamline, so the component sits in an instrument, which owns it
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const base = new ObjComponent("obj", shape);
+    instrument->add(base);
+    auto const beamline = instrument->makeOwnedBeamline();
+    ObjComponent parametrized(base, beamline);
     TS_ASSERT_EQUALS(parametrized.material().name(), "vanadium");
   }
 
@@ -317,12 +320,12 @@ public:
 
   struct ScaledComponent {
     std::shared_ptr<Instrument> instrument;
-    ParameterMap_sptr map;
+    std::shared_ptr<BeamlineRef> beamline;
     std::unique_ptr<ObjComponent> component;
   };
 
   /// A parametrized capped cylinder, scaled through ComponentInfo. Its base sits at pos with rotation rot, under a
-  /// parent at parentPos in an instrument, which owns it and has the map attached.
+  /// parent at parentPos in an instrument, which owns it and for which a beamline is made.
   ScaledComponent makeWithScaleFactor(const V3D &scale, const V3D &pos = V3D(), const Quat &rot = Quat(),
                                       const V3D &parentPos = V3D()) {
     auto instrument = std::make_shared<Instrument>("Instrument");
@@ -332,11 +335,10 @@ public:
     parent->add(base);
     base->setPos(pos);
     base->setRot(rot);
-    auto map = std::make_shared<ParameterMap>();
-    map->setInstrument(instrument.get());
-    auto &componentInfo = map->mutableComponentInfo();
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
     componentInfo.setScaleFactor(base->index(), scale);
-    return {instrument, map, std::make_unique<ObjComponent>(base, map.get())};
+    return {instrument, beamline, std::make_unique<ObjComponent>(base, beamline)};
   }
 
   void testIsValidWithScaleFactor() {

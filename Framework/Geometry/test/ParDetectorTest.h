@@ -7,10 +7,10 @@
 #pragma once
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include <cxxtest/TestSuite.h>
 
 using namespace Mantid::Geometry;
@@ -18,62 +18,58 @@ using namespace Mantid::Geometry;
 class ParDetectorTest : public CxxTest::TestSuite {
 public:
   void testNameConstructor() {
-    Detector det("det1", 0, nullptr);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    std::shared_ptr<Detector> pdet(det.cloneParameterized(pmap.get()));
+    // A parametrized detector is a view of a beamline, so the detector sits in an instrument, which is its parent
+    auto const [instrument, det, beamline] = attachedDetector("det1", 0);
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(beamline));
 
     TS_ASSERT_EQUALS(pdet->getName(), "det1");
-    TS_ASSERT(!pdet->getParent());
+    TS_ASSERT(pdet->getParent());
+    TS_ASSERT_EQUALS(pdet->getParent()->getName(), "Instrument");
     TS_ASSERT_EQUALS(pdet->getID(), 0);
   }
 
   void testNameParentConstructor() {
-    Component parent("Parent");
-    Detector det("det1", 0, &parent);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    std::shared_ptr<Detector> pdet(det.cloneParameterized(pmap.get()));
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent");
+    instrument->add(parent);
+    auto *const det = new Detector("det1", 0, parent);
+    parent->add(det);
+    instrument->markAsDetector(det);
+    auto const beamline = instrument->makeOwnedBeamline();
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(beamline));
 
     TS_ASSERT_EQUALS(pdet->getName(), "det1");
     TS_ASSERT(pdet->getParent());
+    TS_ASSERT_EQUALS(pdet->getParent()->getName(), "Parent");
     TS_ASSERT_EQUALS(pdet->getID(), 0);
   }
 
-  void testId() {
-    int id1 = 41;
-    Detector det("det1", id1, nullptr);
+  void testThrowsWithoutBeamline() {
+    Detector det("det1", 0, nullptr);
+    TS_ASSERT_THROWS(det.cloneParameterized(nullptr), const std::invalid_argument &);
+    TS_ASSERT_THROWS(det.cloneParameterized(std::make_shared<BeamlineRef>()), const std::invalid_argument &);
+  }
 
-    ParameterMap_sptr pmap(new ParameterMap());
-    std::shared_ptr<Detector> pdet(det.cloneParameterized(pmap.get()));
+  void testId() {
+    int const id1 = 41;
+    auto const [instrument, det, beamline] = attachedDetector("det1", id1);
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(beamline));
 
     TS_ASSERT_EQUALS(pdet->getID(), id1);
   }
 
   void testType() {
-    Detector det("det", 0, nullptr);
-
-    ParameterMap_sptr pmap(new ParameterMap());
-    std::shared_ptr<Detector> pdet(det.cloneParameterized(pmap.get()));
+    auto const [instrument, det, beamline] = attachedDetector();
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(beamline));
 
     TS_ASSERT_EQUALS(pdet->type(), "DetectorComponent");
   }
 
-  void testMasked() {
-    auto const [instrument, det, pmap] = attachedDetector();
-    std::shared_ptr<Detector> pdet(det->cloneParameterized(pmap.get()));
-
-    // Reading and writing masking should throw: Masking is now stored in
-    // DetectorInfo and ParameterMap should reject it.
-    TS_ASSERT_THROWS(pmap->get(det, "masked"), const std::runtime_error &);
-    TS_ASSERT_THROWS(pmap->addBool(det, "masked", true), const std::runtime_error &);
-  }
-
   void testGetNumberParameter() {
-    auto const [instrument, det, pmap] = attachedDetector();
-    auto &componentInfo = pmap->mutableComponentInfo();
+    auto const [instrument, det, beamline] = attachedDetector();
+    auto &componentInfo = beamline->mutableComponentInfo();
     componentInfo.addDouble(det->index(), "testparam", 5.0);
-    std::shared_ptr<Detector> pdet(det->cloneParameterized(pmap.get()));
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(beamline));
     IDetector *idet = static_cast<IDetector *>(pdet.get());
 
     TS_ASSERT_EQUALS(idet->getNumberParameter("testparam").size(), 1);
@@ -81,10 +77,10 @@ public:
   }
 
   void testGetPositionParameter() {
-    auto const [instrument, det, pmap] = attachedDetector();
-    auto &componentInfo = pmap->mutableComponentInfo();
+    auto const [instrument, det, beamline] = attachedDetector();
+    auto &componentInfo = beamline->mutableComponentInfo();
     componentInfo.addV3D(det->index(), "testparam", Mantid::Kernel::V3D(0.5, 1.0, 1.5));
-    std::shared_ptr<Detector> pdet(det->cloneParameterized(pmap.get()));
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(beamline));
     IDetector *idet = static_cast<IDetector *>(pdet.get());
 
     std::vector<Mantid::Kernel::V3D> pos = idet->getPositionParameter("testparam");
@@ -96,10 +92,10 @@ public:
   }
 
   void testGetRotationParameter() {
-    auto const [instrument, det, pmap] = attachedDetector();
-    auto &componentInfo = pmap->mutableComponentInfo();
+    auto const [instrument, det, beamline] = attachedDetector();
+    auto &componentInfo = beamline->mutableComponentInfo();
     componentInfo.addQuat(det->index(), "testparam", Mantid::Kernel::Quat(1.0, 0.25, 0.5, 0.75));
-    std::shared_ptr<Detector> pdet(det->cloneParameterized(pmap.get()));
+    std::shared_ptr<Detector> pdet(det->cloneParameterized(beamline));
     IDetector *idet = static_cast<IDetector *>(pdet.get());
 
     std::vector<Mantid::Kernel::Quat> rot = idet->getRotationParameter("testparam");
@@ -115,16 +111,15 @@ private:
   struct AttachedDetector {
     std::shared_ptr<Instrument> instrument;
     Detector *det;
-    ParameterMap_sptr pmap;
+    std::shared_ptr<BeamlineRef> beamline;
   };
-  /// An instrument holding a single detector, which it owns, with a map attached to it
-  static AttachedDetector attachedDetector() {
-    auto instrument = std::make_shared<Instrument>("Instrument");
-    auto *const det = new Detector("det", 0, nullptr);
+  /// An instrument holding a single detector, which it owns, and a beamline made for it
+  static AttachedDetector attachedDetector(std::string const &name = "det", int const id = 0) {
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const det = new Detector(name, id, nullptr);
     instrument->add(det);
     instrument->markAsDetector(det);
-    auto pmap = std::make_shared<ParameterMap>();
-    pmap->setInstrument(instrument.get());
-    return {instrument, det, pmap};
+    auto const beamline = instrument->makeOwnedBeamline();
+    return {instrument, det, beamline};
   }
 };
