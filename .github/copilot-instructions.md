@@ -154,7 +154,7 @@ Files are named `*Test.py` or `test_*.py` and use `unittest.TestCase`. Pytest ca
 
 ### Copyright header
 
-All files must start with:
+All C++ and Python source files must start with:
 
 ```cpp
 // Mantid Repository : https://github.com/mantidproject/mantid

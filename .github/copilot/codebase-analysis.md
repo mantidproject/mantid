@@ -220,7 +220,7 @@ declareProperty(std::make_unique<WorkspaceProperty<T>>("WSName", "", Direction::
 
 ### Copyright Header
 
-All files must include:
+All C++ and Python source files must include:
 
 ```cpp
 // Mantid Repository : https://github.com/mantidproject/mantid

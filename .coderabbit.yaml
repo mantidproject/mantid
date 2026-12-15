@@ -51,6 +51,10 @@ reviews:
         - Comment only on issues that block merging: bugs, crashes, wrong results, thread-safety, security and data loss.
         - Ignore style and formatting; pre-commit (clang-format, ruff, cmake-format, mdformat, codespell) covers them.
         - Mention a repeated pattern once, at summary level, instead of on every occurrence.
+    - path: "docs/source/release/**"
+      instructions: |
+        - Release notes do not have a license header; do not ask for one.
+        - Check them against dev-docs/source/Standards/ReleaseNotesGuide.rst only.
 
   # Turn off tools that duplicate pre-commit and CI checks
   tools:
