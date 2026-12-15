@@ -289,10 +289,10 @@ flat flux stand in for them.
    # a uniform solid angle for every detector, and a flat integrated flux
    solid_angle = Rebin(ws, Params='1.8,10.7,12.5', PreserveEvents=False)
    for i in range(solid_angle.getNumberHistograms()):
-       solid_angle.setY(i, np.ones(1))
+       solid_angle.setSharedY(i, np.ones(1))
    summed = SumSpectra(ws)
    spectrum = Rebin(summed, Params='1.8,0.01,12.5', PreserveEvents=False)
-   spectrum.setY(0, np.ones(spectrum.blocksize()))
+   spectrum.setSharedY(0, np.ones(spectrum.blocksize()))
    flux = IntegrateFlux(spectrum)
 
    normalized, diagnostics = IntegratePeaksShapeMD(InputWorkspace=ws, PeaksWorkspace=peaks, RegionRadius=0.055,

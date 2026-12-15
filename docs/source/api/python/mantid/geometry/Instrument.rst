@@ -74,12 +74,11 @@ Instrument Properties
     print(instrument.getValidToDate())
     print(instrument.getValidFromDate())
     # Get the X,Y,Z position of the source and sample
-    source = instrument.getSource()
-    sample = instrument.getSample()
-    print(source.getPos())
-    print(sample.getPos())
+    component_info = ws.componentInfo()
+    print(component_info.sourcePosition())
+    print(component_info.samplePosition())
     # Get the distance from the source to the sample
-    print(sample.getDistance(source))
+    print(component_info.l1())
 
 .. testoutput:: InstrumentPropertiestest
     :hide:
@@ -99,9 +98,10 @@ The instrument class has several methods to help in finding the objects that des
     ws = CreateSampleWorkspace()
     instrument = ws.getInstrument()
 
-    # Get the source and sample
-    source = instrument.getSource()
-    sample = instrument.getSample()
+    # Get the component indices of the source and sample
+    component_info = ws.componentInfo()
+    source_index = component_info.source()
+    sample_index = component_info.sample()
 
     # You can get a component by name
     bank1 = instrument.getComponentByName("bank1")
