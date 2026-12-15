@@ -112,7 +112,8 @@ public:
     TS_ASSERT_EQUALS(p.getL(), p2.getL());
     TS_ASSERT_EQUALS(p.getGoniometerMatrix(), p2.getGoniometerMatrix());
     TS_ASSERT_EQUALS(p.getRunNumber(), p2.getRunNumber());
-    TS_ASSERT_EQUALS(p.getDetector(), p2.getDetector())
+    // Views are made on demand, so compare the detectors they view
+    TS_ASSERT_EQUALS(p.getDetector()->getID(), p2.getDetector()->getID())
     TS_ASSERT_EQUALS(p.getInstrument(), p2.getInstrument())
     auto expectedIDs = std::vector<int>(2, 10102);
     expectedIDs[1] = 10103;

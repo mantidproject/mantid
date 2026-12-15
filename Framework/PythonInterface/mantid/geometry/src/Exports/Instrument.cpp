@@ -184,9 +184,6 @@ void export_Instrument() {
       .def("getFilename", &Instrument::getFilename, arg("self"), return_value_policy<copy_const_reference>(),
            "Return the name of the file that the original IDF was from")
 
-      .def("setFilename", &Instrument::setFilename, (arg("self"), arg("filename")),
-           "Set the name of the file that the original IDF was from")
-
       .def("getBaseInstrument", &getBaseInstrumentDeprecated, arg("self"), return_value_policy<RemoveConstSharedPtr>(),
            "Return reference to the base instrument "
            "(deprecated, use baseComponentInfo() on the workspace).")

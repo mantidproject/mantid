@@ -58,7 +58,10 @@ DetectorInfo::DetectorInfo(std::unique_ptr<Beamline::DetectorInfo> detectorInfo,
     : m_detectorInfo(std::move(detectorInfo)), m_detectorIDs(std::move(detectorIds)),
       m_detIDToIndex(std::move(detIdToIndexMap)), m_parameterInfo(std::move(parameterInfo)),
       m_referenceFrame(std::move(referenceFrame)) {
-
+  if (!m_referenceFrame) {
+    // As ComponentInfo::referenceFrame() gives, for a beamline built without one
+    m_referenceFrame = std::make_shared<const ReferenceFrame>();
+  }
   if (m_detectorIDs->size() != m_detIDToIndex->size()) {
     throw std::invalid_argument("DetectorInfo::DetectorInfo: ID and ID->index map do not match");
   }

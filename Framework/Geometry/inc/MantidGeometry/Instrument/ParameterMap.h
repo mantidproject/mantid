@@ -25,6 +25,7 @@ namespace Geometry {
 class ComponentInfo;
 class DetectorInfo;
 class Instrument;
+struct BeamlineRef;
 class InstrumentMetadata;
 
 /** @class ParameterMap ParameterMap.h
@@ -310,6 +311,9 @@ public:
   Geometry::ComponentInfo &mutableComponentInfo();
   Geometry::InstrumentMetadata const &instrumentMetadata() const;
   void setInstrument(const Instrument *instrument);
+  /// Attach this map to a base instrument with a copy of the geometry and parameters of `workspace`, a view of a
+  /// workspace's beamline cloned from it
+  void setInstrument(const Instrument *instrument, const Instrument &workspace);
 
   /** Rebuild the 2.0 layers for a map that was copy-constructed from `source`.
    *
@@ -368,9 +372,9 @@ private:
   /** The parameter store, owner of the parameter info*/
   std::shared_ptr<ParameterInfo> m_parameterInfo;
 
-  /** The index domain: the unparametrized instrument this map is attached to. Within it, a component's
-   * store index is its component index. Null for a detached map, which cannot be written to. */
-  const Instrument *m_domain{nullptr};
+  /** The index domain: the beamline of the unparametrized instrument this map is attached to. Within it, a
+   * component's store index is its component index. Null for a detached map, which cannot be written to. */
+  std::shared_ptr<BeamlineRef> m_domain;
 
   /** The 2.0 instrument layers, co-owned with the ExperimentInfo that built them.
    *
@@ -386,11 +390,11 @@ private:
   std::shared_ptr<Geometry::ComponentInfo> m_componentInfo;
   std::shared_ptr<Geometry::InstrumentMetadata> m_instrumentMetadata;
 
-  /// Pointer to the owning instrument for translating detector IDs into
-  /// detector indices when accessing the DetectorInfo object. If the workspace
-  /// distinguishes between a neutronic instrument and a physical instrument
-  /// the owning instrument is the neutronic one.
-  const Instrument *m_instrument{nullptr};
+  /// The beamline of the owning, unparametrized, instrument. If the workspace distinguishes between a neutronic
+  /// instrument and a physical instrument the owning instrument is the neutronic one.
+  std::shared_ptr<BeamlineRef> m_instrument;
+  /// Whether `instrument` views the owning instrument's beamline
+  bool isOwner(const Instrument *instrument) const;
 };
 
 /// ParameterMap shared pointer typedef

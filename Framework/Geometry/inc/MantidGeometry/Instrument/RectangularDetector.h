@@ -17,7 +17,6 @@
 namespace Mantid {
 namespace Geometry {
 
-class ComponentVisitor;
 /**
  *  RectangularDetector is a type of CompAssembly, an assembly of components.
  *  It is designed to be an easy way to specify a rectangular (XY) array of
@@ -33,21 +32,11 @@ class MANTID_GEOMETRY_DLL RectangularDetector : public GridDetector {
 public:
   /// String description of the type of component
   std::string type() const override { return "RectangularDetector"; }
-  //! Empty constructor
-  RectangularDetector();
-
-  //! Constructor with a name and parent reference
-  RectangularDetector(const std::string &, IComponent *reference = nullptr);
-
-  //! Parametrized constructor
-  RectangularDetector(const RectangularDetector *base, const ParameterMap *map);
+  /// A view of the bank at the given index of the beamline
+  RectangularDetector(std::shared_ptr<BeamlineRef> beamline, std::size_t index);
 
   /// Matches name to Structured Detector
   static bool compareName(const std::string &proposedMatch);
-
-  /// Create all the detector pixels of this rectangular detector.
-  void initialize(std::shared_ptr<IObject> shape, int xpixels, double xstart, double xstep, int ypixels, double ystart,
-                  double ystep, int idstart, bool idfillbyfirst_y, int idstepbyrow, int idstep = 1);
 
   //! Make a clone of the present component
   RectangularDetector *clone() const override;
@@ -60,9 +49,6 @@ public:
   Kernel::V3D getPosAtXY(const int x, const int y) const;
   Kernel::V3D getRelativePosAtXY(int x, int y) const;
   void getTextureSize(int &xsize, int &ysize) const;
-
-  unsigned int getTextureID() const;
-  void setTextureID(unsigned int textureID);
 
   void getBoundingBoxAtXY(const int x, const int y, BoundingBox &box) const;
 
@@ -79,16 +65,7 @@ public:
   /// Returns the material of the detector
   const Kernel::Material material() const override;
 
-  virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
-
   // ------------ End of IObjComponent methods ----------------
-
-private:
-  /// Private copy assignment operator
-  RectangularDetector &operator=(const ICompAssembly &);
-
-  /// Texture ID to use in rendering
-  unsigned int m_textureID;
 };
 
 MANTID_GEOMETRY_DLL std::ostream &operator<<(std::ostream &, const RectangularDetector &);

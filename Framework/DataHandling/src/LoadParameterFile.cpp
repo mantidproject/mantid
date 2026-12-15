@@ -134,9 +134,9 @@ void LoadParameterFile::exec() {
   // The parameters belong to this workspace only, not to the instrument it shares with others
   auto &componentInfo = localWorkspace->mutableComponentInfo();
   for (const auto &[key, parameter] : logfileCache) {
-    const auto index = key.second->index();
+    const auto index = key.first;
     if (index != Geometry::ComponentInfo::invalidIndex) {
-      componentInfo.addLogfileParameter(index, key.first, parameter);
+      componentInfo.addLogfileParameter(index, key.second, parameter);
     }
   }
   addTimer("setComponentLinks", linkStartTime, std::chrono::high_resolution_clock::now());

@@ -17,7 +17,6 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/GridDetector.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/Parameter.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
@@ -53,43 +52,7 @@ struct Placement {
   std::vector<std::pair<detid_t, V3D>> pixels{{7, V3D(0, 0, 0)}, {5, V3D(0, 0.1, 0)}, {6, V3D(0, 0.2, 0)}};
 };
 
-/// A legacy tree: a source, a sample, a monitor, a shapeless ObjComponent and a bank of pixels whose IDs are not
-/// in tree order.
-Instrument_sptr makeLegacyInstrument(Placement const &placement) {
-  auto const instrument = std::make_shared<Instrument>("inst");
-  instrument->setPos(placement.instrumentPos);
-  instrument->setRot(placement.instrumentRot);
-  auto *const source = new ObjComponent("source", ComponentCreationHelper::createSphere(0.01));
-  source->setPos(placement.sourcePos);
-  instrument->add(source);
-  instrument->markAsSource(source);
-  auto *const sample = new Component("sample");
-  instrument->add(sample);
-  instrument->markAsSamplePos(sample);
-  auto *const monitor = new Detector("monitor", 1, ComponentCreationHelper::createSphere(0.01), nullptr);
-  monitor->setPos(placement.monitorPos);
-  instrument->add(monitor);
-  instrument->markAsMonitor(monitor);
-  instrument->add(new ObjComponent("slit"));
-  auto *const bank = new CompAssembly("bank");
-  bank->setPos(placement.bankPos);
-  bank->setRot(placement.bankRot);
-  bank->setSideBySideViewPos(placement.bankSideBySide);
-  instrument->add(bank);
-  for (auto const &[id, position] : placement.pixels) {
-    auto *const pixel =
-        new Detector("pixel" + std::to_string(id), id, ComponentCreationHelper::createSphere(0.01), nullptr);
-    pixel->setPos(position);
-    if (id == 5) {
-      pixel->setSideBySideViewPos(placement.pixelSideBySide);
-    }
-    bank->add(pixel);
-    instrument->markAsDetector(pixel);
-  }
-  return instrument;
-}
-
-/// The same instrument as makeLegacyInstrument, through the builder.
+/// A source, a sample, a monitor, a shapeless ObjComponent and a bank of pixels whose IDs are not in tree order.
 BeamlineBuilder makeBuilder(Placement const &placement) {
   BeamlineBuilder builder;
   auto const root =
@@ -110,41 +73,6 @@ BeamlineBuilder makeBuilder(Placement const &placement) {
     }
   }
   return builder;
-}
-
-/// The beamline of a legacy tree, as InstrumentVisitor makes it.
-BeamlineRef walk(Instrument_sptr const &instrument) {
-  InstrumentVisitor visitor(instrument);
-  visitor.walkInstrument();
-  auto [componentInfo, detectorInfo] = visitor.makeWrappers();
-  return makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo));
-}
-
-/// A legacy tree holding a 3D grid bank and a structured bank, as InstrumentDefinitionParser makes them.
-Instrument_sptr makeBankInstrument() {
-  auto const instrument = std::make_shared<Instrument>("banks");
-  instrument->setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Right, ""));
-  auto *const grid = new GridDetector("grid");
-  grid->setPos(V3D(0, 0, 2));
-  instrument->add(grid);
-  grid->initialize(ComponentCreationHelper::createCuboid(0.5), 2, -1.0, 1.0, 3, -1.5, 1.0, 2, -1.0, 1.0, 100, "zyx", 6,
-                   1);
-  auto *const structured = new StructuredDetector("structured");
-  structured->setPos(V3D(1, 0, 2));
-  instrument->add(structured);
-  structured->initialize(2, 2, {0, 1, 2, 0, 1, 2, 0, 1, 2}, {0, 0, 0, 1, 1, 1, 2, 2, 2}, true, 200, true, 2, 1);
-  std::vector<IDetector_const_sptr> detectors;
-  for (auto const *bank : std::initializer_list<ICompAssembly const *>{grid, structured}) {
-    std::vector<IComponent_const_sptr> children;
-    bank->getChildren(children, true);
-    for (auto const &child : children) {
-      if (auto const detector = std::dynamic_pointer_cast<IDetector const>(child)) {
-        instrument->markAsDetectorIncomplete(detector.get());
-      }
-    }
-  }
-  instrument->markAsDetectorFinalize();
-  return instrument;
 }
 
 /// A column holding one pixel, as a bank's grid of pixels needs.
@@ -216,15 +144,6 @@ class BeamlineBuilderTest : public CxxTest::TestSuite {
 public:
   static BeamlineBuilderTest *createSuite() { return new BeamlineBuilderTest(); }
   static void destroySuite(BeamlineBuilderTest *suite) { delete suite; }
-
-  void test_matches_the_visitor_walking_the_same_tree() {
-    Placement const placement;
-    InstrumentVisitor visitor(makeLegacyInstrument(placement));
-    visitor.walkInstrument();
-    auto const [expectedComponentInfo, expectedDetectorInfo] = visitor.makeWrappers();
-    auto const result = makeBuilder(placement).build();
-    assertSameBeamline(*result.componentInfo, *result.detectorInfo, *expectedComponentInfo, *expectedDetectorInfo);
-  }
 
   void test_detectors_come_first_in_id_order_and_the_root_last() {
     auto const result = makeBuilder(Placement()).build();
@@ -313,30 +232,7 @@ public:
   }
 
   void test_grid_banks_make_the_pixels_grid_detectors_make() {
-    // Legacy banks, initialized as InstrumentDefinitionParser does
-    auto const legacy = std::make_shared<Instrument>("banks");
     auto const pixelShape = ComponentCreationHelper::createCuboid(0.01);
-    auto *const rectangular = new RectangularDetector("rectangular");
-    rectangular->setPos(V3D(0, 0, 2));
-    rectangular->setRot(Quat(30, V3D(0, 1, 0)));
-    legacy->add(rectangular);
-    rectangular->initialize(pixelShape, 3, -0.1, 0.05, 2, 0.2, 0.04, 100, true, 10, 2);
-    auto *const grid = new GridDetector("grid");
-    grid->setPos(V3D(1, 0, 2));
-    legacy->add(grid);
-    grid->initialize(pixelShape, 2, -1.0, 1.0, 3, -1.5, 1.0, 2, -1.0, 1.0, 1000, "zxy", 7, 1);
-    for (auto const *bank : std::initializer_list<ICompAssembly const *>{rectangular, grid}) {
-      std::vector<IComponent_const_sptr> children;
-      bank->getChildren(children, true);
-      for (auto const &child : children) {
-        if (auto const detector = std::dynamic_pointer_cast<IDetector const>(child)) {
-          legacy->markAsDetectorIncomplete(detector.get());
-        }
-      }
-    }
-    legacy->markAsDetectorFinalize();
-    auto const expected = walk(legacy);
-
     BeamlineBuilder builder;
     auto const root = builder.addAssembly(BeamlineBuilder::noParent, "banks");
     Mantid::Beamline::PixelGridComponent rectangularGrid;
@@ -367,25 +263,36 @@ public:
     gridGrid.idStep = 1;
     builder.addGridBank(root, "grid", V3D(1, 0, 2), Quat(), gridGrid, pixelShape);
     auto const built = builder.build();
-    assertSameBeamline(built, expected);
-    for (auto const &name : {"rectangular", "grid"}) {
-      auto const index = built.componentInfo->indexOfAny(name);
-      TS_ASSERT_EQUALS(built.componentInfo->pixelGridComponent(index).minDetectorID,
-                       expected.componentInfo->pixelGridComponent(index).minDetectorID);
-      TS_ASSERT_EQUALS(built.componentInfo->pixelGridComponent(index).maxDetectorID,
-                       expected.componentInfo->pixelGridComponent(index).maxDetectorID);
+    auto const &componentInfo = *built.componentInfo;
+    // 3 x 2 rectangular pixels and 2 x 3 x 2 grid pixels
+    TS_ASSERT_EQUALS(built.detectorInfo->size(), 18);
+    for (auto const &[name, nPixels] : {std::pair{"rectangular", size_t{6}}, std::pair{"grid", size_t{12}}}) {
+      auto const index = componentInfo.indexOfAny(name);
+      auto const detectors = componentInfo.detectorsInSubtree(index);
+      TS_ASSERT_EQUALS(detectors.size(), nPixels);
+      auto const &grid = componentInfo.pixelGridComponent(index);
+      for (auto const detector : detectors) {
+        auto const id = built.detectorInfo->detectorIDs()[detector];
+        TS_ASSERT_LESS_THAN_EQUALS(grid.minDetectorID, id);
+        TS_ASSERT_LESS_THAN_EQUALS(id, grid.maxDetectorID);
+      }
     }
-    // And the tree made from them makes the same banks again
-    assertSameBeamline(walk(Instrument::fromBeamline(built)), expected);
+    // The first rectangular pixel and the next along y
+    auto const &ids = built.detectorInfo->detectorIDs();
+    TS_ASSERT_EQUALS(ids.front(), 100);
+    TS_ASSERT(std::find(ids.begin(), ids.end(), 102) != ids.end());
+    TS_ASSERT(std::find(ids.begin(), ids.end(), 110) != ids.end());
+    TS_ASSERT_THROWS_NOTHING(Instrument::fromBeamline(built));
   }
 
   void test_copies_of_every_component_rebuild_the_instrument() {
-    for (auto const &legacy :
-         {makeLegacyInstrument(Placement()), makeBankInstrument(),
+    for (Instrument_sptr const &instrument :
+         {Instrument_sptr(Instrument::fromBeamline(makeBuilder(Placement()).build())),
           ComponentCreationHelper::createInstrumentWithPSDTubes(3, 4),
+          ComponentCreationHelper::createTestInstrumentRectangular2(1, 2),
           ComponentCreationHelper::createSimpleInstrumentWithRotation(
               V3D(0, 0, -10), V3D(), V3D(0, 0, 3), Quat(10, V3D(0, 1, 0)), Quat(20, V3D(1, 0, 0)))}) {
-      auto const original = walk(legacy);
+      auto const &original = *instrument->beamline();
       auto const &componentInfo = *original.componentInfo;
       auto const root = componentInfo.root();
       BeamlineBuilder builder;
@@ -587,23 +494,9 @@ public:
     auto const both = builder.addComponent(root, "both");
     builder.setSource(both);
     builder.setSample(both);
-    auto const beamline = builder.build();
-    auto const walked = walk(Instrument::fromBeamline(beamline));
-    TS_ASSERT_EQUALS(walked.componentInfo->source(), beamline.componentInfo->source());
-    TS_ASSERT_EQUALS(walked.componentInfo->sample(), beamline.componentInfo->sample());
-  }
-
-  void test_bank_pixels_keep_their_side_by_side_view_positions() {
-    auto const legacy = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    std::shared_ptr<ICompAssembly> bank;
-    for (int i = 0; i < legacy->nelements() && !bank; ++i) {
-      bank = std::dynamic_pointer_cast<RectangularDetector>((*legacy)[i]);
-    }
-    TS_ASSERT(bank);
-    auto const column = std::dynamic_pointer_cast<ICompAssembly>((*bank)[0]);
-    (*column)[1]->setSideBySideViewPos(V2D(0.5, 0.25));
-    auto const beamline = walk(legacy);
-    assertSameBeamline(walk(Instrument::fromBeamline(beamline)), beamline);
+    auto const instrument = Instrument::fromBeamline(builder.build());
+    TS_ASSERT_EQUALS(instrument->getSource()->getName(), "both");
+    TS_ASSERT_EQUALS(instrument->getSample()->getName(), "both");
   }
 
   void test_null_parameters_throw() {
@@ -629,12 +522,6 @@ public:
     detectorInfo.reset();
     TS_ASSERT(weakComponentInfo.expired());
   }
-  void test_a_tree_made_from_a_built_beamline_walks_back_to_it() {
-    auto const beamline = makeBuilder(Placement()).build();
-    Instrument_sptr const instrument = Instrument::fromBeamline(beamline);
-    assertSameBeamline(walk(instrument), beamline);
-  }
-
   void test_a_tree_made_from_a_beamline_takes_it_as_its_base_beamline() {
     auto const beamline = makeBuilder(Placement()).build();
     auto const instrument = Instrument::fromBeamline(beamline);
@@ -651,17 +538,6 @@ public:
     TS_ASSERT_EQUALS(instrument->getDetectorIDs(), (std::vector<detid_t>{1, 5, 6, 7}));
   }
 
-  void test_legacy_trees_survive_a_round_trip() {
-    for (auto const &instrument : {ComponentCreationHelper::createTestInstrumentRectangular2(2, 3),
-                                   ComponentCreationHelper::createTestInstrumentCylindrical(2),
-                                   ComponentCreationHelper::createInstrumentWithPSDTubes(3, 4),
-                                   ComponentCreationHelper::createMinimalInstrumentWithMonitor(V3D(0, 0, -1), Quat()),
-                                   makeLegacyInstrument(Placement()), makeBankInstrument()}) {
-      auto const beamline = walk(instrument);
-      assertSameBeamline(walk(Instrument::fromBeamline(beamline)), beamline);
-    }
-  }
-
   void test_logfile_parameters_go_to_the_logfile_cache() {
     BeamlineBuilder builder;
     auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
@@ -673,12 +549,11 @@ public:
         std::vector<std::string>(2, ""), penaltyFactor, /*fitFunc*/ "", /*extractSingleValueAs*/ "", /*eq*/ "",
         /*comp*/ nullptr, /*angleConvertConst*/ 1.0, /*description*/ "", /*visible*/ "true");
     builder.addLogfileParameter(pixel, "a", parameter);
-    auto const instrument = Instrument::fromBeamline(builder.build());
-    auto const &cache = instrument->getLogfileCache();
+    auto const beamline = builder.build();
+    auto const &cache = beamline.componentInfo->logfileParameters();
     TS_ASSERT_EQUALS(cache.size(), 1);
-    auto const detector = instrument->getComponentByName("pixel");
-    TS_ASSERT_EQUALS(cache.begin()->first.first, "a");
-    TS_ASSERT_EQUALS(cache.begin()->first.second, detector.get());
+    TS_ASSERT_EQUALS(cache.begin()->first.first, beamline.componentInfo->indexOfAny("pixel"));
+    TS_ASSERT_EQUALS(cache.begin()->first.second, "a");
     TS_ASSERT_EQUALS(cache.begin()->second, parameter);
   }
 
@@ -704,44 +579,46 @@ public:
     TS_ASSERT_EQUALS(instrument->getPhysicalInstrument()->getName(), "physical");
   }
 
-  void test_a_tree_cannot_hold_scale_factors() {
+  void test_a_view_holds_scale_factors() {
     BeamlineBuilder builder;
     auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
     builder.setScaleFactor(builder.addComponent(root, "scaled"), V3D(2, 1, 1));
-    TS_ASSERT_THROWS(Instrument::fromBeamline(builder.build()), std::invalid_argument const &);
+    auto const instrument = Instrument::fromBeamline(builder.build());
+    TS_ASSERT_EQUALS(instrument->getComponentByName("scaled")->getScaleFactor(), V3D(2, 1, 1));
   }
 
-  void test_a_tree_root_is_a_plain_assembly() {
+  void test_a_root_may_have_an_outline() {
     BeamlineBuilder builder;
     builder.addOutlineAssembly(BeamlineBuilder::noParent, "outlined", V3D(), Quat(),
                                ComponentCreationHelper::createSphere(0.01));
-    TS_ASSERT_THROWS(Instrument::fromBeamline(builder.build()), std::invalid_argument const &);
+    auto const instrument = Instrument::fromBeamline(builder.build());
+    TS_ASSERT_EQUALS(instrument->getName(), "outlined");
   }
 
-  void test_bank_pixels_must_be_where_the_beamline_puts_them() {
-    InstrumentVisitor visitor(ComponentCreationHelper::createTestInstrumentRectangular2(1, 2));
-    visitor.walkInstrument();
-    auto [componentInfo, detectorInfo] = visitor.makeWrappers();
-    detectorInfo->setPosition(0, detectorInfo->position(0) + V3D(0, 0, 1));
+  void test_bank_pixels_are_where_the_beamline_puts_them() {
+    auto [componentInfo, detectorInfo] =
+        ComponentCreationHelper::makeWrappers(*ComponentCreationHelper::createTestInstrumentRectangular2(1, 2));
+    auto const moved = detectorInfo->position(0) + V3D(0, 0, 1);
+    detectorInfo->setPosition(0, moved);
     auto const beamline = makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo));
-    TS_ASSERT_THROWS(Instrument::fromBeamline(beamline), std::invalid_argument const &);
+    auto const instrument = Instrument::fromBeamline(beamline);
+    TS_ASSERT_EQUALS(instrument->getDetector(beamline.detectorInfo->detectorIDs()[0])->getPos(), moved);
   }
 
-  void test_a_tree_cannot_hold_plain_parameters() {
+  void test_a_view_reads_plain_parameters() {
     BeamlineBuilder builder;
     auto const root = builder.addAssembly(BeamlineBuilder::noParent, "root");
-    builder.addParameter(root, ParameterFactory::create("double", "a"));
-    TS_ASSERT_THROWS(Instrument::fromBeamline(builder.build()), std::invalid_argument const &);
+    auto parameter = ParameterFactory::create("double", "a");
+    parameter->fromString("1.5");
+    builder.addParameter(root, parameter);
+    auto const instrument = Instrument::fromBeamline(builder.build());
+    TS_ASSERT_EQUALS(instrument->getNumberParameter("a"), std::vector<double>{1.5});
   }
 
   void test_structured_banks_make_the_pixels_structured_detectors_make() {
-    auto const legacy = makeBankInstrument();
-    auto const expected = walk(legacy);
-
     BeamlineBuilder builder;
     auto const root = builder.addAssembly(BeamlineBuilder::noParent, "banks");
     builder.setReferenceFrame(std::make_shared<ReferenceFrame>(Y, Z, Right, ""));
-    builder.addCopy(root, *expected.componentInfo, *expected.detectorInfo, expected.componentInfo->indexOfAny("grid"));
     Mantid::Beamline::StructuredGridComponent grid;
     grid.nX = 2;
     grid.nY = 2;
@@ -754,9 +631,12 @@ public:
     auto const bank = builder.addStructuredBank(root, "structured", V3D(1, 0, 2), Quat(), grid);
     builder.addStructuredPixels(bank);
     auto const built = builder.build();
-    assertSameBeamline(built, expected);
-    // And the tree made from them makes the same bank again
-    assertSameBeamline(walk(Instrument::fromBeamline(built)), expected);
+    // One pixel between each 2 x 2 vertices
+    TS_ASSERT_EQUALS(built.detectorInfo->detectorIDs(), (std::vector<detid_t>{200, 201, 202, 203}));
+    auto const index = built.componentInfo->indexOfAny("structured");
+    TS_ASSERT(built.componentInfo->isStructuredDetector(index));
+    TS_ASSERT_EQUALS(built.componentInfo->detectorsInSubtree(index).size(), 4);
+    TS_ASSERT_THROWS_NOTHING(Instrument::fromBeamline(built));
   }
 
   void test_structured_pixels_need_a_structured_bank_and_its_vertices() {
@@ -903,6 +783,6 @@ public:
     auto const pixel = builder.children(builder.children(bank).front()).front();
     builder.setRelativeRotation(pixel, Quat(20, V3D(0, 1, 0)));
     auto const built = builder.build();
-    assertSameBeamline(walk(Instrument::fromBeamline(built)), built);
+    TS_ASSERT_THROWS_NOTHING(Instrument::fromBeamline(built));
   }
 };

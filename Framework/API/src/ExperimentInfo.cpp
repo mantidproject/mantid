@@ -16,12 +16,13 @@
 #include "MantidGeometry/ICompAssembly.h"
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/IDetector.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/InstrumentDefinitionParser.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/PositionAndRotationAccumulator.h"
@@ -63,11 +64,22 @@ namespace {
 /// static logger object
 Kernel::Logger g_log("ExperimentInfo");
 
+/// An instrument with nothing in it but its root
+Instrument_const_sptr makeEmptyInstrument() {
+  Geometry::BeamlineBuilder builder;
+  builder.addAssembly(Geometry::BeamlineBuilder::noParent, "");
+  return Instrument::fromBeamline(builder.build());
+}
+
+/// The base instrument of an instrument: itself, or the one a workspace's instrument was cloned from
+Instrument_const_sptr baseOf(Instrument_const_sptr const &instr) {
+  return instr->beamline()->base ? instr->baseInstrument() : instr;
+}
 } // namespace
 
 /** Constructor
  */
-ExperimentInfo::ExperimentInfo() : m_parmap(new ParameterMap()), sptr_instrument(new Instrument()) {
+ExperimentInfo::ExperimentInfo() : m_parmap(new ParameterMap()), sptr_instrument(makeEmptyInstrument()) {
   m_parmap->setInstrument(sptr_instrument.get());
   adoptBeamline();
 }
@@ -193,26 +205,18 @@ void ExperimentInfo::setInstrument(const Instrument_const_sptr &instr) {
   // instrument may now suddenly be valid, so we have to reinitialize the
   // detector grouping. Also the index corresponding to specific IDs may have
   // changed.
-  if (sptr_instrument != (instr->isParametrized() ? instr->baseInstrument() : instr)) {
+  auto const base = baseOf(instr);
+  if (!sptr_instrument || sptr_instrument->beamline()->componentInfo != base->beamline()->componentInfo) {
     invalidateAllSpectrumDefinitions();
+    sptr_instrument = base;
   }
-  if (instr->isParametrized()) {
-    sptr_instrument = instr->baseInstrument();
-    // We take a *copy* of the ParameterMap since we are modifying it by setting
-    // a pointer to our DetectorInfo, and in case it contains legacy parameters
-    // such as positions or rotations.
-    const auto &source = *instr->getParameterMap();
-    m_parmap = std::make_shared<ParameterMap>(source);
-    // The copy carries the source's instrument pointer, so the setInstrument() below sees no
-    // change and returns early. The beamline therefore has to be rebuilt explicitly -- this is
-    // the copy-on-write of the instrument geometry, and it used to happen implicitly inside
-    // ParameterMap's copy constructor.
-    m_parmap->rebuildBeamlineFrom(source);
+  m_parmap = std::make_shared<ParameterMap>();
+  if (instr->beamline()->base) {
+    // We take a *copy* of the geometry and parameters of the workspace instrument, since we modify ours
+    m_parmap->setInstrument(sptr_instrument.get(), *instr);
   } else {
-    sptr_instrument = instr;
-    m_parmap = std::make_shared<ParameterMap>();
+    m_parmap->setInstrument(sptr_instrument.get());
   }
-  m_parmap->setInstrument(sptr_instrument.get());
   adoptBeamline();
 }
 
@@ -230,7 +234,14 @@ void ExperimentInfo::adoptBeamline() {
 Instrument_const_sptr ExperimentInfo::getInstrument() const {
   populateIfNotLoaded();
   checkDetectorInfoSize(*sptr_instrument, detectorInfo());
-  return Geometry::ParComponentFactory::createInstrument(sptr_instrument, m_parmap);
+  // A view of this workspace's beamline, which may be written to through it
+  auto beamline = std::make_shared<Geometry::BeamlineRef>();
+  beamline->componentInfo = m_componentInfo;
+  beamline->detectorInfo = m_detectorInfo;
+  beamline->metadata = m_instrumentMetadata;
+  beamline->writable = true;
+  beamline->base = sptr_instrument->beamline();
+  return std::make_shared<const Instrument>(std::move(beamline));
 }
 
 /**  Returns a new copy of the instrument parameters
@@ -1315,7 +1326,7 @@ void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
         // more lenient -- it accepts a bare name anywhere in the tree and lets path segments be
         // skipped -- so fall back to it rather than rejecting strings the old code accepted.
         // Reproducing that leniency on ComponentInfo is its own piece of work.
-        const auto *comp = sptr_instrument->getComponentByName(comp_name).get();
+        const auto comp = sptr_instrument->getComponentByName(comp_name);
         if (comp) {
           compIndex = comp->index();
         }

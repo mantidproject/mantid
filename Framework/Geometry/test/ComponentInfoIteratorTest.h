@@ -14,7 +14,6 @@
 #include "MantidGeometry/Instrument/ComponentInfoIterator.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include <iterator>
 
 using namespace ComponentCreationHelper;
@@ -34,11 +33,8 @@ public:
                                            V3D(10, 0, 0),  // Sample position
                                            V3D(11, 0, 0)); // Detector position
 
-    // Create the instrument visitor
-    InstrumentVisitor visitor(visitee);
-
     // Return the DetectorInfo object
-    return InstrumentVisitor::makeWrappers(*visitee, nullptr).first;
+    return ComponentCreationHelper::makeWrappers(*visitee, nullptr).first;
   }
 
   void test_iterator_cbegin() {

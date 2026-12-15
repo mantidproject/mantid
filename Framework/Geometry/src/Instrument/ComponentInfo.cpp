@@ -250,6 +250,10 @@ void ComponentInfo::setRotation(const size_t componentIndex, const Kernel::Quat 
 
 const IObject &ComponentInfo::shape(const size_t componentIndex) const { return *(*m_shapes)[componentIndex]; }
 
+const std::shared_ptr<const IObject> &ComponentInfo::sharedShape(const size_t componentIndex) const {
+  return (*m_shapes)[componentIndex];
+}
+
 /// One shared object, so that a component made without a shape can be told from one given an empty shape.
 std::shared_ptr<const IObject> const &ComponentInfo::noShape() {
   static std::shared_ptr<const IObject> const empty = std::make_shared<const CSGObject>();

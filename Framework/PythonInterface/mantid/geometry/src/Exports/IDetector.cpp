@@ -44,11 +44,8 @@ double solidAngleDeprecated(const IDetector &self, const V3D &observer) {
                  "For more information, see the instrument access layers concept page: "
                  "https://docs.mantidproject.org/nightly/concepts/InstrumentAccessLayers.html") < 0)
     throw boost::python::error_already_set();
-  // Redirect through the preferred ComponentInfo access layer. A detector's
-  // component index equals its detector index.
-  const auto &parameterMap = self.parameterMap();
-  const auto index = parameterMap.detectorInfo().indexOf(self.getID());
-  return parameterMap.componentInfo().solidAngle(index, Mantid::Geometry::SolidAngleParams(observer));
+  // A detector's solid angle comes from its beamline's ComponentInfo
+  return self.solidAngle(Mantid::Geometry::SolidAngleParams(observer));
 }
 
 double getTwoThetaDeprecated(const IDetector &self, const V3D &observer, const V3D &axis) {

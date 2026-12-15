@@ -13,7 +13,6 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/GridDetectorPixel.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
@@ -33,6 +32,7 @@
 #include "MantidNexus/NexusFile.h"
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <queue>
@@ -47,477 +47,117 @@ namespace Mantid::Geometry {
 namespace {
 Kernel::Logger g_log("Instrument");
 
-void raiseDuplicateDetectorError(const size_t detectorId) {
-  std::stringstream sstream;
-  sstream << "Instrument Definition corrupt. Detector with ID " << detectorId << " already exists.";
-  throw Exception::InstrumentDefinitionError(sstream.str());
-}
-
-/// Returns the heap size of a single component object, using the most-derived type.
-size_t componentObjectSize(const IComponent *comp) {
-  size_t result;
-  if (dynamic_cast<const RectangularDetector *>(comp))
-    result = sizeof(RectangularDetector);
-  else if (const auto *sd = dynamic_cast<const StructuredDetector *>(comp))
-    result = sizeof(StructuredDetector) + sd->getXValues().capacity() * sizeof(double) +
-             sd->getYValues().capacity() * sizeof(double);
-  else if (dynamic_cast<const GridDetectorPixel *>(comp))
-    result = sizeof(GridDetectorPixel);
-  else if (dynamic_cast<const GridDetector *>(comp))
-    result = sizeof(GridDetector);
-  else if (dynamic_cast<const Detector *>(comp))
-    result = sizeof(Detector);
-  else if (dynamic_cast<const ObjCompAssembly *>(comp))
-    result = sizeof(ObjCompAssembly);
-  else if (dynamic_cast<const ObjComponent *>(comp))
-    result = sizeof(ObjComponent);
-  else if (dynamic_cast<const CompAssembly *>(comp))
-    result = sizeof(CompAssembly);
-  else
-    result = sizeof(Component);
-  return result;
-}
-
-using Shapes = std::vector<std::shared_ptr<const IObject>>;
-
-/// The side-by-side view position of a component, or none. ComponentInfo marks a missing one with EMPTY_DBL.
-std::optional<V2D> sideBySideViewPosition(ComponentInfo const &componentInfo, size_t const index) {
-  auto const position = componentInfo.sideBySideViewPosition(index);
-  if (position.X() == EMPTY_DBL()) {
-    return std::nullopt;
-  }
-  return position;
-}
-
-/// Sets the side-by-side view position of a component relative to its parent's, as the legacy tree holds it. A
-/// component without one of its own takes its parent's.
-void setSideBySideViewPosition(IComponent &component, ComponentInfo const &componentInfo, size_t const index) {
-  auto const position = sideBySideViewPosition(componentInfo, index);
-  if (!position) {
-    return;
-  }
-  auto const parentPosition = componentInfo.hasParent(index)
-                                  ? sideBySideViewPosition(componentInfo, componentInfo.parent(index))
-                                  : std::nullopt;
-  if (!parentPosition) {
-    component.setSideBySideViewPos(*position);
-  } else if (*position != *parentPosition) {
-    component.setSideBySideViewPos(*position - *parentPosition);
-  }
-}
-
-/// Fills a grid bank with its pixels, as InstrumentDefinitionParser does, from the bank's pixel-grid metadata.
-void initializeGridBank(GridDetector &bank, ComponentInfo const &componentInfo, Shapes const &shapes,
-                        size_t const index) {
-  auto const detectors = componentInfo.detectorsInSubtree(index);
-  if (detectors.empty()) {
-    throw std::invalid_argument("Instrument::fromBeamline: grid bank " + componentInfo.name(index) + " has no pixels");
-  }
-  // The bank only shares the pixel shape with its pixels
-  auto const pixelShape = std::const_pointer_cast<IObject>(shapes[detectors.front()]);
-  auto const grid = componentInfo.pixelGridComponent(index);
-  if (auto *const rectangular = dynamic_cast<RectangularDetector *>(&bank)) {
-    rectangular->initialize(pixelShape, grid.nX, grid.xStart, grid.xStep, grid.nY, grid.yStart, grid.yStep,
-                            grid.idStart, grid.idFillOrder[0] == 'y', grid.idStepByRow, grid.idStep);
-  } else {
-    bank.initialize(pixelShape, grid.nX, grid.xStart, grid.xStep, grid.nY, grid.yStart, grid.yStep, grid.nZ,
-                    grid.zStart, grid.zStep, grid.idStart,
-                    std::string(grid.idFillOrder.cbegin(), grid.idFillOrder.cend()), grid.idStepByRow, grid.idStep);
-  }
-}
-
-/// Gives the components a bank made for itself their side-by-side view positions, and any rotation the beamline
-/// gives them (as default facing does) where the bank made them unrotated. Any other mismatch between the bank's
-/// children and the beamline's is left for the pairing pass to report.
-void setBankSideBySideViewPositions(ICompAssembly const &assembly, ComponentInfo const &componentInfo,
-                                    size_t const index) {
-  auto const &children = componentInfo.children(index);
-  if (static_cast<size_t>(assembly.nelements()) != children.size()) {
-    return;
-  }
-  for (size_t i = 0; i < children.size(); ++i) {
-    auto const child = assembly[static_cast<int>(i)];
-    setSideBySideViewPosition(*child, componentInfo, children[i]);
-    // Quat equality has a tolerance, so rounding in the relative rotation does not replace an unrotated one
-    Mantid::Kernel::Quat const rotation = componentInfo.relativeRotation(children[i]);
-    if (!(child->getRelativeRot() == rotation)) {
-      child->setRot(rotation);
-    }
-    if (auto const childAssembly = std::dynamic_pointer_cast<ICompAssembly>(child)) {
-      setBankSideBySideViewPositions(*childAssembly, componentInfo, children[i]);
-    }
-  }
-}
-
-/// True if a component a bank made for itself is where the beamline puts it.
-bool samePlacement(IComponent const &component, ComponentInfo const &componentInfo, size_t const index) {
-  auto const expectedPosition = componentInfo.position(index);
-  auto const tolerance = 1e-9 * std::max(1.0, expectedPosition.norm());
-  if (component.getPos().distance(expectedPosition) > tolerance) {
-    return false;
-  }
-  // q and -q are the same rotation
-  auto const rotation = component.getRotation();
-  auto const expected = componentInfo.rotation(index);
-  return rotation == expected ||
-         rotation == Quat(-expected.real(), -expected.imagI(), -expected.imagJ(), -expected.imagK());
-}
-
-/// Adds the legacy components for the children of the component at `index` to `parent`, and so on down the tree.
-/// Banks make their own pixels.
-void addTreeChildren(ICompAssembly &parent, ComponentInfo const &componentInfo, DetectorInfo const &detectorInfo,
-                     Shapes const &shapes, size_t const index) {
-  for (auto const child : componentInfo.children(index)) {
-    auto const &name = componentInfo.name(child);
-    IComponent *component = nullptr;
-    ICompAssembly *assembly = nullptr;
-    GridDetector *gridBank = nullptr;
-    StructuredDetector *structuredBank = nullptr;
-    if (componentInfo.isDetector(child)) {
-      auto *const detector = new Detector(name, detectorInfo.detectorIDs()[child], nullptr);
-      detector->setShape(shapes[child]);
-      component = detector;
-    } else {
-      switch (componentInfo.componentType(child)) {
-      case Beamline::ComponentType::Unstructured:
-        // An outline assembly keeps the outline it was given, even none
-        component = assembly =
-            shapes[child] ? static_cast<ICompAssembly *>(new CompAssembly(name)) : new ObjCompAssembly(name);
-        break;
-      case Beamline::ComponentType::OutlineComposite: {
-        auto *const outlined = new ObjCompAssembly(name);
-        outlined->setOutline(shapes[child]);
-        component = assembly = outlined;
-        break;
-      }
-      case Beamline::ComponentType::Rectangular:
-        component = gridBank = new RectangularDetector(name);
-        break;
-      case Beamline::ComponentType::Grid:
-        component = gridBank = new GridDetector(name);
-        break;
-      case Beamline::ComponentType::Structured:
-        component = structuredBank = new StructuredDetector(name);
-        break;
-      case Beamline::ComponentType::Generic:
-        // Only a component made without a shape holds noShape()
-        if (shapes[child] == ComponentInfo::noShape()) {
-          component = new Component(name);
-        } else {
-          component = new ObjComponent(name, shapes[child]);
-        }
-        break;
-      case Beamline::ComponentType::Infinite:
-        component = new ObjComponent(name, shapes[child]);
-        break;
-      default:
-        throw std::invalid_argument("Instrument::fromBeamline: component " + name + " has an unexpected type");
-      }
-    }
-    component->setPos(componentInfo.relativePosition(child));
-    component->setRot(componentInfo.relativeRotation(child));
-    setSideBySideViewPosition(*component, componentInfo, child);
-    parent.add(component);
-    if (assembly) {
-      addTreeChildren(*assembly, componentInfo, detectorInfo, shapes, child);
-    } else if (gridBank) {
-      initializeGridBank(*gridBank, componentInfo, shapes, child);
-      setBankSideBySideViewPositions(*gridBank, componentInfo, child);
-    } else if (structuredBank) {
-      auto const &grid = componentInfo.structuredGridComponent(child);
-      auto const isZBeam = componentInfo.referenceFrame()->isVectorPointingAlongBeam(V3D(0, 0, 1));
-      structuredBank->initialize(grid.nX, grid.nY, std::vector<double>(grid.xVertices),
-                                 std::vector<double>(grid.yVertices), isZBeam, grid.idStart, grid.idFillByFirstY,
-                                 grid.idStepByRow, grid.idStep);
-      setBankSideBySideViewPositions(*structuredBank, componentInfo, child);
-    }
-  }
-}
+const std::string DEFAULT_VIEW("3D");
+const std::string DEFAULT_AXIS("Z+");
+const std::string NO_TEXT;
+const std::map<std::string, std::string> NO_UNITS;
 } // namespace
 
-/// Default constructor
-Instrument::Instrument()
-    : CompAssembly(), m_detectorCache(), m_sourceCache(nullptr), m_sampleCache(nullptr), m_defaultView("3D"),
-      m_defaultViewAxis("Z+"), m_referenceFrame(new ReferenceFrame) {}
+Instrument::Instrument(std::shared_ptr<BeamlineRef> beamline)
+    : CompAssembly(beamline, beamline ? beamline->componentInfo->root() : 0) {}
 
-/// Constructor with name
-Instrument::Instrument(const std::string &name)
-    : CompAssembly(name), m_detectorCache(), m_sourceCache(nullptr), m_sampleCache(nullptr), m_defaultView("3D"),
-      m_defaultViewAxis("Z+"), m_referenceFrame(new ReferenceFrame) {}
+Instrument *Instrument::clone() const { return new Instrument(beamline()); }
 
-/** Constructor to create a parametrized instrument
- *  @param instr :: instrument for parameter inclusion
- *  @param map :: parameter map to include
- */
-Instrument::Instrument(const std::shared_ptr<const Instrument> &instr, const std::shared_ptr<ParameterMap> &map)
-    : CompAssembly(instr.get(), map.get()), m_sourceCache(instr->m_sourceCache), m_sampleCache(instr->m_sampleCache),
-      m_defaultView(instr->m_defaultView), m_defaultViewAxis(instr->m_defaultViewAxis), m_instr(instr),
-      m_map_nonconst(map), m_ValidFrom(instr->m_ValidFrom), m_ValidTo(instr->m_ValidTo),
-      m_referenceFrame(new ReferenceFrame) {
-  // Note that we do not copy m_detectorInfo and m_componentInfo into the parametrized instrument since the ParameterMap
-  // will make a copy, if applicable.
-}
+InstrumentMetadata const *Instrument::metadata() const { return beamline()->metadata.get(); }
 
-/** Copy constructor
- *  This method was added to deal with having distinct neutronic and physical positions in indirect instruments.
- *  NOTE the copied instrument MUST be finalized first
- */
-Instrument::Instrument(const Instrument &instr)
-    : CompAssembly(instr), m_sourceCache(nullptr), m_sampleCache(nullptr), /* Should only be temporarily null */
-      m_logfileCache(instr.m_logfileCache), m_logfileUnit(instr.m_logfileUnit), m_defaultView(instr.m_defaultView),
-      m_defaultViewAxis(instr.m_defaultViewAxis), m_instr(), m_map_nonconst(), /* Should not be parameterized */
-      m_ValidFrom(instr.m_ValidFrom), m_ValidTo(instr.m_ValidTo), m_referenceFrame(instr.m_referenceFrame) {
-  // Note that we do not copy m_detectorInfo and m_componentInfo into the new instrument since they are only non-NULL
-  // for the base instrument, which should usually not be copied.
-
-  // Now we need to fill the detector, source and sample caches with pointers into the new instrument
-  std::vector<IComponent_const_sptr> children;
-  getChildren(children, true);
-  std::vector<IComponent_const_sptr>::const_iterator it;
-  for (it = children.begin(); it != children.end(); ++it) {
-    // First check if the current component is a detector and add to cache if it is
-    if (const IDetector *det = dynamic_cast<const Detector *>(it->get())) {
-      if (instr.isMonitor(det->getID()))
-        markAsMonitor(det);
-      else
-        markAsDetector(det);
-      continue;
-    }
-    // Now check whether the current component is the source or sample.
-    // As the majority of components will be detectors, we will rarely get to here
-    if (const auto *obj = dynamic_cast<const Component *>(it->get())) {
-      const std::string objName = obj->getName();
-      // This relies on the source and sample having a unique name. I think the way our instrument definition files work
-      // ensures this is the case.
-      if (objName == instr.m_sourceCache->getName()) {
-        markAsSource(obj);
-        continue;
-      }
-      if (objName == instr.m_sampleCache->getName()) {
-        markAsSamplePos(obj);
-        continue;
-      }
-    }
-  }
-}
-
-/** Constructor for creating a partial copy without the detector cache.
- *  This method was added to allow copying an instrument without copying the detector cache, which is necessary
- * for the implementation in LoadEventNexus to load single banks form large instruments.
- * @param instr the instrument to copy
- * @param copyCache a flag that signals to select this constructor from the vtable
- * @note the copyCache flag is not used, except to identify this constructor as the one to use
- */
-Instrument::Instrument(const Instrument &instr, [[maybe_unused]] bool copyCache)
-    : CompAssembly(), m_sourceCache(nullptr), m_sampleCache(nullptr), /* Should only be temporarily null */
-      m_logfileCache(instr.m_logfileCache), m_logfileUnit(instr.m_logfileUnit), m_defaultView(instr.m_defaultView),
-      m_defaultViewAxis(instr.m_defaultViewAxis), m_instr(), m_map_nonconst(), /* Should not be parameterized */
-      m_ValidFrom(instr.m_ValidFrom), m_ValidTo(instr.m_ValidTo), m_referenceFrame(instr.m_referenceFrame) {
-  setName(instr.getName() + "_clone");
-  // add in the sample and the source
-  auto sampleComp = instr.getSample();
-  auto sourceComp = instr.getSource();
-  if (!sampleComp || !sourceComp) {
-    throw std::runtime_error("Cannot copy instrument: source instrument must have valid sample and source components");
-  }
-  auto sample = sampleComp->clone();
-  auto source = sourceComp->clone();
-  add(sample);
-  add(source);
-  markAsSource(source);
-  markAsSamplePos(sample);
-  // also add in the monitors
-  std::vector<IComponent_const_sptr> children;
-  instr.getChildren(children, true);
-  for (auto const &child : children) {
-    if (IDetector const *det = dynamic_cast<Detector const *>(child.get())) {
-      if (instr.isMonitor(det->getID())) {
-        auto dclone = dynamic_cast<IDetector *>(det->clone());
-        add(dclone);
-        markAsMonitor(dclone);
-      }
-    }
-  }
-}
-
-/// Virtual copy constructor
-Instrument *Instrument::clone() const { return new Instrument(*this); }
-
-/// Pointer to the 'real' instrument, for parametrized instruments
+/// The base instrument a workspace's instrument was cloned from
 Instrument_const_sptr Instrument::baseInstrument() const {
-  if (m_map)
-    return m_instr;
-  else
-    throw std::runtime_error("Instrument::baseInstrument() called for a "
-                             "non-parametrized instrument.");
+  if (!beamline()->base) {
+    throw std::runtime_error("Instrument::baseInstrument() called for a non-parametrized instrument.");
+  }
+  return std::make_shared<const Instrument>(std::const_pointer_cast<BeamlineRef>(beamline()->base));
 }
 
-/**
- * Pointer to the ParameterMap holding the parameters of the modified instrument
- * components.
- * @return parameter map from modified instrument components
- */
-ParameterMap_sptr Instrument::getParameterMap() const {
-  if (m_map)
-    return m_map_nonconst;
-  else
-    throw std::runtime_error("Instrument::getParameterMap() called for a "
-                             "non-parametrized instrument.");
-}
-
-/** INDIRECT GEOMETRY INSTRUMENTS ONLY: Returns the physical instrument,
- *  if one has been specified as distinct from the 'neutronic' one.
- *  Otherwise (and most commonly) returns a null pointer, meaning that the
- * holding
- *  instrument is already the physical instrument.
+/** INDIRECT GEOMETRY INSTRUMENTS ONLY: Returns the physical instrument, if one has been specified as distinct from
+ * the 'neutronic' one. Otherwise (and most commonly) returns a null pointer, meaning that the holding instrument is
+ * already the physical instrument.
  */
 Instrument_const_sptr Instrument::getPhysicalInstrument() const {
-  if (m_map) {
-    if (m_instr->getPhysicalInstrument()) {
-      // A physical instrument should use the same parameter map as the 'main'
-      // instrument. This constructor automatically sets the instrument as the
-      // owning instrument in the ParameterMap. We need to undo this immediately
-      // since the ParameterMap must always be owned by the neutronic
-      // instrument.
-      return std::make_shared<Instrument>(m_instr->getPhysicalInstrument(), m_map_nonconst);
-    } else {
-      return Instrument_const_sptr();
-    }
-  } else {
-    return m_physicalInstrument;
+  auto const *meta = metadata();
+  if (!meta || !meta->hasPhysicalInstrument()) {
+    return nullptr;
   }
+  auto physical = std::make_shared<BeamlineRef>();
+  physical->componentInfo = meta->sharedPhysicalComponentInfo();
+  physical->detectorInfo = meta->sharedPhysicalDetectorInfo();
+  // The physical instrument has the validity range and views of this one, but no physical instrument of its own
+  auto physicalMetadata = std::make_shared<InstrumentMetadata>(*meta);
+  physicalMetadata->setPhysicalInstrument(nullptr, nullptr);
+  physical->metadata = std::move(physicalMetadata);
+  return std::make_shared<const Instrument>(std::move(physical));
 }
 
-/** INDIRECT GEOMETRY INSTRUMENTS ONLY: Sets the physical instrument.
- *  The holding instrument is then the 'neutronic' one, and is used in all
- * algorithms.
- *  @param physInst A pointer to the physical instrument object.
- */
-void Instrument::setPhysicalInstrument(std::unique_ptr<Instrument> physInst) {
-  if (!m_map) {
-    physInst->m_isPhysicalInstrument = true;
-    m_physicalInstrument = std::move(physInst);
-  } else
-    throw std::runtime_error("Instrument::setPhysicalInstrument() called on a "
-                             "parametrized instrument.");
-}
-
-//------------------------------------------------------------------------------------------
-/**	Fills a copy of the detector cache
- */
 void Instrument::getDetectors(detid2det_map &out_map) const {
   out_map.clear();
+  auto const &ids = detectorInfo().detectorIDs();
   auto it = out_map.end();
-  if (m_map) {
-    // Get the base instrument detectors
-    const auto &in_dets = m_instr->m_detectorCache;
-    // And turn them into parametrized versions
-    for (const auto &in_det : in_dets) {
-      it = out_map.emplace_hint(it, in_det.id(), ParComponentFactory::createDetector(in_det.detector().get(), m_map));
-    }
-  } else {
-    // You can just return the detector cache directly.
-    for (const auto &in_det : m_detectorCache) {
-      it = out_map.emplace_hint(it, in_det.id(), in_det.detector());
-    }
+  for (size_t i = 0; i < ids.size(); ++i) {
+    it = out_map.emplace_hint(it, ids[i], makeDetectorView(beamline(), i));
   }
 }
 
-//------------------------------------------------------------------------------------------
-/** Return a vector of detector IDs in this instrument */
 std::vector<detid_t> Instrument::getDetectorIDs(bool skipMonitors) const {
-  const auto &in_dets = m_map ? m_instr->m_detectorCache : m_detectorCache;
+  auto const &info = detectorInfo();
+  auto const &ids = info.detectorIDs();
   std::vector<detid_t> out;
-  out.reserve(in_dets.size());
-  for (const auto &in_det : in_dets) {
-    if (!skipMonitors || !in_det.isMonitor()) {
-      out.emplace_back(in_det.id());
+  out.reserve(ids.size());
+  for (size_t i = 0; i < ids.size(); ++i) {
+    if (!skipMonitors || !info.isMonitor(i)) {
+      out.emplace_back(ids[i]);
     }
   }
   return out;
 }
 
-/** This method returns monitor detector ids
- *  @return a vector holding detector ids of  monitors
- */
 std::vector<detid_t> Instrument::getMonitorIDs() const {
-  // Monitors cannot be parametrized. So just return the base.
-  if (m_map)
-    return m_instr->getMonitorIDs();
-
-  std::vector<detid_t> mons;
-  for (const auto &item : m_detectorCache)
-    if (item.isMonitor())
-      mons.emplace_back(item.id());
-  return mons;
-}
-
-/// @return The total number of detector IDs in the instrument */
-std::size_t Instrument::getNumberDetectors(bool skipMonitors) const {
-  const auto &in_dets = m_map ? m_instr->m_detectorCache : m_detectorCache;
-
-  if (skipMonitors) {
-    const std::size_t monitors =
-        std::count_if(in_dets.cbegin(), in_dets.cend(), [](const auto &in_det) { return in_det.isMonitor(); });
-    return (in_dets.size() - monitors);
-  } else {
-    return in_dets.size();
-  }
-}
-
-/** Get the minimum and maximum (inclusive) detector IDs
- *
- * @param min :: set to the min detector ID
- * @param max :: set to the max detector ID
- * @throws std::runtime_error if there are no detectors, or if the detector cache is not finalized
- */
-void Instrument::getMinMaxDetectorIDs(detid_t &min, detid_t &max) const {
-  const auto &in_dets = m_map ? m_instr->m_detectorCache : m_detectorCache;
-  // ensure there are detectors
-  if (in_dets.empty())
-    throw std::runtime_error("No detectors on this instrument. Can't find min/max ids");
-  // ensure the cache is finalized
-  if (!in_dets.isFinalized())
-    throw std::runtime_error("Instrument definition is not finalized. Can't find min/max ids");
-  min = in_dets.minID();
-  max = in_dets.maxID();
-}
-
-/** Fill a vector with all the detectors contained (at any depth) in a named
- *component. For example,
- * you might have a bank10 with 4 tubes with 100 pixels each; this will return
- *the
- * 400 contained Detector objects.
- *
- * @param[out] dets :: vector filled with detector pointers
- * @param comp :: the parent component assembly that contains detectors.
- */
-void Instrument::getDetectorsInBank(std::vector<IDetector_const_sptr> &dets, const IComponent &comp) const {
-  const auto bank = dynamic_cast<const ICompAssembly *>(&comp);
-  if (bank) {
-    // Get a vector of children (recursively)
-    std::vector<std::shared_ptr<const IComponent>> children;
-    bank->getChildren(children, true);
-    std::vector<std::shared_ptr<const IComponent>>::iterator it;
-    for (it = children.begin(); it != children.end(); ++it) {
-      IDetector_const_sptr det = std::dynamic_pointer_cast<const IDetector>(*it);
-      if (det) {
-        dets.emplace_back(det);
-      }
+  auto const &info = detectorInfo();
+  auto const &ids = info.detectorIDs();
+  std::vector<detid_t> monitors;
+  for (size_t i = 0; i < ids.size(); ++i) {
+    if (info.isMonitor(i)) {
+      monitors.emplace_back(ids[i]);
     }
   }
+  return monitors;
 }
 
-/** Fill a vector with all the detectors contained (at any depth) in a named
- * component. For example, you might have a bank10 with 4 tubes with 100
- * pixels each; this will return the 400 contained Detector objects.
- *
- * @param[out] dets :: vector filled with detector pointers
- * @param bankName :: name of the parent component assembly that contains
- * detectors. The name must be unique, otherwise the first matching component
- * (getComponentByName) is used.
- * @throws NotFoundError if the given bank does not exist.
+std::size_t Instrument::getNumberDetectors(bool skipMonitors) const {
+  auto const &info = detectorInfo();
+  if (!skipMonitors) {
+    return info.size();
+  }
+  size_t count = 0;
+  for (size_t i = 0; i < info.size(); ++i) {
+    if (!info.isMonitor(i)) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+/// Get the minimum and maximum (inclusive) detector IDs
+void Instrument::getMinMaxDetectorIDs(detid_t &min, detid_t &max) const {
+  auto const &ids = detectorInfo().detectorIDs();
+  if (ids.empty())
+    throw std::runtime_error("No detectors on this instrument. Can't find min/max ids");
+  // Detector indices are sorted by ID
+  min = ids.front();
+  max = ids.back();
+}
+
+/** Fill a vector with all the detectors contained in a named component
+ * @param dets :: vector of detectors to fill
+ * @param comp :: the component, as found by getComponentByName or another view of this beamline
  */
+void Instrument::getDetectorsInBank(std::vector<IDetector_const_sptr> &dets, const IComponent &comp) const {
+  if (!dynamic_cast<const ICompAssembly *>(&comp)) {
+    return;
+  }
+  auto const detectorIndices = componentInfo().detectorsInSubtree(comp.index());
+  std::transform(detectorIndices.cbegin(), detectorIndices.cend(), std::back_inserter(dets),
+                 [this](auto const detectorIndex) { return makeDetectorView(beamline(), detectorIndex); });
+}
+
 void Instrument::getDetectorsInBank(std::vector<IDetector_const_sptr> &dets, const std::string &bankName) const {
   std::shared_ptr<const IComponent> comp = this->getComponentByName(bankName);
   if (!comp) {
@@ -530,638 +170,124 @@ std::set<detid_t> Instrument::getDetectorIDsInBank(const std::string &bankName) 
   std::set<detid_t> detIDs;
   std::vector<IDetector_const_sptr> detectors;
   getDetectorsInBank(detectors, bankName);
-
   for (const auto &det : detectors) {
     detIDs.emplace(det->getID());
   }
   return detIDs;
 }
 
-/** Checks to see if the Instrument has a source.
- *   @returns True if the instrument has a source cache.
- */
-bool Instrument::hasSource() const { return m_sourceCache; }
+bool Instrument::hasSource() const { return componentInfo().hasSource(); }
 
-/** Checks to see if the Instrument has a sample.
- *   @returns True if the instrument has a sample cache.
- */
-bool Instrument::hasSample() const { return m_sampleCache; }
+bool Instrument::hasSample() const { return componentInfo().hasSample(); }
 
-/** Gets a pointer to the source
- *   @returns a pointer to the source
- */
 IComponent_const_sptr Instrument::getSource() const {
-  if (!m_sourceCache) {
+  if (!hasSource()) {
     g_log.warning("In Instrument::getSource(). No source has been set.");
-    return IComponent_const_sptr(m_sourceCache, NoDeleting());
-  } else if (m_map) {
-    auto sourceCache = static_cast<const Instrument *>(m_base)->m_sourceCache;
-    if (dynamic_cast<const ObjComponent *>(sourceCache))
-      return IComponent_const_sptr(new ObjComponent(sourceCache, m_map));
-    else if (dynamic_cast<const CompAssembly *>(sourceCache))
-      return IComponent_const_sptr(new CompAssembly(sourceCache, m_map));
-    else if (dynamic_cast<const Component *>(sourceCache))
-      return IComponent_const_sptr(new Component(sourceCache, m_map));
-    else {
-      g_log.error("In Instrument::getSource(). Source is not a recognised "
-                  "component type.");
-      g_log.error("Try to assume it is a Component.");
-      return IComponent_const_sptr(new ObjComponent(sourceCache, m_map));
-    }
-  } else {
-    return IComponent_const_sptr(m_sourceCache, NoDeleting());
+    return nullptr;
   }
+  return makeComponentView(beamline(), componentInfo().source());
 }
 
-/** Gets a pointer to the Sample Position
- *  @returns a pointer to the Sample Position
- */
 IComponent_const_sptr Instrument::getSample() const {
-  if (!m_sampleCache) {
+  if (!hasSample()) {
     g_log.warning("In Instrument::getSamplePos(). No SamplePos has been set.");
-    return IComponent_const_sptr(m_sampleCache, NoDeleting());
-  } else if (m_map) {
-    auto sampleCache = static_cast<const Instrument *>(m_base)->m_sampleCache;
-    if (dynamic_cast<const ObjComponent *>(sampleCache))
-      return IComponent_const_sptr(new ObjComponent(sampleCache, m_map));
-    else if (dynamic_cast<const CompAssembly *>(sampleCache))
-      return IComponent_const_sptr(new CompAssembly(sampleCache, m_map));
-    else if (dynamic_cast<const Component *>(sampleCache))
-      return IComponent_const_sptr(new Component(sampleCache, m_map));
-    else {
-      g_log.error("In Instrument::getSamplePos(). SamplePos is not a "
-                  "recognised component type.");
-      g_log.error("Try to assume it is a Component.");
-      return IComponent_const_sptr(new ObjComponent(sampleCache, m_map));
-    }
-  } else {
-    return IComponent_const_sptr(m_sampleCache, NoDeleting());
+    return nullptr;
   }
+  return makeComponentView(beamline(), componentInfo().sample());
 }
 
-/** Gets the beam direction (i.e. source->sample direction).
- *  Not virtual because it relies the getSample() & getPos() virtual functions
- *  @returns A unit vector denoting the direction of the beam
- */
 Kernel::V3D Instrument::getBeamDirection() const { return normalize(getSample()->getPos() - getSource()->getPos()); }
 
-//------------------------------------------------------------------------------------------
-/**  Get a shared pointer to a component by its ID, const version
- *   @param id :: ID
- *   @return A pointer to the component.
- */
-std::shared_ptr<const IComponent> Instrument::getComponentByID(const IComponent *id) const {
-  const auto *base = static_cast<const IComponent *>(id);
-  if (m_map)
-    return ParComponentFactory::create(std::shared_ptr<const IComponent>(base, NoDeleting()), m_map);
-  else
-    return std::shared_ptr<const IComponent>(base, NoDeleting());
-}
-
-/** Find all components in an Instrument Definition File (IDF) with a given
- * name. If you know a component
- *  has a unique name use instead getComponentByName(), which is as fast or
- * faster for retrieving a uniquely
- *  named component.
- *  @param cname :: The name of the component. If there are multiple matches, the first one found is returned.
- *  @returns Pointers to components
+/** Find all components in an Instrument Definition File (IDF) with a given name. If you know a component has a unique
+ * name use the more efficient getComponentByName.
+ * @param cname :: The name of the component.
+ * @returns Views of all components with the given name
  */
 std::vector<std::shared_ptr<const IComponent>> Instrument::getAllComponentsWithName(const std::string &cname) const {
-  std::shared_ptr<const IComponent> node = std::shared_ptr<const IComponent>(this, NoDeleting());
+  auto const &info = componentInfo();
   std::vector<std::shared_ptr<const IComponent>> retVec;
-  // Check the instrument name first
-  if (this->getName() == cname) {
-    retVec.emplace_back(node);
+  if (info.name(index()) == cname) {
+    retVec.emplace_back(makeComponentView(beamline(), index()));
   }
-  // Same algorithm as used in getComponentByName() but searching the full tree
-  std::deque<std::shared_ptr<const IComponent>> nodeQueue;
-  // Need to be able to enter the while loop
-  nodeQueue.emplace_back(node);
+  std::deque<size_t> nodeQueue{index()};
   while (!nodeQueue.empty()) {
-    node = nodeQueue.front();
+    auto const node = nodeQueue.front();
     nodeQueue.pop_front();
-    int nchildren(0);
-    std::shared_ptr<const ICompAssembly> asmb = std::dynamic_pointer_cast<const ICompAssembly>(node);
-    if (asmb) {
-      nchildren = asmb->nelements();
-    }
-    for (int i = 0; i < nchildren; ++i) {
-      std::shared_ptr<const IComponent> comp = (*asmb)[i];
-      if (comp->getName() == cname) {
-        retVec.emplace_back(comp);
+    for (auto const child : info.children(node)) {
+      if (info.name(child) == cname) {
+        retVec.emplace_back(makeComponentView(beamline(), child));
       } else {
-        nodeQueue.emplace_back(comp);
+        nodeQueue.emplace_back(child);
       }
     }
-  } // while-end
-
-  // If we have reached here then the search failed
+  }
   return retVec;
 }
 
-/** @brief Perform a lower bound search on the detector cache, for the element with the given ID.
- * Note that this method is only valid for a finalized (sorted) detector cache; otherwise the results are undefined.
- * This method should complete in O(log N), where N is the number of detectors in the cache.
- * @param id the detector ID to search for
- * @returns an iterator to the first DetectorCacheEntry with ID >= the given ID, or end() if no such element exists
- * @throws std::runtime_error if the detector cache is not finalized
- * @note optimizations in this method could improve performance in lookup speeds
- */
-Instrument::DetectorCache::iterator Instrument::DetectorCache::lower_bound(detid_t id) {
-  if (!isFinalized()) {
-    throw std::runtime_error("lower_bound() called on non-finalized DetectorCache");
-  }
-  return std::lower_bound(begin(), end(), id,
-                          [](DetectorCacheEntry const &entry, detid_t id) { return entry.id() < id; });
-}
-
-/** @brief Perform a lower bound search on the detector cache, for the element with the given ID.
- * Note that this method is only valid for a finalized (sorted) detector cache; otherwise the results are undefined.
- * This method should complete in O(log N), where N is the number of detectors in the cache.
- * @param id the detector ID to search for
- * @returns a constant iterator to the first DetectorCacheEntry with ID >= the given ID, or cend() if no such element
- * exists
- * @throws std::runtime_error if the detector cache is not finalized
- * @note optimizations in this method could improve performance in lookup speeds
- */
-Instrument::DetectorCache::const_iterator Instrument::DetectorCache::lower_bound(detid_t id) const {
-  if (!isFinalized()) {
-    throw std::runtime_error("lower_bound() called on non-finalized DetectorCache");
-  }
-  return std::lower_bound(cbegin(), cend(), id,
-                          [](DetectorCacheEntry const &entry, detid_t id) { return entry.id() < id; });
-}
-
-/** @brief Find the element in the detector cache with the given ID.
- * Note that this method is only valid for a finalized (sorted) instrument cache; otherwise the results are undefined.
- * This method should complete in O(log N), where N is the number of detectors in the cache.
- * @param id the detector ID to search for
- * @returns an iterator to the DetectorCacheEntry with the given ID, or end() if no such element exists
- * @throws std::runtime_error if the detector cache is not finalized
- */
-Instrument::DetectorCache::iterator Instrument::DetectorCache::find(detid_t id) {
-  if (!isFinalized()) {
-    throw std::runtime_error("find() called on non-finalized DetectorCache");
-  }
-  auto it = lower_bound(id);
-  if (it != end() && it->id() == id) {
-    return it;
-  } else {
-    return end();
-  }
-}
-
-/** @brief Find the element in the detector cache with the given ID.
- * Note that this method is only valid for a finalized (sorted) instrument cache; otherwise the results are undefined.
- * This method should complete in O(log N), where N is the number of detectors in the cache.
- * @param id the detector ID to search for
- * @returns a const iterator to the DetectorCacheEntry with the given ID, or end() if no such element exists
- * @throws std::runtime_error if the detector cache is not finalized
- */
-Instrument::DetectorCache::const_iterator Instrument::DetectorCache::find(detid_t id) const {
-  if (!isFinalized()) {
-    throw std::runtime_error("find() called on non-finalized DetectorCache");
-  }
-  auto const it = lower_bound(id);
-  if (it != cend() && it->id() == id) {
-    return it;
-  } else {
-    return cend();
-  }
-}
-
-/**	Gets a pointer to the detector from its ID
- *  Note that for getting the detector associated with a spectrum, the MatrixWorkspace::getDetector
- *  method should be used rather than this one because it takes account of the possibility of more
- *  than one detector contributing to a single spectrum
- *  @param   detector_id The requested detector ID
- *  @returns A pointer to the detector object
- *  @throw   NotFoundError If no detector is found for the detector ID given
- */
 IDetector_const_sptr Instrument::getDetector(const detid_t &detector_id) const {
-  // ensure instrument is finalized
-  if (!isFinalized())
-    throw std::runtime_error("Instrument definition is not finalized. Can't search for detector ID " +
-                             std::to_string(detector_id));
-
-  const auto &in_dets = m_map ? m_instr->m_detectorCache : m_detectorCache;
-  const auto it = in_dets.find(detector_id);
-  if (it == in_dets.end()) {
+  size_t index;
+  try {
+    index = detectorInfo().indexOf(detector_id);
+  } catch (std::out_of_range const &) {
     std::stringstream readInt;
     readInt << detector_id;
     throw Kernel::Exception::NotFoundError("Instrument: Detector with ID " + readInt.str() + " not found.", "");
   }
-  IDetector_const_sptr baseDet = it->detector();
-
-  if (!m_map)
-    return baseDet;
-
-  auto det = ParComponentFactory::createDetector(baseDet.get(), m_map);
-  return det;
-}
-
-/**	Gets a pointer to the base (non-parametrized) detector from its ID
- * returns null if the detector has not been found
- *  @param   detector_id The requested detector ID
- *  @returns A const pointer to the detector object
- */
-const IDetector *Instrument::getBaseDetector(const detid_t &detector_id) const {
-  // ensure instrument is finalized
-  if (!m_map)
-    throw std::runtime_error("Instrument::getBaseDetector() called on a non-parametrized instrument.");
-  if (!isFinalized())
-    throw std::runtime_error("Instrument definition is not finalized. Can't find base detector ID " +
-                             std::to_string(detector_id));
-
-  auto it = m_instr->m_detectorCache.find(detector_id);
-  if (it == m_instr->m_detectorCache.end()) {
-    return nullptr;
-  }
-  return it->detector().get();
+  return makeDetectorView(beamline(), index);
 }
 
 bool Instrument::isMonitor(const detid_t &detector_id) const {
-  // ensure instrument is finalized
-  if (!isFinalized())
-    throw std::runtime_error("Instrument definition is not finalized. Can't search for monitor ID " +
-                             std::to_string(detector_id));
-
-  const auto &in_dets = m_map ? m_instr->m_detectorCache : m_detectorCache;
-  const auto it = in_dets.find(detector_id);
-  if (it == in_dets.end())
+  try {
+    return detectorInfo().isMonitor(detectorInfo().indexOf(detector_id));
+  } catch (std::out_of_range const &) {
     return false;
-  return it->isMonitor();
+  }
 }
 
 bool Instrument::isMonitor(const std::set<detid_t> &detector_ids) const {
-  if (detector_ids.empty())
-    return false;
-
-  return std::any_of(detector_ids.cbegin(), detector_ids.cend(),
-                     [this](const auto detector_id) { return isMonitor(detector_id); });
+  return std::ranges::any_of(detector_ids, [this](detid_t const id) { return isMonitor(id); });
 }
 
-/**
- * Returns a list of Detectors for the given detectors ids
- *
- */
 std::vector<IDetector_const_sptr> Instrument::getDetectors(const std::vector<detid_t> &det_ids) const {
   std::vector<IDetector_const_sptr> dets_ptr;
   dets_ptr.reserve(det_ids.size());
-  std::vector<detid_t>::const_iterator it;
-  for (it = det_ids.begin(); it != det_ids.end(); ++it) {
-    dets_ptr.emplace_back(this->getDetector(*it));
-  }
+  std::transform(det_ids.cbegin(), det_ids.cend(), std::back_inserter(dets_ptr),
+                 [this](detid_t const id) { return getDetector(id); });
   return dets_ptr;
 }
 
-/**
- * Returns a list of Detectors for the given detectors ids
- *
- */
 std::vector<IDetector_const_sptr> Instrument::getDetectors(const std::set<detid_t> &det_ids) const {
   std::vector<IDetector_const_sptr> dets_ptr;
   dets_ptr.reserve(det_ids.size());
-  std::set<detid_t>::const_iterator it;
-  for (it = det_ids.begin(); it != det_ids.end(); ++it) {
-    dets_ptr.emplace_back(this->getDetector(*it));
-  }
+  std::transform(det_ids.cbegin(), det_ids.cend(), std::back_inserter(dets_ptr),
+                 [this](detid_t const id) { return getDetector(id); });
   return dets_ptr;
 }
 
-/** Mark a component which has already been added to the Instrument (as a child
- *component)
- *  to be 'the' samplePos component. NOTE THOUGH THAT THIS METHOD DOES NOT
- *VERIFY THAT THIS
- *  IS THE CASE. It is assumed that we have at only one of these.
- *  The component is required to have a name.
- *
- *  @param comp :: Component to be marked (stored for later retrieval) as a
- *"SamplePos" Component
- */
-void Instrument::markAsSamplePos(const IComponent *comp) {
-  if (m_map)
-    throw std::runtime_error("Instrument::markAsSamplePos() called on a "
-                             "parametrized Instrument object.");
-
-  auto objComp = dynamic_cast<const IObjComponent *>(comp);
-  if (objComp) {
-    throw std::runtime_error("Instrument::markAsSamplePos() called on an IObjComponent "
-                             "object that supports shape definition. Sample is prevented from "
-                             "being this type because the shape must only be stored in "
-                             "ExperimentInfo::m_sample.");
-  }
-
-  if (!m_sampleCache) {
-    if (comp->getName().empty()) {
-      throw Exception::InstrumentDefinitionError("The sample component is required to have a name.");
-    }
-    m_sampleCache = comp;
-    resetBeamlineCache();
-  } else {
-    g_log.warning("Have already added samplePos component to the _sampleCache.");
-  }
-}
-
-/** Mark a component which has already been added to the Instrument (as a child
- *component)
- *  to be 'the' source component.NOTE THOUGH THAT THIS METHOD DOES NOT VERIFY
- *THAT THIS
- *  IS THE CASE. It is assumed that we have at only one of these.
- *  The component is required to have a name.
- *
- *  @param comp :: Component to be marked (stored for later retrieval) as a
- *"source" Component
- */
-void Instrument::markAsSource(const IComponent *comp) {
-  if (m_map)
-    throw std::runtime_error("Instrument::markAsSource() called on a "
-                             "parametrized Instrument object.");
-
-  if (!m_sourceCache) {
-    if (comp->getName().empty()) {
-      throw Exception::InstrumentDefinitionError("The source component is required to have a name.");
-    }
-    m_sourceCache = comp;
-    resetBeamlineCache();
-  } else {
-    g_log.warning("Have already added source component to the _sourceCache.");
-  }
-}
-
-/** Mark a Component which has already been added to the Instrument (as a child
- *component)
- * to be a Detector by adding it to a detector cache.
- *
- * @param det :: Component to be marked (stored for later retrieval) as a
- *detector Component
- *
- */
-void Instrument::markAsDetector(const IDetector *det) {
-  if (m_map)
-    throw std::runtime_error("Instrument::markAsDetector() called on a "
-                             "parametrized Instrument object.");
-  // ensure instrument is finalized
-  if (!isFinalized())
-    throw std::runtime_error("Instrument definition is not finalized.  Add detector with markAsDetectorIncomplete, "
-                             "then call markAsDetectorFinalized when finished.");
-
-  // Duplicate detector ids are forbidden
-  auto it = m_detectorCache.lower_bound(det->getID());
-  if ((it != m_detectorCache.end()) && (it->id() == det->getID())) {
-    raiseDuplicateDetectorError(det->getID());
-  }
-  // Create a (non-deleting) shared pointer to it
-  IDetector_const_sptr det_sptr = IDetector_const_sptr(det, NoDeleting());
-  m_detectorCache.emplace(it, det->getID(), det_sptr, false);
-  resetBeamlineCache();
-}
-
-/// As markAsDetector but without the required sorting. Must call
-/// markAsDetectorFinalize before accessing detectors.
-void Instrument::markAsDetectorIncomplete(const IDetector *det) {
-  if (m_map)
-    throw std::runtime_error("Instrument::markAsDetector() called on a "
-                             "parametrized Instrument object.");
-
-  m_detectorCache.setIncomplete();
-  // Create a (non-deleting) shared pointer to it
-  IDetector_const_sptr det_sptr = IDetector_const_sptr(det, NoDeleting());
-  m_detectorCache.emplace_back(det->getID(), det_sptr, false);
-}
-
-/// Sorts the detector cache. Called after all detectors have been marked via
-/// markAsDetectorIncomplete.
-void Instrument::markAsDetectorFinalize() {
-  // We're already finalized! We can't finalize any further!
-  if (isFinalized())
-    return;
-  resetBeamlineCache();
-
-  // Detectors (even when different objects) are NOT allowed to have duplicate
-  // ids. This method establishes the presence of duplicates.
-  std::sort(m_detectorCache.begin(), m_detectorCache.end(),
-            [](DetectorCacheEntry const &a, DetectorCacheEntry const &b) -> bool { return a.id() < b.id(); });
-
-  auto resultIt = std::adjacent_find(
-      m_detectorCache.begin(), m_detectorCache.end(),
-      [](DetectorCacheEntry const &a, DetectorCacheEntry const &b) -> bool { return a.id() == b.id(); });
-  if (resultIt != m_detectorCache.end()) {
-    raiseDuplicateDetectorError(resultIt->id());
-  } else {
-    m_detectorCache.setFinalized();
-  }
-}
-
-/** Mark a Component which has already been added to the Instrument class
- * as a monitor and add it to the detector cache.
- *
- * @param det :: Component to be marked (stored for later retrieval) as a
- *detector Component
- *
- * @throw Exception::ExistsError if cannot add detector to cache
- */
-void Instrument::markAsMonitor(const IDetector *det) {
-  if (m_map)
-    throw std::runtime_error("Instrument::markAsMonitor() called on a "
-                             "parametrized Instrument object.");
-  if (!isFinalized()) {
-    throw std::runtime_error("Instrument definition is not finalized.  Add monitor with markAsMonitorIncomplete, then "
-                             "call markAsDetectorFinalized when finished.");
-  }
-
-  // attempt to add monitor to instrument detector cache
-  markAsDetector(det);
-
-  // mark detector as a monitor
-  auto it = m_detectorCache.find(det->getID());
-  it->setIsMonitor(true);
-  resetBeamlineCache();
-}
-
-/** Mark a Component which has already been added to the Instrument class
- * as a monitor and add it to the detector cache, but without requiring sorting
- *
- * @param det :: Component to be marked (stored for later retrieval) as a
- *detector Component
- */
-void Instrument::markAsMonitorIncomplete(const IDetector *det) {
-  if (m_map)
-    throw std::runtime_error("Instrument::markAsMonitorIncomplete() called on a "
-                             "parametrized Instrument object.");
-
-  m_detectorCache.setIncomplete();
-  // Create a (non-deleting) shared pointer to it
-  IDetector_const_sptr det_sptr = IDetector_const_sptr(det, NoDeleting());
-  m_detectorCache.emplace_back(det->getID(), det_sptr, true);
-}
-
-/** Removes a detector from the instrument and from the detector cache.
- *  The object is deleted.
- *  @param det The detector to remove
- *  @note this method is O(N); for removing many detectors, use removeDetectorIncomplete instead
- */
-void Instrument::removeDetector(IDetector *det) {
-  if (m_map)
-    throw std::runtime_error("Instrument::removeDetector() called on a "
-                             "parameterized Instrument object.");
-  if (!isFinalized())
-    throw std::runtime_error("Instrument definition is not finalized. Can't remove detector with ID " +
-                             std::to_string(det->getID()));
-
-  const detid_t id = det->getID();
-  resetBeamlineCache();
-  // Remove the detector from the detector cache
-  const auto it = m_detectorCache.find(id);
-  // NOTE this operation is O(N) for the vector cache
-  m_detectorCache.erase(it);
-
-  // Remove it from the parent assembly (and thus the instrument).
-  // Evilness required here unfortunately.
-  auto *parentAssembly = dynamic_cast<CompAssembly *>(const_cast<IComponent *>(det->getBareParent()));
-  if (parentAssembly) // Should always be true, but check just in case
-  {
-    parentAssembly->remove(det);
-  }
-}
-
-/** Mark a detector for removal from the detector cache.
- * The detector is not removed until removeDetectorFinalize() is called.
- * This allows multiple detectors to be removed without needing to repeatedly call vector::erase on each one,
- * which can be expensive for a vector-based cache.
- * @param det The detector to remove
- * @note This method does not remove the detector from the parent assembly; this must be done separately.
- */
-void Instrument::removeDetectorIncomplete(IDetector const *det) {
-  if (m_map)
-    throw std::runtime_error("Instrument::removeDetectorIncomplete() called on a "
-                             "parameterized Instrument object.");
-  m_detectorCache.setIncomplete();
-  if (m_detectorCache.m_toRemove.empty()) {
-    m_detectorCache.m_toRemove.reserve(m_detectorCache.size());
-  }
-  m_detectorCache.m_toRemove.insert(det);
-}
-
-/** Remove all detectors that have been marked for removal with removeDetectorIncomplete() from the detector cache.
- * This MUST be called after all removals and before any other operations touching the cache.
- * @note This method does not remove the detectors from the parent assembly; this must be done separately.
- */
-void Instrument::removeDetectorFinalize() {
-  if (m_map)
-    throw std::runtime_error("Instrument::removeDetectorFinalize() called on a "
-                             "parameterized Instrument object.");
-
-  if (isFinalized()) {
-    m_detectorCache.m_toRemove.clear();
-    return;
-  }
-  resetBeamlineCache();
-
-  // Remove from the cache all the ones to be removed
-  std::erase_if(m_detectorCache,
-                [this](const auto &entry) { return m_detectorCache.m_toRemove.contains(entry.detector().get()); });
-
-  // clear the removal set and finalize the cache
-  m_detectorCache.m_toRemove.clear();
-  m_detectorCache.setFinalized();
-}
-
-/**
- * Get the bounding box for this instrument. It is simply the sum of the
- * bounding boxes of its children excluding the source
- * @param assemblyBox :: [Out] The resulting bounding box is stored here.
- */
 void Instrument::getBoundingBox(BoundingBox &assemblyBox) const {
-  if (m_map) {
-
-    if (m_map->hasComponentInfo(m_instr.get())) {
-      assemblyBox = m_map->componentInfo().boundingBox(index(), &assemblyBox);
-      return;
-    }
-
-    // Loop over the children and define a box large enough for all of them
-    ComponentID sourceID = getSource()->getComponentID();
-    assemblyBox = BoundingBox(); // this makes the instrument BB always axis aligned
-    int nchildren = nelements();
-    for (int i = 0; i < nchildren; ++i) {
-      IComponent_sptr comp = this->getChild(i);
-      if (comp && comp->getComponentID() != sourceID) {
-        BoundingBox compBox;
-        comp->getBoundingBox(compBox);
-        assemblyBox.grow(compBox);
-      }
-    }
-  } else {
-
-    if (!m_cachedBoundingBox) {
-      m_cachedBoundingBox = new BoundingBox();
-      ComponentID sourceID = getSource()->getComponentID();
-      // Loop over the children and define a box large enough for all of them
-      for (const auto component : m_children) {
-        BoundingBox compBox;
-        if (component && component->getComponentID() != sourceID) {
-          component->getBoundingBox(compBox);
-          m_cachedBoundingBox->grow(compBox);
-        }
-      }
-    }
-    // Use cached box
-    assemblyBox = *m_cachedBoundingBox;
-  }
+  assemblyBox = componentInfo().boundingBox(index(), &assemblyBox);
 }
 
 std::shared_ptr<const std::vector<IObjComponent_const_sptr>> Instrument::getPlottable() const {
-  if (m_map) {
-    // Get the 'base' plottable components
-    std::shared_ptr<const std::vector<IObjComponent_const_sptr>> objs = m_instr->getPlottable();
-
-    // Get a reference to the underlying vector, casting away the constness so that we
-    // can modify it to get our result rather than creating another long vector
-    auto &res = const_cast<std::vector<IObjComponent_const_sptr> &>(*objs);
-    const std::vector<IObjComponent_const_sptr>::size_type total = res.size();
-    for (std::vector<IObjComponent_const_sptr>::size_type i = 0; i < total; ++i) {
-      res[i] = std::dynamic_pointer_cast<const Detector>(ParComponentFactory::create(objs->at(i), m_map));
-    }
-    return objs;
-
-  } else {
-    // Base instrument
-    auto res = std::make_shared<std::vector<IObjComponent_const_sptr>>();
-    res->reserve(m_detectorCache.size() + 10);
-    appendPlottable(*this, *res);
-    return res;
-  }
+  auto res = std::make_shared<std::vector<IObjComponent_const_sptr>>();
+  res->reserve(detectorInfo().size() + 10);
+  appendPlottable(*this, *res);
+  return res;
 }
 
 void Instrument::appendPlottable(const CompAssembly &ca, std::vector<IObjComponent_const_sptr> &lst) const {
   for (int i = 0; i < ca.nelements(); i++) {
-    IComponent *c = ca[i].get();
-    const auto *a = dynamic_cast<CompAssembly *>(c);
-    if (a)
-      appendPlottable(*a, lst);
-    else {
-      auto *d = dynamic_cast<Detector *>(c);
-      auto *o = dynamic_cast<ObjComponent *>(c);
-      if (d)
-        lst.emplace_back(IObjComponent_const_sptr(d, NoDeleting()));
-      else if (o)
-        lst.emplace_back(IObjComponent_const_sptr(o, NoDeleting()));
-      else
-        g_log.error() << "Unknown comp type\n";
+    auto const child = ca[i];
+    if (auto const *assembly = dynamic_cast<CompAssembly const *>(child.get())) {
+      appendPlottable(*assembly, lst);
+    } else if (auto object = std::dynamic_pointer_cast<const IObjComponent>(child)) {
+      lst.emplace_back(std::move(object));
+    } else {
+      g_log.error() << "Unknown comp type\n";
     }
   }
 }
 
-//------------------------------------------------------------------------------------------------
-/** Get several instrument parameters used in tof to D-space conversion
- *
- * @param l1 :: primary flight path (source-sample distance)
- * @param beamline :: vector of the direction and length of the beam (source to
- *samepl)
- * @param beamline_norm :: 2 * the length of beamline
- * @param samplePos :: vector of the position of the sample
- */
 void Instrument::getInstrumentParameters(double &l1, Kernel::V3D &beamline, double &beamline_norm,
                                          Kernel::V3D &samplePos) const {
   // Get some positions
@@ -1184,49 +310,26 @@ void Instrument::getInstrumentParameters(double &l1, Kernel::V3D &beamline, doub
 }
 
 //--------------------------------------------------------------------------------------------
-/** Set the path to the original IDF .xml file that was loaded for this
- * instrument */
-void Instrument::setFilename(const std::string &filename) {
-  if (m_map)
-    m_instr->m_filename = filename;
-  else
-    m_filename = filename;
+const std::string &Instrument::getFilename() const { return metadata() ? metadata()->filename() : NO_TEXT; }
+
+const std::string &Instrument::getXmlText() const { return metadata() ? metadata()->xmlText() : NO_TEXT; }
+
+const std::string &Instrument::getDefaultView() const { return metadata() ? metadata()->defaultView() : DEFAULT_VIEW; }
+
+const std::string &Instrument::getDefaultAxis() const { return metadata() ? metadata()->defaultAxis() : DEFAULT_AXIS; }
+
+Types::Core::DateAndTime Instrument::getValidFromDate() const {
+  return metadata() ? metadata()->validFromDate() : Types::Core::DateAndTime();
 }
 
-/** @return the path to the original IDF .xml file that was loaded for this
- * instrument */
-const std::string &Instrument::getFilename() const {
-  if (m_map)
-    return m_instr->getFilename();
-  else
-    return m_filename;
+Types::Core::DateAndTime Instrument::getValidToDate() const {
+  return metadata() ? metadata()->validToDate() : Types::Core::DateAndTime();
 }
 
-/** Set the Contents of the IDF .xml file that was loaded for this instrument */
-void Instrument::setXmlText(const std::string &XmlText) {
-  if (m_map)
-    m_instr->m_xmlText = XmlText;
-  else
-    m_xmlText = XmlText;
+const std::map<std::string, std::string> &Instrument::getLogfileUnit() const {
+  return metadata() ? metadata()->logfileUnits() : NO_UNITS;
 }
 
-/** @return Contents of the IDF .xml file that was loaded for this instrument */
-const std::string &Instrument::getXmlText() const {
-  if (m_map)
-    return m_instr->getXmlText();
-  else
-    return m_xmlText;
-}
-
-//--------------------------------------------------------------------------------------------
-/** Save the instrument to an open NeXus file.
- * This saves the name, valid date, source xml file name, and the full XML text
- * of the definition file.
- * It also saves the parameter map, in the case of a parametrized instrument.
- *
- * @param file :: open NeXus file
- * @param group :: name of the group to create
- */
 void Instrument::saveNexus(Nexus::File *file, const std::string &group) const {
   file->makeGroup(group, "NXinstrument", true);
   file->putAttr("version", 1);
@@ -1249,12 +352,10 @@ void Instrument::saveNexus(Nexus::File *file, const std::string &group) const {
   // Now the parameter map, as a NXnote via its saveNexus method
   if (isParametrized()) {
     // Map with data extracted from DetectorInfo -> legacy compatible files.
-    const auto &pmap = *getParameterMap();
     const auto parameters = legacyParameters();
     ParameterMap::saveNexus(file, "instrument_parameter_map",
-                            parameters.empty()
-                                ? std::string()
-                                : ParameterMap::asString(parameters, pmap.componentInfo(), pmap.detectorInfo()));
+                            parameters.empty() ? std::string()
+                                               : ParameterMap::asString(parameters, componentInfo(), detectorInfo()));
   }
 
   // Add physical detector data
@@ -1329,181 +430,90 @@ void Instrument::saveDetectorSetInfoToNexus(Nexus::File *file, const std::vector
 }
 
 //--------------------------------------------------------------------------------------------
-/** Load the object from an open NeXus file.
- * @param file :: open NeXus file
- * @param group :: name of the group to open
- */
-void Instrument::loadNexus(Nexus::File *file, const std::string &group) {
-  file->openGroup(group, "NXinstrument");
-  file->closeGroup();
-}
+/// The reference frame of the instrument
+std::shared_ptr<const ReferenceFrame> Instrument::getReferenceFrame() const { return componentInfo().referenceFrame(); }
 
-/**
-Setter for the reference frame.
-@param frame : reference frame object to use.
-*/
-void Instrument::setReferenceFrame(std::shared_ptr<ReferenceFrame> frame) { m_referenceFrame = std::move(frame); }
-
-/**
-Getter for the reference frame.
-@return : reference frame.
-*/
-std::shared_ptr<const ReferenceFrame> Instrument::getReferenceFrame() const {
-  if (m_map) {
-    ALLOW_DEPRECATED(return m_instr->getReferenceFrame())
-  } else {
-    return m_referenceFrame;
-  }
-}
-
-/**
- * Set the default type of the instrument view.
- * @param type :: A string with one of the values:
- *    3D, CYLINDRICAL_X, CYLINDRICAL_Y, CYLINDRICAL_Z, SPHERICAL_X, SPHERICAL_Y,
- * SPHERICAL_Z
- *    Caseless. If a wrong value is given logs a warning and sets the view to
- * "3D"
- */
-void Instrument::setDefaultView(const std::string &type) {
-  std::string typeUC(type);
-  std::transform(typeUC.begin(), typeUC.end(), typeUC.begin(), toupper);
-  if (typeUC == "3D" || typeUC == "CYLINDRICAL_X" || typeUC == "CYLINDRICAL_Y" || typeUC == "CYLINDRICAL_Z" ||
-      typeUC == "SPHERICAL_X" || typeUC == "SPHERICAL_Y" || typeUC == "SPHERICAL_Z") {
-    m_defaultView = typeUC;
-  } else {
-    m_defaultView = "3D";
-    g_log.warning() << type << " is not allowed as an instrument view type. Default to \"3D\"" << '\n';
-  }
-}
-
-/// Set the date from which the instrument definition begins to be valid.
-/// @param val :: date and time
-/// @throw InstrumentDefinitionError Thrown if date is earlier than 1900-01-31
-/// 23:59:01
-void Instrument::setValidFromDate(const Types::Core::DateAndTime &val) {
-  Types::Core::DateAndTime earliestAllowedDate("1900-01-31 23:59:01");
-  if (val < earliestAllowedDate) {
-    throw Kernel::Exception::InstrumentDefinitionError(
-        "The valid-from <instrument> tag date must be from 1900-01-31 23:59:01 "
-        "or later",
-        m_filename);
-  }
-  m_ValidFrom = val;
-}
-
+/// Check whether instrument contains rectangular detectors.
+/// @return Full if all detectors are rect., Partial if some, None if none
 Instrument::ContainsState Instrument::containsRectDetectors() const {
-  std::queue<IComponent_const_sptr> compQueue; // Search queue
-  addInstrumentChildrenToQueue(compQueue);
-
+  auto const &info = componentInfo();
+  std::queue<size_t> compQueue;
+  for (auto const child : info.children(index())) {
+    compQueue.push(child);
+  }
   bool foundRect = false;
   bool foundNonRect = false;
-
-  IComponent_const_sptr comp;
-
   while (!compQueue.empty() && !(foundRect && foundNonRect)) {
-    comp = compQueue.front();
+    auto const node = compQueue.front();
     compQueue.pop();
-
-    if (!validateComponentProperties(comp))
+    if (!validateComponentProperties(node))
       continue;
-
-    if (dynamic_cast<const RectangularDetector *>(comp.get())) {
+    if (info.componentType(node) == Beamline::ComponentType::Rectangular) {
       foundRect = true;
-    } // If component isn't a ComponentAssembly, we know it is a non-rectangular detector. Otherwise check its children
-    else if (!addAssemblyChildrenToQueue(compQueue, comp)) {
+    } else if (info.isDetector(node) || info.children(node).empty()) {
+      // Not an assembly, so a non-rectangular detector
       foundNonRect = true;
+    } else {
+      for (auto const child : info.children(node)) {
+        compQueue.push(child);
+      }
     }
   }
-
-  // Found both
   if (foundRect && foundNonRect)
     return Instrument::ContainsState::Partial;
-  // Found only rectangular
   else if (foundRect)
     return Instrument::ContainsState::Full;
-  // Found only non-rectangular
   else
     return Instrument::ContainsState::None;
 }
 
-bool Instrument::validateComponentProperties(IComponent_const_sptr component) const {
+bool Instrument::validateComponentProperties(size_t const index) const {
+  auto const &info = componentInfo();
   // Skip source, if has one
-  if (m_sourceCache && m_sourceCache->getComponentID() == component->getComponentID())
+  if (info.hasSource() && info.source() == index)
     return false;
-
   // Skip sample, if has one
-  if (m_sampleCache && m_sampleCache->getComponentID() == component->getComponentID())
+  if (info.hasSample() && info.sample() == index)
     return false;
-
   // Skip monitors
-  IDetector_const_sptr detector = std::dynamic_pointer_cast<const IDetector>(component);
-  if (detector && isMonitor(detector->getID()))
+  if (info.isDetector(index) && detectorInfo().isMonitor(index))
     return false;
-
   // skip choppers, slits and supermirrors - HACK!
-  const auto &name = component->getName();
+  const auto &name = info.name(index);
   if (name == "chopper-position" || name.starts_with("slit") || name == "supermirror") {
     return false;
   }
-
   return true;
 }
 
-void Instrument::addInstrumentChildrenToQueue(std::queue<IComponent_const_sptr> &queue) const {
-  // Add all the direct children of the instrument
-  for (int i = 0; i < nelements(); i++)
-    queue.push(getChild(i));
-}
-
-/// If component is a ComponentAssembly, we add its children to the queue to check if they're Rectangular Detectors and
-/// returns true. Otherwise, it returns false.
-bool Instrument::addAssemblyChildrenToQueue(std::queue<IComponent_const_sptr> &queue,
-                                            IComponent_const_sptr component) const {
-  if (auto const assembly = std::dynamic_pointer_cast<const ICompAssembly>(component)) {
-    for (int i = 0; i < assembly->nelements(); i++)
-      queue.push(assembly->getChild(i));
-    return true;
-  }
-  return false;
-}
-
-/// Temporary helper for refactoring. Argument is index, *not* ID!
 bool Instrument::isMonitorViaIndex(const size_t index) const {
-  const auto &in_dets = m_map ? m_instr->m_detectorCache : m_detectorCache;
-  if (!in_dets.isFinalized())
-    throw std::runtime_error("Instrument::isMonitorViaIndex: detector cache is not finalized");
-  if (index >= in_dets.size())
+  if (index >= detectorInfo().size())
     throw std::out_of_range("Instrument::isMonitorViaIndex: index out of range");
-  return in_dets[index].isMonitor();
+  return detectorInfo().isMonitor(index);
 }
 
 bool Instrument::isEmptyInstrument() const { return this->nelements() == 0; }
 
 /// Returns the index for a detector ID. Used for accessing DetectorInfo.
-size_t Instrument::detectorIndex(const detid_t detID) const {
-  if (!isFinalized())
-    throw std::runtime_error("Instrument definition is not finalized. Can't get detector index for ID " +
-                             std::to_string(detID));
-
-  const auto &in_dets = m_map ? m_instr->m_detectorCache : m_detectorCache;
-  const auto it = in_dets.find(detID);
-  return std::distance(in_dets.cbegin(), it);
-}
+size_t Instrument::detectorIndex(const detid_t detID) const { return detectorInfo().indexOf(detID); }
 
 /// Returns the parameters in their legacy form, in which the information now stored in DetectorInfo
 /// and ComponentInfo (masking, positions, rotations, scale factors) is given as parameters too.
 std::vector<ParameterMap::Entry> Instrument::legacyParameters() const {
-  if (!isFinalized())
-    throw std::runtime_error("Instrument definition is not finalized. Can't create legacy parameters.");
-
-  const auto &pmap = *getParameterMap();
-  const auto &baseInstr = m_map ? *m_instr : *this;
-
-  if (!pmap.hasComponentInfo(&baseInstr))
-    return pmap.entries();
-
+  auto const &parameters = componentInfo().sharedParameterInfo();
   // Start from a copy of the instrument's parameters. add() replaces a parameter of the same name.
-  ParameterInfo legacy(*pmap.sharedParameterInfo());
+  ParameterInfo legacy = parameters ? ParameterInfo(*parameters) : ParameterInfo();
+  if (!beamline()->base) {
+    // A base beamline holds nothing that a parameter would have to say
+    std::vector<ParameterMap::Entry> result;
+    for (auto const &[index, componentParameters] : legacy) {
+      for (auto const &[parameterName, parameter] : componentParameters) {
+        static_cast<void>(parameterName);
+        result.emplace_back(index, parameter);
+      }
+    }
+    return result;
+  }
   auto const makeParameter = [](const std::string &type, const std::string &name, auto const &value) {
     auto parameter = ParameterFactory::create(type, name);
     parameter->set(value);
@@ -1520,9 +530,9 @@ std::vector<ParameterMap::Entry> Instrument::legacyParameters() const {
   auto transformation = Eigen::Affine3d::Identity();
   int64_t oldParentIndex = -1;
 
-  const auto &componentInfo = pmap.componentInfo();
-  const auto &detectorInfo = pmap.detectorInfo();
-  auto const baseComponentInfo = baseInstr.cachedBeamline().first;
+  const auto &componentInfo = this->componentInfo();
+  const auto &detectorInfo = this->detectorInfo();
+  auto const &baseComponentInfo = beamline()->base->componentInfo;
   for (size_t i = 0; i < componentInfo.size(); ++i) {
 
     const int64_t parentIndex = componentInfo.parent(i);
@@ -1586,8 +596,8 @@ std::vector<ParameterMap::Entry> Instrument::legacyParameters() const {
 
   std::vector<ParameterMap::Entry> result;
   result.reserve(legacy.size());
-  for (auto const &[index, parameters] : legacy) {
-    for (auto const &[parameterName, parameter] : parameters) {
+  for (auto const &[index, componentParameters] : legacy) {
+    for (auto const &[parameterName, parameter] : componentParameters) {
       static_cast<void>(parameterName);
       result.emplace_back(index, parameter);
     }
@@ -1595,69 +605,35 @@ std::vector<ParameterMap::Entry> Instrument::legacyParameters() const {
   return result;
 }
 
-/** Parse the instrument tree and create ComponentInfo and DetectorInfo.
- *
- * This can be called for the base instrument once it is completely created, in
- * particular when it is stored in the InstrumentDataService for reusing it
- * later and avoiding repeated tree walks if several workspaces with the same
- * instrument are loaded. */
-void Instrument::parseTreeAndCacheBeamline() {
-  if (isParametrized())
-    throw std::logic_error(
-        "Instrument::parseTreeAndCacheBeamline must be called with the base instrument, not a parametrized instrument");
-  std::lock_guard<std::mutex> const lock{m_beamlineMutex};
-  std::tie(m_componentInfo, m_detectorInfo) = InstrumentVisitor::makeWrappers(*this);
-}
-
-/// Drops the cached base beamline after the tree is edited, so that the next attach walks the tree again.
-void Instrument::resetBeamlineCache() {
-  std::lock_guard<std::mutex> const lock{m_beamlineMutex};
-  m_componentInfo = nullptr;
-  m_detectorInfo = nullptr;
-}
-
-/// Returns the cached base beamline, building it if parseTreeAndCacheBeamline() has not, i.e. treats the tree as
-/// finished.
 std::pair<std::shared_ptr<const ComponentInfo>, std::shared_ptr<const DetectorInfo>>
 Instrument::cachedBeamline() const {
-  if (isParametrized())
-    throw std::logic_error("Instrument::cachedBeamline must be called with the base instrument, not a parametrized "
-                           "instrument");
-  std::lock_guard<std::mutex> const lock{m_beamlineMutex};
-  if (!m_componentInfo)
-    std::tie(m_componentInfo, m_detectorInfo) = InstrumentVisitor::makeWrappers(*this);
-  return {m_componentInfo, m_detectorInfo};
+  return {beamline()->componentInfo, beamline()->detectorInfo};
 }
 
 /** Return ComponentInfo and DetectorInfo for instrument given by pmap.
  *
- * They are cloned from the `source` pmap if it has them, else from the cached base beamline, so that every
- * ComponentInfo of this instrument shares the same base. The map keeps its parameters if it is already attached to
- * this instrument, and otherwise starts afresh (see ParameterMap::rekey). */
+ * They are cloned from the `source` pmap if it has them, else from this beamline, so that every ComponentInfo of this
+ * instrument shares the same base. The map keeps its parameters if it is already attached to this instrument, and
+ * otherwise starts afresh (see ParameterMap::rekey). */
 std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
 Instrument::makeBeamline(ParameterMap &pmap, const ParameterMap *source) const {
   if (source && source->hasComponentInfo(this)) {
     return makeWrappers(pmap, source->componentInfo(), source->detectorInfo());
   }
-  auto const [componentInfo, detectorInfo] = cachedBeamline();
-  return makeWrappers(pmap, *componentInfo, *detectorInfo);
+  return makeWrappers(pmap, componentInfo(), detectorInfo());
 }
 
-/// Return ComponentInfo and DetectorInfo for the unparametrized instrument, cloned from the cached base beamline,
-/// with a parameter store of their own.
+/// Return ComponentInfo and DetectorInfo cloned from this beamline, with a parameter store of their own.
 std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> Instrument::makeBaseBeamline() const {
-  auto const [componentInfo, detectorInfo] = cachedBeamline();
-  auto compInfo = componentInfo->cloneWithoutDetectorInfo();
-  auto detInfo = std::make_unique<DetectorInfo>(*detectorInfo);
+  auto compInfo = componentInfo().cloneWithoutDetectorInfo();
+  auto detInfo = std::make_unique<DetectorInfo>(detectorInfo());
   compInfo->m_componentInfo->setDetectorInfo(detInfo->m_detectorInfo.get());
   compInfo->m_parameterInfo = std::make_shared<ParameterInfo>();
   detInfo->m_parameterInfo = compInfo->m_parameterInfo;
-  ALLOW_DEPRECATED(compInfo->m_referenceFrame = getReferenceFrame());
-  detInfo->m_referenceFrame = compInfo->m_referenceFrame;
   return {std::move(compInfo), std::move(detInfo)};
 }
 
-/// Sets up links between m_detectorInfo, m_componentInfo, and m_instrument.
+/// Clones the beamline, pointed at the map's parameter store.
 std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
 Instrument::makeWrappers(ParameterMap &pmap, const ComponentInfo &componentInfo,
                          const DetectorInfo &detectorInfo) const {
@@ -1668,188 +644,19 @@ Instrument::makeWrappers(ParameterMap &pmap, const ComponentInfo &componentInfo,
   // it is not already: the map is either empty or a copy of one attached to that domain.
   compInfo->m_parameterInfo = pmap.rekey(*this);
   detInfo->m_parameterInfo = compInfo->m_parameterInfo;
-  // Take the frame from the instrument rather than the cached copy, in case it was set after the cache was built.
-  ALLOW_DEPRECATED(compInfo->m_referenceFrame = getReferenceFrame());
-  detInfo->m_referenceFrame = compInfo->m_referenceFrame;
   return {std::move(compInfo), std::move(detInfo)};
 }
 
-/** A base instrument tree made from Instrument 2.0. It takes the beamline as its cached base beamline rather than
- * walking itself, and its components hold their indices in it.
- * @param beamline :: The beamline, as BeamlineBuilder builds it
- * @return The instrument
- * @throws std::invalid_argument if the beamline holds parameters other than logfile parameters, which the legacy
- * tree has no place for
- */
+/// The instrument viewing a beamline, as BeamlineBuilder builds it
 std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline) {
-  auto instrument = treeFromBeamline(*beamline.componentInfo, *beamline.detectorInfo);
-  if (auto const &metadata = beamline.metadata) {
-    instrument->setValidFromDate(metadata->validFromDate());
-    instrument->setValidToDate(metadata->validToDate());
-    instrument->setFilename(metadata->filename());
-    instrument->setXmlText(metadata->xmlText());
-    instrument->setDefaultView(metadata->defaultView());
-    instrument->setDefaultViewAxis(metadata->defaultAxis());
-    instrument->getLogfileUnit() = metadata->logfileUnits();
-    if (metadata->hasPhysicalInstrument()) {
-      // As the legacy parser's copy of the instrument had them
-      auto physical = treeFromBeamline(metadata->physicalComponentInfo(), metadata->physicalDetectorInfo());
-      physical->setValidFromDate(metadata->validFromDate());
-      physical->setValidToDate(metadata->validToDate());
-      physical->setDefaultView(metadata->defaultView());
-      physical->setDefaultViewAxis(metadata->defaultAxis());
-      instrument->setPhysicalInstrument(std::move(physical));
-    }
-  }
-  // Last, since editing the tree drops the cache
-  std::lock_guard<std::mutex> const lock{instrument->m_beamlineMutex};
-  instrument->m_componentInfo = beamline.componentInfo;
-  instrument->m_detectorInfo = beamline.detectorInfo;
-  return instrument;
+  return std::make_unique<Instrument>(std::make_shared<BeamlineRef>(beamline));
 }
 
-/// The legacy tree for a ComponentInfo and DetectorInfo, with each component holding its index.
-std::unique_ptr<Instrument> Instrument::treeFromBeamline(ComponentInfo const &componentInfo,
-                                                         DetectorInfo const &detectorInfo) {
-  if (componentInfo.sharedParameterInfo() && !componentInfo.sharedParameterInfo()->empty()) {
-    throw std::invalid_argument("Instrument::fromBeamline: a legacy instrument holds only logfile parameters");
-  }
-  for (size_t index = 0; index < componentInfo.size(); ++index) {
-    if (componentInfo.scaleFactor(index) != V3D(1, 1, 1)) {
-      throw std::invalid_argument("Instrument::fromBeamline: a legacy instrument cannot scale " +
-                                  componentInfo.name(index));
-    }
-  }
-  auto const root = componentInfo.root();
-  if (componentInfo.componentType(root) != Beamline::ComponentType::Unstructured) {
-    throw std::invalid_argument("Instrument::fromBeamline: the root of a legacy instrument is a plain assembly");
-  }
-  auto instrument = std::make_unique<Instrument>(componentInfo.name(root));
-  instrument->setPos(componentInfo.position(root));
-  instrument->setRot(componentInfo.rotation(root));
-  setSideBySideViewPosition(*instrument, componentInfo, root);
-  instrument->setReferenceFrame(std::make_shared<ReferenceFrame>(*componentInfo.referenceFrame()));
-  addTreeChildren(*instrument, componentInfo, detectorInfo, *componentInfo.m_shapes, root);
-
-  // Pair the tree with the beamline: record each component's index and mark the detectors. The banks made their own
-  // pixels, so this also checks that those match the beamline.
-  struct Pending {
-    IComponent const *component;
-    size_t index;
-    bool madeByBank;
-  };
-  std::vector<IComponent const *> components(componentInfo.size(), nullptr);
-  std::vector<Pending> pending{{instrument.get(), root, false}};
-  while (!pending.empty()) {
-    auto const [component, index, madeByBank] = pending.back();
-    pending.pop_back();
-    if (component->getName() != componentInfo.name(index)) {
-      throw std::invalid_argument("Instrument::fromBeamline: made " + component->getName() + " for component " +
-                                  componentInfo.name(index));
-    }
-    if (madeByBank && !samePlacement(*component, componentInfo, index)) {
-      throw std::invalid_argument("Instrument::fromBeamline: bank pixel " + component->getName() +
-                                  " is not where the beamline puts it");
-    }
-    components[index] = component;
-    if (auto const *const comp = dynamic_cast<Component const *>(component)) {
-      comp->m_index = index;
-    }
-    if (componentInfo.isDetector(index)) {
-      auto const *const detector = dynamic_cast<IDetector const *>(component);
-      if (!detector || detector->getID() != detectorInfo.detectorIDs()[index]) {
-        throw std::invalid_argument("Instrument::fromBeamline: made " + component->getName() +
-                                    " with the wrong detector ID");
-      }
-      if (detectorInfo.isMonitor(index)) {
-        instrument->markAsMonitorIncomplete(detector);
-      } else {
-        instrument->markAsDetectorIncomplete(detector);
-      }
-      continue;
-    }
-    std::vector<IComponent_const_sptr> legacyChildren;
-    if (auto const *const assembly = dynamic_cast<ICompAssembly const *>(component)) {
-      assembly->getChildren(legacyChildren, false);
-    }
-    auto const &children = componentInfo.children(index);
-    if (legacyChildren.size() != children.size()) {
-      throw std::invalid_argument("Instrument::fromBeamline: made " + std::to_string(legacyChildren.size()) +
-                                  " children for " + componentInfo.name(index) + ", which has " +
-                                  std::to_string(children.size()));
-    }
-    auto const componentType = componentInfo.componentType(index);
-    bool const childrenMadeByBank = madeByBank || componentType == Beamline::ComponentType::Rectangular ||
-                                    componentType == Beamline::ComponentType::Grid ||
-                                    componentType == Beamline::ComponentType::Structured;
-    for (size_t i = 0; i < children.size(); ++i) {
-      pending.push_back({legacyChildren[i].get(), children[i], childrenMadeByBank});
-    }
-  }
-  instrument->markAsDetectorFinalize();
-  if (componentInfo.hasSource()) {
-    instrument->markAsSource(components[componentInfo.source()]);
-  }
-  if (componentInfo.hasSample()) {
-    instrument->markAsSamplePos(components[componentInfo.sample()]);
-  }
-  for (auto const &[key, parameter] : componentInfo.logfileParameters()) {
-    instrument->m_logfileCache.insert_or_assign({key.second, components[key.first]}, parameter);
-  }
-  return instrument;
-}
-
-/** Return memory used by the instrument, in bytes.
+/** Return memory used by the beamline, in bytes.
  * @return bytes used.
  */
 size_t Instrument::getMemorySize() const {
-  // A parametrized instrument is a thin wrapper around a base instrument: it holds a shared_ptr to
-  // the base (m_instr) but owns none of the component tree, detector cache, or beamline objects.
-  // Delegate to the base and add only the ParameterMap overhead.
-  if (m_instr) {
-    const size_t paramMapMem = m_map_nonconst ? m_map_nonconst->getMemorySize() : 0;
-    return sizeof(*this) + m_instr->getMemorySize() + paramMapMem;
-  }
-
-  // Each std::map node carries ~4 pointers of red-black-tree overhead beyond the stored value_type.
-  const size_t mapNodeOverhead = 4 * sizeof(void *);
-
-  const size_t logfileCacheMem =
-      m_logfileCache.size() * (sizeof(InstrumentParameterCache::value_type) + mapNodeOverhead);
-  const size_t logfileUnitMem = m_logfileUnit.size() * (sizeof(decltype(m_logfileUnit)::value_type) + mapNodeOverhead);
-
-  const size_t detectorInfoMem = m_detectorInfo ? m_detectorInfo->getMemorySize() : 0;
-  const size_t componentInfoMem = m_componentInfo ? m_componentInfo->getMemorySize() : 0;
-
-  // BFS over the component tree. The Instrument root is already counted via sizeof(*this),
-  // so start the traversal from the root and add each child's type-accurate object size plus
-  // the IComponent* slot it occupies in its parent's m_children buffer.
-  size_t componentTreeMem = 0;
-  std::queue<const ICompAssembly *> bfsQueue;
-  bfsQueue.push(this);
-  while (!bfsQueue.empty()) {
-    const auto *assembly = bfsQueue.front();
-    bfsQueue.pop();
-    const int n = assembly->nelements();
-    componentTreeMem += static_cast<size_t>(n) * sizeof(IComponent *);
-    for (int i = 0; i < n; ++i) {
-      auto child = assembly->getChild(i);
-      const IComponent *raw = child.get();
-      componentTreeMem += componentObjectSize(raw);
-      if (const auto *sub = dynamic_cast<const ICompAssembly *>(raw))
-        bfsQueue.push(sub);
-    }
-  }
-
-  // m_referenceFrame: heap-allocated ReferenceFrame object
-  const size_t referenceFrameMem = m_referenceFrame ? sizeof(ReferenceFrame) : 0;
-
-  // Indirect-geometry instruments hold a second full instrument for the physical geometry.
-  const size_t physicalInstrumentMem = m_physicalInstrument ? m_physicalInstrument->getMemorySize() : 0;
-
-  return sizeof(*this) + componentTreeMem + m_detectorCache.capacity() * sizeof(DetectorCacheEntry) + logfileCacheMem +
-         logfileUnitMem + m_defaultView.capacity() + m_defaultViewAxis.capacity() + m_xmlText.capacity() +
-         m_filename.capacity() + detectorInfoMem + componentInfoMem + referenceFrameMem + physicalInstrumentMem;
+  return sizeof(*this) + sizeof(BeamlineRef) + componentInfo().getMemorySize() + detectorInfo().getMemorySize();
 }
 
 namespace Conversion {

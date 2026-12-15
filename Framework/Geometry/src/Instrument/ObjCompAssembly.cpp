@@ -5,7 +5,7 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
-#include "MantidGeometry/Instrument/ComponentVisitor.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -29,185 +29,23 @@ using Kernel::DblMatrix;
 using Kernel::Quat;
 using Kernel::V3D;
 
-/** Constructor for a parametrized ObjComponent
- * @param base: the base (un-parametrized) IComponent
- * @param map: pointer to the ParameterMap
- */
-ObjCompAssembly::ObjCompAssembly(const IComponent *base, const ParameterMap *map) : ObjComponent(base, map) {}
+ObjCompAssembly::ObjCompAssembly(std::shared_ptr<BeamlineRef> beamline, std::size_t index)
+    : ObjComponent(std::move(beamline), index) {}
 
-/** Valued constructor
- *  @param n :: name of the assembly
- *  @param reference :: the parent Component
- *
- * 	If the reference is an object of class Component,
- *  normal parenting apply. If the reference object is
- *  an assembly itself, then in addition to parenting
- *  this is registered as a children of reference.
- */
-ObjCompAssembly::ObjCompAssembly(const std::string &n, IComponent *reference) : ObjComponent(n, reference) {
-  if (reference) {
-    auto *test = dynamic_cast<ICompAssembly *>(reference);
-    if (test)
-      test->add(this);
-  }
-}
+IComponent *ObjCompAssembly::clone() const { return new ObjCompAssembly(beamline(), index()); }
 
-/** Copy constructor
- *  @param assem :: assembly to copy
- */
-ObjCompAssembly::ObjCompAssembly(const ObjCompAssembly &assem)
-    : ICompAssembly(assem), IObjComponent(assem), ObjComponent(assem) {
-  *this = assem;
-}
+int ObjCompAssembly::nelements() const { return static_cast<int>(componentInfo().children(index()).size()); }
 
-ObjCompAssembly &ObjCompAssembly::operator=(const ObjCompAssembly &assem) {
-  m_group = assem.m_group;
-
-  // Need to do a deep copy
-  comp_it it;
-  for (it = m_group.begin(); it != m_group.end(); ++it) {
-    auto *c = dynamic_cast<ObjComponent *>((*it)->clone());
-    if (!c) {
-      throw Kernel::Exception::InstrumentDefinitionError(
-          "ObjCompAssembly cannot contain components of non-ObjComponent type");
-    }
-    *it = c;
-    // Move copied component object's parent from old to new ObjCompAssembly
-    (*it)->setParent(this);
-  }
-
-  return *this;
-}
-
-/** Destructor
- */
-ObjCompAssembly::~ObjCompAssembly() {
-  // Iterate over pointers in group, deleting them
-  // std::vector<IComponent*>::iterator it;
-  for (auto &component : m_group) {
-    delete component;
-  }
-  m_group.clear();
-}
-
-/** Clone method
- *  Make a copy of the component assembly
- *  @return new(*this)
- */
-IComponent *ObjCompAssembly::clone() const { return new ObjCompAssembly(*this); }
-
-/** Add method
- * @param comp :: component to add
- * @return number of components in the assembly
- *
- * This becomes the new parent of comp.
- */
-int ObjCompAssembly::add(IComponent *comp) {
-  if (m_map)
-    throw std::runtime_error("ObjCompAssembly::add() called on a Parametrized object.");
-
-  if (comp) {
-    auto *c = dynamic_cast<ObjComponent *>(comp);
-    if (!c) {
-      throw Kernel::Exception::InstrumentDefinitionError(
-          "ObjCompAssembly cannot contain components of non-ObjComponent type");
-    }
-    comp->setParent(this);
-    m_group.emplace_back(c);
-  }
-  return static_cast<int>(m_group.size());
-}
-
-/** AddCopy method
- * @param comp :: component to add
- * @return number of components in the assembly
- *
- *  Add a copy of a component in the assembly.
- *  Comp is cloned if valid, then added in the assembly
- *  This becomes the parent of the cloned component
- */
-int ObjCompAssembly::addCopy(IComponent *comp) {
-  if (m_map)
-    throw std::runtime_error("ObjCompAssembly::addCopy() called on a Parametrized object.");
-
-  if (comp) {
-    IComponent *newcomp = comp->clone();
-    auto *c = dynamic_cast<ObjComponent *>(newcomp);
-    if (!c) {
-      throw Kernel::Exception::InstrumentDefinitionError(
-          "ObjCompAssembly cannot contain components of non-ObjComponent type");
-    }
-    newcomp->setParent(this);
-    m_group.emplace_back(c);
-  }
-  return static_cast<int>(m_group.size());
-}
-
-/** AddCopy method
- * @param comp :: component to add
- * @param n :: name of the copied component.
- * @return number of components in the assembly
- *
- *  Add a copy of a component in the assembly.
- *  Comp is cloned if valid, then added in the assembly
- *  This becomes the parent of the cloned component
- */
-int ObjCompAssembly::addCopy(IComponent *comp, const std::string &n) {
-  if (m_map)
-    throw std::runtime_error("ObjCompAssembly::addCopy() called on a Parametrized object.");
-
-  if (comp) {
-    IComponent *newcomp = comp->clone();
-    auto *c = dynamic_cast<ObjComponent *>(newcomp);
-    if (!c) {
-      throw Kernel::Exception::InstrumentDefinitionError(
-          "ObjCompAssembly cannot contain components of non-ObjComponent type");
-    }
-    newcomp->setParent(this);
-    newcomp->setName(n);
-    m_group.emplace_back(c);
-  }
-  return static_cast<int>(m_group.size());
-}
-
-/** Return the number of components in the assembly
- * @return group.size()
- */
-int ObjCompAssembly::nelements() const {
-  if (m_map) {
-    auto objCompAss = dynamic_cast<const ObjCompAssembly *>(m_base);
-    if (!objCompAss) {
-      throw std::logic_error("Failed to cast base component to ObjCompAssembly");
-    }
-    return objCompAss->nelements();
-  } else
-    return static_cast<int>(m_group.size());
-}
-
-/** Get a pointer to the ith component in the assembly. Note standard C/C++
- *  array notation used, that is, i most be an integer i = 0,1,..., N-1, where
- *  N is the number of component in the assembly.
- *
+/** Get a view of the ith component in the assembly
  * @param i :: The index of the component you want
- * @return group[i]
- *
- *  Throws if i is not in range
+ * @throw std::runtime_error if i is not in range
  */
 std::shared_ptr<IComponent> ObjCompAssembly::operator[](int i) const {
-  if (i < 0 || i > nelements() - 1) {
+  auto const &children = componentInfo().children(index());
+  if (i < 0 || i >= static_cast<int>(children.size())) {
     throw std::runtime_error("ObjCompAssembly::operator[] range not valid");
   }
-
-  if (m_map) {
-    auto child_base = dynamic_cast<const ObjCompAssembly *>(m_base);
-    if (!child_base) {
-      throw std::logic_error("Failed to cast base component to ObjCompAssembly");
-    }
-    return ParComponentFactory::create(child_base->operator[](i), m_map);
-  } else {
-    // Unparamterized - return the normal one
-    return std::shared_ptr<IComponent>(m_group[i], NoDeleting());
-  }
+  return makeComponentView(beamline(), children[i]);
 }
 
 //------------------------------------------------------------------------------------------------
@@ -309,33 +147,6 @@ void ObjCompAssembly::testIntersectionWithChildren(Track &testRay,
     } else {
     }
   }
-}
-
-size_t ObjCompAssembly::registerContents(Mantid::Geometry::ComponentVisitor &visitor) const {
-  // Generic Assembly registration call.
-  return visitor.registerObjComponentAssembly(*this);
-}
-
-/** Set the outline of the assembly. Creates an Object and sets m_shape point to
- * it.
- *  All child components must be detectors and positioned along a straight line
- * and have the same shape.
- *  The shape can be either a box or a cylinder.
- *  @return The shape of the outline: "cylinder", "box", ...
- */
-std::shared_ptr<IObject> ObjCompAssembly::createOutline() {
-  if (m_group.empty()) {
-    throw Kernel::Exception::InstrumentDefinitionError("Empty ObjCompAssembly");
-  }
-  std::vector<V3D> relativePositions;
-  relativePositions.reserve(m_group.size());
-  std::ranges::transform(m_group, std::back_inserter(relativePositions),
-                         [](ObjComponent const *const child) { return child->getRelativePos(); });
-  auto outline = createOutline(relativePositions, m_group.front()->shape());
-  if (outline) {
-    setOutline(outline);
-  }
-  return outline;
 }
 
 /** The outline of an assembly of components at the given positions relative to the assembly, the first of which has
@@ -565,12 +376,6 @@ std::shared_ptr<IObject> ObjCompAssembly::createOutline(std::vector<V3D> const &
   }
   return std::shared_ptr<IObject>();
 }
-
-/**
- * Sets the outline shape for this assembly
- * @param obj :: The outline shape created previously fith createOutline()
- */
-void ObjCompAssembly::setOutline(std::shared_ptr<const IObject> obj) { m_shape = std::move(obj); }
 
 /** Print information about elements in the assembly to a stream
  *  Overload the operator <<

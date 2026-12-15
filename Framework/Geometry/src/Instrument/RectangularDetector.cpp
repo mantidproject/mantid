@@ -6,7 +6,6 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -45,30 +44,8 @@ namespace Mantid::Geometry {
 using Kernel::Matrix;
 using Kernel::V3D;
 
-/** Constructor for a parametrized RectangularDetector
- * @param base: the base (un-parametrized) RectangularDetector
- * @param map: pointer to the ParameterMap
- * */
-RectangularDetector::RectangularDetector(const RectangularDetector *base, const ParameterMap *map)
-    : GridDetector(base, map) {
-  init();
-}
-
-/** Valued constructor
- *  @param n :: name of the assembly
- *  @param reference :: the parent Component
- *
- * 	If the reference is an object of class Component,
- *  normal parenting apply. If the reference object is
- *  an assembly itself, then in addition to parenting
- *  this is registered as a children of reference.
- */
-RectangularDetector::RectangularDetector(const std::string &n, IComponent *reference) : GridDetector(n, reference) {
-  init();
-  m_textureID = 0;
-  this->setName(n);
-  setGeometryHandler(new GeometryHandler(this));
-}
+RectangularDetector::RectangularDetector(std::shared_ptr<BeamlineRef> beamline, std::size_t index)
+    : GridDetector(std::move(beamline), index) {}
 
 bool RectangularDetector::compareName(const std::string &proposedMatch) {
   static const boost::regex exp("RectangularDetector|rectangularDetector|"
@@ -81,7 +58,7 @@ bool RectangularDetector::compareName(const std::string &proposedMatch) {
  *  Make a copy of the component assembly
  *  @return new(*this)
  */
-RectangularDetector *RectangularDetector::clone() const { return new RectangularDetector(*this); }
+RectangularDetector *RectangularDetector::clone() const { return new RectangularDetector(beamline(), index()); }
 
 //-------------------------------------------------------------------------------------------------
 /** Return a pointer to the component in the assembly at the
@@ -143,43 +120,6 @@ void RectangularDetector::getBoundingBoxAtXY(const int x, const int y, BoundingB
 bool RectangularDetector::inBoundsXY(int x, int y) const { return GridDetector::inBoundsXYZ(x, y, 0); }
 
 //-------------------------------------------------------------------------------------------------
-/** Initialize a RectangularDetector by creating all of the pixels
- * contained within it. You should have set the name, position
- * and rotation and facing of this object BEFORE calling this.
- *
- * @param shape :: a geometry Object containing the shape of each (individual)
- *pixel in the assembly.
- *              All pixels must have the same shape.
- * @param xpixels :: number of pixels in X
- * @param xstart :: x-position of the 0-th pixel (in length units, normally
- *meters)
- * @param xstep :: step size between pixels in the horizontal direction (in
- *length units, normally meters)
- * @param ypixels :: number of pixels in Y
- * @param ystart :: y-position of the 0-th pixel (in length units, normally
- *meters)
- * @param ystep :: step size between pixels in the vertical direction (in length
- *units, normally meters)
- * @param idstart :: detector ID of the first pixel
- * @param idfillbyfirst_y :: set to true if ID numbers increase with Y indices
- *first. That is: (0,0)=0; (0,1)=1, (0,2)=2 and so on.
- * @param idstepbyrow :: amount to increase the ID number on each row. e.g, if
- *you fill by Y first,
- *            and set  idstepbyrow = 100, and have 50 Y pixels, you would get:
- *            (0,0)=0; (0,1)=1; ... (0,49)=49; (1,0)=100; (1,1)=101; etc.
- * @param idstep :: amount to increase each individual ID number with a row.
- *e.g, if you fill by Y first,
- *            and idstep=100 and idstart=1 then (0,0)=1; (0,1)=101; and so on
- *
- */
-void RectangularDetector::initialize(std::shared_ptr<IObject> shape, int xpixels, double xstart, double xstep,
-                                     int ypixels, double ystart, double ystep, int idstart, bool idfillbyfirst_y,
-                                     int idstepbyrow, int idstep) {
-
-  GridDetector::initialize(std::move(shape), xpixels, xstart, xstep, ypixels, ystart, ystep, 0, 0, 0, idstart,
-                           idfillbyfirst_y ? "yxz" : "xyz", idstepbyrow, idstep);
-}
-
 //------------------------------------------------------------------------------------------------
 /** Test the intersection of the ray with the children of the component
  *assembly, for InstrumentRayTracer.
@@ -245,8 +185,8 @@ void RectangularDetector::testIntersectionWithChildren(Track &testRay,
     return;
 
   // TODO: Do I need to put something smart here for the first 3 parameters?
-  auto comp = getAtXY(xIndex, yIndex);
-  testRay.addLink(intersec, intersec, 0.0, *(comp->shape()), comp->index());
+  auto const pixel = pixelIndexAtXYZ(xIndex, yIndex, 0);
+  testRay.addLink(intersec, intersec, 0.0, *componentInfo().sharedShape(pixel), pixel);
 }
 
 /**
@@ -260,18 +200,7 @@ void RectangularDetector::getTextureSize(int &xsize, int &ysize) const {
   ysize = getOneTextureSize(this->ypixels());
 }
 
-/** Set the texture ID to use when rendering the RectangularDetector
- */
-void RectangularDetector::setTextureID(unsigned int textureID) { m_textureID = textureID; }
-
-/** Return the texture ID to be used in plotting . */
-unsigned int RectangularDetector::getTextureID() const { return m_textureID; }
-
 const Kernel::Material RectangularDetector::material() const { return Kernel::Material(); }
-
-size_t RectangularDetector::registerContents(ComponentVisitor &componentVisitor) const {
-  return componentVisitor.registerRectangularBank(*this);
-}
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------

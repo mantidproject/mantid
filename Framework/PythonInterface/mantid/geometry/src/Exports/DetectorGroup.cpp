@@ -39,7 +39,7 @@ bool isMaskedDeprecated(DetectorGroup const &self) {
     throw boost::python::error_already_set();
   bool masked = true;
   for (auto const &det : self.getDetectors()) {
-    auto const &detInfo = det->parameterMap().detectorInfo();
+    auto const &detInfo = det->detectorInfo();
     masked &= detInfo.isMasked(det->index());
   }
   return masked;
@@ -52,7 +52,7 @@ bool isMonitorDeprecated(DetectorGroup const &self) {
     throw boost::python::error_already_set();
   auto const &dets = self.getDetectors();
   return std::all_of(dets.cbegin(), dets.cend(),
-                     [](auto const &det) { return det->parameterMap().detectorInfo().isMonitor(det->index()); });
+                     [](auto const &det) { return det->detectorInfo().isMonitor(det->index()); });
 }
 
 std::vector<Mantid::detid_t> getDetectorIDsDeprecated(DetectorGroup const &self) {

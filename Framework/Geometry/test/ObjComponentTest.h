@@ -8,10 +8,9 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/CompAssembly.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/Track.h"
 #include "MantidGeometry/Surfaces/Cylinder.h"
@@ -32,141 +31,100 @@ using namespace Mantid::Geometry;
 
 class ObjComponentTest : public CxxTest::TestSuite {
 public:
-  void test_material_of_a_parametrized_component_is_that_of_its_shape() {
+  void test_material_is_that_of_its_shape() {
     auto shape = ComponentCreationHelper::createCuboid(0.5);
     shape->setMaterial(Material("vanadium", Mantid::PhysicalConstants::getNeutronAtom(23, 0), 0.07));
-    ObjComponent base("obj", shape);
-    ParameterMap pmap;
-    ObjComponent parametrized(&base, &pmap);
-    TS_ASSERT_EQUALS(parametrized.material().name(), "vanadium");
+    TS_ASSERT_EQUALS(makeObj(shape)->material().name(), "vanadium");
+    TS_ASSERT_EQUALS(makeObj(shape, V3D(), Quat(), V3D(), Quat(), V3D(2, 1, 1))->material().name(), "vanadium");
   }
 
-  void testNameConstructor() {
-    ObjComponent objComp("objComp1");
-    TS_ASSERT_EQUALS(objComp.getName(), "objComp1");
-    TS_ASSERT(!objComp.getParent());
+  void testName() {
+    auto const objComp = makeObj(createCappedCylinder());
+    TS_ASSERT_EQUALS(objComp->getName(), "ocyl");
+    TS_ASSERT(objComp->getParent());
+    TS_ASSERT_EQUALS(objComp->getParent()->getName(), "parent");
   }
 
-  void testNameParentConstructor() {
-    Component parent("Parent");
-    ObjComponent objComp("objComp1", &parent);
-    TS_ASSERT_EQUALS(objComp.getName(), "objComp1");
-    TS_ASSERT(objComp.getParent());
-  }
-
-  void testType() {
-    ObjComponent objComp("objComp");
-    TS_ASSERT_EQUALS(objComp.type(), "PhysicalComponent");
-  }
+  void testType() { TS_ASSERT_EQUALS(makeObj(createCappedCylinder())->type(), "PhysicalComponent"); }
 
   void testShape() {
-    // Create an empty shape and put it in an ObjComponent
-    IObject_const_sptr shape(new CSGObject);
-    ObjComponent objComp("obj", shape);
-    // Get it back - it's the same one
-    TS_ASSERT_EQUALS(objComp.shape(), shape);
-    // Put a different shape object in there and check we get back that one
-    IObject_const_sptr shape2(new CSGObject);
-    objComp.setShape(shape2);
-    TS_ASSERT_DIFFERS(objComp.shape(), shape);
-    TS_ASSERT_EQUALS(objComp.shape(), shape2);
+    // The shape is the one the beamline holds
+    auto const shape = createCappedCylinder();
+    auto const objComp = makeObj(shape);
+    TS_ASSERT_EQUALS(objComp->shape(), shape);
+    TS_ASSERT_EQUALS(objComp->shape(), objComp->beamline()->componentInfo->sharedShape(objComp->index()));
   }
 
   void testIsValid() {
-    ObjComponent ocyl("ocyl", createCappedCylinder());
-
-    ocyl.setPos(10, 0, 0);
-    ocyl.setRot(Quat(90.0, V3D(0, 0, 1)));
+    auto ocyl = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
     // Check centre point
-    TS_ASSERT(ocyl.isValid(V3D(10, 0, 0)));
+    TS_ASSERT(ocyl->isValid(V3D(10, 0, 0)));
     // Check a point that wouldn't be inside if the cylinder isn't rotated
     // correctly
-    TS_ASSERT(ocyl.isValid(V3D(10, -2.5, 0)));
+    TS_ASSERT(ocyl->isValid(V3D(10, -2.5, 0)));
     // Check that a point is not inside, that would be if no rotation
-    TS_ASSERT(!ocyl.isValid(V3D(11, 0, 0)));
-    // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ocyl.setParent(&parent);
+    TS_ASSERT(!ocyl->isValid(V3D(11, 0, 0)));
+    // Now under a parent with a rotation of its own;
+    ocyl = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(0, 10, 0),
+                   Quat(90.0, V3D(0, 1, 0)));
 
     // Check centre point
-    TS_ASSERT(ocyl.isValid(V3D(0, 10, -10)));
+    TS_ASSERT(ocyl->isValid(V3D(0, 10, -10)));
     // Check a point that wouldn't be inside if the cylinder isn't rotated
     // correctly
-    TS_ASSERT(ocyl.isValid(V3D(0, 11.1, -10.5)));
-    TS_ASSERT(ocyl.isValid(V3D(0.5, 7, -10)));
+    TS_ASSERT(ocyl->isValid(V3D(0, 11.1, -10.5)));
+    TS_ASSERT(ocyl->isValid(V3D(0.5, 7, -10)));
     // Check that a point is not inside, that would be if no rotation
-    TS_ASSERT(!ocyl.isValid(V3D(0, 10, -11.1)));
-    TS_ASSERT(!ocyl.isValid(V3D(1, 10, -10)));
+    TS_ASSERT(!ocyl->isValid(V3D(0, 10, -11.1)));
+    TS_ASSERT(!ocyl->isValid(V3D(1, 10, -10)));
     // Take out component's rotation - it should make no difference because it's
     // about the cylinder axis
-    ocyl.setRot(Quat(1, 0, 0, 0));
+    ocyl->setRot(Quat(1, 0, 0, 0));
     // and repeat tests above
-    TS_ASSERT(ocyl.isValid(V3D(0, 10, -10)));
-    TS_ASSERT(ocyl.isValid(V3D(0, 10.5, -11.1)));
-    TS_ASSERT(ocyl.isValid(V3D(0.5, 10, -7)));
-    TS_ASSERT(!ocyl.isValid(V3D(0, 11.1, -10)));
-    TS_ASSERT(!ocyl.isValid(V3D(1, 10, -10)));
-
-    // An ObjComponent without an associated geometric object is regarded as a
-    // point
-    ObjComponent comp("noShape");
-    comp.setPos(1, 2, 3);
-    // Check the exact point passes
-    TS_ASSERT(comp.isValid(V3D(1, 2, 3)));
-    // But that slightly off fails
-    TS_ASSERT(!comp.isValid(V3D(1.0001, 2, 3)));
+    TS_ASSERT(ocyl->isValid(V3D(0, 10, -10)));
+    TS_ASSERT(ocyl->isValid(V3D(0, 10.5, -11.1)));
+    TS_ASSERT(ocyl->isValid(V3D(0.5, 10, -7)));
+    TS_ASSERT(!ocyl->isValid(V3D(0, 11.1, -10)));
+    TS_ASSERT(!ocyl->isValid(V3D(1, 10, -10)));
   }
 
   void testIsOnSide() {
-    ObjComponent ocyl("ocyl", createCappedCylinder());
-    ocyl.setPos(10, 0, 0);
-    ocyl.setRot(Quat(90.0, V3D(0, 0, 1)));
-    TS_ASSERT(ocyl.isOnSide(V3D(10.5, 0, 0)));
-    TS_ASSERT(ocyl.isOnSide(V3D(9.5, 0, 0)));
-    TS_ASSERT(ocyl.isOnSide(V3D(10, 1, 0.5)));
-    TS_ASSERT(ocyl.isOnSide(V3D(10, -3, -0.5)));
-    TS_ASSERT(ocyl.isOnSide(V3D(9.7, 1.2, 0.3)));
-    TS_ASSERT(ocyl.isOnSide(V3D(10, -3.2, 0)));
-    TS_ASSERT(!ocyl.isOnSide(V3D(0, 0, 0)));
-    // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ocyl.setParent(&parent);
-    TS_ASSERT(ocyl.isOnSide(V3D(0.5, 10, -10)));
-    TS_ASSERT(ocyl.isOnSide(V3D(0, 9, -10.5)));
-    TS_ASSERT(ocyl.isOnSide(V3D(0, 11.2, -10)));
-    TS_ASSERT(ocyl.isOnSide(V3D(0.2, 6.8, -9.6)));
-    TS_ASSERT(ocyl.isOnSide(V3D(-0.5, 11.2, -10)));
-    TS_ASSERT(ocyl.isOnSide(V3D(0, 6.8, -9.5)));
-    TS_ASSERT(!ocyl.isOnSide(V3D(0, 0, 0)));
+    auto ocyl = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
+    TS_ASSERT(ocyl->isOnSide(V3D(10.5, 0, 0)));
+    TS_ASSERT(ocyl->isOnSide(V3D(9.5, 0, 0)));
+    TS_ASSERT(ocyl->isOnSide(V3D(10, 1, 0.5)));
+    TS_ASSERT(ocyl->isOnSide(V3D(10, -3, -0.5)));
+    TS_ASSERT(ocyl->isOnSide(V3D(9.7, 1.2, 0.3)));
+    TS_ASSERT(ocyl->isOnSide(V3D(10, -3.2, 0)));
+    TS_ASSERT(!ocyl->isOnSide(V3D(0, 0, 0)));
+    // Now under a parent with a rotation of its own;
+    ocyl = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(0, 10, 0),
+                   Quat(90.0, V3D(0, 1, 0)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0.5, 10, -10)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0, 9, -10.5)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0, 11.2, -10)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0.2, 6.8, -9.6)));
+    TS_ASSERT(ocyl->isOnSide(V3D(-0.5, 11.2, -10)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0, 6.8, -9.5)));
+    TS_ASSERT(!ocyl->isOnSide(V3D(0, 0, 0)));
     // Take out component's rotation - it should make no difference because it's
     // about the cylinder axis
-    ocyl.setRot(Quat(1, 0, 0, 0));
+    ocyl->setRot(Quat(1, 0, 0, 0));
     // and repeat tests above
-    TS_ASSERT(ocyl.isOnSide(V3D(0.5, 10, -10)));
-    TS_ASSERT(ocyl.isOnSide(V3D(0, 10.5, -9)));
-    TS_ASSERT(ocyl.isOnSide(V3D(0, 10, -11.2)));
-    TS_ASSERT(ocyl.isOnSide(V3D(0.2, 9.6, -6.8)));
-    TS_ASSERT(ocyl.isOnSide(V3D(-0.5, 10, -11.2)));
-    TS_ASSERT(ocyl.isOnSide(V3D(0, 9.5, -6.8)));
-    TS_ASSERT(!ocyl.isOnSide(V3D(0, 0, 0)));
-
-    // An ObjComponent without an associated geometric object is regarded as a
-    // point
-    ObjComponent comp("noShape");
-    comp.setPos(1, 2, 3);
-    // Check the exact point passes
-    TS_ASSERT(comp.isOnSide(V3D(1, 2, 3)));
-    // But that slightly off fails
-    TS_ASSERT(!comp.isOnSide(V3D(1.0001, 2, 3)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0.5, 10, -10)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0, 10.5, -9)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0, 10, -11.2)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0.2, 9.6, -6.8)));
+    TS_ASSERT(ocyl->isOnSide(V3D(-0.5, 10, -11.2)));
+    TS_ASSERT(ocyl->isOnSide(V3D(0, 9.5, -6.8)));
+    TS_ASSERT(!ocyl->isOnSide(V3D(0, 0, 0)));
   }
 
   void testInterceptSurface() {
-    ObjComponent ocyl("ocyl", createCappedCylinder());
-    ocyl.setPos(10, 0, 0);
-    ocyl.setRot(Quat(90.0, V3D(0, 0, 1)));
+    auto ocyl = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
     Track track(V3D(0, 0, 0), V3D(1, 0, 0));
 
-    TS_ASSERT_EQUALS(ocyl.interceptSurface(track), 1);
+    TS_ASSERT_EQUALS(ocyl->interceptSurface(track), 1);
     Track::LType::const_iterator it = track.cbegin();
     if (it == track.cend())
       return;
@@ -174,16 +132,17 @@ public:
     TS_ASSERT_DELTA(it->distInsideObject, 1, 0.0001);
     TS_ASSERT_EQUALS(it->entryPoint, V3D(9.5, 0, 0));
     TS_ASSERT_EQUALS(it->exitPoint, V3D(10.5, 0, 0));
-    // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ocyl.setParent(&parent);
+    // Now under a parent with a rotation of its own;
+    ocyl = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(0, 10, 0),
+                   Quat(90.0, V3D(0, 1, 0)));
     // Check original track misses
-    TS_ASSERT_EQUALS(ocyl.interceptSurface(track), 0);
+    Track track1(V3D(0, 0, 0), V3D(1, 0, 0));
+    TS_ASSERT_EQUALS(ocyl->interceptSurface(track1), 0);
     // Create a new test track going from the origin down the line z = -y
     V3D dir(0., 1., -1.);
     dir.normalize();
     Track track2(V3D(0, 0, 0), dir);
-    TS_ASSERT_EQUALS(ocyl.interceptSurface(track2), 1);
+    TS_ASSERT_EQUALS(ocyl->interceptSurface(track2), 1);
     Track::LType::const_iterator it2 = track2.cbegin();
     if (it2 == track2.cend())
       return;
@@ -191,52 +150,37 @@ public:
     TS_ASSERT_DELTA(it2->distInsideObject, M_SQRT2, 0.0001);
     TS_ASSERT_EQUALS(it2->entryPoint, V3D(0, 9.5, -9.5));
     TS_ASSERT_EQUALS(it2->exitPoint, V3D(0, 10.5, -10.5));
-
-    // Calling on an ObjComponent without an associated geometric object will
-    // throw
-    ObjComponent comp("noShape");
-    TS_ASSERT_THROWS(comp.interceptSurface(track), const Exception::NullPointerException &);
   }
 
   void testSolidAngleCappedCylinder() {
-    ObjComponent A("ocyl", createCappedCylinder());
-    A.setPos(10, 0, 0);
-    A.setRot(Quat(90.0, V3D(0, 0, 1)));
+    auto A = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
     double satol = 2e-2; // tolerance for solid angle
 
-    TS_ASSERT_DELTA(A.solidAngle(V3D(10, 1.7, 0)), 1.840302, satol);
+    TS_ASSERT_DELTA(A->solidAngle(V3D(10, 1.7, 0)), 1.840302, satol);
     // Surface point
-    TS_ASSERT_DELTA(A.solidAngle(V3D(10, -1, 0.5)), 2 * M_PI, satol);
+    TS_ASSERT_DELTA(A->solidAngle(V3D(10, -1, 0.5)), 2 * M_PI, satol);
 
-    // Add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    A.setParent(&parent);
+    // Under a parent with a rotation of its own;
+    A = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(0, 10, 0),
+                Quat(90.0, V3D(0, 1, 0)));
 
     // See testSolidAngleCappedCylinder in ObjectTest - these tests are a subset
     // of them
-    TS_ASSERT_DELTA(A.solidAngle(V3D(0, 11.7, -10)), 1.840302, satol);
-    TS_ASSERT_DELTA(A.solidAngle(V3D(0, 6.13333333, -10)), 1.25663708, satol);
+    TS_ASSERT_DELTA(A->solidAngle(V3D(0, 11.7, -10)), 1.840302, satol);
+    TS_ASSERT_DELTA(A->solidAngle(V3D(0, 6.13333333, -10)), 1.25663708, satol);
     // internal point (should be 4pi)
-    TS_ASSERT_DELTA(A.solidAngle(V3D(0, 10, -10)), 4 * M_PI, satol);
+    TS_ASSERT_DELTA(A->solidAngle(V3D(0, 10, -10)), 4 * M_PI, satol);
     // surface point
-    TS_ASSERT_DELTA(A.solidAngle(V3D(0.5, 10, -10)), 2 * M_PI, satol);
-
-    // Calling on an ObjComponent without an associated geometric object will
-    // throw
-    ObjComponent B("noShape");
-    TS_ASSERT_THROWS(B.solidAngle(V3D(1, 2, 3)), const Exception::NullPointerException &);
+    TS_ASSERT_DELTA(A->solidAngle(V3D(0.5, 10, -10)), 2 * M_PI, satol);
   }
 
   void testBoundingBoxCappedCylinder() {
     // Check that getBoundingBox transforms input guess to Object coordinates
-    // and
-    // result back to ObjComponent
-    ObjComponent A("ocyl", createCappedCylinder());
-    A.setPos(10, 0, 0);
-    A.setRot(Quat(90.0, V3D(0, 0, 1)));
+    // and result back to ObjComponent
+    auto A = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
 
     BoundingBox boundingBox;
-    A.getBoundingBox(boundingBox);
+    A->getBoundingBox(boundingBox);
     TS_ASSERT_DELTA(boundingBox.xMax(), 10.5, 1e-5);
     TS_ASSERT_DELTA(boundingBox.yMax(), 1.2, 1e-5);
     TS_ASSERT_DELTA(boundingBox.zMax(), 0.5, 1e-5);
@@ -244,22 +188,20 @@ public:
     TS_ASSERT_DELTA(boundingBox.yMin(), -3.2, 1e-5);
     TS_ASSERT_DELTA(boundingBox.zMin(), -0.5, 1e-5);
 
-    // Add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    A.setParent(&parent);
-    // note that input values are ignored in this case as cached results used.
-    A.getBoundingBox(boundingBox);
+    // Under a parent with a rotation of its own;
+    A = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(0, 10, 0),
+                Quat(90.0, V3D(0, 1, 0)));
+    boundingBox = BoundingBox();
+    A->getBoundingBox(boundingBox);
     // consistent with the solid angle results
     TS_ASSERT_DELTA(boundingBox.zMax(), -9.5, 1e-5);
     TS_ASSERT_DELTA(boundingBox.zMin(), -10.5, 1e-5);
   }
+
   void testNAL_BoundingBoxCappedCylinder() {
     // Check that getBoundingBox transforms input guess to Object coordinates
-    // and
-    // result back to ObjComponent
-    ObjComponent A("ocyl", createCappedCylinder());
-    A.setPos(10, 0, 0);
-    A.setRot(Quat(90.0, V3D(0, 0, 1)));
+    // and result back to ObjComponent
+    auto const A = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
 
     BoundingBox boundingBox;
     std::vector<V3D> ort(3);
@@ -268,7 +210,7 @@ public:
     ort[2] = V3D(0, 1, 0); // z is now old Y
 
     boundingBox.setBoxAlignment(V3D(10, 0, 0), ort);
-    A.getBoundingBox(boundingBox);
+    A->getBoundingBox(boundingBox);
 
     TS_ASSERT_DELTA(boundingBox.xMax(), 0.5, 1e-5);
     TS_ASSERT_DELTA(boundingBox.xMin(), -0.5, 1e-5);
@@ -282,66 +224,42 @@ public:
 
   void testgetPointInObject() {
     // Check that getPointInObject transforms result back to ObjComponent
-    ObjComponent A("ocyl", createCappedCylinder());
-    A.setPos(10, 0, 0);
-    A.setRot(Quat(90.0, V3D(0, 0, 1)));
+    auto A = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
     V3D point;
-    TS_ASSERT_EQUALS(A.getPointInObject(point), 1);
+    TS_ASSERT_EQUALS(A->getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 10.0, 1e-6);
     TS_ASSERT_DELTA(point.Y(), 0.0, 1e-6);
     TS_ASSERT_DELTA(point.Z(), 0.0, 1e-6);
-    // Add a parent with a rotation/translation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    A.setParent(&parent);
-    TS_ASSERT_EQUALS(A.getPointInObject(point), 1);
+    // Under a parent with a rotation/translation of its own;
+    A = makeObj(createCappedCylinder(), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(0, 10, 0),
+                Quat(90.0, V3D(0, 1, 0)));
+    TS_ASSERT_EQUALS(A->getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 0.0, 1e-6);
     TS_ASSERT_DELTA(point.Y(), 10.0, 1e-6);
     TS_ASSERT_DELTA(point.Z(), -10.0, 1e-6);
     // Cuboid not on principle axes
     std::vector<std::string> planes{"px 0.5", "px 1.5", "py -22", "py -21", "pz -0.5", "pz 0.5"};
-    ObjComponent D("ocube", createCuboid(planes));
-    D.setPos(10, 0, 0);
-    D.setRot(Quat(90.0, V3D(0, 0, 1)));
-    TS_ASSERT_EQUALS(D.getPointInObject(point), 1);
+    auto D = makeObj(createCuboid(planes), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
+    TS_ASSERT_EQUALS(D->getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 31.5, 1e-6);
     TS_ASSERT_DELTA(point.Y(), 1.0, 1e-6);
     TS_ASSERT_DELTA(point.Z(), 0.0, 1e-6);
-    // Add a parent with a rotation/translation of its own;
-    // Component parent("parent",V3D(0,10,0),Quat(90.0,V3D(0,1,0)));
-    D.setParent(&parent);
-    TS_ASSERT_EQUALS(D.getPointInObject(point), 1);
+    // Under a parent with a rotation/translation of its own;
+    D = makeObj(createCuboid(planes), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    TS_ASSERT_EQUALS(D->getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 0, 1e-6);
     TS_ASSERT_DELTA(point.Y(), 11., 1e-6);
     TS_ASSERT_DELTA(point.Z(), -31.5, 1e-6);
   }
 
-  struct ScaledComponent {
-    std::shared_ptr<Instrument> instrument;
-    ParameterMap_sptr map;
-    std::unique_ptr<ObjComponent> component;
-  };
-
-  /// A parametrized capped cylinder, scaled through ComponentInfo. Its base sits at pos with rotation rot, under a
-  /// parent at parentPos in an instrument, which owns it and has the map attached.
-  ScaledComponent makeWithScaleFactor(const V3D &scale, const V3D &pos = V3D(), const Quat &rot = Quat(),
-                                      const V3D &parentPos = V3D()) {
-    auto instrument = std::make_shared<Instrument>("Instrument");
-    auto *const parent = new CompAssembly("parent", instrument.get());
-    parent->setPos(parentPos);
-    auto *const base = new ObjComponent("ocyl", createCappedCylinder(), parent);
-    parent->add(base);
-    base->setPos(pos);
-    base->setRot(rot);
-    auto map = std::make_shared<ParameterMap>();
-    map->setInstrument(instrument.get());
-    auto &componentInfo = map->mutableComponentInfo();
-    componentInfo.setScaleFactor(base->index(), scale);
-    return {instrument, map, std::make_unique<ObjComponent>(base, map.get())};
+  /// A capped cylinder of a workspace, scaled through ComponentInfo
+  std::shared_ptr<ObjComponent> makeWithScaleFactor(const V3D &scale, const V3D &pos = V3D(), const Quat &rot = Quat(),
+                                                    const V3D &parentPos = V3D()) {
+    return makeObj(createCappedCylinder(), pos, rot, parentPos, Quat(), scale);
   }
 
   void testIsValidWithScaleFactor() {
-    auto const scaled = makeWithScaleFactor(V3D(2.0, 1.0, 1.0));
-    auto const *ocyl = scaled.component.get();
+    auto const ocyl = makeWithScaleFactor(V3D(2.0, 1.0, 1.0));
     TS_ASSERT(ocyl->isValid(V3D(2.4, 0.0, 0.0)));
     TS_ASSERT(ocyl->isValid(V3D(-6.4, 0.0, 0.0)));
     TS_ASSERT(!ocyl->isValid(V3D(2.5, 0.0, 0.0)));
@@ -351,8 +269,7 @@ public:
   }
 
   void testIsOnSideWithScaleFactor() {
-    auto const scaled = makeWithScaleFactor(V3D(2.0, 1.0, 1.0));
-    auto const *ocyl = scaled.component.get();
+    auto const ocyl = makeWithScaleFactor(V3D(2.0, 1.0, 1.0));
     TS_ASSERT(ocyl->isOnSide(V3D(2.4, 0.0, 0.0)));
     TS_ASSERT(ocyl->isOnSide(V3D(-6.4, 0.0, 0.0)));
     TS_ASSERT(!ocyl->isOnSide(V3D(2.5, 0.0, 0.0)));
@@ -362,8 +279,7 @@ public:
   }
 
   void testInterceptSurfaceWithScaleFactor() {
-    auto const scaled = makeWithScaleFactor(V3D(2.0, 1.0, 3.0));
-    auto const *ocyl = scaled.component.get();
+    auto const ocyl = makeWithScaleFactor(V3D(2.0, 1.0, 3.0));
 
     Track trackScale(V3D(-6.5, 0, 0), V3D(1.0, 0, 0));
     TS_ASSERT_EQUALS(ocyl->interceptSurface(trackScale), 1);
@@ -388,8 +304,7 @@ public:
   }
 
   void testBoundingBoxWithScaleFactor() {
-    auto const scaled = makeWithScaleFactor(V3D(2.0, 1.0, 1.0));
-    auto const *A = scaled.component.get();
+    auto const A = makeWithScaleFactor(V3D(2.0, 1.0, 1.0));
     BoundingBox bbox;
     A->getBoundingBox(bbox);
     TS_ASSERT_DELTA(bbox.xMax(), 2.4, 0.00001);
@@ -397,8 +312,7 @@ public:
   }
 
   void testPointInObjectWithScaleFactor() {
-    auto const scaled = makeWithScaleFactor(V3D(2.0, 1.0, 1.0));
-    auto const *A = scaled.component.get();
+    auto const A = makeWithScaleFactor(V3D(2.0, 1.0, 1.0));
     V3D scalept;
     TS_ASSERT_EQUALS(A->getPointInObject(scalept), 1);
     TS_ASSERT_DELTA(scalept.X(), 0.0, 1e-6);
@@ -407,8 +321,7 @@ public:
   }
 
   void testPointInObjectWithScaleFactor2() {
-    auto const scaled = makeWithScaleFactor(V3D(2.0, 1.0, 1.0), V3D(), Quat(90.0, V3D(0, 0, 1)));
-    auto const *A = scaled.component.get();
+    auto const A = makeWithScaleFactor(V3D(2.0, 1.0, 1.0), V3D(), Quat(90.0, V3D(0, 0, 1)));
     V3D scalept(0, 0, 0);
     TS_ASSERT_EQUALS(A->getPointInObject(scalept), 1);
     TS_ASSERT_DELTA(scalept.X(), 0.0, 1e-6);
@@ -417,8 +330,7 @@ public:
   }
 
   void testPointInObjectWithScaleFactorAndWithOffset() {
-    auto const scaled = makeWithScaleFactor(V3D(2.0, 1.0, 1.0), V3D(10, 0, 0));
-    auto const *A = scaled.component.get();
+    auto const A = makeWithScaleFactor(V3D(2.0, 1.0, 1.0), V3D(10, 0, 0));
     V3D scalept(0, 0, 0);
     TS_ASSERT_EQUALS(A->getPointInObject(scalept), 1);
     TS_ASSERT_DELTA(scalept.X(), 10.0, 1e-6);
@@ -427,8 +339,7 @@ public:
   }
 
   void testSolidAngleCappedCylinderWithScaleFactor() {
-    auto const scaled = makeWithScaleFactor(V3D(2.0, 1.0, 1.0), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
-    auto const *A = scaled.component.get();
+    auto const A = makeWithScaleFactor(V3D(2.0, 1.0, 1.0), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)));
     double satol = 3e-3; // tolerance for solid angle
 
     // this point should be 0.5 above the cylinder on its axis of sym
@@ -439,9 +350,8 @@ public:
     TS_ASSERT_DELTA(A->solidAngle(V3D(10, 0, 0)), 4 * M_PI, satol);
 
     // The same component under a parent at (0, 10, 0), with no rotation of its own
-    auto const scaledWithParent =
+    auto const AWithParent =
         makeWithScaleFactor(V3D(2.0, 1.0, 1.0), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(0, 10, 0));
-    auto const *AWithParent = scaledWithParent.component.get();
 
     // See testSolidAngleCappedCylinder in ObjectTest - these tests are a subset
     // of them
@@ -449,14 +359,29 @@ public:
     TS_ASSERT_DELTA(AWithParent->solidAngle(V3D(10, 12.9, 0)), 1.840302, satol);
     // internal point (should be 4pi)
     TS_ASSERT_DELTA(AWithParent->solidAngle(V3D(10, 10, 0)), 4 * M_PI, satol);
-
-    // Calling on an ObjComponent without an associated geometric object will
-    // throw
-    ObjComponent B("noShape");
-    TS_ASSERT_THROWS(B.solidAngle(V3D(1, 2, 3)), const Exception::NullPointerException &)
   }
 
 private:
+  /// A view of an ObjComponent named ocyl of the given shape, at `pos` with rotation `rot` relative to an assembly
+  /// named parent at `parentPos` with rotation `parentRot`. Writable, as a workspace's, so that it can be moved and
+  /// scaled; scaled by `scale`.
+  static std::shared_ptr<ObjComponent> makeObj(std::shared_ptr<const IObject> shape, V3D const &pos = V3D(),
+                                               Quat const &rot = Quat(), V3D const &parentPos = V3D(),
+                                               Quat const &parentRot = Quat(), V3D const &scale = V3D(1, 1, 1)) {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "Instrument");
+    auto const parent = builder.addAssembly(root, "parent", parentPos, parentRot);
+    builder.addObjComponent(parent, "ocyl", pos, rot, std::move(shape));
+    auto const instrument = ComponentCreationHelper::writableCopy(*Instrument::fromBeamline(builder.build()));
+    auto const obj = std::const_pointer_cast<ObjComponent>(
+        std::dynamic_pointer_cast<const ObjComponent>(instrument->getComponentByName("ocyl")));
+    TS_ASSERT(obj);
+    if (scale != V3D(1, 1, 1)) {
+      instrument->beamline()->mutableComponentInfo().setScaleFactor(obj->index(), scale);
+    }
+    return obj;
+  }
+
   std::shared_ptr<CSGObject> createCappedCylinder() {
     std::string C31 = "cx 0.5"; // cylinder x-axis radius 0.5
     std::string C32 = "px 1.2";

@@ -5,7 +5,6 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/DetectorGroup.h"
-#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/Logger.h"
@@ -425,18 +424,12 @@ std::string DetectorGroup::getFullName() const {
 const Kernel::Material DetectorGroup::material() const { return Kernel::Material(); }
 
 /// Helper for legacy access mode. Always throws for DetectorGroup.
-const ParameterMap &DetectorGroup::parameterMap() const {
-  throw std::runtime_error("A DetectorGroup cannot have a ParameterMap");
+const DetectorInfo &DetectorGroup::detectorInfo() const {
+  throw std::runtime_error("A DetectorGroup is not part of a beamline");
 }
 
 /// Helper for legacy access mode. Always throws for DetectorGroup.
 size_t DetectorGroup::index() const { throw std::runtime_error("A DetectorGroup cannot have an index"); }
-
-size_t DetectorGroup::registerContents(class ComponentVisitor & /*component*/) const {
-  throw std::runtime_error("DetectorGroup::registerContents. This should not "
-                           "be called. DetectorGroups are not part of the "
-                           "instrument. On-the-fly only.");
-}
 
 MSVC_DIAG_ON(4996)
 GNU_DIAG_ON("deprecated-declarations")

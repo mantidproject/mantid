@@ -64,7 +64,7 @@ public:
     // linear-detector is composite, i.e., not a detector and thus not stored in
     // DetectorInfo but in ComponentInfo
     const auto &componentInfo = output1->componentInfo();
-    const auto &linearDetector = output1->getInstrument()->getComponentByName("linear-detector")->getComponentID();
+    auto const linearDetector = output1->getInstrument()->getComponentByName("linear-detector");
     const auto pos2 = componentInfo.position(linearDetector->index());
     std::vector<V3D> ret2 = paramMap.getV3D("linear-detector", "pos");
     TS_ASSERT_EQUALS(static_cast<int>(ret2.size()), 0);

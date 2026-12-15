@@ -8,11 +8,18 @@
 
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidKernel/Logger.h"
+#include <algorithm>
+#include <cctype>
+#include <set>
+#include <stdexcept>
 #include <utility>
 
-#include <stdexcept>
-
 namespace Mantid::Geometry {
+
+namespace {
+Kernel::Logger g_log("InstrumentMetadata");
+}
 
 InstrumentMetadata::InstrumentMetadata(const Types::Core::DateAndTime &validFromDate,
                                        const Types::Core::DateAndTime &validToDate, const std::string &filename,
@@ -56,7 +63,19 @@ void InstrumentMetadata::setFileName(const std::string &filename) { m_filename =
 
 void InstrumentMetadata::setXmlText(const std::string &xmlText) { m_xmlText = xmlText; }
 
-void InstrumentMetadata::setDefaultView(const std::string &defaultView) { m_defaultView = defaultView; }
+/// Sets the view the instrument viewer starts in, in upper case. A view it does not know is replaced by "3D".
+void InstrumentMetadata::setDefaultView(const std::string &defaultView) {
+  std::string view(defaultView);
+  std::transform(view.begin(), view.end(), view.begin(), ::toupper);
+  static std::set<std::string> const views{"3D",          "CYLINDRICAL_X", "CYLINDRICAL_Y", "CYLINDRICAL_Z",
+                                           "SPHERICAL_X", "SPHERICAL_Y",   "SPHERICAL_Z"};
+  if (views.contains(view)) {
+    m_defaultView = view;
+  } else {
+    m_defaultView = "3D";
+    g_log.warning() << defaultView << " is not allowed as an instrument view type. Default to \"3D\"\n";
+  }
+}
 
 void InstrumentMetadata::setDefaultViewAxis(const std::string &defaultAxis) { m_defaultAxis = defaultAxis; }
 

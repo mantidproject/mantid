@@ -37,7 +37,6 @@ public:
   void addDetector(const IDetector_const_sptr &det);
 
   // IDetector methods
-  IDetector *cloneParameterized(const ParameterMap *) const override { return nullptr; }
   detid_t getID() const override;
   std::size_t nDets() const override;
   Kernel::V3D getPos() const override;
@@ -150,15 +149,9 @@ public:
 
   /// Return separator for list of names of detectors
   std::string getNameSeparator() const { return ";"; }
-  /** Returns const pointer to itself. This currently (2914/04/24) contradicts
-     the logic behind getComponentID overload, so CopyInstrumentParameters will
-     fail on
-      grouped instrument but it is something TO DO:      */
-  IComponent const *getBaseComponent() const override { return const_cast<const DetectorGroup *>(this); }
 
-  const ParameterMap &parameterMap() const override;
+  const DetectorInfo &detectorInfo() const override;
   size_t index() const override;
-  virtual size_t registerContents(class ComponentVisitor &visitor) const override;
 
 protected:
   /// The ID of this effective detector
@@ -180,9 +173,7 @@ protected:
 
   // functions inherited from IComponent
   Component *clone() const override { return nullptr; }
-  ComponentID getComponentID() const override { return nullptr; }
   std::shared_ptr<const IComponent> getParent() const override { return std::shared_ptr<const IComponent>(); }
-  const IComponent *getBareParent() const override { return nullptr; }
   std::vector<std::shared_ptr<const IComponent>> getAncestors() const override {
     return std::vector<std::shared_ptr<const IComponent>>();
   }

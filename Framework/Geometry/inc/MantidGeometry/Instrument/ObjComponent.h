@@ -35,17 +35,10 @@ public:
   /// type string
   std::string type() const override { return "PhysicalComponent"; }
 
-  /// Constructor for parametrized component
-  ObjComponent(const IComponent *base, const ParameterMap *map);
-  // Looking to get rid of the first of these constructors in due course (and
-  // probably add others)
-  explicit ObjComponent(const std::string &name, IComponent *parent = nullptr);
-  explicit ObjComponent(const std::string &name, std::shared_ptr<const IObject> shape, IComponent *parent = nullptr);
+  /// A view of the component at the given index of the beamline
+  ObjComponent(std::shared_ptr<BeamlineRef> beamline, std::size_t index);
 
-  /** Virtual Copy Constructor
-   *  @returns A pointer to a copy of the input ObjComponent
-   */
-  IComponent *clone() const override { return new ObjComponent(*this); }
+  IComponent *clone() const override { return new ObjComponent(beamline(), index()); }
 
   bool isValid(const Kernel::V3D &point) const override;
   bool isOnSide(const Kernel::V3D &point) const override;
@@ -70,27 +63,12 @@ public:
 
   /// Return the shape of the component
   const std::shared_ptr<const IObject> shape() const override;
-  /// Set a new shape on the component
-  /// void setShape(std::shared_ptr<const IObject> newShape);
-  void setShape(std::shared_ptr<const IObject> newShape);
   /// Return the material this component is made from
   const Kernel::Material material() const override;
 
-  virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
-
 protected:
-  /// The physical geometry representation
-  // Made a pointer to a const object. Since this is a shared object we
-  // shouldn't be
-  // exposing non-const methods of Object through this class.
-  std::shared_ptr<const IObject> m_shape;
-
   const Kernel::V3D factorOutComponentPosition(const Kernel::V3D &point) const;
   const Kernel::V3D takeOutRotation(Kernel::V3D point) const;
-
-private:
-  /// common part of the two Bounding box functions above;
-  void getRelativeBoundingBox(BoundingBox &RelativeBB) const;
 };
 
 } // namespace Geometry
