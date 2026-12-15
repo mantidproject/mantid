@@ -105,39 +105,13 @@ event by event, as a function of wavelength. It is written for elastic
 reflectometry, but any elastic measurement can use it: a sample without a
 reflecting surface is treated as bulk. With a horizontal sample gravity acts in
 the scattering plane and changes specular :math:`Q`; with a vertical sample it
-moves :math:`Q` out of the scattering plane. The physics, the approximations and the sign convention are described in
-:ref:`ReflectometryGravityCorrection`.
+moves :math:`Q` out of the scattering plane.
 
 Both legs are taken at the point where the incoming path meets the sample
-surface. For a horizontal surface that point is a distance :math:`x'` upstream
-of the sample centre:
-
-.. math::
-
-   \tan\theta_c = \tan\epsilon - k_g' (X_1 + X_2), \qquad
-   k_g' x'^2 + \tan\theta_c\, x' + k_g' X_1 X_2 = 0, \qquad
-   k_g' = k_g (1 + \tan^2\epsilon), \qquad
-   k_g = \frac{g\, m_n^2 \lambda^2}{2 h^2},
-
-.. math::
-
-   \tan\theta' = \tan\theta_c + 2 k_g' x', \qquad
-   L_{2h} \tan\alpha = L_{2h} \tan\theta_f - k_g (1 + \tan^2\theta_f) L_{2h}^2,
-
-with all slopes signed relative to true horizontal along the direction of
-travel: :math:`\epsilon` is the elevation of the nominal incident beam,
-:math:`X_1` and :math:`X_2` the horizontal distances of the two beam-defining
-slits from the sample, :math:`\theta_c` the slope of the incoming path at the
-sample centre, :math:`x'` the root nearest the centre, :math:`\alpha` the
-elevation of the straight line from the impact point to the pixel and
-:math:`L_{2h}` its horizontal length. A surface that rises with slope
-:math:`\tan\beta` along the incident direction gives the same quadratic with
-:math:`\tan\theta_c - \tan\beta` in place of :math:`\tan\theta_c`, and an
-impact point :math:`x' \tan\beta` below the centre. For a surface that
-contains true vertical, such as a vertical sample, and for a bulk sample, the
-horizontal path is not bent, so the impact point is at the sample centre
-horizontally but a height :math:`k_g' X_1 X_2` below it: the incoming slope is
-:math:`\tan\theta_c` and the outgoing chord starts from that lower point.
+surface, which passes through the sample position; events whose path never
+meets the surface are dropped. The equations for horizontal, tilted, vertical
+and bulk samples, the approximations and the sign convention are described in
+:ref:`ReflectometryGravityCorrection`.
 
 ``GravityCorrection`` needs ``QDimensions=Q3D`` and ``dEAnalysisMode=Elastic``,
 and cannot be combined with ``LorentzCorrection``, nor, when the input has a
@@ -171,12 +145,6 @@ correction takes the geometry from these sample logs of the input workspace.
        into the lab frame. Its length does not matter. Without it the sample is treated as bulk.
        With no goniometer, a horizontal surface is :math:`0,\cos\epsilon,\sin\epsilon` and a
        vertical surface facing lab :math:`x` is ``1,0,0``
-
-The sample surface is taken to pass through the sample position. The incoming
-path stays in the vertical plane through the beam, so only the line where the
-surface cuts that plane matters, set by the normal's components along true
-vertical and the incident direction. Events whose path never meets the surface
-are dropped. The time-of-flight to wavelength conversion is unchanged.
 
 .. code-block:: python
 

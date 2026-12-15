@@ -87,7 +87,11 @@ direction is met where :math:`k_g' x'^2 + (\tan\theta' - \tan\beta)\, x' + k_g' 
 a height :math:`x' \tan\beta` below the centre, where :math:`\tan\beta` is
 the slope of the line where the surface cuts the vertical plane through the
 beam. The path never leaves that plane, so nothing else about the surface
-matters.
+matters: :math:`\tan\beta` is set by the components of the surface normal
+(``gravity_surface_normal``, rotated into the lab frame by the goniometer)
+along true vertical and the incident horizontal direction. The surface is
+taken to pass through the sample position. If the quadratic has no real root,
+the path never meets the surface and the event is dropped.
 
 Outgoing leg
 ############
