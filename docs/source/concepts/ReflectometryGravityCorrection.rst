@@ -150,6 +150,85 @@ Without the correction, :math:`Q` comes out too low on both legs for reflection
 up, and too high for reflection down. The sign is carried by the beam elevation
 (``gravity_beam_elevation``): negative when the beam descends.
 
+Parameters for REF_L
+--------------------
+
+On the SNS Liquids Reflectometer (REF_L, BL-4B) all four ``gravity_*`` logs
+follow from the run's own logs and the instrument parameters. Take the last
+value of each log series, as earlier entries can predate the run. Where a log
+or parameter is missing, the defaults in brackets are those of the
+`LiquidsReflectometer <https://github.com/neutrons/LiquidsReflectometer>`_
+reduction.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Log
+     - Source
+   * - ``gravity_slit_near_distance``
+     - :math:`X_1`: the instrument parameter ``xi-reference`` (445 mm, the ``xi`` reading
+       with the Si slit at the sample) minus ``BL4B:Mot:xi.RBV`` (310 mm), converted to metres
+   * - ``gravity_slit_far_distance``
+     - :math:`X_2`: the instrument parameter ``s1-sample-distance`` (1.485 m)
+   * - ``gravity_beam_elevation``
+     - :math:`\epsilon`. Its magnitude is ``BL4B:Mot:thi.RBV`` in earth-centred geometry, or
+       ``BL4B:Mot:thi.RBV`` minus ``BL4B:CS:BeamToEarthCenterAngleOffset`` in beam-centred geometry
+       (4°, the incline of the beamline optics, for older runs without that log). The geometry is
+       earth-centred when ``BL4B:CS:Mode:Coordinates`` is 0, or, for runs without that log, when
+       ``BL4B:CS:ExpPl:OperatingMode`` is ``Free Liquid``. It is negative for reflection up, when
+       ``BL4B:Mot:ths.RBV`` is at least -0.001, and positive for reflection down. A direct beam
+       takes the sign of its reflected run. Converted to radians.
+   * - ``gravity_surface_normal``
+     - True vertical, :math:`(0, \cos\epsilon, \sin\epsilon)` in the lab frame, as the sample is
+       horizontal. The log is in the sample frame, so rotate it back by the goniometer:
+       :math:`R^T (0, \cos\epsilon, \sin\epsilon)`
+
+The REF_L instrument definition places the detector arm with no rotation, so
+the reduction must also put the detector at its true angle before
+:ref:`algm-ConvertToMD`. In Python:
+
+.. code-block:: python
+
+   import numpy as np
+
+   run = ws.run()
+   instrument = ws.getInstrument()
+
+   def last(name, default=None):
+       if not run.hasProperty(name):
+           if default is None:
+               raise RuntimeError(f"Log {name} not found")
+           return default
+       value = run.getProperty(name).value
+       return value[-1] if hasattr(value, "__len__") and not isinstance(value, str) else value
+
+   def parameter(name, default):
+       return instrument.getNumberParameter(name)[0] if instrument.hasParameter(name) else default
+
+   near_slit = (parameter("xi-reference", 445.0) - last("BL4B:Mot:xi.RBV", 310.0)) / 1000.0
+   far_slit = parameter("s1-sample-distance", 1.485)
+
+   if run.hasProperty("BL4B:CS:Mode:Coordinates"):
+       earth_centred = int(last("BL4B:CS:Mode:Coordinates")) == 0
+   else:
+       earth_centred = run.hasProperty("BL4B:CS:ExpPl:OperatingMode") and last("BL4B:CS:ExpPl:OperatingMode") == "Free Liquid"
+   thi_reading = last("BL4B:Mot:thi.RBV")
+   if earth_centred:
+       theta_in = abs(thi_reading)
+   else:
+       offset = last("BL4B:CS:BeamToEarthCenterAngleOffset", 4.0)
+       theta_in = abs(thi_reading - offset)
+   reflect_up = last("BL4B:Mot:ths.RBV") >= -0.001
+   elevation = np.radians(-theta_in if reflect_up else theta_in)
+
+   normal = run.getGoniometer().getR().T @ np.array([0.0, np.cos(elevation), np.sin(elevation)])
+
+   run.addProperty("gravity_slit_near_distance", float(near_slit), "m", True)
+   run.addProperty("gravity_slit_far_distance", float(far_slit), "m", True)
+   run.addProperty("gravity_beam_elevation", float(elevation), "rad", True)
+   run.addProperty("gravity_surface_normal", ",".join(repr(float(v)) for v in normal), True)
+
 References
 ----------
 
