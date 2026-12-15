@@ -164,7 +164,7 @@ public:
    *
    * Guards the panel-centre lookup in SaveIsawPeaks::exec. On CORELLI the panel is the "sixteenpack"
    * child of bankNN, reached via ComponentInfo::componentID(). Dereferencing that ID yields the *base*
-   * component, whose getPos() does not consult the ParameterMap, so a calibrated panel was written at
+   * component, whose getPos() does not consult the instrument parameters, so a calibrated panel was written at
    * its engineering position. A whole-panel displacement is the right perturbation here because the
    * centre is exactly what it changes.
    */

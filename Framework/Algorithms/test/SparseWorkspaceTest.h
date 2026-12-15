@@ -7,7 +7,6 @@
 #pragma once
 
 #include "MantidAlgorithms/SampleCorrections/SparseWorkspace.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidAlgorithms/SampleCorrections/DetectorGridDefinition.h"
@@ -15,6 +14,7 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidHistogramData/Histogram.h"
 #include "MantidHistogramData/LinearGenerator.h"
@@ -474,9 +474,8 @@ public:
   void test_efixed_extraction_direct() {
     using namespace WorkspaceCreationHelper;
     auto ws = create2DWorkspaceWithRectangularInstrument(1, 2, 1);
-    auto inst = ws->getInstrument();
-    auto &pmap = ws->instrumentParameters();
-    pmap.addString(inst.get(), "deltaE-mode", "Direct");
+    auto &componentInfo = ws->mutableComponentInfo();
+    componentInfo.addString(componentInfo.root(), "deltaE-mode", "Direct");
     ws->mutableRun().addProperty<double>("Ei", 1.845);
     constexpr size_t gridRows = 3;
     constexpr size_t gridCols = 4;
@@ -488,11 +487,9 @@ public:
     // IRIS stores the efixed on the analyser CompAssembly
     using namespace WorkspaceCreationHelper;
     auto ws = createGroupedWorkspace2D(1, 10, 1.0);
-    auto inst = ws->getInstrument();
-    auto &pmap = ws->instrumentParameters();
-    pmap.addString(inst.get(), "deltaE-mode", "Indirect");
-    auto bankComp = inst->getComponentByName("bank1");
-    pmap.addDouble(bankComp.get(), "Efixed", 1.845);
+    auto &componentInfo = ws->mutableComponentInfo();
+    componentInfo.addString(componentInfo.root(), "deltaE-mode", "Indirect");
+    componentInfo.addDouble(componentInfo.indexOfAny("bank1"), "Efixed", 1.845);
     constexpr size_t gridRows = 3;
     constexpr size_t gridCols = 4;
     auto sparseWS = std::make_unique<SparseWorkspace>(*ws, 1, gridRows, gridCols);

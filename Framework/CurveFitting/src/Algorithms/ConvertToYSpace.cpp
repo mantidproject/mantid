@@ -15,7 +15,6 @@
 #include "MantidAPI/WorkspaceUnitValidator.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/BoundedValidator.h"
 #include "MantidKernel/CompositeValidator.h"
 #include "MantidKernel/PhysicalConstants.h"
@@ -81,15 +80,15 @@ DetectorParams ConvertToYSpace::getDetectorParameters(const API::MatrixWorkspace
 }
 
 /**
- * @param comp A reference to the component that should contain the parameter
- * @param pmap A reference to the ParameterMap that stores the parameters
+ * @param componentInfo A reference to the ComponentInfo of the workspace
+ * @param componentIndex The index of the component that should contain the parameter, or a descendant of it
  * @param name The name of the parameter
  * @returns The value of the parameter if it exists
  * @throws A std::invalid_argument error if the parameter does not exist
  */
-double ConvertToYSpace::getComponentParameter(const Geometry::IComponent &comp, const Geometry::ParameterMap &pmap,
+double ConvertToYSpace::getComponentParameter(const Geometry::ComponentInfo &componentInfo, const size_t componentIndex,
                                               const std::string &name) {
-  auto const param = pmap.getRecursive(comp.getComponentID(), name);
+  auto const param = componentInfo.parameter(componentIndex, name);
   if (!param)
     throw std::invalid_argument("ComptonProfile - Unable to find component parameter \"" + name + "\".");
   return param->value<double>();

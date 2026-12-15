@@ -21,7 +21,6 @@ class V3D;
 
 namespace Geometry {
 class ComponentInfo;
-class ParameterMap;
 } // namespace Geometry
 
 namespace CurveFitting {
@@ -62,7 +61,7 @@ public:
   /// spectrum
   static DetectorParams getDetectorParameters(const API::MatrixWorkspace_const_sptr &ws, const size_t index);
   /// Retrieve a component parameter
-  static double getComponentParameter(const Geometry::IComponent &det, const Geometry::ParameterMap &pmap,
+  static double getComponentParameter(const Geometry::ComponentInfo &componentInfo, const size_t componentIndex,
                                       const std::string &name);
   /// Retrieve a component parameter for the detector(s) of a spectrum
   static double getComponentParameter(const Geometry::ComponentInfo &componentInfo,

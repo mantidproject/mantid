@@ -17,16 +17,14 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/V3D.h"
 #include <cmath>
 #include <stdexcept>
 
 using namespace Mantid::Algorithms;
 using namespace Mantid::API;
-using Mantid::Geometry::Instrument_const_sptr;
-using Mantid::Geometry::ParameterMap;
 using Mantid::Kernel::V3D;
 
 class CopyInstrumentParametersTest : public CxxTest::TestSuite {
@@ -54,17 +52,15 @@ public:
     // Set properties
     TS_ASSERT_THROWS_NOTHING(copyInstParam.setPropertyValue("InputWorkspace", wsName1));
     TS_ASSERT_THROWS_NOTHING(copyInstParam.setPropertyValue("OutputWorkspace", wsName2));
-    // Get instrument of input workspace and move some detectors
-    ParameterMap *pmap;
-    pmap = &(ws1->instrumentParameters());
+    // Move some detectors of the input workspace
+    auto &componentInfoWs1 = ws1->mutableComponentInfo();
     auto &detectorInfoWs1 = ws1->mutableDetectorInfo();
-    Instrument_const_sptr instrument = ws1->getInstrument();
     detectorInfoWs1.setPosition(0, V3D(6.0, 0.0, 0.7));
     detectorInfoWs1.setPosition(1, V3D(6.0, 0.1, 0.7));
 
     // add auxiliary instrument parameters
-    pmap->addDouble(instrument.get(), "Ei", 100);
-    pmap->addString(instrument.get(), "some_param", "some_value");
+    componentInfoWs1.addDouble(componentInfoWs1.root(), "Ei", 100);
+    componentInfoWs1.addString(componentInfoWs1.root(), "some_param", "some_value");
 
     // Verify that a detector moved in the input workspace has not yet been
     // moved in the output workspace
@@ -92,8 +88,8 @@ public:
     TS_ASSERT_DELTA(newPos2.X(), 6.0, 0.0001);
     TS_ASSERT_DELTA(newPos2.Y(), 0.1, 0.0001);
     TS_ASSERT_DELTA(newPos2.Z(), 0.7, 0.0001);
-    auto instr2 = ws2->getInstrument();
-    auto param_names = instr2->getParameterNames();
+    auto const &componentInfoWs2 = ws2->componentInfo();
+    auto const param_names = componentInfoWs2.getParameterNames(componentInfoWs2.root());
     TS_ASSERT(param_names.contains("Ei"));
     TS_ASSERT(param_names.contains("some_param"));
 
@@ -111,12 +107,10 @@ public:
     AnalysisDataServiceImpl &dataStore = AnalysisDataService::Instance();
     dataStore.add(wsName1, ws1);
 
-    Instrument_const_sptr instrument = ws1->getInstrument();
-    ParameterMap *pmap;
-    pmap = &(ws1->instrumentParameters());
+    auto &componentInfoWs1 = ws1->mutableComponentInfo();
     // add auxiliary instrument parameters
-    pmap->addDouble(instrument.get(), "Ei", 100);
-    pmap->addString(instrument.get(), "some_param", "some_value");
+    componentInfoWs1.addDouble(componentInfoWs1.root(), "Ei", 100);
+    componentInfoWs1.addString(componentInfoWs1.root(), "some_param", "some_value");
     auto &detectorInfoWs1 = ws1->mutableDetectorInfo();
     detectorInfoWs1.setPosition(0, V3D(6.0, 0.0, 0.7));
     detectorInfoWs1.setPosition(3, V3D(6.0, 0.1, 0.7));
@@ -128,11 +122,10 @@ public:
     const std::string wsName2("CopyInstParamWs2");
     dataStore.add(wsName2, ws2);
 
-    pmap = &(ws2->instrumentParameters());
+    auto &componentInfoWs2 = ws2->mutableComponentInfo();
     auto &detectorInfoWs2 = ws2->mutableDetectorInfo();
-    instrument = ws2->getInstrument();
-    pmap->addDouble(instrument.get(), "T", 10);
-    pmap->addString(instrument.get(), "some_param", "other_value");
+    componentInfoWs2.addDouble(componentInfoWs2.root(), "T", 10);
+    componentInfoWs2.addString(componentInfoWs2.root(), "some_param", "other_value");
     detectorInfoWs2.setPosition(1, V3D(6.0, 0.2, 0.7));
     detectorInfoWs2.setMasked(2, true);
 
@@ -146,14 +139,15 @@ public:
     TS_ASSERT(copyInstParam.isExecuted());
     TS_ASSERT(copyInstParam.isInstrumentDifferent());
 
-    auto instr2 = ws2->getInstrument();
-    auto param_names = instr2->getParameterNames();
+    auto const &componentInfoOut = ws2->componentInfo();
+    auto const root = componentInfoOut.root();
+    auto const param_names = componentInfoOut.getParameterNames(root);
     TS_ASSERT(param_names.contains("Ei"));
     TS_ASSERT(param_names.contains("some_param"));
     TS_ASSERT(!param_names.contains("T"));
-    std::vector<std::string> rez = instr2->getStringParameter("some_param");
+    std::vector<std::string> const rez = componentInfoOut.getStringParameter(root, "some_param");
     TS_ASSERT(std::string("some_value") == rez[0]);
-    TS_ASSERT_EQUALS(100, (instr2->getNumberParameter("Ei"))[0]);
+    TS_ASSERT_EQUALS(100, (componentInfoOut.getNumberParameter(root, "Ei"))[0]);
     // TS_ASSERT_EQUALS(10,(instr2->getNumberParameter("T"))[0]);
 
     const auto &spectrumInfoWs2New = ws2->spectrumInfo();
@@ -205,12 +199,11 @@ public:
     AnalysisDataServiceImpl &dataStore = AnalysisDataService::Instance();
     dataStore.add(m_SourceWSName, ws1);
 
-    Instrument_const_sptr instrument = ws1->getInstrument();
-    ParameterMap *pmap;
-    pmap = &(ws1->instrumentParameters());
+    auto &componentInfo = ws1->mutableComponentInfo();
     for (size_t i = 0; i < n_Parameters; i++) {
       // add auxiliary instrument parameters
-      pmap->addDouble(instrument.get(), "Param-" + boost::lexical_cast<std::string>(i), static_cast<double>(i * 10));
+      componentInfo.addDouble(componentInfo.root(), "Param-" + boost::lexical_cast<std::string>(i),
+                              static_cast<double>(i * 10));
     }
     // calibrate detectors;
     auto &detectorInfo = ws1->mutableDetectorInfo();
@@ -250,13 +243,13 @@ public:
 
     AnalysisDataServiceImpl &dataStore = AnalysisDataService::Instance();
     MatrixWorkspace_sptr ws2 = dataStore.retrieveWS<MatrixWorkspace>(m_TargetWSName);
-    auto instr2 = ws2->getInstrument();
+    auto const &componentInfo = ws2->componentInfo();
 
-    auto param_names = instr2->getParameterNames();
+    auto const param_names = componentInfo.getParameterNames(componentInfo.root());
 
     for (auto const &name : param_names) {
       double num = boost::lexical_cast<double>(name.substr(6, name.size() - 6));
-      double val = instr2->getNumberParameter(name)[0];
+      double val = componentInfo.getNumberParameter(componentInfo.root(), name)[0];
       TS_ASSERT_DELTA(num * 10, val, 1.e-8);
     }
 

@@ -16,8 +16,8 @@
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/InstrumentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidKernel/DeltaEMode.h"
@@ -170,12 +170,12 @@ public:
   void test_output_workspaces_with_collimator() {
     const double THICKNESS = 0.001; // metres
     auto inputWorkspace = SetupFlatPlateWorkspace(46, 1, 1.0, 1, 0.5, 1.0, 10 * THICKNESS, 10 * THICKNESS, THICKNESS);
-    auto &pmap = inputWorkspace->instrumentParameters();
-    Instrument_const_sptr instrument = inputWorkspace->getInstrument();
-    pmap.addDouble(instrument.get(), "col-radius", 0.5);
-    pmap.addDouble(instrument.get(), "col-angular-extent", 0.034);
-    pmap.addDouble(instrument.get(), "col-plate-height", 0.2);
-    pmap.addString(instrument.get(), "col-axis", "0,1,0");
+    auto &componentInfo = inputWorkspace->mutableComponentInfo();
+    auto const root = componentInfo.root();
+    componentInfo.addDouble(root, "col-radius", 0.5);
+    componentInfo.addDouble(root, "col-angular-extent", 0.034);
+    componentInfo.addDouble(root, "col-plate-height", 0.2);
+    componentInfo.addString(root, "col-axis", "0,1,0");
 
     auto alg = createAlgorithm();
     TS_ASSERT_THROWS_NOTHING(alg->setProperty("InputWorkspace", inputWorkspace));
@@ -1091,14 +1091,14 @@ private:
       inputWorkspace->mutableSample().setEnvironment(std::make_unique<SampleEnvironment>("can", can));
     }
 
-    auto inst = inputWorkspace->getInstrument();
-    auto &pmap = inputWorkspace->instrumentParameters();
+    auto &componentInfo = inputWorkspace->mutableComponentInfo();
+    auto const root = componentInfo.root();
     if (EMode == DeltaEMode::Direct) {
-      pmap.addString(inst.get(), "deltaE-mode", "Direct");
+      componentInfo.addString(root, "deltaE-mode", "Direct");
       inputWorkspace->mutableRun().addProperty<double>("Ei", efixed);
     } else if (EMode == DeltaEMode::Indirect) {
-      pmap.addString(inst.get(), "deltaE-mode", "Indirect");
-      pmap.addDouble(inst.get(), "Efixed", efixed);
+      componentInfo.addString(root, "deltaE-mode", "Indirect");
+      componentInfo.addDouble(root, "Efixed", efixed);
     }
 
     return inputWorkspace;

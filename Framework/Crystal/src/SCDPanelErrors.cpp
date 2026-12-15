@@ -18,7 +18,6 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidKernel/DynamicPointerCastHelper.h"
 #include "MantidKernel/FileValidator.h"
@@ -157,9 +156,8 @@ void SCDPanelErrors::moveDetector(double x, double y, double z, double rotx, dou
     }
     if (bankIndex != Geometry::ComponentInfo::invalidIndex &&
         componentInfo.componentType(bankIndex) == Beamline::ComponentType::Rectangular) {
-      Geometry::ParameterMap &pmap = inputP->instrumentParameters();
-      auto oldscalex = pmap.getDouble(detname, "scalex");
-      auto oldscaley = pmap.getDouble(detname, "scaley");
+      auto const oldscalex = componentInfo.getNumberParameter(bankIndex, "scalex", false);
+      auto const oldscaley = componentInfo.getNumberParameter(bankIndex, "scaley", false);
       double relscalex = scalex;
       double relscaley = scaley;
       if (!oldscalex.empty())
