@@ -185,7 +185,9 @@ are dropped. The time-of-flight to wavelength conversion is unchanged.
    AddSampleLog(ws, LogName="gravity_slit_near_distance", LogText="0.135", LogType="Number", LogUnit="m")
    AddSampleLog(ws, LogName="gravity_slit_far_distance", LogText="1.485", LogType="Number", LogUnit="m")
    AddSampleLog(ws, LogName="gravity_beam_elevation", LogText="-0.0112", LogType="Number", LogUnit="rad")
-   # horizontal sample: its normal is true vertical, (0, cos e, sin e) in the lab frame
+   # horizontal sample: its normal is true vertical, (0, cos e, sin e) in the lab frame.
+   # The log is in the sample frame, so this lab-frame value holds only while the
+   # run's goniometer is the identity; otherwise rotate it by the goniometer's inverse.
    AddSampleLog(ws, LogName="gravity_surface_normal", LogText="0,0.99993728,-0.01119977", LogType="String")
    md = ConvertToMD(InputWorkspace=ws, QDimensions="Q3D", GravityCorrection=True,
                     dEAnalysisMode="Elastic", Q3DFrames="Q_lab", MinValues="-0.1,-0.1,-0.1", MaxValues="0.1,0.1,0.1")

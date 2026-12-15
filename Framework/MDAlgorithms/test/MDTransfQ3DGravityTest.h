@@ -240,6 +240,18 @@ public:
     }
   }
 
+  void test_zero_momentum_is_rejected() {
+    const auto description = describe(makeWorkspace());
+    MDTransfQ3DGravity gravity;
+    gravity.initialize(description);
+    std::vector<coord_t> coord(3);
+    double signal{1.}, error{1.};
+    TS_ASSERT(gravity.calcYDepCoordinates(coord, 0));
+    TS_ASSERT(gravity.calcMatrixCoord(1., coord, signal, error));
+    for (const double k0 : {0., -1., std::numeric_limits<double>::quiet_NaN()})
+      TS_ASSERT(!gravity.calcMatrixCoord(k0, coord, signal, error));
+  }
+
   void test_zero_gravity_lab_q_matches_q3d_formula_in_double_precision() {
     const auto description = describe(makeWorkspace());
     MDTransfQ3DGravity gravity;

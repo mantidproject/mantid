@@ -370,7 +370,7 @@ public:
   }
 
   // DO NOT DISABLE THIS TEST
-  void testExecGravityCorrection() {
+  void test_execGravityCorrection() {
     auto inputWS = createGravityTestWorkspace();
     const auto plain = runElasticConversion(inputWS, false);
     const auto gravity = runElasticConversion(inputWS, true);
@@ -429,7 +429,7 @@ public:
       TS_ASSERT_DIFFERS(plainMin[1], gravityMin[1]);
   }
 
-  void testGravityCorrectionNeedsElasticQ3D() {
+  void test_gravityCorrectionNeedsElasticQ3D() {
     const auto problem = [](const std::string &qMode, const std::string &dEMode, const bool lorentz) {
       auto alg = AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
       alg->initialize();
@@ -456,7 +456,7 @@ public:
     TS_ASSERT_EQUALS(1, minMax->validateInputs().count("GravityCorrection"));
   }
 
-  void testGravityCorrectionWithSurfaceRejectsUseLogTimes() {
+  void test_gravityCorrectionWithSurfaceRejectsUseLogTimes() {
     auto inputWS = createGravityTestWorkspace();
     const auto problem = [&inputWS]() {
       auto alg = AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
@@ -474,7 +474,7 @@ public:
     TS_ASSERT_EQUALS(1, problem());
   }
 
-  void testGravityMinMaxIgnoresPathsThatMissTheSurface() {
+  void test_gravityMinMaxIgnoresPathsThatMissTheSurface() {
     // a beam rising at 1.5e-4 rad onto a horizontal surface: gravity bends every path between 17.4 and
     // 17.6 A back down before it reaches the surface, since the rise is between 0.72 kg and 2.5 kg
     auto create = AlgorithmManager::Instance().createUnmanaged("CreateSampleWorkspace");
@@ -519,7 +519,7 @@ public:
     TS_ASSERT_THROWS_NOTHING(findLimits());
   }
 
-  void testGravityCorrectionVisibleForElasticQ3DOnly() {
+  void test_gravityCorrectionVisibleForElasticQ3DOnly() {
     ConvertToMD alg;
     alg.initialize();
     const auto visible = [&alg](const std::string &qMode, const std::string &dEMode) {

@@ -234,8 +234,14 @@ bool MDTransfQ3DGravity::calcLabQ(const double k0, const double kg, const PixelG
 
 bool MDTransfQ3DGravity::calcMatrixCoord(const double &k0, std::vector<coord_t> &Coord, [[maybe_unused]] double &s,
                                          [[maybe_unused]] double &err) const {
+  // the drop diverges as k0 goes to zero; reject it rather than produce NaN coordinates
+  if (!(k0 > 0.))
+    return false;
+  const double kg = GRAVITY_CONSTANT / (k0 * k0);
+  if (!std::isfinite(kg))
+    return false;
   double qx, qy, qz;
-  if (!calcLabQ(k0, GRAVITY_CONSTANT / (k0 * k0), m_pix, qx, qy, qz))
+  if (!calcLabQ(k0, kg, m_pix, qx, qy, qz))
     return false;
   if (convention == "Crystallography") {
     qx = -qx;
