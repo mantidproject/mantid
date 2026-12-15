@@ -27,8 +27,8 @@ reviews:
     # The default branch (main) is always reviewed; add release-next only, not backport branches like ornl-next
     base_branches:
       - "^release-next$"
-    # Re-review at most two pushes; comment "@coderabbitai resume" for more
-    auto_pause_after_reviewed_commits: 2
+    # Re-review at most one pushes; comment "@coderabbitai resume" for more
+    auto_pause_after_reviewed_commits: 1
     ignore_usernames:
       - "dependabot[bot]"
       - "pre-commit-ci[bot]"
