@@ -37,7 +37,7 @@ public:
     source->setPos(0.0, 0.0, -10.0);
     instrument.add(source);
     instrument.markAsSource(source);
-    Component *sample = new Component("sample");
+    LegacyComponent *sample = new LegacyComponent("sample");
     instrument.add(sample);
     instrument.markAsSamplePos(sample);
     det = new Detector("det1", 1, nullptr);
@@ -147,13 +147,13 @@ public:
   void testSamplePos() {
     Instrument i;
     TS_ASSERT(!i.getSample());
-    Component *s = new Component("");
+    LegacyComponent *s = new LegacyComponent("");
     // Cannot have an unnamed source
     TS_ASSERT_THROWS(i.markAsSamplePos(s), const Exception::InstrumentDefinitionError &);
     s->setName("sample");
     TS_ASSERT_THROWS_NOTHING(i.markAsSamplePos(s));
     TS_ASSERT_EQUALS(i.getSample().get(), s);
-    Component *ss = new Component("sample2");
+    LegacyComponent *ss = new LegacyComponent("sample2");
     // Trying to add sample a second time does nothing
     TS_ASSERT_THROWS_NOTHING(i.markAsSamplePos(ss));
     TS_ASSERT_EQUALS(i.getSample().get(), s);
@@ -262,7 +262,7 @@ public:
   void testCasts() {
     Instrument *i = new Instrument;
     TS_ASSERT(dynamic_cast<CompAssembly *>(i));
-    TS_ASSERT(dynamic_cast<Component *>(i));
+    TS_ASSERT(dynamic_cast<LegacyComponent *>(i));
     delete i;
   }
 
@@ -395,7 +395,7 @@ public:
     Instrument_sptr instrPartial = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
 
     // Add some non-rectangular component
-    instrPartial->add(new Component("Component"));
+    instrPartial->add(new LegacyComponent("Component"));
 
     TS_ASSERT_EQUALS(instrPartial->containsRectDetectors(), Instrument::ContainsState::Partial);
 
@@ -422,7 +422,7 @@ public:
 
     TS_ASSERT_EQUALS(instrRect->containsRectDetectors(), Instrument::ContainsState::Full);
 
-    instrRect->add(new Component("Component"));
+    instrRect->add(new LegacyComponent("Component"));
 
     TS_ASSERT_EQUALS(instrRect->containsRectDetectors(), Instrument::ContainsState::Partial);
   }
@@ -473,7 +473,7 @@ public:
     TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
 
     // Add some non-rectangular component
-    instr->add(new Component("Component"));
+    instr->add(new LegacyComponent("Component"));
 
     TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
 
@@ -510,7 +510,7 @@ public:
     TS_ASSERT_EQUALS(instr->findRectDetectors().size(), 7);
     TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
 
-    instr->add(new Component("Component"));
+    instr->add(new LegacyComponent("Component"));
 
     TS_ASSERT_EQUALS(instr->findRectDetectors().size(), 7);
     TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);

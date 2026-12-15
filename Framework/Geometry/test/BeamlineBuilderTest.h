@@ -63,7 +63,7 @@ Instrument_sptr makeLegacyInstrument(Placement const &placement) {
   source->setPos(placement.sourcePos);
   instrument->add(source);
   instrument->markAsSource(source);
-  auto *const sample = new Component("sample");
+  auto *const sample = new LegacyComponent("sample");
   instrument->add(sample);
   instrument->markAsSamplePos(sample);
   auto *const monitor = new Detector("monitor", 1, ComponentCreationHelper::createSphere(0.01), nullptr);

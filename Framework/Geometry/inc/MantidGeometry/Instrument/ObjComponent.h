@@ -8,7 +8,7 @@
 
 #include "MantidGeometry/DllConfig.h"
 #include "MantidGeometry/IObjComponent.h"
-#include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 
 #ifdef _WIN32
 #pragma warning(disable : 4250)
@@ -30,7 +30,7 @@ class Objects;
     @author Russell Taylor, Tessella Support Services plc
     @date 26/06/2008
 */
-class MANTID_GEOMETRY_DLL ObjComponent : public virtual IObjComponent, public Component {
+class MANTID_GEOMETRY_DLL ObjComponent : public virtual IObjComponent, public LegacyComponent {
 public:
   /// type string
   std::string type() const override { return "PhysicalComponent"; }

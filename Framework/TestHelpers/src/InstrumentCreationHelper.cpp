@@ -121,9 +121,9 @@ void addInstrumentWithGeographicalDetectorsToWorkspace(Mantid::API::MatrixWorksp
  * @param name :: name of the component
  * @return a component pointer
  */
-Component *addComponent(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &position,
-                        const std::string &name) {
-  auto *component = new Component(name);
+LegacyComponent *addComponent(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &position,
+                              const std::string &name) {
+  auto *component = new LegacyComponent(name);
   component->setPos(position);
   instrument->add(component);
   return component;

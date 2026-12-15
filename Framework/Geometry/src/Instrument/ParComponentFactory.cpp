@@ -7,9 +7,9 @@
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
-#include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/GridDetectorPixel.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
@@ -97,7 +97,7 @@ IComponent_sptr ParComponentFactory::create(const std::shared_ptr<const ICompone
   // Must be a component
   const auto *cc = dynamic_cast<const IComponent *>(base.get());
   if (cc)
-    return std::make_shared<Component>(cc, map);
+    return std::make_shared<LegacyComponent>(cc, map);
 
   return IComponent_sptr();
 }

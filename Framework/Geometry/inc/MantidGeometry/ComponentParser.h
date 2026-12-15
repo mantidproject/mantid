@@ -7,7 +7,7 @@
 #pragma once
 
 #include "MantidGeometry/DllConfig.h"
-#include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include <Poco/DOM/NamedNodeMap.h>
 #include <Poco/SAX/Attributes.h>
 #include <Poco/SAX/ContentHandler.h>
@@ -32,7 +32,7 @@ public:
 
   void characters(const Poco::XML::XMLChar[], int, int) override;
 
-  Component *getComponent();
+  LegacyComponent *getComponent();
 
   size_t size() const { return m_current.size(); }
 
@@ -51,7 +51,7 @@ public:
 private:
   /// The components currently being built up.
   /// The one at the back of the vector is the latest one.
-  std::vector<Component *> m_current;
+  std::vector<LegacyComponent *> m_current;
 
   std::string m_innerText;
 };

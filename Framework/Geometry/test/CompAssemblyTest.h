@@ -70,9 +70,9 @@ public:
 
   void testAdd() {
     CompAssembly bank("BankName");
-    Component *det1 = new Component("Det1Name");
-    Component *det2 = new Component("Det2Name");
-    Component *det3 = new Component("Det3Name");
+    LegacyComponent *det1 = new LegacyComponent("Det1Name");
+    LegacyComponent *det2 = new LegacyComponent("Det2Name");
+    LegacyComponent *det3 = new LegacyComponent("Det3Name");
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
     bank.add(det1);
@@ -89,11 +89,11 @@ public:
 
   void testRemove() {
     CompAssembly bank("BankName");
-    Component *det1 = new Component("Det1Name");
+    LegacyComponent *det1 = new LegacyComponent("Det1Name");
     bank.add(det1);
     TS_ASSERT_EQUALS(bank.nelements(), 1);
     // Throws if you try to remove a component that's not in there
-    Component *det2 = new Component("Det2Name");
+    LegacyComponent *det2 = new LegacyComponent("Det2Name");
     TS_ASSERT_THROWS(bank.remove(det2), const std::runtime_error &);
     delete det2;
     // Works on components that are in the assembly
@@ -105,12 +105,12 @@ public:
   ICompAssembly_sptr setUpGetChildren() {
     ICompAssembly_sptr bank(new CompAssembly("BankName"));
     for (int i = 0; i < 3; i++) {
-      Component *det1 = new Component("Det1Name");
+      LegacyComponent *det1 = new LegacyComponent("Det1Name");
       bank->add(det1);
     }
     CompAssembly *childbank = new CompAssembly("ChildBank");
     for (int i = 0; i < 5; i++) {
-      Component *det1 = new Component("ChildDet1Name");
+      LegacyComponent *det1 = new LegacyComponent("ChildDet1Name");
       childbank->add(det1);
     }
     bank->add(childbank);
@@ -181,9 +181,9 @@ public:
   //-----------------------------------------------------------------------------
   void testAddCopy() {
     CompAssembly bank("BankName");
-    Component det1("Det1Name");
-    Component det2("Det2Name");
-    Component det3("Det3Name");
+    LegacyComponent det1("Det1Name");
+    LegacyComponent det2("Det2Name");
+    LegacyComponent det3("Det3Name");
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
     bank.addCopy(&det1);
@@ -203,16 +203,16 @@ public:
   }
 
   void testCopyConstructor() {
-    auto parent = std::make_unique<Component>("Parent", V3D(1, 1, 1));
+    auto parent = std::make_unique<LegacyComponent>("Parent", V3D(1, 1, 1));
     // name and parent
     CompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    Component gc1("Grandchild1");
+    LegacyComponent gc1("Grandchild1");
     q.addCopy(&gc1);
-    Component *gc2 = new Component("Grandchild2");
+    LegacyComponent *gc2 = new LegacyComponent("Grandchild2");
     q.add(gc2);
-    Component gc3("Grandchild3");
+    LegacyComponent gc3("Grandchild3");
     q.addCopy(&gc3);
     TS_ASSERT_EQUALS(q.nelements(), 3);
     CompAssembly copy(q);
@@ -254,7 +254,7 @@ public:
     root.add(bank);
     auto other = new CompAssembly("other");
     auto middle = new CompAssembly("middle");
-    middle->add(new Component("target"));
+    middle->add(new LegacyComponent("target"));
     other->add(middle);
     root.add(other);
 
@@ -264,16 +264,16 @@ public:
   }
 
   void testCopyAssignmentOperator() {
-    auto parent = std::make_unique<Component>("Parent", V3D(1, 1, 1));
+    auto parent = std::make_unique<LegacyComponent>("Parent", V3D(1, 1, 1));
     // name and parent
     CompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    Component gc1("Grandchild1");
+    LegacyComponent gc1("Grandchild1");
     q.addCopy(&gc1);
-    Component *gc2 = new Component("Grandchild2");
+    LegacyComponent *gc2 = new LegacyComponent("Grandchild2");
     q.add(gc2);
-    Component gc3("Grandchild3");
+    LegacyComponent gc3("Grandchild3");
     q.addCopy(&gc3);
     TS_ASSERT_EQUALS(q.nelements(), 3);
     CompAssembly copy = q;
@@ -288,16 +288,16 @@ public:
   }
 
   void testClone() {
-    Component *parent = new Component("Parent", V3D(1, 1, 1));
+    LegacyComponent *parent = new LegacyComponent("Parent", V3D(1, 1, 1));
     // name and parent
     CompAssembly q("Child", parent);
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    Component gc1("Grandchild1");
+    LegacyComponent gc1("Grandchild1");
     q.addCopy(&gc1);
-    Component *gc2 = new Component("Grandchild2");
+    LegacyComponent *gc2 = new LegacyComponent("Grandchild2");
     q.add(gc2);
-    Component gc3("Grandchild3");
+    LegacyComponent gc3("Grandchild3");
     q.addCopy(&gc3);
     TS_ASSERT_EQUALS(q.nelements(), 3);
     IComponent *copyAsComponent = q.clone();
@@ -315,7 +315,7 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
 
     CompAssembly q("Child", &parent);
 
@@ -326,8 +326,8 @@ public:
   }
 
   void testSetParent() {
-    Component parent("Parent", V3D(1, 1, 1));
-    Component parent2("Parent2", V3D(10, 10, 10));
+    LegacyComponent parent("Parent", V3D(1, 1, 1));
+    LegacyComponent parent2("Parent2", V3D(10, 10, 10));
 
     CompAssembly q("Child", &parent);
     q.setPos(V3D(5, 6, 7));
@@ -461,7 +461,7 @@ public:
     // Get the location of the CompAssembly
     V3D beforeParentPos = comp.getPos();
     // assign a parent
-    Component parent("parent", V3D(0, 0, 0), parentRot);
+    LegacyComponent parent("parent", V3D(0, 0, 0), parentRot);
     comp.setParent(&parent);
     // check relative values have not moved
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1 * rot2);
@@ -483,9 +483,9 @@ public:
     compOrigin.setPos(origin);
     CompAssembly comp1("comp1");
     comp1.setPos(pos1);
-    Component comp2("comp2", pos2);
-    Component comp3("comp3", pos3);
-    Component comp4("comp4", pos4);
+    LegacyComponent comp2("comp2", pos2);
+    LegacyComponent comp3("comp3", pos3);
+    LegacyComponent comp4("comp4", pos4);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp1), 10);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp2), 10);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp3), 5);
@@ -529,7 +529,7 @@ public:
     parent->setPos(parentInitialPos);
     CompAssembly *child = new CompAssembly("child", parent);
     child->setPos(pos2);
-    Component *det = new Component("det1");
+    LegacyComponent *det = new LegacyComponent("det1");
     det->setPos(pos3);
     child->add(det);
 
@@ -556,7 +556,7 @@ public:
     for (size_t i = 0; i < 5; i++) {
       std::ostringstream sstr;
       sstr << "monitor " << i;
-      Component *monitor = new Component(sstr.str());
+      LegacyComponent *monitor = new LegacyComponent(sstr.str());
       monitors->add(monitor);
     }
     CompAssembly *detectors = new CompAssembly("detectors", inst);

@@ -67,9 +67,9 @@ public:
     // The bank sits in an instrument, which owns it, so that the map can be attached
     auto const instrument = std::make_shared<Instrument>("Instrument");
     ObjCompAssembly &bank = *new ObjCompAssembly("BankName", instrument.get());
-    Component *det1 = new ObjComponent("Det1Name");
-    Component *det2 = new ObjComponent("Det2Name");
-    Component *det3 = new ObjComponent("Det3Name");
+    LegacyComponent *det1 = new ObjComponent("Det1Name");
+    LegacyComponent *det2 = new ObjComponent("Det2Name");
+    LegacyComponent *det3 = new ObjComponent("Det3Name");
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
     bank.add(det1);
@@ -97,7 +97,7 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    LegacyComponent parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
 
     ObjCompAssembly q("Child", &parent);
 
@@ -130,11 +130,11 @@ public:
     std::shared_ptr<IObject> s = Mantid::Geometry::ShapeFactory().createShape(obj_str.str());
 
     ObjCompAssembly bank("BankName");
-    Component *det1 = new ObjComponent("Det1Name", s);
+    LegacyComponent *det1 = new ObjComponent("Det1Name", s);
     det1->setPos(V3D(0, -0.1, 0));
-    Component *det2 = new ObjComponent("Det2Name", s);
+    LegacyComponent *det2 = new ObjComponent("Det2Name", s);
     det2->setPos(V3D(0, 0.1, 0));
-    Component *det3 = new ObjComponent("Det3Name", s);
+    LegacyComponent *det3 = new ObjComponent("Det3Name", s);
     det3->setPos(V3D(0, 0.3, 0));
 
     bank.add(det1);
@@ -155,7 +155,7 @@ public:
 
     ParameterMap_sptr pmap(new ParameterMap());
     std::shared_ptr<ObjCompAssembly> pcomp(new ObjCompAssembly(&bank, pmap.get()));
-    std::shared_ptr<Component> ic = std::dynamic_pointer_cast<Component>(pcomp);
+    std::shared_ptr<LegacyComponent> ic = std::dynamic_pointer_cast<LegacyComponent>(pcomp);
     std::shared_ptr<ICompAssembly> ica = std::dynamic_pointer_cast<ICompAssembly>(ic);
   }
 };

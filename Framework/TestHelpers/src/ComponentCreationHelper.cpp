@@ -118,7 +118,7 @@ std::shared_ptr<CSGObject> createHollowCylinder(double innerRadius, double outer
 }
 
 void addSampleToInstrument(Instrument_sptr &instrument, const V3D &samplePos) {
-  Component *sample = new Component("sample", instrument.get());
+  LegacyComponent *sample = new LegacyComponent("sample", instrument.get());
   instrument->setPos(samplePos);
   instrument->add(sample);
   instrument->markAsSamplePos(sample);

@@ -7,25 +7,21 @@
 #pragma once
 
 #include "MantidAPI/ExperimentInfo.h"
-#include "MantidAPI/Sample.h"
 #include "MantidAlgorithms/BeamProfileFactory.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
-#include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidKernel/Quat.h"
 #include "MantidKernel/V3D.h"
 #include <cxxtest/TestSuite.h>
-#include <numeric>
 
 using namespace Mantid::Geometry;
 using ComponentCreationHelper::createCuboid;
 using Mantid::Algorithms::BeamProfileFactory;
 using Mantid::API::ExperimentInfo;
 using Mantid::API::ExperimentInfo_sptr;
-using Mantid::Geometry::Component;
 using Mantid::Geometry::Instrument;
 using Mantid::Geometry::Instrument_sptr;
 using Mantid::Geometry::ReferenceFrame;

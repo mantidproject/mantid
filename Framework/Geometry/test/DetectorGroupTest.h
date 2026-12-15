@@ -129,7 +129,7 @@ public:
 
 private:
   std::shared_ptr<DetectorGroup> m_detGroup;
-  Component m_origin;
+  LegacyComponent m_origin;
 };
 
 MSVC_DIAG_ON(4996)

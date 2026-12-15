@@ -7,7 +7,7 @@
 #pragma once
 
 #include "MantidGeometry/IDetector.h"
-#include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/LegacyComponent.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include <map>
 #include <vector>
@@ -179,7 +179,7 @@ protected:
   mutable Kernel::V3D groupCentre;
 
   // functions inherited from IComponent
-  Component *clone() const override { return nullptr; }
+  LegacyComponent *clone() const override { return nullptr; }
   ComponentID getComponentID() const override { return nullptr; }
   std::shared_ptr<const IComponent> getParent() const override { return std::shared_ptr<const IComponent>(); }
   const IComponent *getBareParent() const override { return nullptr; }

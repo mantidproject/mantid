@@ -2589,8 +2589,8 @@ void InstrumentDefinitionParser::setComponentLinks(const std::shared_ptr<const G
       }
 
       for (auto &ptr : sharedIComp) {
-        std::shared_ptr<const Geometry::Component> sharedComp =
-            std::dynamic_pointer_cast<const Geometry::Component>(ptr);
+        std::shared_ptr<const Geometry::LegacyComponent> sharedComp =
+            std::dynamic_pointer_cast<const Geometry::LegacyComponent>(ptr);
         if (sharedComp) { // Not empty Component
           if (sharedComp->isParametrized()) {
             setLogfile(sharedComp->base(), curElem, logfileCache, requestedDate);
@@ -2940,7 +2940,7 @@ std::string InstrumentDefinitionParser::translateRotateXMLcuboid(ICompAssembly *
 /// @param pos A position relative to the coord. sys. of comp
 /// @return absolute position
 V3D InstrumentDefinitionParser::getAbsolutPositionInCompCoorSys(ICompAssembly *comp, V3D pos) {
-  Component *dummyComp = new Component("dummy", comp);
+  LegacyComponent *dummyComp = new LegacyComponent("dummy", comp);
   comp->add(dummyComp);
 
   dummyComp->setPos(pos); // set pos relative to comp coord. sys.

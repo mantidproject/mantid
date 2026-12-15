@@ -30,7 +30,7 @@ public:
     source->setPos(0.0, 0.0, -10.0);
     instrument->add(source);
     instrument->markAsSource(source);
-    Component *sample = new Component("sample");
+    LegacyComponent *sample = new LegacyComponent("sample");
     instrument->add(sample);
     instrument->markAsSamplePos(sample);
     det = new Detector("det1", 1, nullptr);
@@ -83,7 +83,7 @@ public:
   void testCasts() {
     Instrument *pi = new Instrument(instrument, pmap);
     TS_ASSERT(dynamic_cast<ICompAssembly *>(pi));
-    TS_ASSERT(dynamic_cast<Component *>(pi));
+    TS_ASSERT(dynamic_cast<LegacyComponent *>(pi));
     delete pi;
   }
 
