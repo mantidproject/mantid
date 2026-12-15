@@ -180,9 +180,14 @@ reduction.
        ``BL4B:Mot:ths.RBV`` is at least -0.001, and positive for reflection down. A direct beam
        takes the sign of its reflected run. Converted to radians.
    * - ``gravity_surface_normal``
-     - True vertical, :math:`(0, \cos\epsilon, \sin\epsilon)` in the lab frame, as the sample is
-       horizontal. The log is in the sample frame, so rotate it back by the goniometer:
-       :math:`R^T (0, \cos\epsilon, \sin\epsilon)`
+     - The sample surface makes the angle :math:`\theta` with the incident beam: ``BL4B:Mot:thi.RBV``
+       in earth-centred geometry, where the liquid surface is horizontal, or ``BL4B:Mot:ths.RBV`` in
+       beam-centred geometry, where the sample is tilted relative to the inclined beam. These are the
+       angles LiquidsReflectometer takes for :math:`\theta`. The normal is
+       :math:`(0, \cos a, -\sin a)` in the lab frame, with :math:`a = |\theta|` for reflection up and
+       :math:`-|\theta|` for reflection down; in earth-centred geometry that is true vertical,
+       :math:`(0, \cos\epsilon, \sin\epsilon)`. The log is in the sample frame, so rotate it back by
+       the goniometer: :math:`R^T (0, \cos a, -\sin a)`
 
 The REF_L instrument definition places the detector arm with no rotation, so
 the reduction must also put the detector at its true angle before
@@ -214,15 +219,20 @@ the reduction must also put the detector at its true angle before
    else:
        earth_centred = run.hasProperty("BL4B:CS:ExpPl:OperatingMode") and last("BL4B:CS:ExpPl:OperatingMode") == "Free Liquid"
    thi_reading = last("BL4B:Mot:thi.RBV")
+   ths_reading = last("BL4B:Mot:ths.RBV")
+   reflect_up = ths_reading >= -0.001
+   sign = 1.0 if reflect_up else -1.0
    if earth_centred:
-       theta_in = abs(thi_reading)
+       theta_in = abs(thi_reading)  # beam slope from true horizontal
+       theta = abs(thi_reading)  # angle between the beam and the horizontal liquid surface
    else:
        offset = last("BL4B:CS:BeamToEarthCenterAngleOffset", 4.0)
        theta_in = abs(thi_reading - offset)
-   reflect_up = last("BL4B:Mot:ths.RBV") >= -0.001
-   elevation = np.radians(-theta_in if reflect_up else theta_in)
+       theta = abs(ths_reading)  # the sample is tilted relative to the inclined beam
+   elevation = np.radians(-sign * theta_in)
 
-   normal = run.getGoniometer().getR().T @ np.array([0.0, np.cos(elevation), np.sin(elevation)])
+   a = sign * np.radians(theta)
+   normal = run.getGoniometer().getR().T @ np.array([0.0, np.cos(a), -np.sin(a)])
 
    run.addProperty("gravity_slit_near_distance", float(near_slit), "m", True)
    run.addProperty("gravity_slit_far_distance", float(far_slit), "m", True)
