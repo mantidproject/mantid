@@ -379,8 +379,8 @@ size_t ParameterInfo::getMemorySize() const {
 std::vector<ParameterInfo::Entry> ParameterInfo::entries() const {
   std::vector<Entry> result;
   result.reserve(size());
-  for (auto const &[index, parameters] : m_store) {
-    for (auto const &[parameterName, parameter] : parameters) {
+  for (auto const &[index, componentParameters] : m_store) {
+    for (auto const &[parameterName, parameter] : componentParameters) {
       static_cast<void>(parameterName);
       result.emplace_back(index, parameter);
     }
