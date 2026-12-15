@@ -210,6 +210,18 @@ public:
     TS_ASSERT_EQUALS(pq.getDescription(), "This is child description. This is long child description.");
   }
 
+  void test_setDescription_rejects_a_read_only_beamline() {
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const child = new Component("Child", instrument.get());
+    instrument->add(child);
+    auto const beamline = instrument->makeOwnedBeamline();
+    beamline->writable = false;
+    Component view(child, beamline);
+
+    TS_ASSERT_THROWS(view.setDescription("descr"), const std::logic_error &);
+    TS_ASSERT_EQUALS(view.getDescription(), "");
+  }
+
   void testGetFullName() {
     Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
     Component q("Child", V3D(5, 6, 7), &parent);

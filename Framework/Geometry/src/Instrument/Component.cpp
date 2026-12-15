@@ -632,6 +632,9 @@ std::string Component::getShortDescription() const {
  */
 void Component::setDescription(const std::string &descr) {
   if (m_map) {
+    if (m_beamline && !m_beamline->writable) {
+      throw std::logic_error("Component::setDescription: the beamline of " + getName() + " is read-only");
+    }
     std::string name = this->getName();
     auto param = m_map->getRecursive(this, name);
     if (param) {

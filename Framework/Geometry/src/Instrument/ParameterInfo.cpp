@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <numeric>
+#include <ranges>
 #include <sstream>
 #include <unordered_map>
 
@@ -462,8 +463,9 @@ std::string ParameterInfo::diff(ComponentInfo const &lhs, ComponentInfo const &r
   std::stringstream strOutput;
   for (auto const &[fullName, param] : thisMap) {
     bool match(false);
-    for (auto const &[rhsFullName, rhsParam] : rhsMap) {
-      if ((fullName == rhsFullName) && (param->name() == (rhsParam->name()))) {
+    auto const [rhsBegin, rhsEnd] = rhsMap.equal_range(fullName);
+    for (auto const &rhsParam : std::ranges::subrange(rhsBegin, rhsEnd) | std::views::values) {
+      if (param->name() == rhsParam->name()) {
         if ((param->type() == rhsParam->type()) && (rhsParam->type() == "double")) {
           if (relative) {
             if (!relErr(param->value<double>(), rhsParam->value<double>(), doubleTolerance))
@@ -482,15 +484,12 @@ std::string ParameterInfo::diff(ComponentInfo const &lhs, ComponentInfo const &r
       // output some information that helps with understanding the mismatch
       strOutput << "Parameter mismatch LHS=RHS for LHS parameter in component with name: " << fullName
                 << ". Parameter name is: " << param->name() << " and value: " << param->asString() << '\n';
-      bool componentWithSameNameRHS = false;
+      bool const componentWithSameNameRHS = rhsBegin != rhsEnd;
       bool parameterWithSameNameRHS = false;
-      for (auto const &[rhsFullName, rhsParam] : rhsMap) {
-        if (fullName == rhsFullName) {
-          componentWithSameNameRHS = true;
-          if (param->name() == rhsParam->name()) {
-            parameterWithSameNameRHS = true;
-            strOutput << "RHS param with same name has value: " << rhsParam->asString() << '\n';
-          }
+      for (auto const &rhsParam : std::ranges::subrange(rhsBegin, rhsEnd) | std::views::values) {
+        if (param->name() == rhsParam->name()) {
+          parameterWithSameNameRHS = true;
+          strOutput << "RHS param with same name has value: " << rhsParam->asString() << '\n';
         }
       }
       if (!componentWithSameNameRHS) {
