@@ -932,8 +932,13 @@ void LoadEMU<FD>::calibrateDopplerPhase(const std::vector<size_t> &eventCounts,
     for (size_t i = startID; i < endID; i++) {
       for (auto const &x : *eventVectors[i]) {
         std::tie(pulse, tof) = convTOF.analysedTOF(i, x.tof());
-        auto tof1 = 1e-6 * tof - m_detectorL2[i] / v2;
-        nVel[ix++] = l1 / tof1;
+        // if tof is a valid value then convert to velocity, otherwise use v2
+        if (std::isfinite(tof)) {
+          auto tof1 = 1e-6 * tof - m_detectorL2[i] / v2;
+          nVel[ix++] = l1 / tof1;
+        } else {
+          nVel[ix++] = v2;
+        }
       }
     }
 
@@ -947,10 +952,12 @@ void LoadEMU<FD>::calibrateDopplerPhase(const std::vector<size_t> &eventCounts,
     for (size_t i = 0; i < numEvents; i++) {
       auto v = nVel[i];
       auto j = static_cast<size_t>(std::floor((v - vmin) / delta));
-      histogram[j]++;
-      if (histogram[j] > maxHist)
-        maxHist = histogram[j];
-      nMap[i] = j;
+      if (j < NHIST) {
+        histogram[j]++;
+        if (histogram[j] > maxHist)
+          maxHist = histogram[j];
+        nMap[i] = j;
+      }
     }
 
     // determine the points above the 25% threshold
