@@ -49,7 +49,12 @@ class FullInstrumentViewPresenter:
     _D_SPACING = "dSpacing"
     _WAVELENGTH = "Wavelength"
     _MOMENTUM_TRANSFER = "MomentumTransfer"
+    _ENERGY_TRANSFER = "DeltaE"
+    _ENERGY_TRANSFER_IN_WAVENUMBER = "DeltaE_inWavenumber"
     _UNIT_OPTIONS = [_TIME_OF_FLIGHT, _D_SPACING, _WAVELENGTH, _MOMENTUM_TRANSFER]
+    # d-spacing and momentum transfer are elastic quantities, so ConvertUnits would give values
+    # with no meaning for inelastic data
+    _INELASTIC_UNIT_OPTIONS = [_TIME_OF_FLIGHT, _WAVELENGTH, _ENERGY_TRANSFER, _ENERGY_TRANSFER_IN_WAVENUMBER]
     _NO_UNITS = "No units"
 
     _LINEAR = "Linear"
@@ -211,9 +216,10 @@ class FullInstrumentViewPresenter:
         placeholder if there is no unit at all.
         """
         if self._model.can_convert_units:
-            if self._model.workspace_base_unit in self._UNIT_OPTIONS:
-                return self._UNIT_OPTIONS
-            return self._UNIT_OPTIONS + [self._model.workspace_base_unit]
+            unit_options = self._INELASTIC_UNIT_OPTIONS if self._model.is_inelastic else self._UNIT_OPTIONS
+            if self._model.workspace_base_unit in unit_options:
+                return unit_options
+            return unit_options + [self._model.workspace_base_unit]
         # Not has_unit, which also rules out units derived from Empty, such as Label and Degrees
         if self._model.workspace_base_unit != "Empty":
             return [self._model.workspace_x_unit_display]

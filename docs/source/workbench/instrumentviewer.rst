@@ -154,6 +154,14 @@ Selects the units and the range over which counts are integrated to colour the d
 available units are ``TOF``, ``dSpacing``, ``Wavelength`` and ``MomentumTransfer``. A workspace
 with no X unit shows ``No units`` instead.
 
+Inelastic data is converted in its energy mode, ``Direct`` or ``Indirect``, which is read from the
+``deltaE-mode`` sample log, or failing that the instrument parameter of the same name. The unit
+options are then ``TOF``, ``Wavelength``, ``DeltaE`` and ``DeltaE_inWavenumber``, since d-spacing and
+momentum transfer are elastic quantities. As with :ref:`algm-ConvertUnits`, the incident energy for
+direct geometry comes from the ``Ei`` log or parameter, and the final energies for indirect geometry
+from each detector's ``Efixed`` parameter. If these are missing, the units cannot be changed. Peaks
+cannot be added to inelastic data.
+
 The range is set either by dragging the two handles of the slider or by typing into the ``Min`` and
 ``Max`` boxes. ``Reset`` restores the full range of the data. The whole section is hidden for
 workspaces whose data does not span a range, such as single-bin workspaces.
