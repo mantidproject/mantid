@@ -145,7 +145,7 @@ void ConvertToMDParent::init() {
                   "and is ignored in any other case.");
   declareProperty(std::make_unique<PropertyWithValue<bool>>("GravityCorrection", false, Direction::Input),
                   "Correct the incoming and outgoing neutron directions of every event for "
-                  "gravity, for reflectometry. Works with **Q3D** in **Elastic** mode only, "
+                  "gravity. Works with **Q3D** in **Elastic** mode only, "
                   "and reads the geometry from gravity_* sample logs (see the algorithm "
                   "documentation).");
   setPropertySettings("GravityCorrection",

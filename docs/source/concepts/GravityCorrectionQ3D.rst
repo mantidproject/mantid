@@ -1,7 +1,7 @@
-.. _ReflectometryGravityCorrection:
+.. _GravityCorrectionQ3D:
 
-Gravity correction for reflectometry in reciprocal space
-========================================================
+Gravity correction in reciprocal space
+======================================
 
 .. contents::
   :local:
@@ -23,18 +23,20 @@ plane, so its true incoming and outgoing directions depend on its wavelength.
 The ``GravityCorrection`` option of ``Q3D`` corrects both directions for every event.
 It keeps everything else of ``Q3D``: frames, scalings, goniometer and lattice.
 
-The effect matters for horizontal-sample reflectometry at long wavelength and
-small angle, where gravity acts in the scattering plane. On the SNS Liquids
-Reflectometer (REF_L) at 17.5 Å and :math:`\theta = 0.64^\circ`, the incoming
-leg changes :math:`Q` by about 1.4 % and the outgoing leg by about 1.2 %.
-Below about 5 Å the correction is negligible. On an instrument with a vertical
-sample, whose scattering plane is horizontal, such as REF_M, gravity acts out
-of the plane: it moves :math:`Q` vertically, out of the scattering plane, and
-changes specular :math:`Q` only at second order. That matters for off-specular
-and grazing-incidence scattering resolved along the vertical. The sample
-orientation is given by ``gravity_surface_normal``; without it the sample is
-treated as bulk, with no reflecting surface, which also suits elastic
-measurements other than reflectometry.
+The effect matters most for horizontal-sample reflectometry at long
+wavelength and small angle, where gravity acts in the scattering plane. On the
+SNS Liquids Reflectometer (REF_L) at 17.5 Å and :math:`\theta = 0.64^\circ`,
+the incoming leg changes :math:`Q` by about 1.4 % and the outgoing leg by about
+1.2 %. Below about 5 Å the correction is negligible. On an instrument with a
+vertical sample, whose scattering plane is horizontal, such as REF_M, gravity
+acts out of the plane: it moves :math:`Q` vertically, out of the scattering
+plane, and changes specular :math:`Q` only at second order. That matters for
+off-specular and grazing-incidence scattering resolved along the vertical. The
+sample orientation is given by ``gravity_surface_normal``.
+
+Without a surface normal the sample is treated as bulk, with no reflecting
+surface, which suits small-angle scattering and other elastic measurements; see
+`Small-angle scattering`_.
 
 Trajectory
 ----------
@@ -153,6 +155,32 @@ the true outgoing angle. With the beam coming up from below, both signs flip.
 Without the correction, :math:`Q` comes out too low on both legs for reflection
 up, and too high for reflection down. The sign is carried by the beam elevation
 (``gravity_beam_elevation``): negative when the beam descends.
+
+Small-angle scattering
+----------------------
+
+For SANS and other bulk samples no ``gravity_*`` log is needed. Without the slit
+distances the incoming beam is taken as straight along lab :math:`+z` through
+the sample centre, and only the outgoing leg is corrected: each pixel is
+effectively raised by the drop over its flight path, as
+:ref:`algm-Q1D` and :ref:`algm-Qxy` do with ``AccountForGravity``. On the same
+wavelengths the two give the same :math:`Q` for every event.
+
+.. code-block:: python
+
+   ws = ConvertUnits(ws, "Wavelength")
+   md = ConvertToMD(ws, QDimensions="Q3D", dEAnalysisMode="Elastic", Q3DFrames="Q_lab", GravityCorrection=True)
+
+Give ``gravity_slit_near_distance`` and ``gravity_slit_far_distance`` as well to
+correct the incoming leg through the collimation. Gravity there lowers the beam
+at the sample by :math:`k_g X_1 X_2` and tilts it down by :math:`k_g (X_1 + X_2)`,
+which the SANS reduction algorithms leave out.
+
+When comparing with :ref:`algm-Q1D` or :ref:`algm-Qxy` on histogram data, note
+that :ref:`algm-ConvertToMD` places each bin at the mean of :math:`k` at its edges,
+the harmonic mean of the wavelengths, while the SANS algorithms use the
+arithmetic centre. With coarse wavelength bins that difference is larger than
+the gravity correction; convert to point data first to use the same wavelengths.
 
 Parameters for REF_L
 --------------------

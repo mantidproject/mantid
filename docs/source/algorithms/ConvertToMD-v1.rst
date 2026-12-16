@@ -101,9 +101,10 @@ Gravity correction
 
 ``GravityCorrection=True`` with ``QDimensions=Q3D`` gives the same three
 momentum-transfer dimensions as without it, with the incoming and outgoing neutron directions corrected for gravity
-event by event, as a function of wavelength. It is written for elastic
-reflectometry, but any elastic measurement can use it: a sample without a
-reflecting surface is treated as bulk. With a horizontal sample gravity acts in
+event by event, as a function of wavelength. It works for any elastic
+measurement: reflectometry, with a reflecting surface, and small-angle or other
+scattering from a bulk sample, where with no logs at all it matches
+:ref:`algm-Q1D` and :ref:`algm-Qxy` with ``AccountForGravity``. With a horizontal sample gravity acts in
 the scattering plane and changes specular :math:`Q`; with a vertical sample it
 moves :math:`Q` out of the scattering plane.
 
@@ -111,7 +112,7 @@ Both legs are taken at the point where the incoming path meets the sample
 surface, which passes through the sample position; events whose path never
 meets the surface are dropped. The equations for horizontal, tilted, vertical
 and bulk samples, the approximations and the sign convention are described in
-:ref:`ReflectometryGravityCorrection`.
+:ref:`GravityCorrectionQ3D`.
 
 ``GravityCorrection`` needs ``QDimensions=Q3D`` and ``dEAnalysisMode=Elastic``,
 and cannot be combined with ``LorentzCorrection``, nor, when the input has a
