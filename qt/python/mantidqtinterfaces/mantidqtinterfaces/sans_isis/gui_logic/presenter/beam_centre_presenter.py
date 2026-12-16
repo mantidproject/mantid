@@ -107,7 +107,6 @@ class BeamCentrePresenter(object):
         self._beam_centre_model.tolerance = self._view.tolerance
         self._beam_centre_model.left_right = self._view.left_right
         self._beam_centre_model.verbose = self._view.verbose
-        self._beam_centre_model.COM = self._view.COM
         self._beam_centre_model.up_down = self._view.up_down
         self._beam_centre_model.rear_pos_1 = self._view.rear_pos_1
         self._beam_centre_model.rear_pos_2 = self._view.rear_pos_2

@@ -7,8 +7,6 @@
 import unittest
 from unittest import mock
 
-from unittest.mock import call
-
 from sans.common.enums import DetectorType
 from mantidqtinterfaces.sans_isis.gui_logic.models.async_workers.beam_centre_async import BeamCentreAsync
 from mantidqtinterfaces.sans_isis.gui_logic.presenter.beam_centre_presenter import BeamCentrePresenter
@@ -22,10 +20,9 @@ class BeamCentreAsyncTest(unittest.TestCase):
         self.worker = BeamCentreAsync(parent_presenter=self.mocked_presenter)
         self.worker.set_unit_test_mode(True)
 
-    def test_that_find_beam_centre_calls_centre_finder_once_when_COM_is_False(self, mocked_alg):
+    def test_that_find_beam_centre_calls_centre_finder_once_for_lab(self, mocked_alg):
         state = mock.NonCallableMock()
         fields = mock.NonCallableMock()
-        fields.centre_of_mass = False
         fields.component = DetectorType.LAB
         self.worker.find_beam_centre(state, settings=fields)
 
@@ -44,52 +41,30 @@ class BeamCentreAsyncTest(unittest.TestCase):
             reduction_method=True,
         )
 
-    def test_that_find_beam_centre_calls_centre_finder_twice_when_COM_is_TRUE(self, mocked_alg):
+    def test_that_find_beam_centre_calls_centre_finder_once_for_hab(self, mocked_alg):
         state = mock.NonCallableMock()
         fields = mock.NonCallableMock()
-        fields.centre_of_mass = True
         fields.component = DetectorType.HAB
         self.worker.find_beam_centre(state, settings=fields)
 
         mocked_instance = mocked_alg.return_value
-        self.assertEqual(mocked_instance.call_count, 2)
-
-        mocked_pos_1 = mocked_instance.return_value["pos1"]
-        mocked_pos_2 = mocked_instance.return_value["pos2"]
-        expected_calls = [
-            call(
-                state,
-                r_min=fields.r_min,
-                r_max=fields.r_max,
-                max_iter=fields.max_iterations,
-                x_start=fields.hab_pos_1,
-                y_start=fields.hab_pos_2,
-                tolerance=fields.tolerance,
-                find_direction=fields.find_direction,
-                component=fields.component,
-                reduction_method=False,
-            ),
-            call(
-                state,
-                r_min=fields.r_min,
-                r_max=fields.r_max,
-                max_iter=fields.max_iterations,
-                x_start=mocked_pos_1,
-                y_start=mocked_pos_2,
-                tolerance=fields.tolerance,
-                find_direction=fields.find_direction,
-                verbose=fields.verbose,
-                component=fields.component,
-                reduction_method=True,
-            ),
-        ]
-
-        mocked_instance.assert_has_calls(expected_calls, any_order=True)
+        mocked_instance.assert_called_once_with(
+            state,
+            r_min=fields.r_min,
+            r_max=fields.r_max,
+            max_iter=fields.max_iterations,
+            x_start=fields.hab_pos_1,
+            y_start=fields.hab_pos_2,
+            tolerance=fields.tolerance,
+            find_direction=fields.find_direction,
+            verbose=fields.verbose,
+            component=fields.component,
+            reduction_method=True,
+        )
 
     def test_returned_value_is_forwarded_on_success(self, mocked_alg):
         state = mock.NonCallableMock()
         fields = mock.NonCallableMock()
-        fields.centre_of_mass = True
         fields.component = DetectorType.HAB
 
         mocked_instance = mocked_alg.return_value

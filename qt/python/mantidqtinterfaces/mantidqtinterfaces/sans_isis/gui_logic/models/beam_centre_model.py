@@ -30,7 +30,6 @@ class BeamCentreModel(object):
         self._rear_pos_2 = ""
         self._front_pos_2 = ""
         self._front_pos_1 = ""
-        self.COM = False
         self.verbose = False
         self.q_min = 0.01
         self.q_max = 0.1
@@ -85,7 +84,6 @@ class BeamCentreModel(object):
         # 2. We only move the attrs that are relevant across threads
         return BeamCentreFields(
             component=self.component,
-            centre_of_mass=self.COM,
             find_direction=self.get_finder_direction(),
             lab_pos_1=self._rear_pos_1,
             lab_pos_2=self._rear_pos_2,
@@ -161,14 +159,6 @@ class BeamCentreModel(object):
     @verbose.setter
     def verbose(self, value):
         self._verbose = value
-
-    @property
-    def COM(self):
-        return self._COM
-
-    @COM.setter
-    def COM(self, value):
-        self._COM = value
 
     @property
     def tolerance(self):

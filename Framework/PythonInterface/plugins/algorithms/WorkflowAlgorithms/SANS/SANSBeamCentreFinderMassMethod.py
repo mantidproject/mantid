@@ -12,17 +12,18 @@ import json
 
 from mantid.api import DataProcessorAlgorithm, MatrixWorkspaceProperty, AlgorithmFactory, PropertyMode, Progress, IEventWorkspace
 from mantid.kernel import Direction, StringListValidator
+from mantid.utils.deprecator import deprecated_algorithm
 from sans.algorithm_detail.crop_helper import get_component_name
 from sans.algorithm_detail.mask_sans_workspace import mask_workspace
 from sans.algorithm_detail.move_sans_instrument_component import move_component, MoveTypes
-from sans.algorithm_detail.scale_sans_workspace import scale_workspace
 from sans.algorithm_detail.slice_sans_event import slice_sans_event
 from sans.common.constants import EMPTY_NAME
 from sans.common.enums import DetectorType
-from sans.common.general_functions import create_child_algorithm, append_to_sans_file_tag
+from sans.common.general_functions import create_child_algorithm
 from sans.state.Serializer import Serializer
 
 
+@deprecated_algorithm(None, "2026-12-15")
 class SANSBeamCentreFinderMassMethod(DataProcessorAlgorithm):
     def category(self):
         return "SANS\\BeamCentreFinder"
@@ -255,27 +256,6 @@ class SANSBeamCentreFinderMassMethod(DataProcessorAlgorithm):
         wavelength_alg = create_child_algorithm(self, wavelength_name, **wavelength_options)
         wavelength_alg.execute()
         return wavelength_alg.getProperty("OutputWorkspace").value
-
-    def _scale(self, state, workspace):
-        instrument = state.data.instrument
-        output_ws = scale_workspace(workspace=workspace, instrument=instrument, state_scale=state.scale)
-        return output_ws
-
-    def _convert_to_histogram(self, workspace):
-        if isinstance(workspace, IEventWorkspace):
-            convert_name = "RebinToWorkspace"
-            convert_options = {
-                "WorkspaceToRebin": workspace,
-                "WorkspaceToMatch": workspace,
-                "OutputWorkspace": "OutputWorkspace",
-                "PreserveEvents": False,
-            }
-            convert_alg = create_child_algorithm(self, convert_name, **convert_options)
-            convert_alg.execute()
-            workspace = convert_alg.getProperty("OutputWorkspace").value
-            append_to_sans_file_tag(workspace, "_histogram")
-
-        return workspace
 
     def _get_state(self):
         state_json = self.getProperty("SANSState").value
