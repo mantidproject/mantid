@@ -159,13 +159,13 @@ All C++ and Python source files must start with:
 ```cpp
 // Mantid Repository : https://github.com/mantidproject/mantid
 //
-// Copyright © 2026 ISIS Rutherford Appleton Laboratory UKRI,
+// Copyright &copy; YEAR ISIS Rutherford Appleton Laboratory UKRI,
 //   NScD Oak Ridge National Laboratory, European Spallation Source,
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
-// SPDX-License-Identifier: GPL-3.0+
+// SPDX - License - Identifier: GPL - 3.0 +
 ```
 
-(Use `#` comments for Python.)
+(Use `#` comments for Python.) `YEAR` is the year the file is created; do not change it in existing files. Copy the header exactly, including the literal `&copy;` and the spaced `SPDX - License - Identifier: GPL - 3.0 +`.
 
 ### Instrument XML
 

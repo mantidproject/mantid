@@ -7,10 +7,10 @@
 ```cpp
 // Mantid Repository : https://github.com/mantidproject/mantid
 //
-// Copyright © 2026 ISIS Rutherford Appleton Laboratory UKRI,
+// Copyright &copy; 2026 ISIS Rutherford Appleton Laboratory UKRI,
 //   NScD Oak Ridge National Laboratory, European Spallation Source,
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
-// SPDX-License-Identifier: GPL-3.0+
+// SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
 #include "MantidAPI/Algorithm.h"
@@ -69,10 +69,10 @@ private:
 ```cpp
 // Mantid Repository : https://github.com/mantidproject/mantid
 //
-// Copyright © 2026 ISIS Rutherford Appleton Laboratory UKRI,
+// Copyright &copy; 2026 ISIS Rutherford Appleton Laboratory UKRI,
 //   NScD Oak Ridge National Laboratory, European Spallation Source,
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
-// SPDX-License-Identifier: GPL-3.0+
+// SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidAlgorithms/MyAlgorithm.h"
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidKernel/ListValidator.h"
@@ -228,10 +228,10 @@ public:
 ```python
 # Mantid Repository : https://github.com/mantidproject/mantid
 #
-# Copyright © 2026 ISIS Rutherford Appleton Laboratory UKRI,
+# Copyright &copy; 2026 ISIS Rutherford Appleton Laboratory UKRI,
 #   NScD Oak Ridge National Laboratory, European Spallation Source,
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
-# SPDX-License-Identifier: GPL-3.0+
+# SPDX - License - Identifier: GPL - 3.0 +
 
 from mantid.api import PythonAlgorithm, AlgorithmFactory, MatrixWorkspaceProperty
 from mantid.kernel import Direction, FloatBoundedValidator, StringListValidator
@@ -307,10 +307,10 @@ AlgorithmFactory.subscribe(MyPyAlgorithm)
 ```python
 # Mantid Repository : https://github.com/mantidproject/mantid
 #
-# Copyright © 2026 ISIS Rutherford Appleton Laboratory UKRI,
+# Copyright &copy; 2026 ISIS Rutherford Appleton Laboratory UKRI,
 #   NScD Oak Ridge National Laboratory, European Spallation Source,
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
-# SPDX-License-Identifier: GPL-3.0+
+# SPDX - License - Identifier: GPL - 3.0 +
 
 import unittest
 from mantid.api import AnalysisDataService, AlgorithmFactory
