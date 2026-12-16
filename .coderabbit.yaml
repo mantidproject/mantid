@@ -76,6 +76,8 @@ reviews:
       enabled: false
     ruff:
       enabled: false
+    shellcheck:
+      enabled: false
     yamllint:
       enabled: false
 

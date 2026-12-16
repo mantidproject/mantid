@@ -1,7 +1,7 @@
-#!/usr/bin/bash
+#!/usr/bin/env bash
 
 # changed files that aren't deleted as a bash array
-changed_files=( $(git diff --diff-filter=d --name-only) )
+mapfile -t changed_files < <(git diff --diff-filter=d --name-only)
 
 # only if there are files changed
 if [ "${#changed_files[@]}" -ne 0 ]; then

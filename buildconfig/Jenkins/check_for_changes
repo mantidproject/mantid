@@ -15,7 +15,7 @@ echo "Looking for files changed between ${BRANCH_BASE} and ${BRANCH_TIP}"
 
 case "$TYPE" in
     py)
-        exit $(git diff --quiet ${BRANCH_TIP} ${BRANCH_BASE} -- \*\.py)
+        git diff --quiet ${BRANCH_TIP} ${BRANCH_BASE} -- \*\.py; exit
     ;;
     cpp)
         git diff --quiet ${BRANCH_TIP} ${BRANCH_BASE} -- \*\.h || exit $FOUND

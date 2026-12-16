@@ -23,7 +23,7 @@ else
   # Clean up old .xml files
   rm -f $BUILD_DIR/bin/Testing/TEST-*.xml
   # Clean up old libraries and data files
-  rm -rf $BUILD_DIR/bin $BUILD_DIR/ExternalData $BUILD_DIR/Testing
+  rm -rf ${BUILD_DIR:?}/bin $BUILD_DIR/ExternalData $BUILD_DIR/Testing
 fi
 
 # Make the build directory if it does not exist (first time or clean)

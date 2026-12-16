@@ -25,7 +25,7 @@ elif [[ $OSTYPE == 'darwin'* ]]; then
       MINIFORGE_SCRIPT_NAME=Miniforge3-$MINIFORGE_VERSION-MacOSX-arm64.sh
       EXPECTED_INSTALLER_SHA=$MACARM_SHA256
       # add sbin to path to provide access to md5 for Miniforge install script
-      if [ $(echo $PATH | grep -c "/sbin:") -eq 0 ]; then
+      if [ "$(echo $PATH | grep -c "/sbin:")" -eq 0 ]; then
         export PATH=/sbin:$PATH
       fi
     else
@@ -67,7 +67,7 @@ if [ ! -f $MAMBA_EXE ]; then
         SHA256_DOWNLOADED=$(sha256sum $MINIFORGE_SCRIPT_NAME)
     fi
 
-    if [[ $SHA256_DOWNLOADED != $EXPECTED_INSTALLER_SHA ]]; then
+    if [[ $SHA256_DOWNLOADED != "$EXPECTED_INSTALLER_SHA" ]]; then
         echo "sha256 of downloaded file does not match expected sha256, failing..."
         exit 1
     fi

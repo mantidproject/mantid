@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # make testing easier - BUILD_DIR should be root of build tree
 if [ -z "$WORKSPACE" ]; then
     BUILD_DIR=`pwd`
@@ -8,15 +8,15 @@ else
 fi
 
 # remove old copy
-cd $BUILD_DIR
+cd $BUILD_DIR || exit
 if [ -f UsageData.zip ]; then
     echo "removing old version of UsageData.zip"
     rm UsageData.zip
 fi
 
 # create the symbolic link so the zip decompresses into the familiar name
-echo $(pwd)
-cd $BUILD_DIR/ExternalData/Testing/Data || exit -1
+pwd
+cd $BUILD_DIR/ExternalData/Testing/Data || exit 255
 if [ -d UsageData ]; then
     echo "symbolic link already exists"
 else
@@ -32,5 +32,5 @@ fi
 
 # create the zip archive
 zip -r UsageData UsageData -x \*hash-stamp \*md5-stamp README\*
-cd -
+cd - || exit
 mv ExternalData/Testing/Data/UsageData.zip .
