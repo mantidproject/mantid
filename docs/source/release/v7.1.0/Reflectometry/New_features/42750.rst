@@ -1,0 +1,1 @@
+- Use ``DetectorMask`` in :ref:`algm-ReflectometryISISLoadAndProcess` and :ref:`algm-ReflectometryReductionOneLiveData` to mask detector IDs or ranges before reduction. You can change the mask without reloading cached inputs.
