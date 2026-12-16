@@ -519,6 +519,36 @@ public:
     TS_ASSERT_THROWS_NOTHING(findLimits());
   }
 
+  void test_rejectedGravityAppendLeavesOutputUnchanged() {
+    auto ws = createGravityTestWorkspace();
+    const auto convert = [&ws]() {
+      auto alg = AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
+      alg->initialize();
+      alg->setRethrows(true);
+      alg->setProperty("InputWorkspace", ws);
+      alg->setProperty("QDimensions", "Q3D");
+      alg->setProperty("dEAnalysisMode", "Elastic");
+      alg->setProperty("Q3DFrames", "Q_lab");
+      alg->setProperty("GravityCorrection", true);
+      alg->setProperty("OverwriteExisting", false);
+      alg->setPropertyValue("MinValues", "-50,-50,-50");
+      alg->setPropertyValue("MaxValues", "50,50,50");
+      alg->setPropertyValue("PreprocDetectorsWS", "-");
+      alg->setPropertyValue("OutputWorkspace", "gravity_append_md");
+      alg->execute();
+    };
+    TS_ASSERT_THROWS_NOTHING(convert());
+    const auto out = AnalysisDataService::Instance().retrieveWS<IMDEventWorkspace>("gravity_append_md");
+    const auto experiments = out->getNumExperimentInfo();
+    const auto events = out->getNEvents();
+    // one slit alone is refused before anything is added to the existing output
+    ws->mutableRun().removeProperty("gravity_slit_far_distance");
+    TS_ASSERT_THROWS(convert(), const std::invalid_argument &);
+    TS_ASSERT_EQUALS(experiments, out->getNumExperimentInfo());
+    TS_ASSERT_EQUALS(events, out->getNEvents());
+    AnalysisDataService::Instance().remove("gravity_append_md");
+  }
+
   void test_gravityCorrectionVisibleForElasticQ3DOnly() {
     ConvertToMD alg;
     alg.initialize();

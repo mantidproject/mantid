@@ -97,7 +97,10 @@ matters: :math:`\tan\beta` is set by the components of the surface normal
 (``gravity_surface_normal``, rotated into the lab frame by the goniometer)
 along true vertical and the incident horizontal direction. The surface is
 taken to pass through the sample position. If the quadratic has no real root,
-the path never meets the surface and the event is dropped.
+the path never meets the surface and the event is dropped. Both roots lie on
+the same side of the sample centre; if the nearer one is upstream of the near
+slit, the path meets the surface only before the slit and the event is dropped
+too.
 
 Outgoing leg
 ############
@@ -163,8 +166,13 @@ For SANS and other bulk samples no ``gravity_*`` log is needed. Without the slit
 distances the incoming beam is taken as straight along lab :math:`+z` through
 the sample centre, and only the outgoing leg is corrected: each pixel is
 effectively raised by the drop over its flight path, as
-:ref:`algm-Q1D` and :ref:`algm-Qxy` do with ``AccountForGravity``. On the same
-wavelengths the two give the same :math:`Q` for every event.
+:ref:`algm-Q1D` and :ref:`algm-Qxy` do with ``AccountForGravity`` and the default
+``ExtraLength`` of 0. They raise the pixel by :math:`k_g L_2^2`, the first-order
+drop, where this correction solves the outgoing path exactly, so the two agree to
+first order in the drop: at small angles the difference is negligible, and the
+two gave the same :math:`I(Q)` on LOQ data. A non-zero ``ExtraLength``, which
+adds the fall along a length of collimation, has no counterpart here; give the
+slit distances instead.
 
 .. code-block:: python
 
@@ -174,7 +182,7 @@ wavelengths the two give the same :math:`Q` for every event.
 Give ``gravity_slit_near_distance`` and ``gravity_slit_far_distance`` as well to
 correct the incoming leg through the collimation. Gravity there lowers the beam
 at the sample by :math:`k_g X_1 X_2` and tilts it down by :math:`k_g (X_1 + X_2)`,
-which the SANS reduction algorithms leave out.
+which the SANS reduction algorithms approximate only through ``ExtraLength``.
 
 When comparing with :ref:`algm-Q1D` or :ref:`algm-Qxy` on histogram data, note
 that :ref:`algm-ConvertToMD` places each bin at the mean of :math:`k` at its edges,

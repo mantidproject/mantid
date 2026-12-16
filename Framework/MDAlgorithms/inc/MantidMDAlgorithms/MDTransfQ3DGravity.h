@@ -6,6 +6,8 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidAPI/Run.h"
+#include "MantidDataObjects/TableWorkspace.h"
 #include "MantidKernel/V3D.h"
 #include "MantidMDAlgorithms/MDTransfQ3D.h"
 
@@ -78,6 +80,15 @@ public:
     Kernel::V3D hHat; ///< unit horizontal direction from the sample to the pixel
   };
 
+  /// The geometry read from the gravity_* run logs
+  struct RunParameters {
+    double x1{0.}, x2{0.};              ///< slit distances, 0 without slits
+    std::optional<double> surfaceSlope; ///< none for a bulk sample or a surface containing true vertical
+    double tanEi{0.};                   ///< tan of the beam elevation
+    Kernel::V3D up{0., 1., 0.};         ///< true vertical in the lab frame
+    Kernel::V3D hHatI{0., 0., 1.};      ///< incident horizontal direction in the lab frame
+  };
+
   MDTransfQ3DGravity();
   const std::string transfID() const override;
   std::vector<std::string> getEmodes() const override;
@@ -92,7 +103,8 @@ public:
    * with the slope taken at the point where the parabola meets the sample surface.
    * surfaceSlope is the slope of the surface along the incident horizontal
    * direction (0 = horizontal); none for a surface containing true vertical, or
-   * a bulk sample, which the path meets at the sample centre's horizontal position. */
+   * a bulk sample, which the path meets at the sample centre's horizontal position.
+   * Invalid if the path never meets the surface, or meets it only upstream of the near slit. */
   static IncomingLeg incomingLeg(double kg, double tanBeam, double x1, double x2,
                                  std::optional<double> surfaceSlope = 0.);
 
@@ -100,8 +112,16 @@ public:
    * horizontalLength, for y = t s - kg (1 + t^2) s^2; none if no such path exists. */
   static std::optional<double> outgoingSlope(double kg, double rise, double horizontalLength);
 
+  /// Read and check the gravity_* logs; throws std::invalid_argument if they are not usable
+  static RunParameters parseRunParameters(const API::Run &run);
+
+  /** Throw std::invalid_argument if the run logs or the detector table from
+   * PreprocessDetectorsToMD cannot be gravity corrected. ConvertToMD calls it
+   * before it changes the output workspace or its file. */
+  static void checkInputs(const API::Run &run, const DataObjects::TableWorkspace &detectors);
+
   /// lab-frame Q (ki - kf, before the convention sign) for one event; false if
-  /// the neutron path never meets the sample plane
+  /// the neutron path never meets the sample plane or Q is not finite
   bool calcLabQ(double k0, double kg, const PixelGeometry &pix, double &qx, double &qy, double &qz) const;
 
 private:

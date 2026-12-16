@@ -33,6 +33,7 @@
 #include "MantidMDAlgorithms/ConvToMDEventsWSIndexing.h"
 #include "MantidMDAlgorithms/ConvToMDSelector.h"
 #include "MantidMDAlgorithms/MDTransfQ3D.h"
+#include "MantidMDAlgorithms/MDTransfQ3DGravity.h"
 #include "MantidMDAlgorithms/MDWSTransform.h"
 
 using namespace Mantid::API;
@@ -266,15 +267,18 @@ void ConvertToMD::exec() {
   bool createNewTargetWs =
       buildTargetWSDescription(spws, QModReq, dEModReq, otherDimNames, dimMin, dimMax, QFrame, convertTo_, targWSDescr);
 
+  // pre-process detectors;
+  targWSDescr.m_PreprDetTable = this->preprocessDetectorsPositions(m_InWS2D, dEModReq, getProperty("UpdateMasks"),
+                                                                   std::string(getProperty("PreprocDetectorsWS")));
+  // refuse unusable gravity logs before the output workspace, its file or its experiment infos change
+  if (targWSDescr.isGravityCorrection())
+    MDTransfQ3DGravity::checkInputs(m_InWS2D->run(), *targWSDescr.m_PreprDetTable);
+
   // create and initiate new workspace or set up existing workspace as a target.
   if (createNewTargetWs) // create new
     spws = this->createNewMDWorkspace(targWSDescr, fileBackEnd, out_filename);
   else // setup existing MD workspace as workspace target.
     m_OutWSWrapper->setMDWS(spws);
-
-  // pre-process detectors;
-  targWSDescr.m_PreprDetTable = this->preprocessDetectorsPositions(m_InWS2D, dEModReq, getProperty("UpdateMasks"),
-                                                                   std::string(getProperty("PreprocDetectorsWS")));
 
   /// copy & retrieve metadata, necessary to initialize convertToMD Plugin,
   /// including getting the unique number, that identifies the run, the source

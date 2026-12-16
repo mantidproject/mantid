@@ -103,16 +103,17 @@ Gravity correction
 momentum-transfer dimensions as without it, with the incoming and outgoing neutron directions corrected for gravity
 event by event, as a function of wavelength. It works for any elastic
 measurement: reflectometry, with a reflecting surface, and small-angle or other
-scattering from a bulk sample, where with no logs at all it matches
-:ref:`algm-Q1D` and :ref:`algm-Qxy` with ``AccountForGravity``. With a horizontal sample gravity acts in
+scattering from a bulk sample, where with no logs at all it agrees to first
+order in the drop with :ref:`algm-Q1D` and :ref:`algm-Qxy` with
+``AccountForGravity`` and ``ExtraLength=0``. With a horizontal sample gravity acts in
 the scattering plane and changes specular :math:`Q`; with a vertical sample it
 moves :math:`Q` out of the scattering plane.
 
 Both legs are taken at the point where the incoming path meets the sample
 surface, which passes through the sample position; events whose path never
-meets the surface are dropped. The equations for horizontal, tilted, vertical
-and bulk samples, the approximations and the sign convention are described in
-:ref:`GravityCorrectionQ3D`.
+meets the surface, or meets it only upstream of the near slit, are dropped. The
+equations for horizontal, tilted, vertical and bulk samples, the approximations
+and the sign convention are described in :ref:`GravityCorrectionQ3D`.
 
 ``GravityCorrection`` needs ``QDimensions=Q3D`` and ``dEAnalysisMode=Elastic``,
 and cannot be combined with ``LorentzCorrection``, nor, when the input has a
@@ -136,7 +137,7 @@ correction takes the geometry from these sample logs of the input workspace.
      - :math:`X_2 > X_1`, horizontal distance from the far slit to the sample. Give both slit
        distances or neither: without them the incoming beam is taken as straight along lab
        :math:`+z` and only the outgoing leg is corrected, as in :ref:`algm-Q1D` and
-       :ref:`algm-Qxy` with ``AccountForGravity``
+       :ref:`algm-Qxy` with ``AccountForGravity`` and ``ExtraLength=0``
    * - ``gravity_beam_elevation`` (optional)
      - rad
      - :math:`\epsilon`, default 0: tilt of the nominal incident beam (lab :math:`+z`) from true horizontal;

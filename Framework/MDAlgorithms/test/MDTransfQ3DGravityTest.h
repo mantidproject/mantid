@@ -176,6 +176,22 @@ public:
     TS_ASSERT(MDTransfQ3DGravity::incomingLeg(0., 0., 0.135, 1.485).valid);
   }
 
+  void test_path_that_meets_the_sample_plane_only_before_the_near_slit_is_invalid() {
+    const double kg = kgForWavelength(17.5), x1 = 0.135, x2 = 1.485;
+    // rising slightly, the path is above the plane only between about -1.37 m and -0.146 m, before the near slit
+    const auto rising = MDTransfQ3DGravity::incomingLeg(kg, 1e-5, x1, x2);
+    TS_ASSERT(!rising.valid);
+    TS_ASSERT_LESS_THAN(rising.impact, -x1);
+    // descending slightly, it meets the plane after the near slit
+    const auto descending = MDTransfQ3DGravity::incomingLeg(kg, -1e-5, x1, x2);
+    TS_ASSERT(descending.valid);
+    TS_ASSERT_LESS_THAN(-x1, descending.impact);
+    // level, the parabola through the slits meets a horizontal plane at the near slit itself
+    const auto level = MDTransfQ3DGravity::incomingLeg(kg, 0., x1, x2);
+    TS_ASSERT(level.valid);
+    TS_ASSERT_DELTA(-x1, level.impact, 1e-12);
+  }
+
   void test_reflection_up_and_down_flip_the_correction() {
     const double kg = kgForWavelength(17.5), theta = 0.64 * DEG;
     const auto down = MDTransfQ3DGravity::incomingLeg(kg, -std::tan(theta), 0.135, 1.485);
@@ -248,7 +264,8 @@ public:
     double signal{1.}, error{1.};
     TS_ASSERT(gravity.calcYDepCoordinates(coord, 0));
     TS_ASSERT(gravity.calcMatrixCoord(1., coord, signal, error));
-    for (const double k0 : {0., -1., std::numeric_limits<double>::quiet_NaN()})
+    // at 1e-100 the drop is finite but its square overflows, and Q would be NaN
+    for (const double k0 : {0., -1., std::numeric_limits<double>::quiet_NaN(), 1e-100})
       TS_ASSERT(!gravity.calcMatrixCoord(k0, coord, signal, error));
   }
 
@@ -475,7 +492,7 @@ public:
     ws->mutableRun().addProperty("gravity_beam_elevation", M_PI_2, "rad", true);
     TS_ASSERT_THROWS(gravity.initialize(describe(ws)), const std::invalid_argument &);
     ws = makeWorkspace();
-    for (const std::string normal : {"0,1", "0,1,0,0", "0,0,0", "a,b,c", "0,1x,0", "0,nan,0", ""}) {
+    for (const std::string normal : {"0,1", "0,1,0,0", "0,0,0", "a,b,c", "0,1x,0", "0,nan,0", "", "0,,1,0", "0,1,0,"}) {
       ws->mutableRun().addProperty("gravity_surface_normal", normal, true);
       TSM_ASSERT_THROWS(normal, gravity.initialize(describe(ws)), const std::invalid_argument &);
     }
@@ -484,6 +501,32 @@ public:
     ws->mutableRun().removeProperty("gravity_beam_elevation");
     TS_ASSERT_THROWS_NOTHING(gravity.initialize(describe(ws)));
     TS_ASSERT_THROWS_NOTHING(gravity.initialize(describe(makeWorkspace())));
+  }
+
+  void test_surface_normal_scale_does_not_matter() {
+    // with a level beam and an identity goniometer each of these is a horizontal surface
+    const auto slope = [](const std::string &normal) {
+      auto ws = makeWorkspace();
+      ws->mutableRun().addProperty("gravity_beam_elevation", 0., "rad", true);
+      ws->mutableRun().addProperty("gravity_surface_normal", normal, true);
+      return MDTransfQ3DGravity::parseRunParameters(ws->run()).surfaceSlope;
+    };
+    for (const std::string normal : {"0,1,0", "0,1e200,0", "0,1e-200,0", "0,1e308,1e292"}) {
+      const auto s = slope(normal);
+      TSM_ASSERT(normal, s.has_value());
+      if (s)
+        TSM_ASSERT_DELTA(normal, 0., *s, 1e-15);
+    }
+  }
+
+  void test_placeholder_detectors_are_refused() {
+    const auto ws = makeWorkspace();
+    Mantid::DataObjects::TableWorkspace detectors;
+    TS_ASSERT_THROWS_NOTHING(MDTransfQ3DGravity::checkInputs(ws->run(), detectors));
+    detectors.logs()->addProperty<bool>("FakeDetectors", false, true);
+    TS_ASSERT_THROWS_NOTHING(MDTransfQ3DGravity::checkInputs(ws->run(), detectors));
+    detectors.logs()->addProperty<bool>("FakeDetectors", true, true);
+    TS_ASSERT_THROWS(MDTransfQ3DGravity::checkInputs(ws->run(), detectors), const std::invalid_argument &);
   }
 
   void test_clone_shares_pixel_geometry() {
@@ -532,22 +575,25 @@ public:
         for (const double k : points) {
           TS_ASSERT_LESS_THAN_EQUALS(kMin, k);
           TS_ASSERT_LESS_THAN_EQUALS(k, kMax);
-          gravity.calcMatrixCoord(k, coord, signal, error);
+          TS_ASSERT(gravity.calcMatrixCoord(k, coord, signal, error));
           for (size_t d = 0; d < 3; ++d) {
             lo[d] = std::min(lo[d], double(coord[d]));
             hi[d] = std::max(hi[d], double(coord[d]));
           }
         }
         // a fine scan of the band never leaves the range spanned by the returned points
+        size_t nScanned{0};
         for (double k = kMin; k <= kMax; k += (kMax - kMin) / 2000.) {
           if (!gravity.calcMatrixCoord(k, coord, signal, error))
             continue;
+          ++nScanned;
           for (size_t d = 0; d < 3; ++d) {
             const double tolerance = 1e-3 * (hi[d] - lo[d]) + 1e-6 * scale;
             TS_ASSERT_LESS_THAN_EQUALS(lo[d] - tolerance, coord[d]);
             TS_ASSERT_LESS_THAN_EQUALS(coord[d], hi[d] + tolerance);
           }
         }
+        TSM_ASSERT_LESS_THAN_EQUALS("every point of the band transforms", size_t{2000}, nScanned);
       }
       if (scale == 1.) {
         TSM_ASSERT_EQUALS("no interior extremum inside the short-wavelength band", 0, nInterior);

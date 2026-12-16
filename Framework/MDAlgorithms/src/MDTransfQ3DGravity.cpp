@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidMDAlgorithms/MDTransfQ3DGravity.h"
 #include "MantidAPI/Run.h"
+#include "MantidDataObjects/TableWorkspace.h"
 #include "MantidGeometry/MDGeometry/MDTypes.h"
 #include "MantidKernel/DeltaEMode.h"
 #include "MantidKernel/Matrix.h"
@@ -47,6 +48,8 @@ constexpr double GRAVITY_CONSTANT = PhysicalConstants::g * PhysicalConstants::Ne
 constexpr double SURFACE_VERTICAL_TOLERANCE = 1e-12;
 /// kg step (m^-1) for the derivative in getExtremumPoints, well inside the linear regime
 constexpr double KG_STEP = 1e-6;
+/// relative rounding allowed on an impact point at the near slit
+constexpr double NEAR_SLIT_TOLERANCE = 1e-9;
 
 double requiredLog(const API::Run &run, const std::string &name) {
   if (!run.hasProperty(name))
@@ -60,8 +63,8 @@ double requiredLog(const API::Run &run, const std::string &name) {
 /// a vector log written as "x,y,z"
 Kernel::V3D vectorLog(const API::Run &run, const std::string &name) {
   const std::string text = run.getProperty(name)->value();
-  const Kernel::StringTokenizer tokens(text, ",",
-                                       Kernel::StringTokenizer::TOK_TRIM | Kernel::StringTokenizer::TOK_IGNORE_EMPTY);
+  // empty fields are kept, so that "0,,1,0" is refused rather than read as 0,1,0
+  const Kernel::StringTokenizer tokens(text, ",", Kernel::StringTokenizer::TOK_TRIM);
   std::array<double, 3> values{};
   bool ok = tokens.count() == values.size();
   for (size_t i = 0; ok && i < values.size(); ++i) {
@@ -77,6 +80,13 @@ Kernel::V3D vectorLog(const API::Run &run, const std::string &name) {
     throw std::invalid_argument("GravityCorrection: the run log " + name + " must be three numbers x,y,z, not '" +
                                 text + "'");
   return {values[0], values[1], values[2]};
+}
+/// without an instrument PreprocessDetectorsToMD puts every spectrum 1 m along the beam; the drop
+/// depends on the real distances, so placeholders are not corrected
+void checkDetectorTable(const DataObjects::TableWorkspace &detectors) {
+  const auto logs = detectors.getLogs();
+  if (logs->hasProperty("FakeDetectors") && logs->getPropertyValueAsType<bool>("FakeDetectors"))
+    throw std::invalid_argument("GravityCorrection needs the detector positions of an instrument");
 }
 } // namespace
 
@@ -107,8 +117,13 @@ MDTransfQ3DGravity::IncomingLeg MDTransfQ3DGravity::incomingLeg(const double kg,
   const double discriminant = b * b + 4. * kg * c0;
   if (discriminant < 0.)
     return {.tanTheta = c1, .impact = 0., .height = 0., .valid = false};
-  // root nearest the sample centre, in a form that is stable as kg -> 0
+  // root nearest the sample centre, in a form that is stable as kg -> 0. The roots multiply to
+  // -c0 / kg > 0, so both are upstream or both downstream
   const double impact = -2. * c0 / (b + std::copysign(std::sqrt(discriminant), b));
+  // a path that meets the surface only before the near slit never reaches the sample; a level beam
+  // on a horizontal surface meets it exactly at the near slit
+  if (impact < -x1 * (1. + NEAR_SLIT_TOLERANCE))
+    return {.tanTheta = c1, .impact = impact, .height = 0., .valid = false};
   return {.tanTheta = c1 - 2. * kg * impact, .impact = impact, .height = *surfaceSlope * impact, .valid = true};
 }
 
@@ -133,25 +148,19 @@ void MDTransfQ3DGravity::initialize(const MDWSDescription &ConvParams) {
   buildPixelGeometry(ConvParams);
 }
 
-void MDTransfQ3DGravity::readRunParameters(const MDWSDescription &ConvParams) {
-  const auto inWS = ConvParams.getInWS();
-  if (!inWS)
-    throw std::runtime_error("GravityCorrection: no input workspace in the target workspace description");
-  const API::Run &run = inWS->run();
-
+MDTransfQ3DGravity::RunParameters MDTransfQ3DGravity::parseRunParameters(const API::Run &run) {
+  RunParameters out;
   // without slits the incoming leg is the straight nominal beam: x1 = x2 = 0 puts the parabola's
   // vertex at the sample centre with the beam slope, so only the outgoing leg is corrected
   const bool hasNear = run.hasProperty(NEAR_SLIT), hasFar = run.hasProperty(FAR_SLIT);
   if (hasNear != hasFar)
     throw std::invalid_argument("GravityCorrection needs both " + NEAR_SLIT + " and " + FAR_SLIT + ", or neither");
-  m_x1 = 0.;
-  m_x2 = 0.;
   if (hasNear) {
-    m_x1 = requiredLog(run, NEAR_SLIT);
-    m_x2 = requiredLog(run, FAR_SLIT);
-    if (m_x1 <= 0.)
+    out.x1 = requiredLog(run, NEAR_SLIT);
+    out.x2 = requiredLog(run, FAR_SLIT);
+    if (out.x1 <= 0.)
       throw std::invalid_argument("GravityCorrection: " + NEAR_SLIT + " must be positive");
-    if (m_x2 <= m_x1)
+    if (out.x2 <= out.x1)
       throw std::invalid_argument("GravityCorrection: " + FAR_SLIT + " must be larger than " + NEAR_SLIT);
   }
 
@@ -159,24 +168,50 @@ void MDTransfQ3DGravity::readRunParameters(const MDWSDescription &ConvParams) {
   const double elevation = run.hasProperty(BEAM_ELEVATION) ? requiredLog(run, BEAM_ELEVATION) : 0.;
   if (std::abs(elevation) >= M_PI_2)
     throw std::invalid_argument("GravityCorrection: " + BEAM_ELEVATION + " must be within (-pi/2, pi/2) rad");
-  m_up = Kernel::V3D(0., std::cos(elevation), std::sin(elevation));
-  m_hHatI = Kernel::V3D(0., -std::sin(elevation), std::cos(elevation));
-  m_tanEi = std::tan(elevation);
+  out.up = Kernel::V3D(0., std::cos(elevation), std::sin(elevation));
+  out.hHatI = Kernel::V3D(0., -std::sin(elevation), std::cos(elevation));
+  out.tanEi = std::tan(elevation);
 
-  m_surfaceSlope.reset();
   if (run.hasProperty(SURFACE_NORMAL)) {
-    // sample frame to lab frame
-    const Kernel::V3D normal = run.getGoniometerMatrix() * vectorLog(run, SURFACE_NORMAL);
-    const double length = normal.norm();
-    if (length == 0.)
+    Kernel::V3D normal = vectorLog(run, SURFACE_NORMAL);
+    // only the direction matters: scale by the largest component so that the norm neither
+    // overflows nor underflows
+    const double largest = std::max({std::abs(normal.X()), std::abs(normal.Y()), std::abs(normal.Z())});
+    if (largest == 0.)
       throw std::invalid_argument("GravityCorrection: " + SURFACE_NORMAL + " must not be zero");
+    normal /= largest;
+    // sample frame to lab frame
+    normal = run.getGoniometerMatrix() * normal;
+    const double length = normal.norm();
     // the incoming path lies in the plane of true vertical and the incident horizontal
     // direction, so only the normal's components along those two matter
-    const double vertical = normal.scalar_prod(m_up) / length;
-    const double along = normal.scalar_prod(m_hHatI) / length;
+    const double vertical = normal.scalar_prod(out.up) / length;
+    const double along = normal.scalar_prod(out.hHatI) / length;
     if (std::abs(vertical) > SURFACE_VERTICAL_TOLERANCE)
-      m_surfaceSlope = -along / vertical;
+      out.surfaceSlope = -along / vertical;
   }
+  return out;
+}
+
+void MDTransfQ3DGravity::checkInputs(const API::Run &run, const DataObjects::TableWorkspace &detectors) {
+  checkDetectorTable(detectors);
+  parseRunParameters(run);
+}
+
+void MDTransfQ3DGravity::readRunParameters(const MDWSDescription &ConvParams) {
+  const auto inWS = ConvParams.getInWS();
+  if (!inWS)
+    throw std::runtime_error("GravityCorrection: no input workspace in the target workspace description");
+  if (!ConvParams.m_PreprDetTable)
+    throw std::runtime_error("GravityCorrection: no preprocessed detector table in the target workspace description");
+  checkDetectorTable(*ConvParams.m_PreprDetTable);
+  const RunParameters parameters = parseRunParameters(inWS->run());
+  m_x1 = parameters.x1;
+  m_x2 = parameters.x2;
+  m_surfaceSlope = parameters.surfaceSlope;
+  m_tanEi = parameters.tanEi;
+  m_up = parameters.up;
+  m_hHatI = parameters.hHatI;
 }
 
 void MDTransfQ3DGravity::buildPixelGeometry(const MDWSDescription &ConvParams) {
@@ -238,7 +273,8 @@ bool MDTransfQ3DGravity::calcLabQ(const double k0, const double kg, const PixelG
   qx = k0 * (ki.X() - kf.X());
   qy = k0 * (ki.Y() - kf.Y());
   qz = k0 * (ki.Z() - kf.Z());
-  return true;
+  // at absurdly small momentum the squared drop overflows and the directions become NaN
+  return std::isfinite(qx) && std::isfinite(qy) && std::isfinite(qz);
 }
 
 bool MDTransfQ3DGravity::calcMatrixCoord(const double &k0, std::vector<coord_t> &Coord, [[maybe_unused]] double &s,
