@@ -7,7 +7,7 @@
 """Unit tests for the SideBySideShapeRenderer class."""
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pyvista as pv
@@ -15,6 +15,7 @@ from scipy.spatial.transform import Rotation
 
 from mantid.geometry import GeometryShape
 from instrumentview.renderers.shape_renderer import ShapeRenderer
+from instrumentview.renderers import side_by_side_shape_renderer as side_by_side_module
 from instrumentview.renderers.side_by_side_shape_renderer import SideBySideShapeRenderer
 from instrumentview.Projections.ProjectionType import ProjectionType
 
@@ -261,7 +262,7 @@ class TestSideBySideShapeRenderer(unittest.TestCase):
         nnd = 0.1  # nearest-neighbour distance in the grid
         # Check along both NN directions (x and y)
         for direction in [np.array([1.0, 0.0]), np.array([0.0, 1.0])]:
-            extent = self.renderer._shape_extent_along_direction_2d(0, direction, apply_rotation=False)
+            extent = self._extent(0, direction, apply_rotation=False)
             scaled_extent = scale * extent
             self.assertLessEqual(scaled_extent, nnd / 2.0 + 1e-9)
 
@@ -276,7 +277,7 @@ class TestSideBySideShapeRenderer(unittest.TestCase):
         self.renderer.precompute()
 
         direction = np.array([1.0, 0.0])
-        extent = self.renderer._shape_extent_along_direction_2d(0, direction)
+        extent = self._extent(0, direction)
 
         # The test shape has vertices at x=0 and x=0.01
         self.assertAlmostEqual(extent, 0.01, places=5)
@@ -288,7 +289,7 @@ class TestSideBySideShapeRenderer(unittest.TestCase):
         self.renderer.precompute()
 
         direction = np.array([0.0, 1.0])
-        extent = self.renderer._shape_extent_along_direction_2d(0, direction)
+        extent = self._extent(0, direction)
 
         # The test shape has vertices at y=0 and y=0.01
         self.assertAlmostEqual(extent, 0.01, places=5)
@@ -300,8 +301,8 @@ class TestSideBySideShapeRenderer(unittest.TestCase):
         self.renderer.precompute()
 
         diag = np.array([1.0, 1.0]) / np.sqrt(2)
-        extent_diag = self.renderer._shape_extent_along_direction_2d(0, diag)
-        extent_x = self.renderer._shape_extent_along_direction_2d(0, np.array([1.0, 0.0]))
+        extent_diag = self._extent(0, diag)
+        extent_x = self._extent(0, np.array([1.0, 0.0]))
 
         self.assertGreater(extent_diag, extent_x)
 
@@ -315,7 +316,7 @@ class TestSideBySideShapeRenderer(unittest.TestCase):
         self.renderer._det_scales = np.array([[1.0, 1.0, 1.0]])
         self.renderer._det_rotations = np.eye(3).reshape(1, 3, 3)
 
-        extent = self.renderer._shape_extent_along_direction_2d(0, np.array([1.0, 0.0]))
+        extent = self._extent(0, np.array([1.0, 0.0]))
         self.assertEqual(extent, 0.0)
 
     def test_extent_with_rotation(self):
@@ -329,9 +330,9 @@ class TestSideBySideShapeRenderer(unittest.TestCase):
         self.renderer._det_rotations[0] = rot_90z
 
         # After rotation, the x-extent of the shape should become the y-extent
-        extent_x_rotated = self.renderer._shape_extent_along_direction_2d(0, np.array([1.0, 0.0]), apply_rotation=True)
-        extent_x_unrotated = self.renderer._shape_extent_along_direction_2d(0, np.array([1.0, 0.0]), apply_rotation=False)
-        extent_y_unrotated = self.renderer._shape_extent_along_direction_2d(0, np.array([0.0, 1.0]), apply_rotation=False)
+        extent_x_rotated = self._extent(0, np.array([1.0, 0.0]), apply_rotation=True)
+        extent_x_unrotated = self._extent(0, np.array([1.0, 0.0]), apply_rotation=False)
+        extent_y_unrotated = self._extent(0, np.array([0.0, 1.0]), apply_rotation=False)
 
         # After 90° rotation, x-extent should equal the original y-extent
         self.assertAlmostEqual(extent_x_rotated, extent_y_unrotated, places=5)
@@ -369,9 +370,57 @@ class TestSideBySideShapeRenderer(unittest.TestCase):
         extent = self.renderer._shape_radial_extent_2d(0)
         self.assertEqual(extent, 0.0)
 
+    def test_extents_match_transforming_each_detector(self):
+        """The batched extents agree with scaling, rotating and projecting every detector's vertices in turn."""
+        n_detectors = 50
+        ws = self._create_mock_workspace(n_detectors=n_detectors)
+        self.renderer = SideBySideShapeRenderer(ws)
+        self.renderer.precompute()
+        rng = np.random.default_rng(1)
+        self.renderer._det_rotations = Rotation.random(n_detectors, random_state=2).as_matrix()
+        self.renderer._det_scales = rng.uniform(0.5, 2.0, (n_detectors, 3))
+        angles = rng.uniform(0, 2 * np.pi, n_detectors)
+        directions = np.column_stack([np.cos(angles), np.sin(angles)])
+        det_indices = rng.permutation(n_detectors)
+
+        for apply_rotation in (False, True):
+            expected = []
+            for det, direction in zip(det_indices, directions):
+                verts = self.renderer._shape_cache[self.renderer._det_shape_keys[det]][0] * self.renderer._det_scales[det]
+                if apply_rotation:
+                    verts = verts @ self.renderer._det_rotations[det].T
+                expected.append(np.max(np.abs(verts[:, :2] @ direction)))
+            # A tiny chunk size makes every shape group span several chunks.
+            with patch.object(side_by_side_module, "_MAX_EXTENT_ELEMENTS", 7):
+                extents = self.renderer._shape_extents_along_directions_2d(det_indices, directions, apply_rotation)
+            np.testing.assert_allclose(extents, expected, rtol=1e-12)
+
+    def test_bank_ids_missing_from_workspace_or_not_drawn_are_ignored(self):
+        """Only the drawn detectors of a bank count; unknown IDs and detectors left out of det_indices are skipped."""
+        ws = self._create_mock_workspace(n_detectors=4, same_shape=True)
+        self.renderer = SideBySideShapeRenderer(ws)
+        self.renderer.precompute()
+        # Detector 1 is not drawn, and 99 and -5 are not in the workspace.
+        det_indices = np.array([3, 0, 2])
+        positions = np.array([[0.2, 0, 0], [0, 0, 0], [0.1, 0, 0]], dtype=np.float64)
+        bank_groups = [([99, 0, 1, 2, -5], "grid"), ([3], "tube")]
+
+        scales, rotate = self.renderer._compute_bank_projection_scales(det_indices, positions, bank_groups)
+
+        np.testing.assert_array_equal(rotate, [True, False, False])
+        # Detectors 0 and 2 are 0.1 apart and the shape spans 0.01, so the grid bank is scaled to 0.1 / (2 * 0.01).
+        np.testing.assert_allclose(scales[1:], 5.0)
+        # Detector 3 is a bank of its own, sized from its radial extent.
+        np.testing.assert_allclose(scales[0], 0.01 / np.sqrt(2 * 0.01**2))
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    def _extent(self, det_index, direction_2d, apply_rotation=False):
+        """The half-extent of one detector's shape along *direction_2d*."""
+        directions = np.asarray(direction_2d, dtype=np.float64)[np.newaxis, :]
+        return float(self.renderer._shape_extents_along_directions_2d(np.array([det_index]), directions, apply_rotation)[0])
 
     def _create_mock_workspace(self, n_detectors=4, same_shape=False):
         """Create a mock workspace with componentInfo and detectorInfo."""
