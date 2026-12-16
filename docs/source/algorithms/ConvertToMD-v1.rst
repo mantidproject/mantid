@@ -127,12 +127,15 @@ correction takes the geometry from these sample logs of the input workspace.
    * - Log
      - Units
      - Meaning
-   * - ``gravity_slit_near_distance``
+   * - ``gravity_slit_near_distance`` (optional)
      - m
      - :math:`X_1`, horizontal distance from the near slit to the sample
-   * - ``gravity_slit_far_distance``
+   * - ``gravity_slit_far_distance`` (optional)
      - m
-     - :math:`X_2 > X_1`, horizontal distance from the far slit to the sample
+     - :math:`X_2 > X_1`, horizontal distance from the far slit to the sample. Give both slit
+       distances or neither: without them the incoming beam is taken as straight along lab
+       :math:`+z` and only the outgoing leg is corrected, as in :ref:`algm-Q1D` and
+       :ref:`algm-Qxy` with ``AccountForGravity``
    * - ``gravity_beam_elevation`` (optional)
      - rad
      - :math:`\epsilon`, default 0: tilt of the nominal incident beam (lab :math:`+z`) from true horizontal;

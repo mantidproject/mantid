@@ -312,6 +312,40 @@ public:
     TS_ASSERT_LESS_THAN(0., -leg.impact);
   }
 
+  void test_without_slits_only_the_outgoing_leg_is_corrected() {
+    const double kg = kgForWavelength(17.5), k0 = 2. * M_PI / 17.5, beam = -0.64 * DEG;
+    // a pixel at twice the beam angle above the incident beam, in the scattering plane
+    const double l2 = 1.362;
+    const V3D d(0., std::sin(-2. * beam), std::cos(-2. * beam));
+    const V3D up = upFor(beam);
+    const double vertical = d.scalar_prod(up);
+    V3D h = d - up * vertical;
+    const double hn = h.norm();
+    h /= hn;
+    const MDTransfQ3DGravity::PixelGeometry pix{vertical / hn, l2 * hn, l2 * vertical, 1., h};
+    for (const bool surface : {false, true}) {
+      auto ws = makeWorkspace();
+      auto &run = ws->mutableRun();
+      run.removeProperty("gravity_slit_near_distance");
+      run.removeProperty("gravity_slit_far_distance");
+      run.addProperty("gravity_beam_elevation", beam, "rad", true);
+      if (surface)
+        run.addProperty("gravity_surface_normal", vectorLog(up), true);
+      MDTransfQ3DGravity gravity;
+      TS_ASSERT_THROWS_NOTHING(gravity.initialize(describe(ws)));
+      double qx, qy, qz;
+      TS_ASSERT(gravity.calcLabQ(k0, kg, pix, qx, qy, qz));
+      // the incoming direction is the nominal beam, lab +z
+      const V3D kf = V3D(0., 0., k0) - V3D(qx, qy, qz);
+      TSM_ASSERT_DELTA(surface, k0, kf.norm(), 1e-12);
+      // and the outgoing path leaves the sample centre and lands on the pixel
+      const double tanF = kf.scalar_prod(up) / (kf - up * kf.scalar_prod(up)).norm();
+      const double horizontal = l2 * hn;
+      TSM_ASSERT_DELTA(surface, l2 * vertical, tanF * horizontal - kg * (1. + tanF * tanF) * horizontal * horizontal,
+                       1e-13);
+    }
+  }
+
   void test_vertical_surface_is_met_below_the_centre() {
     const double kg = kgForWavelength(17.5), x1 = 0.135, x2 = 1.485;
     for (const double tanBeam : {0., -0.01, 0.01}) {
@@ -421,12 +455,20 @@ public:
     TS_ASSERT_THROWS(gravity.initialize(describe(makeWorkspace(), DeltaEMode::Direct)), const std::invalid_argument &);
     TS_ASSERT_THROWS(gravity.initialize(describe(makeWorkspace(), DeltaEMode::Elastic, true)),
                      const std::invalid_argument &);
+    // the slits come as a pair: one alone is refused, neither is a straight incoming beam
     for (const std::string name : {"gravity_slit_near_distance", "gravity_slit_far_distance"}) {
       auto ws = makeWorkspace();
       ws->mutableRun().removeProperty(name);
       TSM_ASSERT_THROWS(name, gravity.initialize(describe(ws)), const std::invalid_argument &);
     }
     auto ws = makeWorkspace();
+    ws->mutableRun().removeProperty("gravity_slit_near_distance");
+    ws->mutableRun().removeProperty("gravity_slit_far_distance");
+    TS_ASSERT_THROWS_NOTHING(gravity.initialize(describe(ws)));
+    ws = makeWorkspace();
+    ws->mutableRun().addProperty("gravity_slit_near_distance", 0., "m", true);
+    TS_ASSERT_THROWS(gravity.initialize(describe(ws)), const std::invalid_argument &);
+    ws = makeWorkspace();
     ws->mutableRun().addProperty("gravity_slit_far_distance", 0.1, "m", true);
     TS_ASSERT_THROWS(gravity.initialize(describe(ws)), const std::invalid_argument &);
     ws = makeWorkspace();

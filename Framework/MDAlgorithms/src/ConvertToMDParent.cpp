@@ -146,8 +146,8 @@ void ConvertToMDParent::init() {
   declareProperty(std::make_unique<PropertyWithValue<bool>>("GravityCorrection", false, Direction::Input),
                   "Correct the incoming and outgoing neutron directions of every event for "
                   "gravity, for reflectometry. Works with **Q3D** in **Elastic** mode only, "
-                  "and needs the sample logs gravity_slit_near_distance and "
-                  "gravity_slit_far_distance (see the algorithm documentation).");
+                  "and reads the geometry from gravity_* sample logs (see the algorithm "
+                  "documentation).");
   setPropertySettings("GravityCorrection",
                       std::make_unique<Kernel::VisibleWhenProperty>(
                           Kernel::VisibleWhenProperty("QDimensions", IS_EQUAL_TO, "Q3D"),

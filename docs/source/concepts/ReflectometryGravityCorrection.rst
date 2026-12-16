@@ -75,6 +75,10 @@ The path stays within :math:`k_g (X_1 + X_2)` of the nominal beam, so taking
 its curvature at the beam slope is exact to first order in :math:`k_g`. The
 formulae below use :math:`k_g'` for the incoming leg.
 
+Without the slit distances, :math:`X_1 = X_2 = 0`: the incoming path is the
+straight nominal beam through the sample centre, and only the outgoing leg is
+corrected, as SANS reduction does.
+
 The path meets the horizontal sample plane a distance :math:`x'` upstream of
 the centre, at the root of :math:`k_g' x'^2 + \tan\theta'\, x' + k_g' X_1 X_2 = 0`
 nearest the centre. The incoming slope is taken there, as

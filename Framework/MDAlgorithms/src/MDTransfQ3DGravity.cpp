@@ -139,12 +139,21 @@ void MDTransfQ3DGravity::readRunParameters(const MDWSDescription &ConvParams) {
     throw std::runtime_error("GravityCorrection: no input workspace in the target workspace description");
   const API::Run &run = inWS->run();
 
-  m_x1 = requiredLog(run, NEAR_SLIT);
-  m_x2 = requiredLog(run, FAR_SLIT);
-  if (m_x1 <= 0.)
-    throw std::invalid_argument("GravityCorrection: " + NEAR_SLIT + " must be positive");
-  if (m_x2 <= m_x1)
-    throw std::invalid_argument("GravityCorrection: " + FAR_SLIT + " must be larger than " + NEAR_SLIT);
+  // without slits the incoming leg is the straight nominal beam: x1 = x2 = 0 puts the parabola's
+  // vertex at the sample centre with the beam slope, so only the outgoing leg is corrected
+  const bool hasNear = run.hasProperty(NEAR_SLIT), hasFar = run.hasProperty(FAR_SLIT);
+  if (hasNear != hasFar)
+    throw std::invalid_argument("GravityCorrection needs both " + NEAR_SLIT + " and " + FAR_SLIT + ", or neither");
+  m_x1 = 0.;
+  m_x2 = 0.;
+  if (hasNear) {
+    m_x1 = requiredLog(run, NEAR_SLIT);
+    m_x2 = requiredLog(run, FAR_SLIT);
+    if (m_x1 <= 0.)
+      throw std::invalid_argument("GravityCorrection: " + NEAR_SLIT + " must be positive");
+    if (m_x2 <= m_x1)
+      throw std::invalid_argument("GravityCorrection: " + FAR_SLIT + " must be larger than " + NEAR_SLIT);
+  }
 
   // the beam is lab +z; true vertical lies in the lab y-z plane, tilted from lab y by the beam elevation
   const double elevation = run.hasProperty(BEAM_ELEVATION) ? requiredLog(run, BEAM_ELEVATION) : 0.;

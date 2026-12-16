@@ -32,8 +32,10 @@ namespace MDAlgorithms {
  * to the pixel, solved exactly (outgoingSlope).
  *
  * Geometry is taken from the run logs (instrument-neutral names):
- *  - gravity_slit_near_distance (m): near slit to sample, X1
- *  - gravity_slit_far_distance (m): far slit to sample, X2 > X1
+ *  - gravity_slit_near_distance (m, optional): near slit to sample, X1
+ *  - gravity_slit_far_distance (m, optional): far slit to sample, X2 > X1.
+ *    Give both or neither; without them the incoming leg is the straight
+ *    nominal beam and only the outgoing leg is corrected
  *  - gravity_beam_elevation (rad, optional, default 0): tilt of the nominal
  *    incident beam (lab +z) from true horizontal; negative = descending
  *    ("reflection up"). Lab x is taken as truly horizontal, so true vertical
