@@ -1,0 +1,1 @@
+- The ``Side by Side`` projection of the new :ref:`Instrument View <InstrumentViewer>` now draws detector shapes much faster on instruments with many detectors. For example, switching TOPAZ to ``Side by Side`` now takes a few seconds rather than over half a minute.
