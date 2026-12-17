@@ -81,6 +81,7 @@ public:
   }
 
 protected:
+  friend class ParameterMap;
   /// The parameter store
   friend class ParameterInfo;
   /// For Instrument::legacyParameters(), which makes parameters of the positions and masking
@@ -127,6 +128,7 @@ public:
   Parameter *clone() const override { return new ParameterType(*this); }
 
 private:
+  friend class ParameterMap;
   friend class ComponentInfo;
   friend class Parameter;
   friend class ParameterMap;

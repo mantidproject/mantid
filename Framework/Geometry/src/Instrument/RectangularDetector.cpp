@@ -53,6 +53,11 @@ RectangularDetector::RectangularDetector(const RectangularDetector *base, const 
     : GridDetector(base, map) {
   init();
 }
+RectangularDetector::RectangularDetector(RectangularDetector const *base,
+                                         std::shared_ptr<BeamlineRef const> const &beamline)
+    : GridDetector(base, beamline) {
+  init();
+}
 
 /** Valued constructor
  *  @param n :: name of the assembly

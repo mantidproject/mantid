@@ -8,9 +8,9 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/GridDetector.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
 #include "MantidKernel/Quat.h"
@@ -40,11 +40,14 @@ public:
   }
 
   void testNameParentValueConstructor() {
-    auto parent = std::make_unique<CompAssembly>("Parent");
+    // The parent sits in an instrument, which owns it, so that a beamline can be made for the parametrized version
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent");
     parent->setPos(1, 2, 3);
+    instrument->add(parent);
 
     // name and parent - parent takes ownership
-    auto q = new GridDetector("Child", parent.get());
+    auto *const q = new GridDetector("Child", parent);
     q->setPos(1, 1, 1);
 
     TS_ASSERT_EQUALS(q->getName(), "Child");
@@ -59,8 +62,8 @@ public:
     TS_ASSERT_EQUALS(q->getRelativeRot(), Quat(1, 0, 0, 0));
 
     // Now test the parametrized version of that
-    ParameterMap_sptr pmap(new ParameterMap());
-    GridDetector pq(q, pmap.get());
+    auto const beamline = instrument->makeOwnedBeamline();
+    GridDetector pq(q, beamline);
     TS_ASSERT_EQUALS(pq.getPos(), V3D(2, 3, 4));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
   }
@@ -90,7 +93,8 @@ public:
   void testFullConstructor() {
     auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
 
-    auto det = std::make_unique<GridDetector>("MyGrid");
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const det = new GridDetector("MyGrid");
     det->setPos(0, 0, 0);
 
     // Initialize with these parameters
@@ -99,8 +103,9 @@ public:
     do_test_on(*det);
 
     // --- Now make a parametrized version ----
-    ParameterMap_sptr pmap(new ParameterMap());
-    auto parDet = std::make_unique<GridDetector>(det.get(), pmap.get());
+    // The instrument takes ownership of the bank
+    auto const beamline = attachedBeamline(*instrument, det);
+    auto const parDet = std::make_unique<GridDetector>(det, beamline);
 
     do_test_on(*parDet);
   }
@@ -115,11 +120,11 @@ public:
     auto *const det = new GridDetector("MyGrid");
     det->setPos(1, 2, 1);
     det->initialize(cuboidShape, 5, -2.5, 1.0, 7, -3.5, 1.0, 3, -1.5, 1.0, 1000000, "zyx", 3, 1);
-    auto const pmap = attachedMap(*instrument, det);
+    auto const beamline = attachedBeamline(*instrument, det);
 
     // --- Now make a parametrized version ----
-    auto parDet = std::make_unique<GridDetector>(det, pmap.get());
-    auto &componentInfo = pmap->mutableComponentInfo();
+    auto const parDet = std::make_unique<GridDetector>(det, beamline);
+    auto &componentInfo = beamline->mutableComponentInfo();
     auto const detIndex = det->index();
     componentInfo.addDouble(detIndex, "scalex", 3.0);
     componentInfo.addDouble(detIndex, "scaley", 5.0);
@@ -162,9 +167,9 @@ public:
   }
 
 private:
-  /// Adds the bank to the instrument, which takes ownership of it, registers its pixels as detectors and attaches a
-  /// map to the instrument
-  static ParameterMap_sptr attachedMap(Instrument &instrument, ICompAssembly *bank) {
+  /// Adds the bank to the instrument, which takes ownership of it, registers its pixels as detectors and makes a
+  /// beamline for the instrument
+  static std::shared_ptr<BeamlineRef> attachedBeamline(Instrument &instrument, ICompAssembly *bank) {
     instrument.add(bank);
     std::vector<IComponent_const_sptr> children;
     bank->getChildren(children, true);
@@ -174,9 +179,7 @@ private:
       }
     }
     instrument.markAsDetectorFinalize();
-    auto pmap = std::make_shared<ParameterMap>();
-    pmap->setInstrument(&instrument);
-    return pmap;
+    return instrument.makeOwnedBeamline();
   }
 
   /** Test on a grid detector that will be

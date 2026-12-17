@@ -12,7 +12,6 @@
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/InstrumentDefinitionParser.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ConfigService.h"
 
 #include <Poco/DOM/AutoPtr.h>
@@ -147,7 +146,7 @@ void LoadParameterFile::exec() {
   addTimer("populateInstrumentParameters", populateStartTime, std::chrono::high_resolution_clock::now());
 
   if (!filename.empty()) {
-    localWorkspace->instrumentParameters().addParameterFilename(filename);
+    localWorkspace->mutableComponentInfo().addParameterFilename(filename);
   }
 
   prog.resetNumSteps(1, 0.0, 1.0);

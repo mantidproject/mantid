@@ -22,7 +22,6 @@
 #include "MantidGeometry/Crystal/IPeak.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/FloatingPointComparison.h"
 #include "MantidKernel/Unit.h"
 
@@ -854,15 +853,12 @@ bool CompareWorkspaces::checkInstrument(const API::MatrixWorkspace_const_sptr &w
     return false;
   }
 
-  const Geometry::ParameterMap &ws1_parmap = ws1->constInstrumentParameters();
-  const Geometry::ParameterMap &ws2_parmap = ws2->constInstrumentParameters();
-
   const bool checkAllData = getProperty("CheckAllData");
-  auto errorStr = ws1_parmap.diff(ws2_parmap, !checkAllData);
+  auto errorStr = Geometry::ParameterInfo::diff(ws1->componentInfo(), ws2->componentInfo(), !checkAllData);
   if (!errorStr.empty()) {
-    g_log.debug() << "Here information to help understand parameter map differences:\n";
+    g_log.debug() << "Here information to help understand instrument parameter differences:\n";
     g_log.debug() << errorStr;
-    recordMismatch("Instrument ParameterMap mismatch (differences in ordering ignored)");
+    recordMismatch("Instrument parameter mismatch (differences in ordering ignored)");
     return false;
   }
 
