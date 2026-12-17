@@ -12,7 +12,6 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/MeshObject.h"
 #include "MantidGeometry/Objects/MeshObject2D.h"
@@ -35,16 +34,13 @@ using namespace NexusGeometry;
 using namespace Mantid::Nexus;
 
 namespace {
-std::unique_ptr<Geometry::DetectorInfo> extractDetectorInfo(const Mantid::Geometry::Instrument &instrument) {
-  Geometry::ParameterMap pmap;
-  return std::move(std::get<1>(instrument.makeBeamline(pmap)));
+std::unique_ptr<Geometry::DetectorInfo> extractDetectorInfo(Mantid::Geometry::Instrument const &instrument) {
+  return instrument.makeBaseBeamline().second;
 }
 
 std::pair<std::unique_ptr<Geometry::ComponentInfo>, std::unique_ptr<Geometry::DetectorInfo>>
-extractBeamline(const Mantid::Geometry::Instrument &instrument) {
-  Geometry::ParameterMap pmap;
-  auto beamline = instrument.makeBeamline(pmap);
-  return {std::move(std::get<0>(beamline)), std::move(std::get<1>(beamline))};
+extractBeamline(Mantid::Geometry::Instrument const &instrument) {
+  return instrument.makeBaseBeamline();
 }
 
 std::string instrument_path(const std::string &local_name) {

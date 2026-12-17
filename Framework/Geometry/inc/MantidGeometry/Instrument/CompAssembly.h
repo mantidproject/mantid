@@ -40,6 +40,7 @@ public:
   CompAssembly();
   /// Constructor for parametrized version
   CompAssembly(const IComponent *base, const ParameterMap *map);
+  CompAssembly(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline);
   //! Constructor with a name and parent reference
   CompAssembly(const std::string &, IComponent *reference = nullptr);
   //! Copy constructor

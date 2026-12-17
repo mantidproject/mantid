@@ -37,6 +37,7 @@ public:
 
   /// Constructor for parametrized component
   ObjComponent(const IComponent *base, const ParameterMap *map);
+  ObjComponent(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline);
   // Looking to get rid of the first of these constructors in due course (and
   // probably add others)
   explicit ObjComponent(const std::string &name, IComponent *parent = nullptr);

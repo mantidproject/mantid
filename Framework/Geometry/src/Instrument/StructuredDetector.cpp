@@ -52,6 +52,11 @@ StructuredDetector::StructuredDetector(const StructuredDetector *base, const Par
     : CompAssembly(base, map), IObjComponent(nullptr), m_base(base) {
   init();
 }
+StructuredDetector::StructuredDetector(StructuredDetector const *base,
+                                       std::shared_ptr<BeamlineRef const> const &beamline)
+    : CompAssembly(base, beamline), IObjComponent(nullptr), m_base(base) {
+  init();
+}
 
 bool StructuredDetector::compareName(const std::string &proposedMatch) {
   static const boost::regex exp("StructuredDetector|structuredDetector|"

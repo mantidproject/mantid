@@ -7,10 +7,10 @@
 #pragma once
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/Quat.h"
 #include "MantidKernel/V3D.h"
@@ -152,11 +152,16 @@ public:
   }
 
   void testGetAncestors_Parametrized() {
-    Component parent("Parent", V3D(1, 1, 1));
+    // A parametrized component is a view of a beamline, so Parent -> Child sit in an instrument, which owns them
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent");
+    parent->setPos(V3D(1, 1, 1));
+    instrument->add(parent);
     // name and parent
-    Component q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
-    ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    auto *const q = new Component("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), parent);
+    parent->add(q);
+    auto const beamline = instrument->makeOwnedBeamline();
+    Component pq(q, beamline);
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     TS_ASSERT(pq.isParametrized());
@@ -164,13 +169,16 @@ public:
     TS_ASSERT(pq.getParent());
     TS_ASSERT(pq.getParent()->isParametrized());
 
+    // The instrument is the root, so it is an ancestor too
     std::vector<std::shared_ptr<const IComponent>> ancs = pq.getAncestors();
-    TS_ASSERT(ancs.size() == 1);
-    TS_ASSERT_EQUALS(ancs[0]->getName(), parent.getName());
+    TS_ASSERT_EQUALS(ancs.size(), 2);
+    TS_ASSERT_EQUALS(ancs[0]->getName(), parent->getName());
     TS_ASSERT(ancs[0]->isParametrized());
+    TS_ASSERT_EQUALS(ancs[1]->getName(), "Instrument");
+    TS_ASSERT(ancs[1]->isParametrized());
   }
   void testDescription() {
-    // An instrument holding Parent -> Child, so that the map can be attached
+    // An instrument holding Parent -> Child, so that the beamline can be made
     auto const instrument = std::make_shared<Instrument>("Instrument");
     auto *const parentAssembly = new CompAssembly("Parent", instrument.get());
     parentAssembly->setPos(V3D(1, 1, 1));
@@ -182,11 +190,10 @@ public:
 
     TS_ASSERT_THROWS(parent.setDescription("descr"), const Mantid::Kernel::Exception::NotImplementedError &);
 
-    ParameterMap_sptr pmap(new ParameterMap());
-    pmap->setInstrument(instrument.get());
-    auto &componentInfo = pmap->mutableComponentInfo();
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
     componentInfo.addString(q.index(), "ChildMessage", "Message from a child");
-    Component pq(&q, pmap.get());
+    Component pq(&q, beamline);
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     TS_ASSERT(pq.isParametrized());
@@ -201,6 +208,18 @@ public:
     TS_ASSERT_EQUALS(pq.getParamShortDescription("Child"), "This is child description.");
 
     TS_ASSERT_EQUALS(pq.getDescription(), "This is child description. This is long child description.");
+  }
+
+  void test_setDescription_rejects_a_read_only_beamline() {
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const child = new Component("Child", instrument.get());
+    instrument->add(child);
+    auto const beamline = instrument->makeOwnedBeamline();
+    beamline->writable = false;
+    Component view(child, beamline);
+
+    TS_ASSERT_THROWS(view.setDescription("descr"), const std::logic_error &);
+    TS_ASSERT_EQUALS(view.getDescription(), "");
   }
 
   void testGetFullName() {
@@ -374,14 +393,13 @@ public:
     auto const instrument = std::make_shared<Instrument>("Instrument");
     auto *const comp = new Component("origin", origin);
     instrument->add(comp);
-    ParameterMap_sptr pmap(new ParameterMap());
-    pmap->setInstrument(instrument.get());
-    auto &componentInfo = pmap->mutableComponentInfo();
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
     auto const index = comp->index();
     componentInfo.addString(index, "Hidden string parameter", "hidden values", nullptr, "false");
     componentInfo.addDouble(index, "Hidden double parameter", 0.0, nullptr, "false");
 
-    Component const parametrized(comp, pmap.get());
+    Component const parametrized(comp, beamline);
     auto const names = parametrized.getParameterNames(false);
     TS_ASSERT_EQUALS(names.size(), 2);
     for (auto const &name : names) {

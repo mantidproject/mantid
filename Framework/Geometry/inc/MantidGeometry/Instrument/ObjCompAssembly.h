@@ -37,6 +37,7 @@ public:
   // ObjCompAssembly();
 
   ObjCompAssembly(const IComponent *base, const ParameterMap *map);
+  ObjCompAssembly(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 
   //! Constructor with a name and parent reference
   ObjCompAssembly(const std::string &, IComponent *reference = nullptr);

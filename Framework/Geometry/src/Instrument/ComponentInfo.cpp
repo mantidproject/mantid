@@ -12,7 +12,6 @@
 #include "MantidGeometry/Instrument/Parameter.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -736,32 +735,32 @@ void ComponentInfo::addParameter(const size_t componentIndex, const std::string 
 
 void ComponentInfo::addDouble(const size_t componentIndex, const std::string &name, double value,
                               const std::string *const pDescription, const std::string &pVisible) {
-  addTypedParameter(componentIndex, ParameterMap::pDouble(), name, value, pDescription, pVisible);
+  addTypedParameter(componentIndex, ParameterInfo::pDouble(), name, value, pDescription, pVisible);
 }
 
 void ComponentInfo::addInt(const size_t componentIndex, const std::string &name, int value,
                            const std::string *const pDescription, const std::string &pVisible) {
-  addTypedParameter(componentIndex, ParameterMap::pInt(), name, value, pDescription, pVisible);
+  addTypedParameter(componentIndex, ParameterInfo::pInt(), name, value, pDescription, pVisible);
 }
 
 void ComponentInfo::addBool(const size_t componentIndex, const std::string &name, bool value,
                             const std::string *const pDescription, const std::string &pVisible) {
-  addTypedParameter(componentIndex, ParameterMap::pBool(), name, value, pDescription, pVisible);
+  addTypedParameter(componentIndex, ParameterInfo::pBool(), name, value, pDescription, pVisible);
 }
 
 void ComponentInfo::addString(const size_t componentIndex, const std::string &name, const std::string &value,
                               const std::string *const pDescription, const std::string &pVisible) {
-  addTypedParameter(componentIndex, ParameterMap::pString(), name, value, pDescription, pVisible);
+  addTypedParameter(componentIndex, ParameterInfo::pString(), name, value, pDescription, pVisible);
 }
 
 void ComponentInfo::addV3D(const size_t componentIndex, const std::string &name, const Kernel::V3D &value,
                            const std::string *const pDescription) {
-  addTypedParameter(componentIndex, ParameterMap::pV3D(), name, value, pDescription, "true");
+  addTypedParameter(componentIndex, ParameterInfo::pV3D(), name, value, pDescription, "true");
 }
 
 void ComponentInfo::addQuat(const size_t componentIndex, const std::string &name, const Kernel::Quat &value,
                             const std::string *const pDescription) {
-  addTypedParameter(componentIndex, ParameterMap::pQuat(), name, value, pDescription, "true");
+  addTypedParameter(componentIndex, ParameterInfo::pQuat(), name, value, pDescription, "true");
 }
 
 void ComponentInfo::addFittingParameter(const size_t componentIndex, const std::string &name,
@@ -773,6 +772,15 @@ void ComponentInfo::addFittingParameter(const size_t componentIndex, const std::
     param->setDescription(*pDescription);
   }
   mutableParameterInfo().addFittingParameter(componentIndex, param, fittingFunction);
+}
+
+const std::vector<std::string> &ComponentInfo::parameterFilenames() const {
+  static std::vector<std::string> const empty;
+  return m_parameterInfo ? m_parameterInfo->parameterFilenames() : empty;
+}
+
+void ComponentInfo::addParameterFilename(const std::string &filename) {
+  mutableParameterInfo().addParameterFilename(filename);
 }
 
 const ParameterInfo::LogfileParameters &ComponentInfo::logfileParameters() const {
@@ -791,8 +799,14 @@ void ComponentInfo::clearParameter(const size_t componentIndex, const std::strin
   }
 }
 
+void ComponentInfo::clearParameter(const std::string &name) {
+  if (m_parameterInfo) {
+    m_parameterInfo->clearParametersByName(name);
+  }
+}
+
 void ComponentInfo::clearParameters() {
-  // Cleared in place, not replaced: the store is shared with the owning ParameterMap.
+  // Cleared in place, not replaced: the store is shared with the DetectorInfo.
   if (m_parameterInfo) {
     m_parameterInfo->clear();
   }

@@ -37,7 +37,7 @@ public:
   void addDetector(const IDetector_const_sptr &det);
 
   // IDetector methods
-  IDetector *cloneParameterized(const ParameterMap *) const override { return nullptr; }
+  IDetector *cloneParameterized(std::shared_ptr<BeamlineRef const> const &) const override { return nullptr; }
   detid_t getID() const override;
   std::size_t nDets() const override;
   Kernel::V3D getPos() const override;

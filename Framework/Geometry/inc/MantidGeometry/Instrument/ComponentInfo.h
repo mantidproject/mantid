@@ -255,11 +255,17 @@ public:
   /// Set the component's description, as Component::setDescription() does: on the parameter named
   /// after the component (searched recursively), or on a new empty string parameter of that name.
   void setDescription(const size_t componentIndex, const std::string &description);
-  /// Remove every parameter of this name from this component. Matches the name case-sensitively,
-  /// as ParameterMap::clearParametersByName() does.
+  /// Remove every parameter of this name from this component. Matches the name case-sensitively.
   void clearParameter(const size_t componentIndex, const std::string &name);
+  /// Remove every parameter of this name from every component. Matches the name case-sensitively.
+  void clearParameter(const std::string &name);
   /// Remove every parameter from every component.
   void clearParameters();
+
+  /// The parameter files that have been loaded, in the order they were loaded.
+  const std::vector<std::string> &parameterFilenames() const;
+  /// Record that a parameter file has been loaded.
+  void addParameterFilename(const std::string &filename);
 
   /// Parameters whose values are taken from the sample logs by ExperimentInfo::populateInstrumentParameters().
   const ParameterInfo::LogfileParameters &logfileParameters() const;
@@ -268,8 +274,7 @@ public:
   void addLogfileParameter(size_t const componentIndex, std::string const &cacheKey,
                            std::shared_ptr<const XMLInstrumentParameter> const &parameter);
 
-  /// This allows ParameterMap to delegate to ParameterInfo,
-  /// rather than keeping a parallel copy that would silently diverge.
+  /// The parameter store, shared with the DetectorInfo.
   const std::shared_ptr<ParameterInfo> &sharedParameterInfo() const { return m_parameterInfo; }
 
   friend class BeamlineBuilder;

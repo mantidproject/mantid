@@ -31,6 +31,8 @@ CompAssembly::CompAssembly() : Component(), m_children(), m_cachedBoundingBox(nu
  * */
 CompAssembly::CompAssembly(const IComponent *base, const ParameterMap *map)
     : Component(base, map), m_children(), m_cachedBoundingBox(nullptr) {}
+CompAssembly::CompAssembly(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
+    : Component(base, beamline), m_children(), m_cachedBoundingBox(nullptr) {}
 
 /** Valued constructor
  *  @param n :: name of the assembly
@@ -213,7 +215,7 @@ std::shared_ptr<IComponent> CompAssembly::getChild(const int i) const {
     }
     // And build up a parametrized version of it using the factory, and return
     // that
-    return ParComponentFactory::create(child_base->getChild(i), m_map);
+    return ParComponentFactory::create(child_base->getChild(i), m_beamline);
   } else {
     if (i < 0 || i > static_cast<int>(m_children.size() - 1)) {
       throw std::runtime_error("CompAssembly::getChild() range not valid");

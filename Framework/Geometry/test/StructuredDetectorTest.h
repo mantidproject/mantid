@@ -7,6 +7,8 @@
 #pragma once
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/StructuredDetector.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -90,8 +92,11 @@ public:
   }
 
   void testNameParentValueConstructor() {
+    // The parent sits in an instrument, which owns it, so that a beamline can be made for the parametrized version
+    auto const instrument = std::make_shared<Instrument>("Instrument");
     CompAssembly *parent = new CompAssembly("Parent");
     parent->setPos(1, 2, 3);
+    instrument->add(parent);
 
     // name and parent
     StructuredDetector *q = new StructuredDetector("Child", parent);
@@ -119,12 +124,10 @@ public:
     TS_ASSERT_EQUALS(q->getRelativeRot(), Quat(1, 0, 0, 0));
 
     // Now test the parametrized version of that
-    ParameterMap_sptr pmap(new ParameterMap());
-    StructuredDetector pq(q, pmap.get());
+    auto const beamline = instrument->makeOwnedBeamline();
+    StructuredDetector pq(q, beamline);
     TS_ASSERT_EQUALS(pq.getPos(), V3D(2, 3, 4));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-
-    delete parent;
   }
 
   void testCorrectNameComparison() {
@@ -143,6 +146,7 @@ public:
   void testFullConstructor() {
     auto cuboidShape = ComponentCreationHelper::createCuboid(0.5);
 
+    auto const instrument = std::make_shared<Instrument>("Instrument");
     StructuredDetector *det = new StructuredDetector("MyStructuredDetector");
     det->setPos(1000., 2000., 3000.);
 
@@ -155,13 +159,11 @@ public:
     do_test_on(det);
 
     // --- Now make a parametrized version ----
-    ParameterMap_sptr pmap(new ParameterMap());
-    StructuredDetector *parDet = new StructuredDetector(det, pmap.get());
+    // The instrument takes ownership of the bank
+    auto const beamline = attachedBeamline(*instrument, det);
+    auto const parDet = std::make_unique<StructuredDetector>(det, beamline);
 
-    do_test_on(parDet);
-
-    delete det;
-    delete parDet;
+    do_test_on(parDet.get());
   }
 
   void testBeamDirectionIsZ() {
@@ -261,6 +263,21 @@ public:
   }
 
 private:
+  /// Adds the bank to the instrument, which takes ownership of it, registers its pixels as detectors and makes a
+  /// beamline for the instrument
+  static std::shared_ptr<BeamlineRef> attachedBeamline(Instrument &instrument, ICompAssembly *bank) {
+    instrument.add(bank);
+    std::vector<IComponent_const_sptr> children;
+    bank->getChildren(children, true);
+    for (auto const &child : children) {
+      if (auto const *pixel = dynamic_cast<const IDetector *>(child.get())) {
+        instrument.markAsDetectorIncomplete(pixel);
+      }
+    }
+    instrument.markAsDetectorFinalize();
+    return instrument.makeOwnedBeamline();
+  }
+
   /// A detector of a single unit-square pixel with corners at (0, 0) and (1, 1).
   static std::unique_ptr<StructuredDetector> makeOnePixelDetector() {
     auto det = std::make_unique<StructuredDetector>("structured");

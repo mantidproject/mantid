@@ -20,6 +20,9 @@ namespace Mantid::Geometry {
  * */
 GridDetectorPixel::GridDetectorPixel(const GridDetectorPixel *base, const ParameterMap *map)
     : Detector(base, map), m_panel(base->m_panel), m_col(base->m_col), m_row(base->m_row), m_layer(base->m_layer) {}
+GridDetectorPixel::GridDetectorPixel(GridDetectorPixel const *base, std::shared_ptr<BeamlineRef const> const &beamline)
+    : Detector(base, beamline), m_panel(base->m_panel), m_col(base->m_col), m_row(base->m_row), m_layer(base->m_layer) {
+}
 
 /** Constructor
  *

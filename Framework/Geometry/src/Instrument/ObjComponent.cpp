@@ -26,6 +26,8 @@ using Kernel::V3D;
  * @param map: pointer to the ParameterMap
  * */
 ObjComponent::ObjComponent(const IComponent *base, const ParameterMap *map) : Component(base, map), m_shape() {}
+ObjComponent::ObjComponent(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
+    : Component(base, beamline), m_shape() {}
 
 /** Constructor
  *  @param name ::   The name of the component

@@ -8,7 +8,6 @@
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 
 #include <algorithm>
 
@@ -53,7 +52,7 @@ void CopyInstrumentParameters::exec() {
     const auto &detectorInfoGiv = m_givingWorkspace->detectorInfo();
 
     // The legacy parameters (including masking, positions and rotations), written as
-    // ParameterMap::asString() writes them but naming components in the receiving instrument.
+    // ParameterInfo::asString() writes them but naming components in the receiving instrument.
     // readParameterMap() warns about and skips any component the receiving instrument lacks.
     std::string targParams;
     for (const auto &[index, param] : m_givingWorkspace->getInstrument()->legacyParameters()) {
@@ -64,7 +63,7 @@ void CopyInstrumentParameters::exec() {
         targComponent = componentInfoGiv.fullName(index);
         targComponent.replace(targComponent.find(Name1), Name1.size(), Name2);
       }
-      targParams += ParameterMap::asStringEntry(targComponent, *param);
+      targParams += ParameterInfo::asStringEntry(targComponent, *param);
     }
 
     // Clear old parameters, and the fields stored in DetectorInfo and ComponentInfo (masking, positions, rotations),
@@ -72,12 +71,11 @@ void CopyInstrumentParameters::exec() {
     auto clear = createChildAlgorithm("ClearInstrumentParameters");
     clear->setProperty("Workspace", m_receivingWorkspace);
     clear->executeAsChildAlg();
-    // ExperimentInfo::readParameterMap deals with extracting legacy information
-    // from ParameterMap.
+    // ExperimentInfo::readParameterMap deals with extracting the legacy positions, rotations and masking
     m_receivingWorkspace->readParameterMap(targParams);
   } else {
     // Same base instrument, copying the instrument is equivalent to copying the
-    // parameters in the ParameterMap and the DetectorInfo.
+    // parameters, the ComponentInfo and the DetectorInfo.
     m_receivingWorkspace->setInstrument(m_givingWorkspace->getInstrument());
   }
 }

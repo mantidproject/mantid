@@ -33,8 +33,9 @@ class ComponentInfo;
 class DetectorInfo;
 class XMLInstrumentParameter;
 class Parameter;
+class ParameterInfo;
+class InstrumentMetadata;
 struct BeamlineRef;
-class ParameterMap;
 class ReferenceFrame;
 class InstrumentVisitor;
 /// Convenience typedef
@@ -54,7 +55,7 @@ public:
   /// String description of the type of component
   std::string type() const override { return "Instrument"; }
 
-  Instrument(const std::shared_ptr<const Instrument> &instr, const std::shared_ptr<ParameterMap> &map);
+  Instrument(std::shared_ptr<Instrument const> const &instr, std::shared_ptr<BeamlineRef const> const &beamline);
   Instrument();
   Instrument(const std::string &name);
   Instrument(const Instrument &);
@@ -163,10 +164,6 @@ public:
   /// Pointer to the 'real' instrument, for parametrized instruments
   std::shared_ptr<const Instrument> baseInstrument() const;
 
-  /// Pointer to the NOT const ParameterMap holding the parameters of the
-  /// modified instrument components.
-  std::shared_ptr<ParameterMap> getParameterMap() const;
-
   /// @return the date from which the instrument definition begins to be valid.
   Types::Core::DateAndTime getValidFromDate() const { return m_ValidFrom; }
 
@@ -183,7 +180,7 @@ public:
   // Methods for use with indirect geometry instruments,
   // where the physical instrument differs from the 'neutronic' one
   std::shared_ptr<const Instrument> getPhysicalInstrument() const;
-  void setPhysicalInstrument(std::unique_ptr<Instrument>);
+  void setPhysicalInstrument(std::unique_ptr<Instrument> &&physInst);
 
   void getInstrumentParameters(double &l1, Kernel::V3D &beamline, double &beamline_norm, Kernel::V3D &samplePos) const;
 
@@ -216,14 +213,14 @@ public:
 
   bool isMonitorViaIndex(const size_t index) const;
   size_t detectorIndex(const detid_t detID) const;
-  /// The parameters in their legacy form, by component index, as ParameterMap::Entry
+  /// The parameters in their legacy form, by component index
   std::vector<std::pair<size_t, std::shared_ptr<Parameter>>> legacyParameters() const;
 
   bool isEmptyInstrument() const;
 
   void parseTreeAndCacheBeamline();
-  std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
-  makeBeamline(ParameterMap &pmap, const ParameterMap *source = nullptr) const;
+  std::shared_ptr<BeamlineRef> makeOwnedBeamline() const;
+  std::shared_ptr<BeamlineRef> cloneBeamline(BeamlineRef const &source) const;
   std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeBaseBeamline() const;
   static std::unique_ptr<Instrument> fromBeamline(BeamlineRef const &beamline);
 
@@ -272,7 +269,12 @@ private:
   void appendPlottable(const CompAssembly &ca, std::vector<IObjComponent_const_sptr> &lst) const;
 
   std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>>
-  makeWrappers(ParameterMap &pmap, const ComponentInfo &componentInfo, const DetectorInfo &detectorInfo) const;
+  makeWrappers(std::shared_ptr<ParameterInfo> parameterInfo, const ComponentInfo &componentInfo,
+               const DetectorInfo &detectorInfo) const;
+  std::shared_ptr<BeamlineRef> ownedBeamline(std::unique_ptr<ComponentInfo> componentInfo,
+                                             std::unique_ptr<DetectorInfo> detectorInfo,
+                                             std::shared_ptr<const InstrumentMetadata> metadata) const;
+  std::shared_ptr<const InstrumentMetadata> makeMetadata() const;
   std::pair<std::shared_ptr<const ComponentInfo>, std::shared_ptr<const DetectorInfo>> cachedBeamline() const;
   void resetBeamlineCache();
   static std::unique_ptr<Instrument> treeFromBeamline(ComponentInfo const &componentInfo,
@@ -323,7 +325,7 @@ private:
   } m_detectorCache;
 
   bool isFinalized() const {
-    if (m_map) {
+    if (m_beamline) {
       return m_instr->isFinalized();
     } else {
       return m_detectorCache.isFinalized();
@@ -363,9 +365,6 @@ private:
 
   /// Pointer to the "real" instrument, for parametrized Instrument
   std::shared_ptr<const Instrument> m_instr;
-
-  /// Non-const pointer to the parameter map
-  std::shared_ptr<ParameterMap> m_map_nonconst;
 
   /// the date from which the instrument definition begins to be valid.
   Types::Core::DateAndTime m_ValidFrom;

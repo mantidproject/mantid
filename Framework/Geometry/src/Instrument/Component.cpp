@@ -7,6 +7,7 @@
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
@@ -36,6 +37,17 @@ Component::Component(const IComponent *base, const ParameterMap *map)
     throw std::invalid_argument("Component::Component() - Cannot construct a "
                                 "parameterized component from an invalid base component.");
   }
+}
+
+Component::Component(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
+    : Component(base, static_cast<ParameterMap const *>(nullptr)) {
+  if (!beamline || !beamline->componentInfo) {
+    throw std::invalid_argument("Component::Component() - Cannot construct a "
+                                "parameterized component without a beamline.");
+  }
+  m_beamline = beamline;
+  m_beamlineMap = std::make_shared<ParameterMap const>(*beamline, *base);
+  m_map = m_beamlineMap.get();
 }
 
 /** Empty constructor
@@ -115,7 +127,7 @@ void Component::setParent(IComponent *comp) { m_parent = comp; }
 std::shared_ptr<const IComponent> Component::getParent() const {
   if (this->m_map) {
     std::shared_ptr<const IComponent> parent = m_base->getParent();
-    return ParComponentFactory::create(parent, m_map);
+    return ParComponentFactory::create(parent, m_beamline);
   } else
     return std::shared_ptr<const IComponent>(m_parent, NoDeleting());
 }
@@ -299,6 +311,13 @@ V3D Component::getScaleFactor() const {
 
 /// Returns the index of the component, or ComponentInfo::invalidIndex if the instrument has not been cached
 size_t Component::index() const { return m_base ? m_base->m_index : m_index; }
+
+BeamlineRef const &Component::beamline() const {
+  if (!m_beamline) {
+    throw std::logic_error("Component::beamline: " + getName() + " is not parametrized");
+  }
+  return *m_beamline;
+}
 
 bool Component::hasComponentInfo() const {
   const IComponent *root = m_base;
@@ -613,6 +632,9 @@ std::string Component::getShortDescription() const {
  */
 void Component::setDescription(const std::string &descr) {
   if (m_map) {
+    if (m_beamline && !m_beamline->writable) {
+      throw std::logic_error("Component::setDescription: the beamline of " + getName() + " is read-only");
+    }
     std::string name = this->getName();
     auto param = m_map->getRecursive(this, name);
     if (param) {

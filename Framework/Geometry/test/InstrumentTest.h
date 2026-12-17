@@ -8,9 +8,11 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/InstrumentMetadata.h"
+#include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidKernel/DateAndTime.h"
 #include "MantidKernel/EigenConversionHelpers.h"
@@ -67,7 +69,7 @@ public:
     TS_ASSERT(!i.getSample());
     TS_ASSERT(!i.isParametrized());
     TS_ASSERT_THROWS(i.baseInstrument(), const std::runtime_error &);
-    TS_ASSERT_THROWS(i.getParameterMap(), const std::runtime_error &);
+    TS_ASSERT_THROWS(i.beamline(), const std::logic_error &);
 
     Instrument ii("anInstrument");
     TS_ASSERT(!ii.getSource());
@@ -86,7 +88,7 @@ public:
     TS_ASSERT_EQUALS(i.getDefaultAxis(), instrument.getDefaultAxis());
     // Should not be parameterized - there's a different constructor for that
     TS_ASSERT_THROWS(i.baseInstrument(), const std::runtime_error &);
-    TS_ASSERT_THROWS(i.getParameterMap(), const std::runtime_error &);
+    TS_ASSERT_THROWS(i.beamline(), const std::logic_error &);
     TS_ASSERT_EQUALS(i.getValidFromDate(), instrument.getValidFromDate());
     TS_ASSERT_EQUALS(i.getValidToDate(), instrument.getValidToDate());
 
@@ -360,8 +362,7 @@ public:
     TS_ASSERT_EQUALS(inst->getValidFromDate(), validFrom);
     TS_ASSERT_EQUALS(inst->getValidToDate(), validTo);
     // Try the parametrized copy constructor
-    ParameterMap_sptr map(new ParameterMap());
-    Instrument inst2(std::dynamic_pointer_cast<Instrument>(inst), map);
+    Instrument const inst2(inst, inst->makeOwnedBeamline());
     TS_ASSERT_EQUALS(inst2.getValidFromDate(), validFrom);
     TS_ASSERT_EQUALS(inst2.getValidToDate(), validTo);
   }
@@ -553,25 +554,88 @@ public:
     TS_ASSERT_EQUALS(detector->index(), 1);
 
     // A parametrized component has the index of its base component
-    auto const parametrized = std::make_shared<Instrument>(instrument, std::make_shared<ParameterMap>());
+    auto const parametrized = std::make_shared<Instrument>(instrument, instrument->makeOwnedBeamline());
     TS_ASSERT_EQUALS(parametrized->getComponentByName("bank2")->index(), bank->index());
     TS_ASSERT_EQUALS(parametrized->getDetector(detectorInfo->detectorIDs()[1])->index(), 1);
   }
 
-  void test_beamline_of_a_map_attached_elsewhere_has_the_same_base_and_no_parameters() {
+  void test_owned_beamline_has_the_same_base_and_only_this_instruments_logfile_parameters() {
     auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(2, 2);
     auto const [baseComponentInfo, baseDetectorInfo] = instrument->makeBaseBeamline();
-    // A map with a parameter, attached to another instrument
+    auto const bank = instrument->getComponentByName("bank1");
+    instrument->getLogfileCache().emplace(std::make_pair("own", bank.get()), nullptr);
+    // A logfile parameter of a component of another instrument has no index in this one's beamline
     auto const other = ComponentCreationHelper::createTestInstrumentRectangular2(2, 2);
-    ParameterMap pmap;
-    pmap.setInstrument(other.get());
-    auto &otherComponentInfo = pmap.mutableComponentInfo();
-    otherComponentInfo.addDouble(otherComponentInfo.root(), "a", 1.0);
+    instrument->getLogfileCache().emplace(std::make_pair("other", other->getComponentByName("bank1").get()), nullptr);
 
-    auto const [componentInfo, detectorInfo] = instrument->makeBeamline(pmap);
-    TS_ASSERT(componentInfo->hasSameBase(*baseComponentInfo));
-    // None of the other instrument's parameters are for this one
-    TS_ASSERT(pmap.empty());
+    auto const beamline = instrument->makeOwnedBeamline();
+    TS_ASSERT(beamline->writable);
+    TS_ASSERT(beamline->componentInfo->hasSameBase(*baseComponentInfo));
+    TS_ASSERT(beamline->componentInfo->sharedParameterInfo()->empty());
+    auto const &logfileParameters = beamline->componentInfo->sharedParameterInfo()->logfileParameters();
+    TS_ASSERT_EQUALS(logfileParameters.size(), 1);
+    TS_ASSERT_EQUALS(logfileParameters.count({bank->index(), "own"}), 1);
+  }
+
+  void test_owned_beamlines_do_not_share_parameters() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
+    auto const first = instrument->makeOwnedBeamline();
+    auto const second = instrument->makeOwnedBeamline();
+    auto const root = first->componentInfo->root();
+    first->mutableComponentInfo().addDouble(root, "a", 1.0);
+
+    TS_ASSERT(first->componentInfo->hasParameter(root, "a"));
+    TS_ASSERT(!second->componentInfo->hasParameter(root, "a"));
+  }
+
+  void test_cloneBeamline_copies_the_parameters_deeply() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
+    auto const source = instrument->makeOwnedBeamline();
+    auto const root = source->componentInfo->root();
+    source->mutableComponentInfo().addDouble(root, "a", 1.0);
+
+    auto const clone = instrument->cloneBeamline(*source);
+    TS_ASSERT(clone->writable);
+    TS_ASSERT_EQUALS(clone->metadata, source->metadata);
+    TS_ASSERT_EQUALS(clone->componentInfo->getNumberParameter(root, "a").at(0), 1.0);
+    // A write through either is not seen by the other
+    clone->mutableComponentInfo().addDouble(root, "a", 2.0);
+    clone->mutableComponentInfo().addDouble(root, "b", 3.0);
+    TS_ASSERT_EQUALS(source->componentInfo->getNumberParameter(root, "a").at(0), 1.0);
+    TS_ASSERT(!source->componentInfo->hasParameter(root, "b"));
+  }
+
+  void test_physical_instrument_carries_no_parameters_of_the_neutronic_instrument() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    instrument->setPhysicalInstrument(std::make_unique<Instrument>(*instrument));
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.root(), "P", 1.5);
+    componentInfo.addInt(instrument->getChild(0)->index(), "Q", 2);
+
+    TS_ASSERT(beamline->metadata->hasPhysicalInstrument());
+    auto const &physicalComponentInfo = beamline->metadata->physicalComponentInfo();
+    for (size_t index = 0; index < physicalComponentInfo.size(); ++index) {
+      TS_ASSERT(physicalComponentInfo.parameters(index).empty());
+    }
+    TS_ASSERT_EQUALS(componentInfo.getNumberParameter(componentInfo.root(), "P", false), std::vector<double>{1.5});
+
+    // The parametrized instrument's physical instrument is a view of the physical beamline
+    Instrument const parametrized(instrument, beamline);
+    auto const physical = parametrized.getPhysicalInstrument();
+    TS_ASSERT(physical);
+    TS_ASSERT(physical->isParametrized());
+    TS_ASSERT_EQUALS(physical->beamline().componentInfo.get(), &physicalComponentInfo);
+    TS_ASSERT(!physical->hasParameter("P"));
+  }
+
+  void test_makeOwnedBeamline_and_cloneBeamline_need_the_base_instrument() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
+    auto const beamline = instrument->makeOwnedBeamline();
+    Instrument const parametrized(instrument, beamline);
+
+    TS_ASSERT_THROWS(parametrized.makeOwnedBeamline(), const std::logic_error &);
+    TS_ASSERT_THROWS(parametrized.cloneBeamline(*beamline), const std::logic_error &);
   }
 
   void test_ignored_mark_as_source_keeps_the_cached_beamline() {
@@ -600,12 +664,10 @@ public:
     const V3D bankAxis{0, 0, 1};
     const Quat bankRot(90.0, bankAxis);
     const V3D bankScale{1, 2, 3};
-    // Set instrument in ParameterMap to create DetectorInfo
-    auto pmap = std::make_shared<ParameterMap>();
-    pmap->setInstrument(baseInstrument.get());
-    auto instr = std::make_shared<Instrument>(baseInstrument, pmap);
-    auto &detInfo = pmap->mutableDetectorInfo();
-    auto &compInfo = pmap->mutableComponentInfo();
+    auto const beamline = baseInstrument->makeOwnedBeamline();
+    auto const instr = std::make_shared<Instrument>(baseInstrument, beamline);
+    auto &detInfo = beamline->mutableDetectorInfo();
+    auto &compInfo = beamline->mutableComponentInfo();
     // The instrument is at the origin, unrotated, so absolute and relative bank positions coincide
     auto const bank1Index = bank1->index();
     auto const bank2Index = bank2->index();
@@ -641,27 +703,48 @@ public:
     const V3D newScaleFactor{2, 2, 2};
     compInfo.setScaleFactor(bank3Index, newScaleFactor);
 
-    // All position information should be purged
-    TS_ASSERT_EQUALS(pmap->size(), 0);
+    // Positions, rotations and scale factors are not stored as parameters
+    TS_ASSERT(compInfo.sharedParameterInfo()->empty());
 
     const auto legacy = instr->legacyParameters();
     // 3 bank parameters + 2 det parameters + 1 scale parameter. The shifts by epsilon, of detectors 1 and 9 and the
     // rotation of detector 19, are below tolerance and give none.
     TS_ASSERT_EQUALS(legacy.size(), 6);
     // Bank positions and rotations, relative to the instrument. Epsilon in a bank is preserved.
-    TS_ASSERT_EQUALS(legacyValue<V3D>(legacy, bank1Index, ParameterMap::pos()), bankOffset);
-    TS_ASSERT_EQUALS(legacyValue<V3D>(legacy, bank2Index, ParameterMap::pos()), bankEpsilon);
+    TS_ASSERT_EQUALS(legacyValue<V3D>(legacy, bank1Index, ParameterInfo::pos()), bankOffset);
+    TS_ASSERT_EQUALS(legacyValue<V3D>(legacy, bank2Index, ParameterInfo::pos()), bankEpsilon);
     TS_ASSERT(
-        toQuaterniond(legacyValue<Quat>(legacy, bank3Index, ParameterMap::rot())).isApprox(toQuaterniond(bankRot)));
-    TS_ASSERT(toVector3d(legacyValue<V3D>(legacy, bank3Index, ParameterMap::scale()))
+        toQuaterniond(legacyValue<Quat>(legacy, bank3Index, ParameterInfo::rot())).isApprox(toQuaterniond(bankRot)));
+    TS_ASSERT(toVector3d(legacyValue<V3D>(legacy, bank3Index, ParameterInfo::scale()))
                   .isApprox(toVector3d(newScaleFactor), 1e-10));
     // Detector positions and rotations, relative to their banks
-    TS_ASSERT(toVector3d(legacyValue<V3D>(legacy, 0, ParameterMap::pos()))
+    TS_ASSERT(toVector3d(legacyValue<V3D>(legacy, 0, ParameterInfo::pos()))
                   .isApprox(toVector3d(V3D(-0.008, -0.0002, 0.0) + detOffset), 1e-12));
     auto bankRotInverse = bankRot;
     bankRotInverse.inverse();
-    TS_ASSERT(toQuaterniond(legacyValue<Quat>(legacy, 18, ParameterMap::rot()))
+    TS_ASSERT(toQuaterniond(legacyValue<Quat>(legacy, 18, ParameterInfo::rot()))
                   .isApprox(toQuaterniond(bankRotInverse * detRot * bankRot), 1e-10));
+  }
+
+  void test_legacyParameters_needs_a_parametrized_instrument() {
+    auto const baseInstrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    TS_ASSERT_THROWS(baseInstrument->legacyParameters(), const std::runtime_error &);
+  }
+
+  void test_legacyParameters_include_the_stored_parameters() {
+    auto const baseInstrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const beamline = baseInstrument->makeOwnedBeamline();
+    auto const instr = std::make_shared<Instrument>(baseInstrument, beamline);
+    auto const bankIndex = baseInstrument->getComponentByName("bank1")->index();
+    beamline->mutableComponentInfo().addDouble(bankIndex, "a_double", 1.5);
+    beamline->mutableDetectorInfo().setMasked(0, true);
+
+    auto const legacy = instr->legacyParameters();
+    TS_ASSERT_EQUALS(legacy.size(), 2);
+    TS_ASSERT_EQUALS(legacyValue<double>(legacy, bankIndex, "a_double"), 1.5);
+    TS_ASSERT(legacyValue<bool>(legacy, 0, "masked"));
+    // The stored parameters are copied, not changed
+    TS_ASSERT_EQUALS(beamline->componentInfo->sharedParameterInfo()->size(), 1);
   }
 
   void test_legacyParameters_scaled_RectangularDetector() {
@@ -670,13 +753,12 @@ public:
     double scalex = 1.7;
     double scaley = 1.3;
 
-    // Set instrument in ParameterMap to create DetectorInfo
-    auto pmap = std::make_shared<ParameterMap>();
-    pmap->setInstrument(baseInstrument.get());
-    auto instr = std::make_shared<Instrument>(baseInstrument, pmap);
-    auto &detInfo = pmap->mutableDetectorInfo();
-    pmap->addDouble(bank1->getComponentID(), "scalex", scalex);
-    pmap->addDouble(bank1->getComponentID(), "scaley", scaley);
+    auto const beamline = baseInstrument->makeOwnedBeamline();
+    auto const instr = std::make_shared<Instrument>(baseInstrument, beamline);
+    auto &detInfo = beamline->mutableDetectorInfo();
+    auto &compInfo = beamline->mutableComponentInfo();
+    compInfo.addDouble(bank1->index(), "scalex", scalex);
+    compInfo.addDouble(bank1->index(), "scaley", scaley);
     // Scale the pixel positions as ExperimentInfo does for these parameters. The bank is centred on the beam axis.
     for (size_t i = 0; i < detInfo.size(); ++i) {
       auto const position = detInfo.position(i);
@@ -695,11 +777,11 @@ public:
 
     detInfo.setPosition(2, detInfo.position(2) + detEpsilon);
     // 2 bank parameters, det pos/rot is in DetectorInfo
-    TS_ASSERT_EQUALS(pmap->size(), 2);
+    TS_ASSERT_EQUALS(compInfo.sharedParameterInfo()->size(), 2);
 
     const auto legacy = instr->legacyParameters();
 
-    // Legacy instrument does not support positions in ParameterMap for
+    // Legacy instrument does not support position parameters for
     // GridDetectorPixel (parameters ignored by
     // GridDetectorPixel::getRelativePos), so we cannot support this.
     detInfo.setPosition(3, detInfo.position(3) + detOffset);
@@ -767,15 +849,14 @@ public:
 
   void test_getMemorySize_parametrized_larger_than_base() {
     auto base = ComponentCreationHelper::createTestInstrumentCylindrical(5);
-    auto pmap = std::make_shared<ParameterMap>();
-    auto parametrized = std::make_shared<Instrument>(base, pmap);
+    auto const parametrized = std::make_shared<Instrument>(base, base->makeOwnedBeamline());
     TS_ASSERT_LESS_THAN(base->getMemorySize(), parametrized->getMemorySize());
   }
 
 private:
   /// The value of the named legacy parameter of a component. Fails the test if there is no such parameter.
   template <typename T>
-  static T legacyValue(const std::vector<ParameterMap::Entry> &entries, size_t const index, const std::string &name) {
+  static T legacyValue(std::vector<ParameterInfo::Entry> const &entries, size_t const index, const std::string &name) {
     for (auto const &[entryIndex, parameter] : entries) {
       if (entryIndex == index && parameter->name() == name) {
         return parameter->value<T>();
@@ -831,8 +912,8 @@ public:
     m_instrumentNotParameterized =
         ComponentCreationHelper::sansInstrument(sourcePos, samplePos, trolley1Pos, trolley2Pos);
 
-    auto map = std::make_shared<ParameterMap>();
-    m_instrumentParameterized = std::make_shared<Instrument>(m_instrumentNotParameterized, map);
+    m_instrumentParameterized =
+        std::make_shared<Instrument>(m_instrumentNotParameterized, m_instrumentNotParameterized->makeOwnedBeamline());
   }
 
   void test_access_pos_non_parameterized() {

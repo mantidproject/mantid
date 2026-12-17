@@ -6,8 +6,9 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include <utility>
 
+#include "MantidGeometry/Instrument/BeamlineRef.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidSINQ/PoldiUtilities/PoldiSourceSpectrum.h"
 
 namespace Mantid::Poldi {
@@ -42,7 +43,7 @@ double PoldiSourceSpectrum::intensity(double wavelength) const { return std::max
 void PoldiSourceSpectrum::setSpectrumFromInstrument(const Instrument_const_sptr &poldiInstrument) {
   IComponent_const_sptr source = getSourceComponent(poldiInstrument);
 
-  Parameter_sptr spectrumParameter = getSpectrumParameter(source, poldiInstrument->getParameterMap());
+  auto const spectrumParameter = getSpectrumParameter(source->index(), *poldiInstrument->beamline().componentInfo);
 
   setSpectrum(spectrumParameter);
 }
@@ -67,21 +68,19 @@ IComponent_const_sptr PoldiSourceSpectrum::getSourceComponent(const Instrument_c
 }
 
 /** Extracts WavelengthDistribution parameter from source component, given the
- *parameter map of the corresponding instrument.
+ *ComponentInfo of the corresponding instrument.
  *
  * This method extracts the wavelength spectrum of the source and returns the
  *corresponding parameter. If the parameter
  * is not found, the method throws std::runtime_error.
  *
- * @param source :: Shared pointer to source component
- * @param instrumentParameterMap :: Shared pointer to instrument's parameter
- *map
+ * @param sourceIndex :: Component index of the source
+ * @param componentInfo :: ComponentInfo of the instrument
  * @return Shared pointer to Parameter that contains the spectrum.
  */
-Parameter_sptr PoldiSourceSpectrum::getSpectrumParameter(const IComponent_const_sptr &source,
-                                                         const ParameterMap_sptr &instrumentParameterMap) {
-  Parameter_sptr spectrumParameter =
-      instrumentParameterMap->getRecursive(&(*source), "WavelengthDistribution", "fitting");
+std::shared_ptr<const Parameter> PoldiSourceSpectrum::getSpectrumParameter(size_t const sourceIndex,
+                                                                           ComponentInfo const &componentInfo) {
+  auto const spectrumParameter = componentInfo.parameter(sourceIndex, "WavelengthDistribution", "fitting");
 
   if (!spectrumParameter) {
     throw std::runtime_error("WavelengthDistribution could not be extracted from source component.");
@@ -99,7 +98,7 @@ Parameter_sptr PoldiSourceSpectrum::getSpectrumParameter(const IComponent_const_
  * @param spectrumParameter :: Shared pointer to fitting parameter with lookup
  *table
  */
-void PoldiSourceSpectrum::setSpectrum(const Parameter_sptr &spectrumParameter) {
+void PoldiSourceSpectrum::setSpectrum(const std::shared_ptr<const Parameter> &spectrumParameter) {
   if (!spectrumParameter) {
     throw std::runtime_error("Spectrum parameter pointer is null");
   }

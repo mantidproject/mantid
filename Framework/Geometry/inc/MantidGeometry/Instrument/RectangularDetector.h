@@ -41,6 +41,7 @@ public:
 
   //! Parametrized constructor
   RectangularDetector(const RectangularDetector *base, const ParameterMap *map);
+  RectangularDetector(RectangularDetector const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 
   /// Matches name to Structured Detector
   static bool compareName(const std::string &proposedMatch);

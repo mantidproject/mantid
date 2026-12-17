@@ -1,0 +1,1 @@
+- :ref:`CompareWorkspaces <algm-CompareWorkspaces>` now reports differing instrument parameters as ``Instrument parameter mismatch (differences in ordering ignored)`` instead of ``Instrument ParameterMap mismatch (differences in ordering ignored)``. Scripts that check for the old message text need to be updated.

@@ -34,6 +34,8 @@ using Kernel::V3D;
  * @param map: pointer to the ParameterMap
  */
 ObjCompAssembly::ObjCompAssembly(const IComponent *base, const ParameterMap *map) : ObjComponent(base, map) {}
+ObjCompAssembly::ObjCompAssembly(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
+    : ObjComponent(base, beamline) {}
 
 /** Valued constructor
  *  @param n :: name of the assembly
@@ -203,7 +205,7 @@ std::shared_ptr<IComponent> ObjCompAssembly::operator[](int i) const {
     if (!child_base) {
       throw std::logic_error("Failed to cast base component to ObjCompAssembly");
     }
-    return ParComponentFactory::create(child_base->operator[](i), m_map);
+    return ParComponentFactory::create(child_base->operator[](i), m_beamline);
   } else {
     // Unparamterized - return the normal one
     return std::shared_ptr<IComponent>(m_group[i], NoDeleting());

@@ -38,7 +38,9 @@ public:
   Component *clone() const override { return new Detector(*this); }
 
   // IDetector methods
-  Detector *cloneParameterized(const ParameterMap *map) const override { return new Detector(this, map); }
+  Detector *cloneParameterized(std::shared_ptr<BeamlineRef const> const &beamline) const override {
+    return new Detector(this, beamline);
+  }
   detid_t getID() const override;
   std::size_t nDets() const override { return 1; } ///< A Detector object represents a single physical detector
   double getDistance(const IComponent &comp) const override;
@@ -65,6 +67,7 @@ private:
 protected:
   /// Constructor for parametrized version
   Detector(const Detector *base, const ParameterMap *map);
+  Detector(Detector const *base, std::shared_ptr<BeamlineRef const> const &beamline);
   bool hasDetectorInfo() const;
 };
 
