@@ -6,7 +6,7 @@ on:
       - 'main'
       - 'release-next'
       - 'ornl-next'
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] only calls a pinned action, never checks out PR code
     types: [opened, synchronize, reopened]
 
 permissions:
