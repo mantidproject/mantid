@@ -1195,6 +1195,8 @@ class ReflectometryISISLoadAndProcessTest(unittest.TestCase):
                     self._create_workspace(2, input_prefix)
                 input_workspace = AnalysisDataService.retrieve(input_prefix + "1")
                 original = input_workspace[0] if grouped else input_workspace
+                # The algorithm removes the input group from the ADS, so keep its members
+                input_members = list(input_workspace) if grouped else []
                 original_y = original.extractY().copy()
                 alg = create_algorithm(
                     "ReflectometryISISLoadAndProcess",
@@ -1203,7 +1205,7 @@ class ReflectometryISISLoadAndProcessTest(unittest.TestCase):
                 alg.setRethrows(True)
                 self.assertTrue(alg.execute())
                 if grouped:
-                    for member in input_workspace:
+                    for member in input_members:
                         self.assertEqual(member.run().getProperty("reflectometry_cached_group_name").value, input_prefix + "1")
                 output = AnalysisDataService.retrieve("testIvsQBin")
                 output = output[0] if grouped else output

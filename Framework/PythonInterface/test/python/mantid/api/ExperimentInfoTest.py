@@ -231,6 +231,30 @@ class ExperimentInfoTest(unittest.TestCase):
         lattice = self._get_holding_parent(ws.getLabFrameSample(), lambda s: s.getOrientedLattice())
         self.assertAlmostEqual(lattice.a(), 4.2)
 
+    def test_accessors_keep_a_workspace_that_is_not_in_the_ADS_alive(self):
+        # Only the Python object holds this workspace, so the returned objects must keep it alive
+        ws = CreateSampleWorkspace(StoreInADS=False)
+        for name in (
+            "sample",
+            "mutableSample",
+            "run",
+            "mutableRun",
+            "detectorInfo",
+            "spectrumInfo",
+            "componentInfo",
+            "baseComponentInfo",
+            "getHistory",
+        ):
+            with self.subTest(accessor=name):
+                self._get_holding_parent(ws, lambda w: getattr(w, name)())
+
+    def test_child_accessors_keep_their_parent_alive(self):
+        ws = CreateSampleWorkspace(StoreInADS=False)
+        run = ws.run()
+        self._get_holding_parent(run, lambda r: r.getGoniometer())
+        self._get_holding_parent(run, lambda r: r.getTimeROI())
+        self._get_holding_parent(ws.componentInfo(), lambda c: c.shape(0))
+
 
 if __name__ == "__main__":
     unittest.main()

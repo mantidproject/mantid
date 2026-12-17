@@ -216,7 +216,7 @@ void export_Run() {
            "getProperties.")
 
       .def("getGoniometer", (const Mantid::Geometry::Goniometer &(Run::*)(const size_t) const) & Run::getGoniometer,
-           (arg("self"), arg("index") = 0), return_value_policy<reference_existing_object>(),
+           (arg("self"), arg("index") = 0), return_internal_reference<>(),
            "Return Goniometer object associated with this run by index, "
            "default first goniometer.")
 
@@ -239,7 +239,7 @@ void export_Run() {
 
       .def("endTime", &Run::endTime, arg("self"), "Return the total ending time of the run.")
 
-      .def("getTimeROI", &Run::getTimeROI, arg("self"), return_value_policy<reference_existing_object>(),
+      .def("getTimeROI", &Run::getTimeROI, arg("self"), return_internal_reference<>(),
            "Return the time regoin of interest")
 
       //-------------------- Dictionary access----------------------------

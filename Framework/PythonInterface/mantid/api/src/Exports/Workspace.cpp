@@ -64,7 +64,7 @@ void export_Workspace() {
       .def("getMemorySize", &Workspace::getMemorySize, arg("self"),
            "Returns the memory footprint of the workspace in KB")
       .def("getHistory", (const WorkspaceHistory &(Workspace::*)() const) & Workspace::getHistory, arg("self"),
-           return_value_policy<reference_existing_object>(),
+           return_internal_reference<>(),
            "Return read-only access to the "
            ":class:`~mantid.api.WorkspaceHistory`");
 
