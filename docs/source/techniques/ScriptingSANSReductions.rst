@@ -29,7 +29,7 @@ SANS data from ISIS can be analysed using :ref:`Python <introduction_to_python>`
     TransmissionCan('LOQ74020.nxs', 'LOQ74014.nxs')
 
     #Performs reduction and saves data to path using SaveRKH and SaveNexus algorithms
-    WavRangeReduction(2.2, 10, saveAlgs={'SaveRKH': 'txt','SaveNexus': 'nxs'})
+    WavRangeReduction(wav_start=2.2, wav_end=10, saveAlgs={'SaveRKH': 'txt','SaveNexus': 'nxs'})
 
 The commands are available once the ISISCommandInterface module has been imported, using the following line:
 
@@ -214,7 +214,7 @@ Assuming the mask file contains the correct analysis details one can proceed to 
 ``WavRangeReduction()`` function, which can be executed with no arguments.
 The return value of ``WavRangeReduction()`` is the name of the final reduced workspace.
 This function calls many algorithms ending with a call to :ref:`algm-Q1D` or :ref:`algm-Qxy`.
-Several optional parameters can control different aspects of the reduction
+Several optional keyword parameters can control different aspects of the reduction
 
 - ``wav_start``: the first wavelength to be in the output data.
 - ``wav_end``: the last wavelength in the output data.

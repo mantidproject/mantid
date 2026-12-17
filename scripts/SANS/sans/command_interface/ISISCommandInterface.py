@@ -812,13 +812,12 @@ def _validate_wavrange_types(start, end):
 # Commands which actually kick off a reduction
 # --------------------------------------------
 def WavRangeReduction(
+    *,
     wav_start=None,
     wav_end=None,
     full_trans_wav=None,
     name_suffix=None,
     combineDet=None,
-    resetSetup=True,
-    out_fit_settings=None,
     output_name=None,
     output_mode=OutputMode.PUBLISH_TO_ADS,
     use_reduction_mode_as_suffix=False,
@@ -848,23 +847,18 @@ def WavRangeReduction(
                         None                 (run one reduction for whatever detector has been set as the
                                               current detector
                                               before running this method. If front apply rescale+shift)
-    @param resetSetup: if true reset setup at the end
-    @param saveAlgs: A dictionary  containing the names of the algorithms to save the data  as keys with extension
-                     as values (ex: saveAlgs={'SaveRKH': 'txt'}), it raises error if the algorithm name is not valid.
-    @param save_as_zero_error_free: Should the reduced workspaces contain zero errors or not
-    @param out_fit_settings: An output parameter. It is used, specially when resetSetup is True, in order
-                             to remember the 'scale and fit' of the fitting algorithm.
     @param output_name: name of the output workspace/file, if none is specified then one is generated internally.
     @param output_mode: the way the data should be put out: Can be PublishToADS, SaveToFile or Both
     @param use_reduction_mode_as_suffix: If true then a second suffix will be used which is
                                          based on the reduction mode.
+    @param saveAlgs: A dictionary  containing the names of the algorithms to save the data  as keys with extension
+                     as values (ex: saveAlgs={'SaveRKH': 'txt'}), it raises error if the algorithm name is not valid.
+    @param save_as_zero_error_free: Should the reduced workspaces contain zero errors or not
     @param save_can: Whether or not to save out can workspaces after the reduction.
     @param output_diagnostic_names: Whether output of SANSBatch returns a list of non-reduced ADS workspaces that can be used for deletion
     @return Name of one of the workspaces created
     """
     print_message("WavRangeReduction(" + str(wav_start) + ", " + str(wav_end) + ", " + str(full_trans_wav) + ")")
-    _ = resetSetup
-    _ = out_fit_settings
 
     # Set the save state
     output_mode = set_save(save_algorithms=saveAlgs, save_as_zero_error_free=save_as_zero_error_free, output_mode=output_mode)
@@ -1073,14 +1067,13 @@ def BatchReduce(
         delete_workspaces(set(clean_up_names), use_names=True)
 
 
-def CompWavRanges(wavelens, plot=True, combineDet=None, resetSetup=True):
+def CompWavRanges(wavelens, plot=True, combineDet=None):
     """
     Compares the momentum transfer results calculated from different wavelength ranges. Given
     the list of wave ranges [a, b, c] it reduces for wavelengths a-b, b-c and a-c.
     @param wavelens: the list of wavelength ranges
     @param plot: set this to true to plot the result (must be run in Mantid), default is true
     @param combineDet: see description in WavRangeReduction
-    @param resetSetup: if true reset setup at the end
     """
 
     print_message("CompWavRanges( %s,plot=%s)" % (str(wavelens), plot))
@@ -1095,12 +1088,12 @@ def CompWavRanges(wavelens, plot=True, combineDet=None, resetSetup=True):
     for index in range(len(wavelens)):
         wavelens[index] = float(wavelens[index])
 
-    full_reduction_name = WavRangeReduction(wav_start=wavelens[0], wav_end=wavelens[-1], combineDet=combineDet, resetSetup=False)
+    full_reduction_name = WavRangeReduction(wav_start=wavelens[0], wav_end=wavelens[-1], combineDet=combineDet)
     reduced_workspace_names.append(full_reduction_name)
 
     # Reduce each wavelength slice
     for i in range(0, len(wavelens) - 1):
-        reduced_workspace_name = WavRangeReduction(wav_start=wavelens[i], wav_end=wavelens[i + 1], combineDet=combineDet, resetSetup=False)
+        reduced_workspace_name = WavRangeReduction(wav_start=wavelens[i], wav_end=wavelens[i + 1], combineDet=combineDet)
         reduced_workspace_names.append(reduced_workspace_name)
 
     if plot:
