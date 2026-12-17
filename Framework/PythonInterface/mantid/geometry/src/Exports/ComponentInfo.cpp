@@ -24,7 +24,7 @@
 #include <boost/python/enum.hpp>
 #include <boost/python/errors.hpp>
 #include <boost/python/extract.hpp>
-#include <boost/python/reference_existing_object.hpp>
+#include <boost/python/return_internal_reference.hpp>
 #include <boost/python/return_value_policy.hpp>
 #include <boost/python/scope.hpp>
 
@@ -288,8 +288,7 @@ void export_ComponentInfo() {
            "Returns True if the component identified by 'index' has a valid "
            "shape.")
 
-      .def("shape", &ComponentInfo::shape, (arg("self"), arg("index")),
-           return_value_policy<reference_existing_object>(),
+      .def("shape", &ComponentInfo::shape, (arg("self"), arg("index")), return_internal_reference<>(),
            "Returns the shape of the component identified by 'index'.")
 
       .def("solidAngle", &solidAngle, (arg("self"), arg("index"), arg("observer")),

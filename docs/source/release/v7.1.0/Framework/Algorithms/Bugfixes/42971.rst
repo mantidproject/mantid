@@ -1,0 +1,1 @@
+- Memory used by workspaces is now freed as soon as they are deleted, instead of up to 5 seconds later. Scripts that load and delete workspaces in a fast loop no longer keep using more memory as they run.

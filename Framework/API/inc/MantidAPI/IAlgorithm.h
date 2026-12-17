@@ -14,6 +14,8 @@
 #include "MantidKernel/IPropertyManager.h"
 #include "MantidKernel/PropertyWithValue.h"
 
+#include <cstdint>
+
 namespace Poco {
 class AbstractObserver;
 template <class T> class ActiveResult;
@@ -22,11 +24,12 @@ template <class T> class ActiveResult;
 namespace Mantid {
 namespace API {
 
-/** As we have multiple interfaces to the same logical algorithm
- *  we need a way of uniquely identifying managed algorithms. It can be
- * AlgorithmID.
+/** Uniquely identifies an algorithm object for the lifetime of the process.
+ *  IDs are allocated from a process-wide counter and are never reused, so a
+ *  lookup by the ID of an algorithm that has been deleted cannot find a
+ *  different algorithm. The value 0 is reserved to mean "no ID".
  */
-using AlgorithmID = void *;
+using AlgorithmID = std::uint64_t;
 
 /// The current state of the algorithm object
 enum class ExecutionState { Uninitialized, Initialized, Running, Finished };
@@ -92,8 +95,7 @@ public:
   virtual const std::string workspaceMethodInputProperty() const = 0;
   ///@}
 
-  /// Algorithm ID. Unmanaged algorithms return 0 (or NULL?) values. Managed
-  /// ones have non-zero.
+  /// Algorithm ID: unique to this algorithm object and never reused
   virtual AlgorithmID getAlgorithmID() const = 0;
 
   /** Initialization method invoked by the framework. This method is responsible

@@ -8,7 +8,7 @@ import subprocess
 import sys
 import unittest
 import testhelpers
-from mantid.api import AlgorithmManager, Algorithm, FrameworkManagerImpl, IAlgorithm
+from mantid.api import AlgorithmManager, Algorithm, AnalysisDataService, FrameworkManagerImpl, IAlgorithm
 
 
 SHUTDOWN_GIL_REGRESSION_SCRIPT = r"""
@@ -95,6 +95,20 @@ class AlgorithmManagerTest(unittest.TestCase):
         AlgorithmManager.removeById(alg.getAlgorithmID())
         self.assertEqual(None, AlgorithmManager.getAlgorithm(alg.getAlgorithmID()))
         self.assertNotEqual(None, AlgorithmManager.getAlgorithm(alg2.getAlgorithmID()))
+
+    def test_getAlgorithm_returns_None_once_algorithm_has_finished(self):
+        alg = AlgorithmManager.create("CreateSingleValuedWorkspace")
+        alg.setProperty("DataValue", 1.0)
+        alg.setProperty("OutputWorkspace", "AlgorithmManagerTest_finished")
+        id = alg.getAlgorithmID()
+        self.assertNotEqual(None, AlgorithmManager.getAlgorithm(id))
+
+        alg.execute()
+
+        # A finished algorithm is removed from the manager straight away
+        self.assertTrue(alg.isExecuted())
+        self.assertEqual(None, AlgorithmManager.getAlgorithm(id))
+        AnalysisDataService.remove("AlgorithmManagerTest_finished")
 
     def test_runningInstancesOf_returns_python_list(self):
         algs = AlgorithmManager.runningInstancesOf("ConvertUnits")
