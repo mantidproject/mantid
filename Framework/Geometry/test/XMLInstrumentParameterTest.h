@@ -215,6 +215,21 @@ public:
     TS_ASSERT_DELTA(logFile->evaluateEquation(10.0), 170.0, 1e-12);
   }
 
+  void test_evaluateEquation_keeps_full_precision() {
+    XMLInstrumentParameter_sptr logFile = make_logfile_object("mean", "value-1000000");
+    TS_ASSERT_DELTA(logFile->evaluateEquation(1000001.0), 1.0, 1e-9);
+  }
+
+  void test_evaluateEquation_keeps_negative_values_grouped() {
+    XMLInstrumentParameter_sptr logFile = make_logfile_object("mean", "value^2");
+    TS_ASSERT_DELTA(logFile->evaluateEquation(-2.0), 4.0, 1e-12);
+  }
+
+  void test_evaluateEquation_without_value_throws() {
+    XMLInstrumentParameter_sptr logFile = make_logfile_object("mean", "2*x");
+    TS_ASSERT_THROWS(logFile->evaluateEquation(1.0), const Mantid::Kernel::Exception::InstrumentDefinitionError &);
+  }
+
   void test_createParamValue_applies_equation() {
     TimeSeriesProperty<double> series("doubleProperty");
     series.addValue("2000-11-30T01:01:01", 1.5);
