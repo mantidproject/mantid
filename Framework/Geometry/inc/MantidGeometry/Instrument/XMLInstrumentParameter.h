@@ -12,6 +12,7 @@
 #include "MantidGeometry/DllConfig.h"
 #include "MantidKernel/Interpolation.h"
 #include "MantidKernel/TimeROI.h"
+#include <optional>
 #include <string>
 
 namespace Mantid {
@@ -73,8 +74,9 @@ public:
   const std::string m_eq; ///< muParser equation to calculate the parameter
   /// value from the log value
   const Geometry::IComponent *m_component; ///< the component address
-  /// value to put in the equation in place of the log value when the log is missing
-  double m_logfileDefault{0.0};
+  /// value to put in the equation in place of the log value when the log is missing. If this is not set, the parameter
+  /// is not set either when the log is missing
+  std::optional<double> m_logfileDefault;
 
   /// Returns parameter value as generated using possibly equation expression
   /// etc

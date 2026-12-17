@@ -11,7 +11,7 @@
   <!--Created by Vickie Lynch, modified by Janik Zikovsky -->
   <!-- Modified by Vickie Lynch, Feb 17,2011 Bank names changed from local_name to name -->
   <!-- Modified to include 3rd monitor 202050207-->
-  <!-- Modified 2026-12-07 to give det_arc1 and det_arc2 defaults for when the logs are missing -->
+  <!-- Modified 2026-12-07 to give det_arc1, det_arc2, det_lin1 and det_lin2 defaults for when the logs are missing -->
   <!--DEFAULTS-->
   <defaults>
     <length unit="metre"/>
@@ -64,7 +64,7 @@
         <logfile id="det_arc2" eq="180.0+value" default="90.0"/>
       </parameter>
       <parameter name="r-position">
-        <logfile id="det_lin2" eq="0.5+value" />
+        <logfile id="det_lin2" eq="0.5+value" default="0.0"/>
       </parameter>
       <parameter name="t-position">
         <logfile id="det_arc2" default="90.0"/>
@@ -77,7 +77,7 @@
         <logfile id="det_arc1" eq="180.0+value" default="-90.0"/>
       </parameter>
       <parameter name="r-position">
-        <logfile id="det_lin1" eq="0.5+value" />
+        <logfile id="det_lin1" eq="0.5+value" default="0.0"/>
       </parameter>
       <parameter name="t-position">
         <logfile id="det_arc1" default="-90.0"/>

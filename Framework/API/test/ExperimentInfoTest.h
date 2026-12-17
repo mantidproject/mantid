@@ -41,6 +41,7 @@
 #include <boost/regex.hpp>
 #include <cxxtest/TestSuite.h>
 
+#include <optional>
 #include <set>
 #include <unordered_map>
 
@@ -984,7 +985,7 @@ public:
     inst->getLogfileCache().insert(
         {{"roty", comp}, makeLogfileParameter("roty", "", comp, "missing_arc", "180.0+value", 90.0)});
     inst->getLogfileCache().insert(
-        {{"r-position", comp}, makeLogfileParameter("r-position", "", comp, "missing_lin", "0.5+value")});
+        {{"r-position", comp}, makeLogfileParameter("r-position", "", comp, "missing_lin", "0.5+value", 0.0)});
     inst->getLogfileCache().insert(
         {{"t-position", comp}, makeLogfileParameter("t-position", "", comp, "missing_arc", "", 90.0)});
     ExperimentInfo expt;
@@ -1003,6 +1004,25 @@ public:
     TS_ASSERT_DELTA(beam.X(), -1.0, 1e-12);
     TS_ASSERT_DELTA(beam.Y(), 0.0, 1e-12);
     TS_ASSERT_DELTA(beam.Z(), 0.0, 1e-12);
+  }
+
+  void test_logfile_parameter_with_missing_log_and_no_default_is_not_set() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    for (const std::string name : {"vertical gap", "r-position", "z", "roty"})
+      inst->getLogfileCache().insert({{name, comp}, makeLogfileParameter(name, "", comp, "missing_log", "0.5+value")});
+    ExperimentInfo expt;
+    expt.setInstrument(inst);
+    const auto positionBefore = expt.componentInfo().position(comp->index());
+    const auto rotationBefore = expt.componentInfo().rotation(comp->index());
+
+    expt.populateInstrumentParameters();
+
+    // reflectometry code relies on the parameter being absent, rather than zero
+    const auto &componentInfo = expt.componentInfo();
+    TS_ASSERT(componentInfo.getNumberParameter(comp->index(), "vertical gap", false).empty());
+    TS_ASSERT_EQUALS(componentInfo.position(comp->index()), positionBefore);
+    TS_ASSERT_EQUALS(componentInfo.rotation(comp->index()), rotationBefore);
   }
 
   void test_logfile_parameter_ignores_default_when_log_present() {
@@ -1081,11 +1101,10 @@ public:
 
 private:
   /// A double-valued logfile parameter with a fixed value, as the instrument definition parser makes them.
-  static std::shared_ptr<XMLInstrumentParameter> makeLogfileParameter(const std::string &name, const std::string &value,
-                                                                      const IComponent *comp,
-                                                                      const std::string &logfileID = "",
-                                                                      const std::string &eq = "",
-                                                                      const double logfileDefault = 0.0) {
+  static std::shared_ptr<XMLInstrumentParameter>
+  makeLogfileParameter(const std::string &name, const std::string &value, const IComponent *comp,
+                       const std::string &logfileID = "", const std::string &eq = "",
+                       const std::optional<double> logfileDefault = std::nullopt) {
     std::string penaltyFactor;
     auto parameter = std::make_shared<XMLInstrumentParameter>(
         logfileID, value, std::make_shared<Mantid::Kernel::Interpolation>(), /*formula*/ "", /*formulaUnit*/ "",

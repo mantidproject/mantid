@@ -2,7 +2,7 @@
 <instrument xmlns="http://www.mantidproject.org/IDF/1.0"
             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
             xsi:schemaLocation="http://www.mantidproject.org/IDF/1.0 http://schema.mantidproject.org/IDF/1.0/IDFSchema.xsd"
- valid-to="2100-01-31 23:59:59" name="HYSPEC" valid-from="2011-07-20 17:02:48.437294" last-modified="2019-05-03 11:30:00">
+ valid-to="2100-01-31 23:59:59" name="HYSPEC" valid-from="2011-07-20 17:02:48.437294" last-modified="2026-12-17 15:00:00">
   <defaults>
     <length unit="meter"/>
     <angle unit="degree"/>
@@ -18,7 +18,7 @@
   <component type="moderator">
     <location>
       <parameter name="z">
-        <logfile eq="-0.001*value-38.980" id="msd"/>
+        <logfile eq="-0.001*value-38.980" id="msd" default="0.0"/>
       </parameter>
     </location>
   </component>
@@ -35,12 +35,12 @@
     <component type="monitor">
       <location name="monitor1">
         <parameter name="z">
-          <logfile eq="-0.001*value-3.340" id="msd"/>
+          <logfile eq="-0.001*value-3.340" id="msd" default="0.0"/>
         </parameter>
       </location>
       <location name="monitor2">
         <parameter name="z">
-          <logfile eq="-0.001*value-1.59643" id="msd"/>
+          <logfile eq="-0.001*value-1.59643" id="msd" default="0.0"/>
         </parameter>
       </location>
       <location z="-0.200" name="monitor3"/>
@@ -52,7 +52,7 @@
         <value val="0"/>
       </parameter>
       <parameter name="t-position">
-        <logfile id="s2"  eq="0.0+value"/>
+        <logfile id="s2"  eq="0.0+value" default="0.0"/>
       </parameter>
       <parameter name="p-position">
         <value val="0"/>
@@ -61,7 +61,7 @@
         <value val="0"/>
       </parameter>
       <parameter name="roty">
-        <logfile id="s2"  eq="0.0+value"/>
+        <logfile id="s2"  eq="0.0+value" default="0.0"/>
       </parameter>
       <parameter name="rotz">
         <value val="0"/>

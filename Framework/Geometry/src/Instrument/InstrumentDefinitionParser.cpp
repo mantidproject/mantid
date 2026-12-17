@@ -44,6 +44,7 @@
 #include <boost/regex.hpp>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <unordered_set>
 #include <utility>
 
@@ -2231,7 +2232,7 @@ void InstrumentDefinitionParser::readParameters(
     std::string type = "double";               // default
     std::string extractSingleValueAs = "mean"; // default
     std::string eq;
-    double logfileDefault = 0.0; // used in place of the log value when the log is missing
+    std::optional<double> logfileDefault; // used in place of the log value when the log is missing
 
     Poco::AutoPtr<NodeList> pNLvalue = pParamElem->getElementsByTagName("value");
     size_t numberValueEle = pNLvalue->length();

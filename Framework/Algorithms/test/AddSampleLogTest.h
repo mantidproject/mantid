@@ -246,8 +246,8 @@ public:
     ExecuteAlgorithm(ws, "det_arc1", "Number Series", "-65.3", det_arc1);
     ExecuteAlgorithm(ws, "det_arc2", "Number Series", "104.95", det_arc2);
 
-    // not updating the instrument leaves the banks where the IDF defaults put them: det_arc1=-90 and det_arc2=90, with
-    // det_lin1 and det_lin2 taken as 0 as they have no default
+    // not updating the instrument leaves the banks where the IDF defaults put them: det_arc1=-90, det_arc2=90 and
+    // det_lin1=det_lin2=0
     const auto westPosBad = ws->getInstrument()->getComponentByName("West")->getPos();
     const auto eastPosBad = ws->getInstrument()->getComponentByName("East")->getPos();
     TS_ASSERT_DELTA(westPosBad.X(), -0.5, 1e-9);

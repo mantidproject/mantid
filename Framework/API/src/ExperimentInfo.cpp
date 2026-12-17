@@ -250,15 +250,15 @@ struct ParameterValue {
   operator double() {
     if (info.m_logfileID.empty())
       return boost::lexical_cast<double>(info.m_value);
-    else if (!runData.hasProperty(info.m_logfileID)) {
-      // Without the log, use the default given in the <logfile> element (zero if none) and still apply the
-      // equation, e.g. eq="0.5+value" gives 0.5 with no default
-      const double value = info.evaluateEquation(info.m_logfileDefault);
+    else if (info.m_logfileDefault && !runData.hasProperty(info.m_logfileID)) {
+      const double value = info.evaluateEquation(*info.m_logfileDefault);
       g_log.information() << "Log '" << info.m_logfileID << "' for instrument parameter '" << info.m_paramName
-                          << "' is missing. Using " << info.m_logfileDefault << " for its value, which gives " << value
+                          << "' is missing. Using " << *info.m_logfileDefault << " for its value, which gives " << value
                           << "\n";
       return value;
     } else {
+      // Throws if the log is missing, so that a parameter without a default is left unset. Code such as
+      // NRCalculateSlitResolution relies on being able to tell that the parameter is absent.
       const TimeROI *roi = &runData.getTimeROI();
       return info.createParamValue(runData.getTimeSeriesProperty<double>(info.m_logfileID), roi);
     }

@@ -22,6 +22,7 @@
 
 #include <boost/algorithm/string/replace.hpp>
 #include <gmock/gmock.h>
+#include <optional>
 
 using namespace Mantid;
 using namespace Mantid::Kernel;
@@ -1107,10 +1108,9 @@ public:
     if (withDefault == cache.end() || withoutDefault == cache.end())
       return;
     TS_ASSERT_EQUALS(withDefault->second->m_logfileID, "arc");
-    TS_ASSERT_DELTA(withDefault->second->m_logfileDefault, -90.0, 1e-12);
-    TS_ASSERT_DELTA(withDefault->second->evaluateEquation(withDefault->second->m_logfileDefault), 90.0, 1e-12);
+    TS_ASSERT_EQUALS(withDefault->second->m_logfileDefault, std::optional<double>(-90.0));
     TS_ASSERT_EQUALS(withoutDefault->second->m_logfileID, "lin");
-    TS_ASSERT_DELTA(withoutDefault->second->m_logfileDefault, 0.0, 1e-12);
+    TS_ASSERT(!withoutDefault->second->m_logfileDefault.has_value());
   }
 
   void test_logfile_default_that_is_not_a_number_throws() {
