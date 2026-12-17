@@ -1,6 +1,6 @@
 name: Add milestone to new PRs
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] only calls a pinned action, never checks out PR code
     types: [opened, reopened]
     branches: [main, release-next]
 
