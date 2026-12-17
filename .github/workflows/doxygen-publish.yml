@@ -47,7 +47,7 @@ jobs:
         if: ${{ steps.changes.outputs.doxygen == 'true' }}
         run: |
           rm -rf doxygen_repo/* # delete old version of the repository
-          cp -r $GITHUB_WORKSPACE/build/doxygen/html/* doxygen_repo/
+          cp -R $GITHUB_WORKSPACE/build/doxygen/html/* doxygen_repo/
 
       - name: Commit Doxygen and push
         if: ${{ steps.changes.outputs.doxygen == 'true' }}

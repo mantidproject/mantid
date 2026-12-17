@@ -39,7 +39,8 @@ function add_resources() {
 #  $1 - Root directory of the bundle
 function fixup_bundle() {
   local bundle_conda_prefix=$1
-  local bundle_prefix_absolute=$(readlink -f "$1")
+  local bundle_prefix_absolute
+  bundle_prefix_absolute=$(readlink -f "$1")
   echo "Fixing up bundle so it is self contained"
   # Fix absolute paths in Qt and our own startup script
   fixup_qt "$bundle_conda_prefix" "$HERE"/../common/qt.conf

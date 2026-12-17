@@ -5,8 +5,11 @@
 # Debug mode can be requested by setting MANTID_GIT_DEBUG=1
 #===============================================================================
 # Use git supplied helpers
+# shellcheck disable=SC2034 # used by git-sh-setup
 USAGE="<file1> [<file2> <file3> ...]"
+# shellcheck disable=SC2034
 OPTIONS_SPEC=
+# shellcheck disable=SC2034
 SUBDIRECTORY_OK=Yes
 . "$(git --exec-path)/git-sh-setup"
 
@@ -57,7 +60,7 @@ add_test_data() {
 #   @return 1 on failure, 0 on success
 hash_code() {
   if [ "$HASH_ALG" = "MD5" ]; then
-    echo $(md5sum $1)
+    echo "$(md5sum $1)"
   else
     echo "Unknown hashing algorithm '$HASH_ALG' requested"
     return 1
@@ -88,7 +91,6 @@ md5sum() {
 #   @param $2 - Hash code of the file content
 rename_content() {
   directory_name=$(dirname $1)
-  original_filename=$(basename $1)
   hash_code=$2
   hashed_filename=$hash_code
   full_path=$directory_name/$hashed_filename

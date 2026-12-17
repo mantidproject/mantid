@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 #####################################################################
 # Starts the Jenkins agent process if it is not already running.
 # It also downloads the remoting-<version>.jar to /tmp if it does not already
@@ -59,7 +59,8 @@ ARM_JAR_FILE=agent.jar
 
 # Some versions of cron don't set the USER environment variable
 # required by vnc
-[ -z "$USER" ] && export USER=$(whoami)
+[ -z "$USER" ] && USER=$(whoami)
+export USER
 # Put /usr/local/bin on the PATH if brew is installed
 [ -f /usr/local/bin/brew ] && export PATH=${PATH}:/usr/local/bin
 # Put /usr/texbin on the PATH if latex is installed
@@ -72,7 +73,7 @@ ARM_JAR_FILE=agent.jar
 # error out if there isn't a node name and secret
 if [ "$#" -lt 2 ]; then
   echo "Usage: `basename ${0}` <NODE_NAME> <SECRET> [PROXY_HOST] [PROXY_PORT]"
-  exit -1
+  exit 255
 fi
 
 # macOS agents with ARM architecture need to run the newer agent.jar file.
@@ -87,7 +88,7 @@ else
 fi
 
 # exit if it is already running
-RUNNING=$(ps u -U $(whoami) | grep java | grep ${JAR_FILE})
+RUNNING=$(ps u -U "$(whoami)" | grep java | grep ${JAR_FILE})
 if [ ! -z "${RUNNING}" ]; then
   echo "Agent process is already running"
   exit 0
@@ -113,12 +114,12 @@ else
   JAR_FILE_TMP=/tmp/${JAR_FILE}
   if [ ! -f ${JAR_FILE_TMP} ]; then
     echo "Downloading agent jar file to ${JAR_FILE_TMP}"
-    if [ $(command -v curl) ]; then
+    if command -v curl > /dev/null; then
       echo "curl --location -o ${JAR_FILE_TMP} ${JAR_LOCATION}/${JAR_FILE}"
       curl --location -o ${JAR_FILE_TMP} ${JAR_LOCATION}/${JAR_FILE}
     else
       echo "Need curl to download ${JAR_LOCATION}/${JAR_FILE}"
-      exit -1
+      exit 255
     fi
   fi
   JAR_FILE=${JAR_FILE_TMP}

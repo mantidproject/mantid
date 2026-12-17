@@ -4,6 +4,7 @@
 #   NScD Oak Ridge National Laboratory, European Spallation Source,
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 # SPDX - License - Identifier: GPL - 3.0 +
+# shellcheck shell=bash
 
 # Take an installed workbench conda environment
 # and trim out as much as possible that leaves
@@ -42,6 +43,7 @@ function trim_conda() {
   find "$bundle_conda_prefix" -name '*.a' -delete
   find "$bundle_conda_prefix" -name "*.pyc" -type f -delete
   find "$bundle_conda_prefix" -path "*/__pycache__/*" -delete
+  # shellcheck disable=SC2154 # bundle_contents is set by the script that sources this
   find "$bundle_contents" -name '*.plist' -delete
 }
 

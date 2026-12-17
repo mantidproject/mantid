@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 #
 # Launch mantidworkbench using any necessary LD_PRELOAD behaviour
 #
