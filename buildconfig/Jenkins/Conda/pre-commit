@@ -50,6 +50,7 @@ else
     echo "code is not formatted correctly!"
     echo ".cpp/.h files are required to be formatted with clang-format"
     echo ".py files are required to be formatted with yapf"
+    # shellcheck disable=SC2154 # sha is set by Jenkins
     git commit --no-verify --quiet -m "formatting PR${PR} ${sha}"
     git format-patch --quiet HEAD~
     echo

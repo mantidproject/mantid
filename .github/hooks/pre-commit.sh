@@ -1,7 +1,11 @@
-#!/usr/bin/bash
+#!/usr/bin/env bash
 
 # changed files that aren't deleted as a bash array
-changed_files=( $(git diff --diff-filter=d --name-only) )
+# mapfile would be simpler, but macOS ships with bash 3.2 which doesn't have it
+changed_files=()
+while IFS= read -r changed_file; do
+  changed_files+=("${changed_file}")
+done < <(git diff --diff-filter=d --name-only)
 
 # only if there are files changed
 if [ "${#changed_files[@]}" -ne 0 ]; then

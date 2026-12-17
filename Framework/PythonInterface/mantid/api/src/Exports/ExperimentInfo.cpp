@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidAPI/ExperimentInfo.h"
 #include "MantidAPI/InstrumentFileFinder.h"
+#include "MantidAPI/LabFrameSample.h"
 #include "MantidAPI/Run.h"
 #include "MantidAPI/Sample.h"
 #include "MantidAPI/SpectrumInfo.h"
@@ -17,7 +18,6 @@
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument_fwd.h"
 #include "MantidGeometry/Objects/IObject.h"
-#include "MantidGeometry/Objects/ShapeRotation.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include "MantidPythonInterface/core/Converters/PySequenceToVector.h"
 #include "MantidPythonInterface/core/Converters/ToPyList.h"
@@ -99,10 +99,9 @@ const std::string &instrumentDefaultAxis(const ExperimentInfo &expInfo) {
   return expInfo.instrumentMetadata().defaultAxis();
 }
 
-/// Lives here rather than on Sample: ExperimentInfo is the only class holding both the sample and
-/// the run the goniometer sits on.
-Mantid::Geometry::IObject_sptr getLabFrameSampleShape(const ExperimentInfo &self) {
-  return Mantid::Geometry::getLabFrameShape(self.sample().getShape(), self.run().getGoniometer().getR());
+/// Shared, as Sample is exported noncopyable: Python owns the copy.
+std::shared_ptr<Mantid::API::Sample> getLabFrameSample(const ExperimentInfo &self) {
+  return std::make_shared<Mantid::API::Sample>(Mantid::API::labFrameSample(self));
 }
 } // namespace
 
@@ -132,45 +131,44 @@ void export_ExperimentInfo() {
       .def("getInstrumentFilename", &InstrumentFileFinder::getInstrumentFilename,
            getInstrumentFilename_Overload("Returns IDF filename", (arg("instrument"), arg("date") = "")))
       .staticmethod("getInstrumentFilename")
-      .def("sample", &ExperimentInfo::sample, return_value_policy<reference_existing_object>(), args("self"),
+      .def("sample", &ExperimentInfo::sample, return_internal_reference<>(), args("self"),
            "Return the :class:`~mantid.api.Sample` object. This cannot be "
            "modified, use mutableSample to modify.")
-      .def("mutableSample", &ExperimentInfo::mutableSample, return_value_policy<reference_existing_object>(),
-           args("self"), "Return a modifiable :class:`~mantid.api.Sample` object.")
-      .def("getLabFrameSampleShape", &getLabFrameSampleShape, args("self"),
+      .def("mutableSample", &ExperimentInfo::mutableSample, return_internal_reference<>(), args("self"),
+           "Return a modifiable :class:`~mantid.api.Sample` object.")
+      .def("getLabFrameSampleShape", &Mantid::API::labFrameSampleShape, args("self"),
            "Return the sample shape as it sits in the lab frame, rotated by whatever part of this "
            "workspace's goniometer rotation the shape does not already carry.\n\n"
            "A shape may be stored in its own frame or already rotated into the lab frame - "
            ":ref:`algm-CopySample` bakes the goniometer in, while :ref:`algm-SetGoniometer` alone "
            "leaves the shape untouched - so rotating by the goniometer unconditionally would turn an "
-           "already-rotated shape a second time. This applies only what is outstanding, and returns "
-           "a new shape; the workspace's own sample is unchanged.")
-      .def("run", &ExperimentInfo::run, return_value_policy<reference_existing_object>(), args("self"),
+           "already-rotated shape a second time. This applies only what is outstanding; the "
+           "workspace's own sample is unchanged. A sample in an environment is returned as defined.")
+      .def("getLabFrameSample", &getLabFrameSample, args("self"),
+           "Return a copy of the :class:`~mantid.api.Sample` carrying the shape getLabFrameSampleShape "
+           "gives. The environment is not currently rotated by the goniometer, so it is copied as defined.")
+      .def("run", &ExperimentInfo::run, return_internal_reference<>(), args("self"),
            "Return the :class:`~mantid.api.Run` object. This cannot be "
            "modified, use mutableRun to modify.")
-      .def("mutableRun", &ExperimentInfo::mutableRun, return_value_policy<reference_existing_object>(), args("self"),
+      .def("mutableRun", &ExperimentInfo::mutableRun, return_internal_reference<>(), args("self"),
            "Return a modifiable :class:`~mantid.api.Run` object.")
       .def("getRunNumber", &ExperimentInfo::getRunNumber, args("self"), "Returns the run identifier for this run.")
       .def("getEFixed", (double (ExperimentInfo::*)(const Mantid::detid_t) const) & ExperimentInfo::getEFixed,
            args("self", "detId"))
       .def("setEFixed", &ExperimentInfo::setEFixed, args("self", "detId", "value"))
       .def("getEMode", &ExperimentInfo::getEMode, args("self"), "Returns the energy mode.")
-      .def("detectorInfo", &ExperimentInfo::detectorInfo, return_value_policy<reference_existing_object>(),
-           args("self"),
+      .def("detectorInfo", &ExperimentInfo::detectorInfo, return_internal_reference<>(), args("self"),
            "Return a const reference to the "
            ":class:`~mantid.geometry.DetectorInfo` "
            "object.")
-      .def("spectrumInfo", &ExperimentInfo::spectrumInfo, return_value_policy<reference_existing_object>(),
-           args("self"),
+      .def("spectrumInfo", &ExperimentInfo::spectrumInfo, return_internal_reference<>(), args("self"),
            "Return a const reference to the :class:`~mantid.api.SpectrumInfo` "
            "object.")
-      .def("componentInfo", &ExperimentInfo::componentInfo, return_value_policy<reference_existing_object>(),
-           args("self"),
+      .def("componentInfo", &ExperimentInfo::componentInfo, return_internal_reference<>(), args("self"),
            "Return a const reference to the "
            ":class:`~mantid.geometry.ComponentInfo` "
            "object.")
-      .def("baseComponentInfo", &ExperimentInfo::baseComponentInfo, return_value_policy<reference_existing_object>(),
-           args("self"),
+      .def("baseComponentInfo", &ExperimentInfo::baseComponentInfo, return_internal_reference<>(), args("self"),
            "Return a const reference to a :class:`~mantid.geometry.ComponentInfo` "
            "describing the base instrument: the geometry as loaded from the instrument "
            "definition, before any moves, rotations or other parameters were applied.")

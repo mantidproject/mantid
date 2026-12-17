@@ -160,6 +160,12 @@ class ReflectometryReductionOneLiveDataTest(unittest.TestCase):
         self._assert_delta(workspace.y(0)[33], 0.00003)
         self._assert_delta(workspace.y(0)[53], 0.0)
 
+    def test_spectrum_mask_is_forwarded_to_reduction(self):
+        workspace = self._run_algorithm(dict(self._default_args, SpectrumMask="4"))
+        history = workspace.getHistory()
+        reduction = history.getAlgorithmHistory(history.size() - 1).getChildHistories()[-1]
+        self.assertEqual(reduction.getPropertyValue("SpectrumMask"), "4")
+
     def test_basic_reduction_history(self):
         workspace = self._run_algorithm_with_defaults()
         expected = [
@@ -213,6 +219,7 @@ class ReflectometryReductionOneLiveDataTest(unittest.TestCase):
             "OutputWorkspaces",
             "OutputWorkspacesWavelength",
             "OutputWorkspacesBinned",
+            "UsingMultiOutputs",
         ]
         child_props = set([prop.name for prop in child_alg.getProperties() if prop.name not in excluded])
         # Check the child properties exist in the parent algorithm

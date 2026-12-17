@@ -1,0 +1,1 @@
+- Use ``SpectrumMask`` in :ref:`algm-ReflectometryISISLoadAndProcess` and :ref:`algm-ReflectometryReductionOneLiveData` to mask spectrum numbers or ranges before reduction. You can change the mask without reloading cached inputs.

@@ -20,7 +20,6 @@
 #include <Poco/ActiveThreadPool.h>
 #include <Poco/Runnable.h>
 #include <Poco/Thread.h>
-#include <chrono>
 #include <latch>
 #include <memory>
 #include <stdexcept>
@@ -323,12 +322,14 @@ public:
     auto finished = createFinishedAlgorithm();
     TS_ASSERT_EQUALS(mgr.size(), 2);
 
-    alg->execute();
+    TS_ASSERT(alg->execute());
 
-    // The just-executed algorithm is kept until its garbage-collection delay expires
-    TS_ASSERT_EQUALS(mgr.size(), 1);
-    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
+    // A synchronously executed algorithm is removed as soon as it finishes, along with any other finished ones.
+    // The caller's shared_ptr keeps it alive.
+    TS_ASSERT_EQUALS(mgr.size(), 0);
+    TS_ASSERT(!mgr.getAlgorithm(alg->getAlgorithmID()));
     TS_ASSERT(!mgr.getAlgorithm(finished->getAlgorithmID()));
+    TS_ASSERT(alg->isExecuted());
     mgr.clear();
   }
 
@@ -342,8 +343,8 @@ public:
     alg->setRethrows(true);
     TS_ASSERT_THROWS(alg->execute(), const std::runtime_error &);
 
-    TS_ASSERT_EQUALS(mgr.size(), 1);
-    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
+    TS_ASSERT_EQUALS(mgr.size(), 0);
+    TS_ASSERT(!mgr.getAlgorithm(alg->getAlgorithmID()));
     TS_ASSERT(!mgr.getAlgorithm(finished->getAlgorithmID()));
     mgr.clear();
   }
@@ -372,26 +373,9 @@ public:
     TS_ASSERT_EQUALS(mgr.size(), 0);
   }
 
-  void test_recently_finished_algorithm_not_removed_when_workspace_deleted_from_ADS() {
+  void test_group_execution_removes_algorithm_when_finished() {
     auto &mgr = AlgorithmManager::Instance();
     auto &ads = AnalysisDataService::Instance();
-    ads.addOrReplace("AlgorithmManagerTest_ws", std::make_shared<WorkspaceTester>());
-    mgr.clear();
-    auto alg = mgr.create("AlgTest");
-    alg->execute();
-
-    ads.remove("AlgorithmManagerTest_ws");
-
-    // The algorithm is kept until its garbage-collection delay expires
-    TS_ASSERT_EQUALS(mgr.size(), 1);
-    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
-    mgr.clear();
-  }
-
-  void test_group_execution_refreshes_garbage_collection_time() {
-    auto &mgr = AlgorithmManager::Instance();
-    auto &ads = AnalysisDataService::Instance();
-    ads.addOrReplace("AlgorithmManagerTest_scalar", std::make_shared<WorkspaceTester>());
     auto group = std::make_shared<WorkspaceGroup>();
     ads.addOrReplace("AlgorithmManagerTest_group", group);
     for (const std::string member : {"AlgorithmManagerTest_group_1", "AlgorithmManagerTest_group_2"}) {
@@ -401,20 +385,61 @@ public:
     mgr.clear();
 
     auto alg = mgr.create("AlgWithInputWorkspace");
-    alg->setPropertyValue("InputWorkspace", "AlgorithmManagerTest_scalar");
-    TS_ASSERT(alg->execute());
-
-    // Wait until the garbage-collection time set by the scalar execution has expired
-    std::this_thread::sleep_for(std::chrono::seconds(6));
-
     alg->setPropertyValue("InputWorkspace", "AlgorithmManagerTest_group");
     TS_ASSERT(alg->execute());
 
-    // The group execution must set a fresh garbage-collection time, so the algorithm stays registered
-    TS_ASSERT_EQUALS(mgr.size(), 1);
-    TS_ASSERT(mgr.getAlgorithm(alg->getAlgorithmID()));
+    TS_ASSERT_EQUALS(mgr.size(), 0);
+    TS_ASSERT(!mgr.getAlgorithm(alg->getAlgorithmID()));
     mgr.clear();
     ads.clear();
+  }
+
+  void test_async_algorithm_not_removed_until_async_execution_returns() {
+    auto &mgr = AlgorithmManager::Instance();
+    mgr.clear();
+    auto alg = mgr.create("AlgTest");
+
+    // FinishedNotification is sent on the asynchronous thread after the execution state is set to Finished
+    FinishedObserver observer(*alg);
+    alg->addObserver(observer.m_observer);
+    auto result = alg->executeAsync();
+    result.wait();
+    alg->removeObserver(observer.m_observer);
+
+    TS_ASSERT(observer.m_called);
+    TS_ASSERT(observer.m_finishedWhenNotified);
+    TS_ASSERT(!observer.m_readyForGCWhenNotified);
+    TS_ASSERT(observer.m_stillManagedWhenNotified);
+
+    // executeAsyncImpl() has now returned, so the algorithm can be collected
+    TS_ASSERT(alg->isReadyForGarbageCollection());
+    mgr.removeFinishedAlgorithms();
+    TS_ASSERT(!mgr.getAlgorithm(alg->getAlgorithmID()));
+    mgr.clear();
+  }
+
+  void test_algorithm_ids_are_nonzero_and_unique() {
+    auto first = AlgorithmManager::Instance().createUnmanaged("AlgTest");
+    auto second = AlgorithmManager::Instance().createUnmanaged("AlgTest");
+    TS_ASSERT_DIFFERS(first->getAlgorithmID(), AlgorithmID{0});
+    TS_ASSERT_DIFFERS(second->getAlgorithmID(), AlgorithmID{0});
+    TS_ASSERT_DIFFERS(first->getAlgorithmID(), second->getAlgorithmID());
+  }
+
+  void test_algorithm_id_not_reused_after_algorithm_deleted() {
+    auto &mgr = AlgorithmManager::Instance();
+    mgr.clear();
+    auto alg = mgr.create("AlgTest");
+    const auto oldID = alg->getAlgorithmID();
+    mgr.removeById(oldID);
+    alg.reset();
+
+    // The allocator will often hand the freed block to the next algorithm of the same type
+    auto newAlg = mgr.create("AlgTest");
+    TS_ASSERT_DIFFERS(newAlg->getAlgorithmID(), oldID);
+    TS_ASSERT(!mgr.getAlgorithm(oldID));
+    TS_ASSERT_EQUALS(mgr.getAlgorithm(newAlg->getAlgorithmID()), newAlg);
+    mgr.clear();
   }
 
   void test_running_algorithms_not_removed_when_ADS_cleared() {
@@ -432,6 +457,25 @@ public:
   int m_notificationValue;
 
 private:
+  /// Records the algorithm's garbage-collection state when it sends FinishedNotification
+  struct FinishedObserver {
+    explicit FinishedObserver(IAlgorithm &alg) : m_alg(alg), m_observer(*this, &FinishedObserver::handle) {}
+    void handle(const Poco::AutoPtr<Algorithm::FinishedNotification> & /*notification*/) {
+      m_called = true;
+      m_finishedWhenNotified = m_alg.executionState() == ExecutionState::Finished;
+      m_readyForGCWhenNotified = m_alg.isReadyForGarbageCollection();
+      // Pruning from the asynchronous thread at this point must not remove the algorithm
+      AlgorithmManager::Instance().removeFinishedAlgorithms();
+      m_stillManagedWhenNotified = static_cast<bool>(AlgorithmManager::Instance().getAlgorithm(m_alg.getAlgorithmID()));
+    }
+    IAlgorithm &m_alg;
+    Poco::NObserver<FinishedObserver, Algorithm::FinishedNotification> m_observer;
+    bool m_called{false};
+    bool m_finishedWhenNotified{false};
+    bool m_readyForGCWhenNotified{true};
+    bool m_stillManagedWhenNotified{false};
+  };
+
   /// Creates a managed algorithm that reports as finished and is ready for garbage collection
   IAlgorithm_sptr createFinishedAlgorithm() {
     auto alg = AlgorithmManager::Instance().create("AlgRunsForever");

@@ -8,6 +8,8 @@
 
 #include "MantidAPI/Algorithm.h"
 
+#include <QCoreApplication>
+
 static const std::string NAME_MANUALRPOGRESSREPORTER = "ManualProgressReporter";
 
 namespace Mantid {
@@ -45,6 +47,9 @@ private:
         alg->execute();
       }
       m_progress->report();
+      // Handle the queued progress notifications while the algorithm is still running, as the GUI thread does
+      // when the algorithm runs on another thread
+      QCoreApplication::processEvents();
     }
   };
 };

@@ -22,7 +22,6 @@ repos:
         args: [--allow-multiple-documents]
       - id: end-of-file-fixer
         exclude: .md5$|^external/|^tools/|Testing/Tools/cxxtest
-      - id: trailing-whitespace
   - repo: https://github.com/ComPWA/taplo-pre-commit
     rev: v0.9.3
     hooks:
@@ -76,7 +75,7 @@ repos:
         - mdformat-ruff # ruff format code snippets
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     # ruff must appear before black in the list of hooks
     hooks:
       - id: ruff-check
@@ -84,10 +83,27 @@ repos:
       - id: ruff-format
         exclude: scripts/templates/reference/|Testing/Tools/cxxtest
 
-  - repo: https://github.com/rhysd/actionlint
-    rev: v1.7.12
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: v1.7.12.25
     hooks:
       - id: actionlint
+        # keep in step with the shellcheck hook's rev; pre-commit autoupdate does not update this
+        additional_dependencies: [shellcheck-py==0.12.0.1]
+        # only report shellcheck warnings and errors, matching the shellcheck hook
+        entry: env SHELLCHECK_OPTS=--severity=warning actionlint
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    # when this changes, update the shellcheck-py version in actionlint's additional_dependencies
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+        args: [--severity=warning]
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        args: [--min-severity=high]
 
   - repo: local
     hooks:
