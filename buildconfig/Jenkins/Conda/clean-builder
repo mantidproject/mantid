@@ -14,11 +14,9 @@
 #
 # Possible flags:
 #   --clean-build: Clear the build folder and build from scratch
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-start_time=$(date +%s)
 
 # Check arguments passed are 2 or higher, and aren't optional flags.
-if [[ $# < 1 || $1 == "--"* ]]; then
+if [[ $# -lt 1 || $1 == "--"* ]]; then
     echo "Pass 1 argument followed by optional flags usage: clean-builder <path-to-workspace> [options]"
     exit 1
 fi
@@ -60,7 +58,7 @@ git clean -d -x --force --exclude=".Xauthority-*" $git_clean_excludes_extra
 
 # Delete old files from incremental builds
 if [ -d $BUILD_DIR ]; then
-    rm -rf ${BUILD_DIR}/bin ${BUILD_DIR}/ExternalData ${BUILD_DIR}/Testing
+    rm -rf ${BUILD_DIR:?}/bin ${BUILD_DIR}/ExternalData ${BUILD_DIR}/Testing
     find $WORKSPACE \( -iname 'TEST-*.xml' -o -name 'Test.xml' \) -delete
 fi
 

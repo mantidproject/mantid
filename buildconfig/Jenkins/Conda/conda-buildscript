@@ -30,7 +30,7 @@ source $SCRIPT_DIR/pixi-utils
 start_time=$(date +%s)
 
 # Check arguments passed are 2 or higher, and aren't optional flags.
-if [[ $# < 2 || $1 == "--"* || $2 == "--"* ]]; then
+if [[ $# -lt 2 || $1 == "--"* || $2 == "--"* ]]; then
     echo "Pass 2 arguments followed by optional flags usage: conda-buildscript <path-to-workspace> <cmake-preset-name> [options]"
     exit 1
 fi
@@ -48,7 +48,6 @@ if [[ -z "$BUILD_THREADS" ]]; then
     fi
 fi
 
-XVFB_SERVER_NUM=101
 BUILD_DIR=$WORKSPACE/build
 
 ENABLE_BUILD_CODE=true

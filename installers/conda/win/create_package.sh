@@ -17,7 +17,7 @@ function usage() {
   echo "  -s Optional Add a suffix to the output mantid file, has to be Unstable, or Nightly or not used"
   echo
   echo "Positional Arguments"
-  echo "  package_name: The name of the package exe, i.e. the final name will be '${package_name}.exe'"
+  echo "  package_name: The name of the package exe, i.e. the final name will be '<package_name>.exe'"
   exit $exitcode
 }
 
@@ -69,7 +69,7 @@ COPY_DIR=$THIS_SCRIPT_DIR/_package_build
 CONDA_EXE=mamba
 PACKAGE_PREFIX=MantidWorkbench
 PACKAGE_NAME="$PACKAGE_PREFIX${SUFFIX}"
-LOWER_CASE_SUFFIX="$(echo ${SUFFIX} | tr [:upper:] [:lower:])"
+LOWER_CASE_SUFFIX="$(echo ${SUFFIX} | tr '[:upper:]' '[:lower:]')"
 
 echo "Cleaning up left over old directories"
 rm -rf $COPY_DIR
@@ -154,7 +154,7 @@ cp $THIS_SCRIPT_DIR/sitecustomize.py $COPY_DIR/bin/Lib/site-packages/
 # Cleanup pdb files and remove them from bin
 echo "Performing some cleanup.... deleting files"
 rm -rf $COPY_DIR/bin/*.pdb
-find $COPY_DIR -name *.pyc -delete
+find $COPY_DIR -name '*.pyc' -delete
 # Delete extra DLLs
 rm -rf $COPY_DIR/bin/api-ms-win*.dll
 rm -rf $COPY_DIR/bin/libclang.dll
@@ -188,7 +188,7 @@ echo "Conda nsis env created"
 NSIS_SCRIPT=$THIS_SCRIPT_DIR/project.nsi
 
 # Make windows-like paths because NSIS is weird
-SCRIPT_DRIVE_LETTER="$(echo ${COPY_DIR:1:1} | tr [:lower:] [:upper:])"
+SCRIPT_DRIVE_LETTER="$(echo ${COPY_DIR:1:1} | tr '[:lower:]' '[:upper:]')"
 COPY_DIR=${COPY_DIR////\\}
 COPY_DIR="$SCRIPT_DRIVE_LETTER:${COPY_DIR:2}"
 
@@ -225,6 +225,7 @@ OUTFILE_NAME="$SCRIPT_DRIVE_LETTER:${OUTFILE_NAME:2}"
 
 # Run the makensis command from our nsis conda environment
 echo makensis /V4 /O\"$NSIS_OUTPUT_LOG\" /DVERSION=$MANTID_VERSION /DPACKAGE_DIR=\"$COPY_DIR\" /DPACKAGE_SUFFIX=$SUFFIX /DOUTFILE_NAME=$OUTFILE_NAME /DMANTID_ICON=$MANTID_ICON /DMUI_PAGE_LICENSE_PATH=$LICENSE_PATH \"$NSIS_SCRIPT\"
+# shellcheck disable=SC2027 # cmd.exe receives the command as one string
 cmd.exe //C "START /wait "" $MAKENSIS_COMMAND /V4 /DVERSION=$MANTID_VERSION /O"$NSIS_OUTPUT_LOG" /DPACKAGE_DIR="$COPY_DIR" /DPACKAGE_SUFFIX=$SUFFIX /DOUTFILE_NAME=$OUTFILE_NAME /DMANTID_ICON=$MANTID_ICON /DMUI_PAGE_LICENSE_PATH=$LICENSE_PATH "$NSIS_SCRIPT""
 
 if [ ! -f "$OUTFILE_NAME" ]; then
