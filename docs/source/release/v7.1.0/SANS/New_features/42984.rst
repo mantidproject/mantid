@@ -1,2 +1,4 @@
-- The :ref:`ISIS Command Interface's <ScriptingSANSReductions>` ``WavRangeReduction`` command has a new parameter ``save_can``,
+- The :ref:`ISIS Command Interface's <ScriptingSANSReductions>` ``WavRangeReduction`` command has a new argument ``save_can``,
   which causes the reduction to also save out the can workspaces after it is complete.
+- The ``WavRangeReduction`` command in the :ref:`ISIS Command Interface <ScriptingSANSReductions>` now enforces the use of keyword
+  arguments in the call.
