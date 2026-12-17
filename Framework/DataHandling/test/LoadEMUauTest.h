@@ -84,6 +84,7 @@ public:
     };
     TS_ASSERT_DELTA(logpm("DopplerFrequency"), 9.974, 1.0e-3);
     TS_ASSERT_DELTA(logpm("DopplerAmplitude"), 0.075, 1.0e-4);
+    TS_ASSERT_DELTA(logpm("CalibratePhase"), 0.0, 1.0e-3);
 
     TS_ASSERT_DELTA(logpm("ReactorPower"), 19.066, 1.0e-3);
     TS_ASSERT_DELTA(logpm("ScanPeriod"), 240.733, 1.0e-3);
@@ -171,5 +172,32 @@ public:
     filename = InstrumentFileFinder::getInstrumentFilename(instname, postMod);
     std::filesystem::path postPath(filename);
     TS_ASSERT_EQUALS(postPath.filename(), "EMUau_Definition.xml");
+  }
+
+  void test_phase_calibration() {
+    LoadEMUTar algToBeTested;
+
+    if (!algToBeTested.isInitialized())
+      algToBeTested.initialize();
+
+    std::string outputSpace = "LoadEMUauTest";
+    algToBeTested.setPropertyValue("OutputWorkspace", outputSpace);
+
+    const std::string inputFile = "EMU0006330.tar";
+    algToBeTested.setPropertyValue("Filename", inputFile);
+    algToBeTested.setPropertyValue("SelectDetectorTubes", "16-50");
+    algToBeTested.setPropertyValue("CalibrateDopplerPhase", "1");
+    TS_ASSERT_THROWS_NOTHING(algToBeTested.execute());
+    TS_ASSERT(algToBeTested.isExecuted());
+
+    // get workspace generated and run
+    EventWorkspace_sptr output = AnalysisDataService::Instance().retrieveWS<EventWorkspace>(outputSpace);
+    auto run = output->run();
+
+    // check the Doppler phase is now zero
+    auto logpm = [&run](const std::string &tag) {
+      return dynamic_cast<TimeSeriesProperty<double> *>(run.getProperty(tag))->firstValue();
+    };
+    TS_ASSERT_DELTA(logpm("CalibratePhase"), 1.0, 1.0e-3);
   }
 };
