@@ -487,7 +487,7 @@
         </property>
        </column>
        <column>
-        <property name="text"><string>Additional Detector Mask</string></property>
+        <property name="text"><string>Additional Spectrum Mask</string></property>
        </column>
       </widget>
      </item>

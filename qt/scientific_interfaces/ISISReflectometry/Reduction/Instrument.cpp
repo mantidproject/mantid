@@ -15,10 +15,10 @@ Instrument::Instrument()
 
 Instrument::Instrument(std::optional<RangeInLambda> wavelengthRange, MonitorCorrections monitorCorrections,
                        DetectorCorrections detectorCorrections, std::string calibrationFilePath,
-                       std::optional<double> specularPixel, std::string baseDetectorMask)
+                       std::optional<double> specularPixel, std::string baseSpectrumMask)
     : m_wavelengthRange(std::move(wavelengthRange)), m_monitorCorrections(std::move(monitorCorrections)),
       m_detectorCorrections(detectorCorrections), m_calibrationFilePath(std::move(calibrationFilePath)),
-      m_specularPixel(specularPixel), m_baseDetectorMask(std::move(baseDetectorMask)) {}
+      m_specularPixel(specularPixel), m_baseSpectrumMask(std::move(baseSpectrumMask)) {}
 
 const std::optional<RangeInLambda> &Instrument::wavelengthRange() const { return m_wavelengthRange; }
 
@@ -30,7 +30,7 @@ std::string const &Instrument::calibrationFilePath() const { return m_calibratio
 
 std::optional<double> Instrument::specularPixel() const { return m_specularPixel; }
 
-std::string const &Instrument::baseDetectorMask() const { return m_baseDetectorMask; }
+std::string const &Instrument::baseSpectrumMask() const { return m_baseSpectrumMask; }
 
 size_t Instrument::monitorIndex() const { return m_monitorCorrections.monitorIndex(); }
 

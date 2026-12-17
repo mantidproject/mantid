@@ -13,14 +13,14 @@ using namespace MantidQt::CustomInterfaces::ISISReflectometry;
 
 class ValidateLookupRowTest : public CxxTest::TestSuite {
 public:
-  void testDetectorMask() {
+  void testSpectrumMask() {
     auto cells = LookupRow::ValueArray{};
-    cells[LookupRow::ADDITIONAL_DETECTOR_MASK] = "1,2,3,5-10,11,12";
+    cells[LookupRow::ADDITIONAL_SPECTRUM_MASK] = "1,2,3,5-10,11,12";
     auto row = LookupRowValidator{}(cells).assertValid();
-    TS_ASSERT_EQUALS(row.additionalDetectorMask(), cells[LookupRow::ADDITIONAL_DETECTOR_MASK]);
-    cells[LookupRow::ADDITIONAL_DETECTOR_MASK] = "1+2";
+    TS_ASSERT_EQUALS(row.additionalSpectrumMask(), cells[LookupRow::ADDITIONAL_SPECTRUM_MASK]);
+    cells[LookupRow::ADDITIONAL_SPECTRUM_MASK] = "1+2";
     TS_ASSERT_EQUALS(LookupRowValidator{}(cells).assertError(),
-                     std::unordered_set<int>{LookupRow::ADDITIONAL_DETECTOR_MASK});
+                     std::unordered_set<int>{LookupRow::ADDITIONAL_SPECTRUM_MASK});
   }
 
   // This pair of boilerplate methods prevent the suite being created statically

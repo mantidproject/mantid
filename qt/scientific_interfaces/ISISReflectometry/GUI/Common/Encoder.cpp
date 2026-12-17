@@ -231,7 +231,7 @@ QMap<QString, QVariant> Encoder::encodeRow(const MantidQt::CustomInterfaces::ISI
   rowMap.insert(QString("theta"), QVariant(row.m_theta));
   if (row.m_nominalSpecularPixel)
     rowMap.insert("nominalSpecularPixel", row.m_nominalSpecularPixel.value());
-  rowMap.insert("additionalDetectorMask", QString::fromStdString(row.additionalDetectorMask()));
+  rowMap.insert("additionalSpectrumMask", QString::fromStdString(row.additionalSpectrumMask()));
   if (row.m_actualSpecularPixel)
     rowMap.insert("actualSpecularPixel", row.m_actualSpecularPixel.value());
   rowMap.insert(QString("qRange"), QVariant(encodeRangeInQ(row.m_qRange)));
@@ -302,7 +302,7 @@ QMap<QString, QVariant> Encoder::encodeInstrument(const QtInstrumentView *gui) {
   instrumentMap.insert(QString("detectorCorrectionTypeComboBox"),
                        QVariant(gui->m_ui.detectorCorrectionTypeComboBox->currentIndex()));
   instrumentMap.insert(QString("calibrationPathEdit"), QVariant(gui->m_ui.calibrationPathEdit->text()));
-  instrumentMap.insert("baseDetectorMaskEdit", gui->m_ui.baseDetectorMaskEdit->text());
+  instrumentMap.insert("baseSpectrumMaskEdit", gui->m_ui.baseSpectrumMaskEdit->text());
   instrumentMap.insert(QString("specularPixelEdit"), QVariant(gui->m_ui.specularPixelEdit->text()));
   return instrumentMap;
 }

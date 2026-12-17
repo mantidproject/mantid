@@ -1,1 +1,1 @@
-- In the :ref:`ISIS Reflectometry interface <interface-isis-refl>`, you can now set a base detector mask in Instrument Settings and specify additional detectors to mask in the Experiment lookup table or for individual runs.
+- In the :ref:`ISIS Reflectometry interface <interface-isis-refl>`, you can now set a base spectrum mask in Instrument Settings and specify additional spectra to mask in the Experiment lookup table or for individual runs.

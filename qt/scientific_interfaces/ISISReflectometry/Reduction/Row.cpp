@@ -18,10 +18,10 @@ Row::Row(std::vector<std::string> runNumbers, double theta,
          ReductionOptionsMap reductionOptions,
 
          ReductionWorkspaces reducedWorkspaceNames, std::optional<double> nominalSpecularPixel,
-         std::optional<double> actualSpecularPixel, std::string additionalDetectorMask)
+         std::optional<double> actualSpecularPixel, std::string additionalSpectrumMask)
     : m_runNumbers(std::move(runNumbers)), m_theta(theta), m_qRange(std::move(qRange)), m_qRangeOutput(),
       m_scaleFactor(std::move(scaleFactor)), m_nominalSpecularPixel(nominalSpecularPixel),
-      m_actualSpecularPixel(actualSpecularPixel), m_additionalDetectorMask(std::move(additionalDetectorMask)),
+      m_actualSpecularPixel(actualSpecularPixel), m_additionalSpectrumMask(std::move(additionalSpectrumMask)),
       m_transmissionRuns(std::move(transmissionRuns)), m_reducedWorkspaceNames(std::move(reducedWorkspaceNames)),
       m_reductionOptions(std::move(reductionOptions)), m_lookupIndex(std::nullopt), m_parent(nullptr) {
   std::sort(m_runNumbers.begin(), m_runNumbers.end());
@@ -47,7 +47,7 @@ std::optional<double> Row::nominalSpecularPixel() const { return m_nominalSpecul
 
 std::optional<double> Row::actualSpecularPixel() const { return m_actualSpecularPixel; }
 
-std::string const &Row::additionalDetectorMask() const { return m_additionalDetectorMask; }
+std::string const &Row::additionalSpectrumMask() const { return m_additionalSpectrumMask; }
 
 ReductionOptionsMap const &Row::reductionOptions() const { return m_reductionOptions; }
 
@@ -99,7 +99,7 @@ Row Row::withExtraRunNumbers(std::vector<std::string> const &extraRunNumbers) co
   std::ranges::set_union(m_runNumbers, extraRunNumbers, std::back_inserter(newRunNumbers));
   auto wsNames = workspaceNames(newRunNumbers, transmissionWorkspaceNames());
   return Row(newRunNumbers, theta(), transmissionWorkspaceNames(), qRange(), scaleFactor(), reductionOptions(), wsNames,
-             nominalSpecularPixel(), actualSpecularPixel(), additionalDetectorMask());
+             nominalSpecularPixel(), actualSpecularPixel(), additionalSpectrumMask());
 }
 
 int Row::totalItems() const { return 1; }
@@ -142,7 +142,7 @@ bool operator==(Row const &lhs, Row const &rhs) {
   return lhs.runNumbers() == rhs.runNumbers() && lhs.theta() == rhs.theta() && lhs.qRange() == rhs.qRange() &&
          lhs.scaleFactor() == rhs.scaleFactor() && lhs.nominalSpecularPixel() == rhs.nominalSpecularPixel() &&
          lhs.actualSpecularPixel() == rhs.actualSpecularPixel() &&
-         lhs.additionalDetectorMask() == rhs.additionalDetectorMask() &&
+         lhs.additionalSpectrumMask() == rhs.additionalSpectrumMask() &&
          lhs.transmissionWorkspaceNames() == rhs.transmissionWorkspaceNames() &&
          lhs.reducedWorkspaceNames() == rhs.reducedWorkspaceNames() && lhs.reductionOptions() == rhs.reductionOptions();
 }

@@ -109,11 +109,11 @@ TaggedOptional<std::string> parseProcessingInstructions(std::string const &instr
   }
 }
 
-TaggedOptional<std::string> parseDetectorMask(std::string const &mask) {
+TaggedOptional<std::string> parseSpectrumMask(std::string const &mask) {
   if (isEntirelyWhitespace(mask))
     return {std::nullopt, true};
-  Mantid::Kernel::ArrayProperty<int> detectorIDs("DetectorMask");
-  if (!detectorIDs.setValue(mask).empty())
+  Mantid::Kernel::ArrayProperty<int> spectrumNumbers("SpectrumMask");
+  if (!spectrumNumbers.setValue(mask).empty())
     return {std::nullopt, false};
   return {mask, true};
 }

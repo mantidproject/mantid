@@ -106,10 +106,10 @@ void InstrumentPresenter::updateWidgetValidState() {
     m_view->showMonitorIntegralRangeInvalid();
 
   updateCalibrationFileValidState(m_model.calibrationFilePath());
-  if (parseDetectorMask(m_model.baseDetectorMask()).second)
-    m_view->showBaseDetectorMaskValid();
+  if (parseSpectrumMask(m_model.baseSpectrumMask()).second)
+    m_view->showBaseSpectrumMaskValid();
   else
-    m_view->showBaseDetectorMaskInvalid();
+    m_view->showBaseSpectrumMaskInvalid();
 }
 
 void InstrumentPresenter::updateCalibrationFileValidState(const std::string &calibrationFilePath) {
@@ -234,13 +234,13 @@ void InstrumentPresenter::updateModelFromView() {
   auto const detectorCorrections = detectorCorrectionsFromView();
   auto const calibrationFilePath = calibrationFilePathFromView();
   auto const specularPixel = specularPixelFromView();
-  auto mask = m_view->getBaseDetectorMask();
+  auto mask = m_view->getBaseSpectrumMask();
   if (isEntirelyWhitespace(mask))
     mask.clear();
-  if (parseDetectorMask(mask).second)
-    m_view->showBaseDetectorMaskValid();
+  if (parseSpectrumMask(mask).second)
+    m_view->showBaseSpectrumMaskValid();
   else
-    m_view->showBaseDetectorMaskInvalid();
+    m_view->showBaseSpectrumMaskInvalid();
   m_model =
       Instrument(wavelengthRange, monitorCorrections, detectorCorrections, calibrationFilePath, specularPixel, mask);
 }
@@ -266,7 +266,7 @@ void InstrumentPresenter::updateViewFromModel() {
   }
   m_view->setCorrectDetectors(m_model.correctDetectors());
   m_view->setDetectorCorrectionType(detectorCorrectionTypeToString(m_model.detectorCorrectionType()));
-  m_view->setBaseDetectorMask(m_model.baseDetectorMask());
+  m_view->setBaseSpectrumMask(m_model.baseSpectrumMask());
   m_view->setCalibrationFilePath(m_model.calibrationFilePath());
   m_view->setSpecularPixel(m_model.specularPixel());
 

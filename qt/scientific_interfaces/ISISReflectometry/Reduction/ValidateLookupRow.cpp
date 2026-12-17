@@ -152,9 +152,9 @@ ValidationResult<LookupRow, std::unordered_set<int>> LookupRowValidator::operato
   auto optionalROIDetectorIDs = parseROIDetectorIDs(cellText);
   auto nominalPixel = parsePixel(cellText, LookupRow::NOMINAL_SPECULAR_PIXEL);
   auto actualPixel = parsePixel(cellText, LookupRow::ACTUAL_SPECULAR_PIXEL);
-  auto [mask, validMask] = parseDetectorMask(cellText[LookupRow::ADDITIONAL_DETECTOR_MASK]);
+  auto [mask, validMask] = parseSpectrumMask(cellText[LookupRow::ADDITIONAL_SPECTRUM_MASK]);
   if (!validMask)
-    m_invalidColumns.insert(LookupRow::ADDITIONAL_DETECTOR_MASK);
+    m_invalidColumns.insert(LookupRow::ADDITIONAL_SPECTRUM_MASK);
   if (!m_invalidColumns.empty()) {
     return ValidationResult<LookupRow, std::unordered_set<int>>(m_invalidColumns);
   }

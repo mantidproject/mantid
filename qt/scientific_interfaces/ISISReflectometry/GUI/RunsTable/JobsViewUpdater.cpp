@@ -64,7 +64,7 @@ std::vector<MantidQt::MantidWidgets::Batch::Cell> cellsFromRow(Row const &row, s
        adjustedAngleCell(row, precision),
        MantidWidgets::Batch::Cell(optionalToString(row.nominalSpecularPixel(), precision)),
        MantidWidgets::Batch::Cell(optionalToString(row.actualSpecularPixel(), precision)),
-       MantidWidgets::Batch::Cell(row.additionalDetectorMask())});
+       MantidWidgets::Batch::Cell(row.additionalSpectrumMask())});
 }
 
 MantidWidgets::Batch::Cell adjustedAngleCell(Row const &row, std::optional<int> precision) {

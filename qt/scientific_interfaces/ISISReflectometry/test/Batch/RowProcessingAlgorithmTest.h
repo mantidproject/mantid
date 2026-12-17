@@ -30,7 +30,7 @@ void assertProperty(IAlgorithmRuntimeProps const &props, std::string const &name
 
 class RowProcessingAlgorithmTest : public CxxTest::TestSuite {
 public:
-  void testDetectorMaskPrecedence() {
+  void testSpectrumMaskPrecedence() {
     for (auto const &base : {"", "1,2"}) {
       for (auto const &additional : {"", "3-5"}) {
         for (auto const &runMask : {"", "5,6"}) {
@@ -38,7 +38,7 @@ public:
                                        m_instrument.detectorCorrections(), "", std::nullopt, base);
           auto experiment = Experiment();
           auto lookup = LookupRow::ValueArray{};
-          lookup[LookupRow::ADDITIONAL_DETECTOR_MASK] = additional;
+          lookup[LookupRow::ADDITIONAL_SPECTRUM_MASK] = additional;
           experiment.updateLookupRow(LookupRowValidator{}(lookup).assertValid(), m_thetaTolerance);
           auto model = Batch(experiment, instrument, m_runsTable, m_slicing);
           auto cells = std::vector<std::string>(14);
@@ -52,9 +52,9 @@ public:
           if (!expected.empty() && !std::string(selected).empty())
             expected += ",";
           expected += selected;
-          TS_ASSERT_EQUALS(properties->existsProperty("DetectorMask"), !expected.empty());
+          TS_ASSERT_EQUALS(properties->existsProperty("SpectrumMask"), !expected.empty());
           if (!expected.empty())
-            TS_ASSERT_EQUALS(properties->getPropertyValue("DetectorMask"), expected);
+            TS_ASSERT_EQUALS(properties->getPropertyValue("SpectrumMask"), expected);
           auto preview = PreviewRow({"12345"});
           auto previewProperties = Reduction::createAlgorithmRuntimeProps(model, preview);
           auto previewMask = std::string(base);
@@ -62,7 +62,7 @@ public:
             previewMask += ",";
           previewMask += additional;
           if (!previewMask.empty())
-            TS_ASSERT_EQUALS(previewProperties->getPropertyValue("DetectorMask"), previewMask);
+            TS_ASSERT_EQUALS(previewProperties->getPropertyValue("SpectrumMask"), previewMask);
         }
       }
     }

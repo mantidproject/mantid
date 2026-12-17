@@ -16,15 +16,15 @@ using namespace MantidQt::CustomInterfaces::ISISReflectometry;
 
 class ValidateRowTest : public CxxTest::TestSuite {
 public:
-  void testDetectorMask() {
+  void testSpectrumMask() {
     auto cells = std::vector<std::string>(14);
     cells[0] = "12345";
     cells[1] = "0.5";
     for (auto const &mask : {"", "  ", "1,2,3,5-10,11,12", "1,1,2-3"}) {
       cells[13] = mask;
       auto row = RowValidator{}(cells).assertValid();
-      TS_ASSERT_EQUALS(row.additionalDetectorMask(), isEntirelyWhitespace(mask) ? "" : mask);
-      TS_ASSERT_EQUALS(row.withExtraRunNumbers({"12346"}).additionalDetectorMask(), row.additionalDetectorMask());
+      TS_ASSERT_EQUALS(row.additionalSpectrumMask(), isEntirelyWhitespace(mask) ? "" : mask);
+      TS_ASSERT_EQUALS(row.withExtraRunNumbers({"12346"}).additionalSpectrumMask(), row.additionalSpectrumMask());
     }
     for (auto const &mask : {"abc", "1.5", "1-foo", "1+2"}) {
       cells[13] = mask;
