@@ -38,7 +38,7 @@ TemporaryADSWorkspaces = tuple[dict[str, MatrixWorkspace | WorkspaceGroup | str 
 
 
 class Prop:
-    DETECTOR_MASK = "DetectorMask"
+    SPECTRUM_MASK = "SpectrumMask"
     RUNS = "InputRunList"
     ROI_DETECTOR_IDS = "ROIDetectorIDs"
     FIRST_TRANS_RUNS = "FirstTransmissionRunList"
@@ -209,8 +209,8 @@ class ReflectometryISISLoadAndProcess(DataProcessorAlgorithm):
         return reduction_inputs, input_workspace_names
 
     def _mask_workspaces(self, *workspaces):
-        detector_ids = self.getProperty(Prop.DETECTOR_MASK).value
-        if len(detector_ids) == 0:
+        spectrum_numbers = self.getProperty(Prop.SPECTRUM_MASK).value
+        if len(spectrum_numbers) == 0:
             return
         for workspace in workspaces:
             if workspace is None:
@@ -218,7 +218,11 @@ class ReflectometryISISLoadAndProcess(DataProcessorAlgorithm):
             if isinstance(workspace, WorkspaceGroup):
                 self._mask_workspaces(*workspace)
             else:
-                alg = self.createChildAlgorithm("MaskDetectors", Workspace=workspace, DetectorList=detector_ids.tolist())
+                # Transmission runs may cover a different range of spectra.
+                present = sorted(set(workspace.getSpectrumNumbers()).intersection(spectrum_numbers.tolist()))
+                if not present:
+                    continue
+                alg = self.createChildAlgorithm("MaskDetectors", Workspace=workspace, SpectraList=present)
                 alg.execute()
 
     def _calibrate(
@@ -320,8 +324,8 @@ class ReflectometryISISLoadAndProcess(DataProcessorAlgorithm):
         self.declareProperty(Prop.GROUP_TOF, True, doc="If true, group the TOF workspaces")
 
         self.declareProperty(
-            IntArrayProperty(Prop.DETECTOR_MASK, []),
-            doc="Detector IDs to mask before slicing and reduction, specified as comma-separated IDs and ranges.",
+            IntArrayProperty(Prop.SPECTRUM_MASK, []),
+            doc="Spectrum numbers to mask before slicing and reduction, specified as comma-separated numbers and ranges.",
         )
         self.declareProperty(Prop.HIDE_INPUT, False, doc="If true, make the input workspaces invisible in the ADS.")
 

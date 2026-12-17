@@ -155,7 +155,7 @@ class ReflectometryReductionOneLiveData(DataProcessorAlgorithm):
             "PolarizationCorrectionInputSpinStateOrder",
             "FredrikzePolarizationSpinStateOrder",
             "ROIDetectorIDs",
-            "DetectorMask",
+            "SpectrumMask",
         ]
         self.copyProperties("ReflectometryISISLoadAndProcess", self._child_properties)
 

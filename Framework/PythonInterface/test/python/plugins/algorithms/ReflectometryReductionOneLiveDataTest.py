@@ -160,6 +160,12 @@ class ReflectometryReductionOneLiveDataTest(unittest.TestCase):
         self._assert_delta(workspace.y(0)[33], 0.00003)
         self._assert_delta(workspace.y(0)[53], 0.0)
 
+    def test_spectrum_mask_is_forwarded_to_reduction(self):
+        workspace = self._run_algorithm(dict(self._default_args, SpectrumMask="4"))
+        history = workspace.getHistory()
+        reduction = history.getAlgorithmHistory(history.size() - 1).getChildHistories()[-1]
+        self.assertEqual(reduction.getPropertyValue("SpectrumMask"), "4")
+
     def test_basic_reduction_history(self):
         workspace = self._run_algorithm_with_defaults()
         expected = [

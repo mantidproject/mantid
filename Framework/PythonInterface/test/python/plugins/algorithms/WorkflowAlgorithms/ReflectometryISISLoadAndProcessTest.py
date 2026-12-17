@@ -19,6 +19,7 @@ from mantid.simpleapi import (
     CreateSampleWorkspace,
     CreateWorkspace,
     CropWorkspace,
+    GroupDetectors,
     GroupWorkspaces,
     JoinISISPolarizationEfficiencies,
     LoadEmptyInstrument,
@@ -134,7 +135,23 @@ class ReflectometryISISLoadAndProcessTest(unittest.TestCase):
         config["default.facility"] = self._oldFacility
         config["default.instrument"] = self._oldInstrument
 
-    def test_detector_mask_is_preserved_in_sliced_results_without_masking_cached_tof(self):
+    def test_spectrum_mask_uses_each_workspaces_spectrum_numbers(self):
+        ws = CreateSampleWorkspace(NumBanks=1, BankPixelWidth=3)
+        grouped = GroupDetectors(InputWorkspace=ws, WorkspaceIndexList=[0, 1], KeepUngroupedSpectra=True)
+        transmission = CropWorkspace(InputWorkspace=ws, StartWorkspaceIndex=6)
+        alg = ReflectometryISISLoadAndProcess()
+        alg.initialize()
+        group_number = grouped.getSpectrum(0).getSpectrumNo()
+        alg.setPropertyValue("SpectrumMask", f"{group_number},3-4")
+        alg._mask_workspaces(grouped, transmission)
+        self.assertEqual(len(grouped.getSpectrum(0).getDetectorIDs()), 2)
+        for detector_id in grouped.getSpectrum(0).getDetectorIDs():
+            self.assertTrue(grouped.detectorInfo().isMasked(grouped.detectorInfo().indexOf(detector_id)))
+        for index, number in enumerate(grouped.getSpectrumNumbers()):
+            self.assertEqual(grouped.spectrumInfo().isMasked(index), number in (group_number, 3, 4))
+        self.assertFalse(transmission.spectrumInfo().isMasked(0))
+
+    def test_spectrum_mask_is_preserved_in_sliced_results_without_masking_cached_tof(self):
         self._create_event_workspace(38415, "TOF_", bank_pixel_width=2)
         cached = AnalysisDataService.retrieve("TOF_38415")
         detector_id = next(iter(cached.getSpectrum(0).getDetectorIDs()))
@@ -143,7 +160,7 @@ class ReflectometryISISLoadAndProcessTest(unittest.TestCase):
             **self._default_slice_options_dummy_run,
             InputRunList="38415",
             ProcessingInstructions="4-7",
-            DetectorMask=str(detector_id),
+            SpectrumMask=str(cached.getSpectrum(0).getSpectrumNo()),
         )
         self._assert_run_algorithm_succeeds(args)
 
