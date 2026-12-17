@@ -233,7 +233,10 @@ public:
 
     view.setAvailablePlotOutputTypes(outputTypeViewItems({PlotOutputType::DetectorMap}));
     plotPreset->setCurrentIndex(0);
-    view.findChild<QComboBox *>("detectorMapYAxis")->setCurrentIndex(1);
+    auto const defaults = view.selectedPlotOutputSelection();
+    TS_ASSERT_EQUALS(defaults.detectorMapYAxis, DetectorMapYAxis::SpectrumNumber);
+    TS_ASSERT_EQUALS(defaults.alignmentXAxis, AlignmentXAxis::SpectrumNumber);
+    view.findChild<QComboBox *>("detectorMapYAxis")->setCurrentText("Detector angle, theta");
     view.findChild<QComboBox *>("detectorMapXAxis")->setCurrentIndex(1);
 
     auto const selection = view.selectedPlotOutputSelection();

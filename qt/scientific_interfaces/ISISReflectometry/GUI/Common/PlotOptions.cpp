@@ -23,6 +23,8 @@ PlotAxis detectorMapXAxis(DetectorMapXAxis axis) {
 
 PlotAxis detectorMapYAxis(DetectorMapYAxis axis) {
   switch (axis) {
+  case DetectorMapYAxis::SpectrumNumber:
+    return PlotAxis{"Spectrum Number", "", AxisScale::Linear};
   case DetectorMapYAxis::DetectorId:
     return PlotAxis{"Detector Index", "", AxisScale::Linear};
   case DetectorMapYAxis::Theta:
@@ -33,6 +35,8 @@ PlotAxis detectorMapYAxis(DetectorMapYAxis axis) {
 
 PlotAxis alignmentXAxis(AlignmentXAxis axis) {
   switch (axis) {
+  case AlignmentXAxis::SpectrumNumber:
+    return PlotAxis{"Spectrum Number", "", AxisScale::Linear};
   case AlignmentXAxis::DetectorId:
     return PlotAxis{"Detector Index", "", AxisScale::Linear};
   case AlignmentXAxis::Theta:

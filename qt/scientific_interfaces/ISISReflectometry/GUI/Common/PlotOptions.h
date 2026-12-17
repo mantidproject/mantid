@@ -32,10 +32,10 @@ enum class AxisScale { Linear, Log };
 enum class DetectorMapXAxis { TimeOfFlight, Lambda };
 
 /// The vertical axis available when generating detector map workspaces.
-enum class DetectorMapYAxis { DetectorId, Theta };
+enum class DetectorMapYAxis { SpectrumNumber, DetectorId, Theta };
 
 /// The horizontal axis available when generating alignment plot workspaces.
-enum class AlignmentXAxis { DetectorId, Theta };
+enum class AlignmentXAxis { SpectrumNumber, DetectorId, Theta };
 
 /// The suffix appended to the name of a workspace generated for an alignment profile plot, used in the plotting model.
 inline constexpr auto alignmentProfileWorkspaceSuffix = "_profile";
@@ -55,8 +55,8 @@ struct MANTIDQT_ISISREFLECTOMETRY_DLL PlotOutputSelection {
 
   PlotOutputType outputType{PlotOutputType::ReflectivityCurve};
   DetectorMapXAxis detectorMapXAxis{DetectorMapXAxis::TimeOfFlight};
-  DetectorMapYAxis detectorMapYAxis{DetectorMapYAxis::DetectorId};
-  AlignmentXAxis alignmentXAxis{AlignmentXAxis::DetectorId};
+  DetectorMapYAxis detectorMapYAxis{DetectorMapYAxis::SpectrumNumber};
+  AlignmentXAxis alignmentXAxis{AlignmentXAxis::SpectrumNumber};
   std::string instrumentName;
 };
 
