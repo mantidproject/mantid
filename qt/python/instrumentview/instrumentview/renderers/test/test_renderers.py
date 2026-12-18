@@ -18,8 +18,11 @@ from vtkmodules.vtkFiltersHybrid import vtkPolyDataSilhouette
 from vtkmodules.vtkRenderingCore import vtkCamera
 
 from mantid.geometry import GeometryShape
+from mantid.kernel import Quat, V3D
+from mantid.simpleapi import CreateSampleWorkspace
 from instrumentview.renderers.base_renderer import InstrumentRenderer
 from instrumentview.renderers.point_cloud_renderer import PointCloudRenderer
+from instrumentview.renderers.side_by_side_shape_renderer import SideBySideShapeRenderer
 from instrumentview.renderers.shape_renderer import (
     ShapeRenderer,
     _triangles_to_verts_faces,
@@ -1536,6 +1539,104 @@ class TestShapeRenderer(_CuboidShapeInfoHelpers, unittest.TestCase):
         model.pickable_detector_ids = np.arange(n_pickable)
         model.masked_detector_ids = np.array([], dtype=np.int64)
         return model
+
+
+class TestShapeRendererGridBanks(unittest.TestCase):
+    """Flat grid banks drawn as one surface each, on two real 3x3 rectangular banks 8 mm a pixel."""
+
+    _STEP = 0.008
+
+    def setUp(self):
+        self._workspace = CreateSampleWorkspace(NumBanks=2, BankPixelWidth=3, StoreInADS=False)
+        self._n_det = self._workspace.detectorInfo().size()
+
+    def _renderer(self, cls=ShapeRenderer, **kwargs):
+        renderer = cls(self._workspace, **kwargs)
+        renderer.precompute()
+        return renderer
+
+    def _mesh_3d(self, renderer, indices=None):
+        indices = np.arange(self._n_det) if indices is None else np.asarray(indices)
+        positions = self._workspace.detectorInfo().allPositions()[indices]
+        mesh, c2d, faces_per_det = renderer._assemble_mesh(indices, positions)
+        return mesh, c2d, faces_per_det, positions
+
+    def test_rectangular_banks_are_found(self):
+        renderer = self._renderer()
+        self.assertEqual(len(renderer._grid_banks), 2)
+        np.testing.assert_array_equal(renderer._det_grid_bank, np.repeat([0, 1], 9))
+
+    def test_each_pixel_is_one_cell_of_a_surface_on_shared_corners(self):
+        mesh, c2d, faces_per_det, positions = self._mesh_3d(self._renderer())
+
+        self.assertEqual(mesh.n_cells, self._n_det)
+        self.assertEqual(mesh.n_points, 2 * 4 * 4)  # (3 + 1) x (3 + 1) corners a bank
+        np.testing.assert_array_equal(faces_per_det, 1)
+        np.testing.assert_array_equal(np.sort(c2d), np.arange(self._n_det))
+        # Each cell is centred on its pixel and is one grid step across.
+        np.testing.assert_allclose(mesh.cell_centers().points[np.argsort(c2d)], positions, atol=1e-12)
+        areas = mesh.compute_cell_sizes(length=False, volume=False)["Area"]
+        np.testing.assert_allclose(areas, self._STEP**2)
+
+    def test_rotated_bank_surface_follows_its_pixels(self):
+        comp_info = self._workspace.componentInfo()
+        comp_info.setRotation(comp_info.indexOfAny("bank2"), Quat(30, V3D(1, 1, 0)))
+        mesh, c2d, _, positions = self._mesh_3d(self._renderer())
+        np.testing.assert_allclose(mesh.cell_centers().points[np.argsort(c2d)], positions, atol=1e-12)
+
+    def test_subset_of_a_bank_keeps_only_the_corners_it_uses(self):
+        """A single masked pixel must not bring its whole bank's corners into the masked mesh."""
+        mesh, c2d, _, _ = self._mesh_3d(self._renderer(), indices=[4])
+        self.assertEqual(mesh.n_cells, 1)
+        self.assertEqual(mesh.n_points, 4)
+        np.testing.assert_array_equal(c2d, [0])
+
+    def test_bank_with_a_pixel_off_its_grid_is_drawn_pixel_by_pixel(self):
+        self._workspace.componentInfo().setPosition(0, V3D(0.003, 0.0, 5.0))  # 3 mm along the bank from (0, 0, 5)
+        renderer = self._renderer()
+
+        self.assertEqual(len(renderer._grid_banks), 1)
+        np.testing.assert_array_equal(renderer._det_grid_bank, np.repeat([-1, 0], 9))
+        mesh, c2d, _, _ = self._mesh_3d(renderer)
+        np.testing.assert_array_equal(np.sort(c2d), np.arange(self._n_det))
+
+    def test_raw_shapes_and_side_by_side_draw_every_pixel_on_its_own(self):
+        self.assertIsNone(self._renderer(use_optimised_shapes=False)._det_grid_bank)
+        self.assertIsNone(self._renderer(SideBySideShapeRenderer)._det_grid_bank)
+
+    def test_projected_cells_either_side_of_the_seam_get_corners_of_their_own(self):
+        """Three cells in a row, the seam between the first two corners of the last: the middle and last
+        cells sit either side of it, so the corners they share cannot be in both places."""
+        renderer = self._renderer()
+        u = np.array([3.0, 3.1, -3.1, -3.0])
+        corner_u = np.concatenate([u, u])  # two rows of four corners
+        projection = MagicMock()
+        projection.u_period = 2 * np.pi
+        projection.project_points.side_effect = lambda points, apply_x_correction=True: np.column_stack(
+            [corner_u[points[:, 0].astype(int)], points[:, 1]]
+        )
+        verts = np.column_stack([np.tile(np.arange(4), 2), np.repeat([0.0, 1.0], 4), np.zeros(8)])
+        quads = np.array([[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6]])
+        centres_u = np.array([3.05, np.pi, -3.05])
+
+        projected, new_quads = renderer._project_grid_surface(verts, quads, centres_u, projection, False, np.zeros(2))
+
+        cell_u = projected[new_quads, 0]
+        self.assertLess(np.ptp(cell_u, axis=1).max(), 0.25)
+        np.testing.assert_allclose(cell_u.mean(axis=1), centres_u, atol=0.1)
+        self.assertEqual(len(projected), 8 + 4)  # one of the two cells at the seam was split off
+
+    def test_picked_grid_pixels_are_outlined_one_by_one(self):
+        renderer = self._renderer()
+        mesh, renderer._cell_to_detector, _, _ = self._mesh_3d(renderer)
+        renderer._mesh_det_indices = np.arange(self._n_det)
+        visibility = np.zeros(self._n_det)
+        visibility[[0, 1]] = 1  # neighbouring pixels sharing an edge
+
+        highlight = renderer._build_picked_highlight_mesh(mesh, visibility)
+
+        self.assertEqual(highlight.n_cells, 2)
+        self.assertEqual(highlight.n_points, 8)
 
 
 if __name__ == "__main__":
