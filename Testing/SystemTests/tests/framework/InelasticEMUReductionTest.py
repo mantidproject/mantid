@@ -69,8 +69,7 @@ class InelasticEMUauReductionWSTest(systemtesting.MantidSystemTest):
             ConfigurationFile="emu_doctest.ini",
         )
         self.assertTrue("test_Q" in mtd, "Expected output workspace group in ADS")
-        wg = mtd["test_Q"]
-        ws = wg.getItem(wg.getNames().index("test_Q_2D"))
+        ws = mtd["test_Q_2D"]
         phase = ws.getRun().getProperty("DopplerPhase").value[0]
         self.assertDelta(phase, 194.80, 0.01, "Unexpected Doppler phase")
 
@@ -103,7 +102,6 @@ class InelasticEMUauCalibrationTest(systemtesting.MantidSystemTest):
             )
 
         self.assertTrue("test_Q" in mtd, "Expected output workspace group in ADS")
-        wg = mtd["test_Q"]
-        ws = wg.getItem(wg.getNames().index("test_Q_2D"))
+        ws = mtd["test_Q_2D"]
         phase = ws.getRun().getProperty("DopplerPhase").value[0]
         self.assertDelta(phase, 194.78, 0.01, "Unexpected calibrated Doppler phase")
