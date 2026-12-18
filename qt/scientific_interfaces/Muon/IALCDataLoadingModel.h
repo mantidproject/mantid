@@ -10,7 +10,15 @@
 #include "DllConfig.h"
 #include "IALCDataLoadingView.h"
 
+#include <stdexcept>
+
 namespace MantidQt::CustomInterfaces {
+
+/// Thrown by IALCDataLoadingModel::load when the load was cancelled by the user
+class ALCLoadingCancelledError : public std::runtime_error {
+public:
+  ALCLoadingCancelledError() : std::runtime_error("Loading cancelled") {}
+};
 
 class MANTIDQT_MUONINTERFACE_DLL IALCDataLoadingModel {
 

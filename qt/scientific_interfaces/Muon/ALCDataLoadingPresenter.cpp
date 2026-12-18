@@ -32,6 +32,12 @@ void ALCDataLoadingPresenter::setSubscriber(IALCDataLoadingPresenterSubscriber *
   m_subscriber = subscriber;
 }
 
+void ALCDataLoadingPresenter::notifyLoadingStopped() {
+  if (m_subscriber) {
+    m_subscriber->loadingStopped();
+  }
+}
+
 void ALCDataLoadingPresenter::handleRunsEditing() {
   m_view->enableLoad(false);
   m_view->setPath(std::string{});
@@ -104,6 +110,12 @@ void ALCDataLoadingPresenter::handleLoadRequested() {
     // If alpha empty, default used is 1 so update interface
     if (m_view->getAlphaValue() == "1.0" && m_view->isAlphaEnabled())
       m_view->setAlphaValue("1.0");
+  } catch (const ALCLoadingCancelledError &) {
+    // User cancelled (e.g. closed the interface), so this is not an error
+    m_view->setLoadStatus("Loading cancelled", "orange");
+    m_view->enableRunsAutoAdd(false);
+    m_view->enableAll();
+    m_model->setLoadingData(false);
   } catch (const std::runtime_error &errorLoadFiles) {
     m_view->setLoadStatus("Error", "red");
     m_view->displayError(errorLoadFiles.what());
@@ -111,6 +123,7 @@ void ALCDataLoadingPresenter::handleLoadRequested() {
     m_view->enableAll();
     m_model->setLoadingData(false);
   }
+  notifyLoadingStopped();
 }
 
 /**
@@ -137,6 +150,8 @@ void ALCDataLoadingPresenter::loadFilesCurrentlyInModel() {
     // red - green (if subtract is checked)
     m_view->setDataCurve(m_model->getLoadedData());
 
+  } catch (const ALCLoadingCancelledError &) {
+    throw; // Caught in handle load request
   } catch (const std::invalid_argument &e) {
     throw std::runtime_error(e.what()); // Caught in handle load request
   } catch (std::exception &e) {
@@ -240,6 +255,13 @@ void ALCDataLoadingPresenter::handleTimerEvent() {
     try {
       loadFilesCurrentlyInModel();
 
+    } catch (const ALCLoadingCancelledError &) {
+      // User cancelled, so stop watching without reporting an error
+      m_model->setDirectoryChanged(false);
+      m_view->enableAll();
+      m_model->setLoadingData(false);
+      m_model->updateAutoLoadCancelled();
+      m_view->toggleRunsAutoAdd(false);
     } catch (const std::runtime_error &loadError) {
       // Stop watching and display error
       m_model->setDirectoryChanged(false);
@@ -249,6 +271,7 @@ void ALCDataLoadingPresenter::handleTimerEvent() {
       m_view->displayError(loadError.what());
       m_view->toggleRunsAutoAdd(false);
     }
+    notifyLoadingStopped();
   }
 }
 
