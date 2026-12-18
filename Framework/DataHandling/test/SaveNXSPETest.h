@@ -33,7 +33,6 @@ using namespace Mantid::API;
 using namespace Mantid::DataHandling;
 using Mantid::Geometry::IDetector_const_sptr;
 using Mantid::Geometry::Instrument;
-using Mantid::Geometry::ParameterMap;
 using Mantid::Kernel::UnitFactory;
 
 static const int THEMASKED = 1;

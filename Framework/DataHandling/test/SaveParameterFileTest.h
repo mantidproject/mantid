@@ -23,8 +23,7 @@
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterFactory.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/OptionalBool.h"
 #include "MantidKernel/StringTokenizer.h"
@@ -80,17 +79,13 @@ public:
   }
 
   void setParam(const std::string &cName, const std::string &pName, const std::string &value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    paramMap.addString(comp->getComponentID(), pName, value);
+    auto &componentInfo = m_ws->mutableComponentInfo();
+    componentInfo.addString(componentInfo.indexOfAny(cName), pName, value);
   }
 
   void setParam(const std::string &cName, const std::string &pName, double value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    paramMap.addDouble(comp->getComponentID(), pName, value);
+    auto &componentInfo = m_ws->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.indexOfAny(cName), pName, value);
   }
 
   void setParamByDetID(int id, const std::string &pName, double value) {
@@ -100,28 +95,23 @@ public:
   }
 
   void setFitParam(const std::string &cName, const std::string &pName, const std::string &value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    auto param = ParameterFactory::create("fitting", pName);
-    param->fromString(value);
-    paramMap.add(comp.get(), param);
+    auto &componentInfo = m_ws->mutableComponentInfo();
+    componentInfo.addParameter(componentInfo.indexOfAny(cName), "fitting", pName, value);
   }
 
   void checkParam(const std::string &cName, const std::string &pName, std::string value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    std::string param = paramMap.getString(comp.get(), pName);
+    auto const &componentInfo = m_ws->componentInfo();
+    std::string const param = componentInfo.getParameterAsString(componentInfo.indexOfAny(cName), pName, false);
     TS_ASSERT_EQUALS(value, param);
   }
 
   void checkParam(const std::string &cName, const std::string &pName, double value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    std::vector<double> values = paramMap.getDouble(cName, pName);
-    TS_ASSERT_DELTA(value, values.front(), 0.0001);
+    auto const &componentInfo = m_ws->componentInfo();
+    std::vector<double> const values = componentInfo.getNumberParameter(componentInfo.indexOfAny(cName), pName, false);
+    TS_ASSERT(!values.empty());
+    if (!values.empty()) {
+      TS_ASSERT_DELTA(value, values.front(), 0.0001);
+    }
   }
 
   void checkParamByDetID(int id, const std::string &pName, double value) {
@@ -133,10 +123,8 @@ public:
   }
 
   void checkFitParam(const std::string &cName, const std::string &pName, const std::string &value) {
-    Instrument_const_sptr inst = m_ws->getInstrument();
-    ParameterMap &paramMap = m_ws->instrumentParameters();
-    std::shared_ptr<const IComponent> comp = inst->getComponentByName(cName);
-    auto param = paramMap.get(comp.get(), pName, "fitting");
+    auto const &componentInfo = m_ws->componentInfo();
+    auto const param = componentInfo.parameter(componentInfo.indexOfAny(cName), pName, "fitting", false);
     const Mantid::Geometry::FitParameter &fitParam = param->value<FitParameter>();
 
     // Info about fitting parameter is in string value, see FitParameter class

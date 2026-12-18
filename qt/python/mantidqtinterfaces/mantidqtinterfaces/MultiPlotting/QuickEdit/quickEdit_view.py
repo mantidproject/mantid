@@ -28,7 +28,6 @@ class QuickEditView(QtWidgets.QWidget):
         self.autoscale = None
         if auto_btn:
             self.autoscale = QtWidgets.QPushButton("Autoscale y")
-            self.autoscale.setStyleSheet("background-color:lightgrey")
         else:
             self.autoscale = QtWidgets.QCheckBox("Autoscale y")
             self.autoscale.setChecked(True)

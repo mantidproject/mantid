@@ -148,7 +148,7 @@ void LoadDetectorInfo::loadFromDAT(const std::string &filename) {
       float pressure(0.0), thickness(0.0);
       is >> pressure >> thickness;
 
-      updateParameterMap(wsDetInfo, index, componentInfo, l2, theta, phi, delta, pressure, thickness);
+      updateParameters(wsDetInfo, index, componentInfo, l2, theta, phi, delta, pressure, thickness);
     } catch (std::out_of_range &) {
       continue;
     }
@@ -206,7 +206,7 @@ void LoadDetectorInfo::loadFromRAW(const std::string &filename) {
       float pressure = iraw.ut[i + pressureTabNum * numDets];
       float thickness = iraw.ut[i + thicknessTabNum * numDets];
 
-      updateParameterMap(wsDetInfo, index, componentInfo, l2, theta, phi, delta, pressure, thickness);
+      updateParameters(wsDetInfo, index, componentInfo, l2, theta, phi, delta, pressure, thickness);
     } catch (std::out_of_range &) {
       continue;
     }
@@ -268,7 +268,7 @@ void LoadDetectorInfo::loadFromIsisNXS(const std::string &filename) {
       double pressure = detInfo.pressures[i];
       double thickness = detInfo.thicknesses[i];
 
-      updateParameterMap(wsDetInfo, index, componentInfo, l2, theta, phi, delta, pressure, thickness);
+      updateParameters(wsDetInfo, index, componentInfo, l2, theta, phi, delta, pressure, thickness);
     } catch (std::out_of_range &) {
       continue;
     }
@@ -389,10 +389,10 @@ void LoadDetectorInfo::readNXSDotDat(Nexus::File &nxsFile, DetectorInfo &detInfo
  * @param pressure The new pressure value
  * @param thickness The new thickness value
  */
-void LoadDetectorInfo::updateParameterMap(Geometry::DetectorInfo &detectorInfo, const size_t detIndex,
-                                          Geometry::ComponentInfo &componentInfo, const double l2, const double theta,
-                                          const double phi, const double delay, const double pressure,
-                                          const double thickness) const {
+void LoadDetectorInfo::updateParameters(Geometry::DetectorInfo &detectorInfo, const size_t detIndex,
+                                        Geometry::ComponentInfo &componentInfo, const double l2, const double theta,
+                                        const double phi, const double delay, const double pressure,
+                                        const double thickness) const {
 
   // store detector params that are different to instrument level
   if (fabs(delay - m_instDelta) > 1e-06)

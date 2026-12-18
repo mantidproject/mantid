@@ -16,6 +16,7 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/TimeSeriesProperty.h"
@@ -35,31 +36,19 @@ Mantid::API::MatrixWorkspace_sptr MakeWorkspace(double xmin, double dx, bool del
     ws->getAxis(0)->setUnit("TOF");
   }
 
-  Mantid::Geometry::Instrument_sptr testInst(new Mantid::Geometry::Instrument);
+  Mantid::Geometry::BeamlineBuilder builder;
+  auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
   // Define a source and sample position
-  // Define a source component
-  Mantid::Geometry::ObjComponent *source =
-      new Mantid::Geometry::ObjComponent("moderator", Mantid::Geometry::IObject_sptr(), testInst.get());
-  source->setPos(Mantid::Kernel::V3D(0, 0.0, -15.));
-  testInst->add(source);
-  testInst->markAsSource(source);
-  // Define a sample as a simple sphere
-  Mantid::Geometry::Component *sample = new Mantid::Geometry::Component("samplePos", testInst.get());
-  testInst->setPos(0.0, 0.0, 0.0);
-  testInst->add(sample);
-  testInst->markAsSamplePos(sample);
+  builder.setSource(
+      builder.addObjComponent(root, "moderator", Mantid::Kernel::V3D(0, 0.0, -15.), Mantid::Kernel::Quat(), nullptr));
+  builder.setSample(builder.addComponent(root, "samplePos"));
 
   // Detectors
   for (int i = 0; i < nHist; i++) {
-    Mantid::Geometry::Detector *physicalPixel = new Mantid::Geometry::Detector("pixel", i + 1, testInst.get());
-    physicalPixel->setPos(0.5, 0, 5.0);
-    testInst->add(physicalPixel);
-    testInst->markAsDetector(physicalPixel);
-    ws->getSpectrum(i).addDetectorID(physicalPixel->getID());
-    // auto &pmap = ws->instrumentParameters();
-    // if (Ef > 0)
-    //  pmap.addDouble(physicalPixel, "Efixed", Ef);
+    builder.addDetector(root, "pixel", i + 1, Mantid::Kernel::V3D(0.5, 0, 5.0), Mantid::Kernel::Quat(), nullptr);
+    ws->getSpectrum(i).addDetectorID(i + 1);
   }
+  Mantid::Geometry::Instrument_sptr const testInst = Mantid::Geometry::Instrument::fromBeamline(builder.build());
 
   ws->setInstrument(testInst);
 

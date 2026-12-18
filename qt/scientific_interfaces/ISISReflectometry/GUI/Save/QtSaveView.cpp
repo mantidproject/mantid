@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "QtSaveView.h"
 #include "MantidKernel/UsageService.h"
+#include "MantidQtWidgets/Common/ColorTheme.h"
 
 #include <QFileDialog>
 #include <QMessageBox>
@@ -342,9 +343,14 @@ void QtSaveView::showFilterEditValid() {
   m_ui.filterEdit->setPalette(palette);
 }
 
+namespace {
+// Light red on a light theme; dark red on a dark theme, so the theme's light text can still be read
+QColor invalidColour() { return MantidQt::MantidWidgets::isDarkMode() ? QColor("#6e2a24") : QColor("#ffb8ad"); }
+} // namespace
+
 void QtSaveView::showFilterEditInvalid() {
   auto palette = m_ui.filterEdit->palette();
-  palette.setColor(QPalette::Base, QColor("#ffb8ad"));
+  palette.setColor(QPalette::Base, invalidColour());
   m_ui.filterEdit->setPalette(palette);
 }
 

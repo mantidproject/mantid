@@ -17,6 +17,9 @@
 
 namespace Mantid {
 namespace Geometry {
+
+class ParameterMap;
+
 /** Describes the topology of a detectors group used to calculate angular
  * position and angular
  *  measures for detectors. The topology defines the meaning of angular

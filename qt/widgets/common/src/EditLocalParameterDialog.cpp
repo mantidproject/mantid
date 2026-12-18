@@ -299,7 +299,7 @@ void EditLocalParameterDialog::updateRoleColumn(int index) {
     cell->setForeground(QBrush(Qt::red));
   } else if (!m_ties[index].isEmpty()) {
     text = "tied";
-    cell->setForeground(QBrush(Qt::blue));
+    cell->setForeground(m_uiForm.tableWidget->palette().link()); // blue, lighter on a dark theme
   } else {
     text = "fitted";
     cell->setForeground(QBrush(Qt::darkGreen));

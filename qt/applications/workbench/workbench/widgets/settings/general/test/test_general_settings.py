@@ -47,7 +47,7 @@ class MockGeneralSettingsModel:
         self.get_user_layout = MagicMock()
         self.get_window_behaviour = MagicMock()
         self.get_completion_enabled = MagicMock()
-        self.get_apply_dark_theme_enabled = MagicMock()
+        self.get_color_scheme = MagicMock(return_value="System")
         self.set_crystallography_convention = MagicMock()
         self.set_facility = MagicMock()
         self.set_font = MagicMock()
@@ -64,7 +64,7 @@ class MockGeneralSettingsModel:
         self.set_show_invisible_workspaces = MagicMock()
         self.set_use_opengl = MagicMock()
         self.set_user_layout = MagicMock()
-        self.set_apply_dark_theme_enabled = MagicMock()
+        self.set_color_scheme = MagicMock()
         self.get_use_legacy_instrument_view = MagicMock()
         self.set_use_legacy_instrument_view = MagicMock()
         self.set_prompt_update_on_startup = MagicMock()
@@ -138,9 +138,6 @@ class GeneralSettingsTest(unittest.TestCase):
         )
 
         self.assert_connected_once(presenter.get_view().completion_enabled, presenter.get_view().completion_enabled.stateChanged)
-        self.assert_connected_once(
-            presenter.get_view().apply_dark_theme_enabled, presenter.get_view().apply_dark_theme_enabled.stateChanged
-        )
 
     def test_font_dialog_signals(self):
         presenter = GeneralSettings(None, model=self.mock_model)
@@ -153,6 +150,16 @@ class GeneralSettingsTest(unittest.TestCase):
 
         self.assert_connected_once(presenter.get_view().main_font, presenter.get_view().main_font.clicked)
         self.assert_connected_once(presenter.get_view().window_behaviour, presenter.get_view().window_behaviour.currentTextChanged)
+        self.assert_connected_once(presenter.get_view().color_scheme, presenter.get_view().color_scheme.currentTextChanged)
+
+    def test_color_scheme_choices_show_the_saved_choice(self):
+        self.mock_model.get_color_scheme.return_value = "Dark"
+        presenter = GeneralSettings(None, model=self.mock_model)
+
+        color_scheme = presenter.get_view().color_scheme
+        self.assertEqual(["System", "Light", "Dark"], [color_scheme.itemText(i) for i in range(color_scheme.count())])
+        self.assertEqual("Dark", color_scheme.currentText())
+        self.mock_model.set_color_scheme.assert_not_called()
 
     @patch(NOTIFY_CHANGES_PATH)
     def test_action_facility_changed(self, mock_notify_changes: MagicMock):
@@ -279,7 +286,7 @@ class GeneralSettingsTest(unittest.TestCase):
         self.mock_model.get_use_opengl.return_value = "123"  # wrong, therefore false
         self.mock_model.get_show_invisible_workspaces.return_value = "1"
         self.mock_model.get_completion_enabled.return_value = True
-        self.mock_model.get_apply_dark_theme_enabled.return_value = "False"
+        self.mock_model.get_color_scheme.return_value = "Light"
 
         GeneralSettings(None, model=self.mock_model, view=mock_view)
 
@@ -294,7 +301,7 @@ class GeneralSettingsTest(unittest.TestCase):
         self.mock_model.get_use_opengl.assert_called_once()
         self.mock_model.get_show_invisible_workspaces.assert_called_once()
         self.mock_model.get_completion_enabled.assert_called_once()
-        self.mock_model.get_apply_dark_theme_enabled.assert_called_once()
+        self.mock_model.get_color_scheme.assert_called()
 
         mock_view.project_recovery_enabled.setChecked.assert_called_once_with(True)
         mock_view.total_number_checkpoints.setValue.assert_called_once_with(5)
@@ -305,7 +312,7 @@ class GeneralSettingsTest(unittest.TestCase):
         mock_view.use_open_gl.setChecked.assert_called_once_with(False)
         mock_view.show_invisible_workspaces.setChecked.assert_called_once_with(True)
         mock_view.completion_enabled.setChecked.assert_called_once_with(True)
-        mock_view.apply_dark_theme_enabled.setChecked.assert_called_once_with(False)
+        mock_view.color_scheme.setCurrentText.assert_called_with("Light")
 
     @patch(NOTIFY_CHANGES_PATH)
     def test_action_project_recovery_enabled(self, mock_notify_changes: MagicMock):
@@ -436,18 +443,11 @@ class GeneralSettingsTest(unittest.TestCase):
         mock_notify_changes.assert_called_once()
 
     @patch(NOTIFY_CHANGES_PATH)
-    def test_action_apply_dark_theme_enabled_modified(self, mock_notify_changes: MagicMock):
+    def test_action_color_scheme_changed(self, mock_notify_changes: MagicMock):
         presenter = GeneralSettings(None, model=self.mock_model)
 
-        presenter.action_apply_dark_theme_enabled_modified(Qt.Checked)
-        self.mock_model.set_apply_dark_theme_enabled.assert_called_once_with("True")
-        mock_notify_changes.assert_called_once()
-
-        self.mock_model.set_apply_dark_theme_enabled.reset_mock()
-        mock_notify_changes.reset_mock()
-
-        presenter.action_apply_dark_theme_enabled_modified(Qt.Unchecked)
-        self.mock_model.set_apply_dark_theme_enabled.assert_called_once_with("False")
+        presenter.action_color_scheme_changed("Dark")
+        self.mock_model.set_color_scheme.assert_called_once_with("Dark")
         mock_notify_changes.assert_called_once()
 
     @patch(MOUSEWHEEL_EVENT_FILTER_PATH)

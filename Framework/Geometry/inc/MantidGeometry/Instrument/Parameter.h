@@ -29,7 +29,6 @@ namespace Geometry {
 // Forward declarations
 //--------------------------------------------------------------------------
 class Instrument;
-class ParameterMap;
 class ParameterInfo;
 
 /** @class Parameter Parameter.h Geometry/Parameter.h
@@ -82,8 +81,7 @@ public:
   }
 
 protected:
-  friend class ParameterMap;
-  /// Instrument 2.0 replacement for ParameterMap's storage
+  /// The parameter store
   friend class ParameterInfo;
   /// For Instrument::legacyParameters(), which makes parameters of the positions and masking
   friend class Instrument;
@@ -129,9 +127,9 @@ public:
   Parameter *clone() const override { return new ParameterType(*this); }
 
 private:
-  friend class ParameterMap;
   friend class ComponentInfo;
   friend class Parameter;
+  friend class ParameterMap;
   /// Set the value of the parameter
   void setValue(const Type &value);
   ParameterType &operator=(const Type &value);

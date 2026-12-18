@@ -8,6 +8,7 @@
 
 #include "MantidAPI/FrameworkManager.h"
 #include "MantidAPI/InstrumentDataService.h"
+#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidKernel/Exception.h"
 #include <cxxtest/TestSuite.h>
@@ -22,7 +23,9 @@ public:
   static InstrumentDataServiceTest *createSuite() { return new InstrumentDataServiceTest(); }
   static void destroySuite(InstrumentDataServiceTest *suite) { delete suite; }
 
-  InstrumentDataServiceTest() : inst1(new Instrument), inst2(new Instrument) {
+  InstrumentDataServiceTest()
+      : inst1(ComponentCreationHelper::createEmptyInstrument()),
+        inst2(ComponentCreationHelper::createEmptyInstrument()) {
     InstrumentDataService::Instance().clear();
   }
 

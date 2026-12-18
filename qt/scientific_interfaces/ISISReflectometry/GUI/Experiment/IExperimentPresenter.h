@@ -31,6 +31,7 @@ public:
   virtual void notifyPreviewApplyRequested(PreviewRow const &previewRow) = 0;
   virtual void restoreDefaults() = 0;
   virtual bool hasValidSettings() const noexcept = 0;
+  virtual bool previewHasUpdatedSettings(PreviewRow const &previewRow) const = 0;
 };
 } // namespace ISISReflectometry
 } // namespace CustomInterfaces

@@ -30,6 +30,7 @@ public:
     TS_ASSERT_EQUALS(metadata.defaultView(), "3D");
     TS_ASSERT_EQUALS(metadata.defaultAxis(), "Z+");
     TS_ASSERT(!metadata.hasPhysicalInstrument());
+    TS_ASSERT(metadata.logfileUnits().empty());
   }
 
   void test_setFileName() {
@@ -75,12 +76,19 @@ public:
     TS_ASSERT_EQUALS(&metadata.physicalDetectorInfo(), physical.detectorInfo.get());
   }
 
+  void test_setLogfileUnits() {
+    auto metadata = createMetadata();
+    metadata.setLogfileUnits({{"angle", "radian"}});
+    TS_ASSERT_EQUALS(metadata.logfileUnits(), (std::map<std::string, std::string>{{"angle", "radian"}}));
+  }
+
   void test_setters_do_not_modify_other_values() {
     auto metadata = createMetadata();
     metadata.setFileName("NEW_Definition.xml");
     metadata.setXmlText("<instrument name=\"NEW\"/>");
     metadata.setDefaultView("CYLINDRICAL_Y");
     metadata.setDefaultViewAxis("X-");
+    metadata.setLogfileUnits({{"angle", "radian"}});
     TS_ASSERT_EQUALS(metadata.validFromDate(), DateAndTime("1900-01-31T23:59:59"));
     TS_ASSERT_EQUALS(metadata.validToDate(), DateAndTime("2100-01-31T23:59:59"));
     TS_ASSERT(!metadata.hasPhysicalInstrument());

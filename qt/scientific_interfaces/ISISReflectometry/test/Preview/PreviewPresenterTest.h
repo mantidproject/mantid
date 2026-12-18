@@ -530,16 +530,18 @@ public:
     auto mockJobManager = makeJobManager();
     auto mockRegionSelector = makeRegionSelector();
     auto mockDockedWidgets = makePreviewDockedWidgets();
+    auto mockMainPresenter = MockBatchPresenter();
 
     expectUpdateRegionSelectorWorkspace(*mockModel, *mockRegionSelector);
     expectRegionSelectorToolbarEnabled(*mockDockedWidgets, false);
 
-    expectRunReduction(*mockView, *mockModel, *mockJobManager, *mockRegionSelector);
+    expectRunReduction(*mockView, *mockModel, *mockJobManager, *mockRegionSelector, mockMainPresenter);
 
     auto rawMockDockedWidgets = mockDockedWidgets.get();
 
     auto presenter = PreviewPresenter(packDeps(mockView.get(), std::move(mockModel), std::move(mockJobManager),
                                                std::move(mockDockedWidgets), std::move(mockRegionSelector)));
+    presenter.acceptMainPresenter(&mockMainPresenter);
 
     expectRegionSelectorToolbarEnabled(*rawMockDockedWidgets, true);
 
@@ -687,13 +689,15 @@ public:
     auto mockJobManager = makeJobManager();
     auto mockDockedWidgets = makePreviewDockedWidgets();
     auto mockRegionSelector = makeRegionSelector();
+    auto mockMainPresenter = MockBatchPresenter();
 
     expectEditROIMode(*mockDockedWidgets);
-    expectRunReduction(*mockView, *mockModel, *mockJobManager, *mockRegionSelector);
+    expectRunReduction(*mockView, *mockModel, *mockJobManager, *mockRegionSelector, mockMainPresenter);
     expectRegionSelectionChanged(*mockModel, *mockRegionSelector);
 
     auto presenter = PreviewPresenter(packDeps(mockView.get(), std::move(mockModel), std::move(mockJobManager),
                                                std::move(mockDockedWidgets), std::move(mockRegionSelector)));
+    presenter.acceptMainPresenter(&mockMainPresenter);
     presenter.notifyRegionChanged();
   }
 
@@ -719,13 +723,15 @@ public:
     auto mockJobManager = makeJobManager();
     auto mockDockedWidgets = makePreviewDockedWidgets();
     auto mockRegionSelector = makeRegionSelector();
+    auto mockMainPresenter = MockBatchPresenter();
 
     expectEditROIMode(*mockDockedWidgets);
-    expectRunReduction(*mockView, *mockModel, *mockJobManager, *mockRegionSelector);
+    expectRunReduction(*mockView, *mockModel, *mockJobManager, *mockRegionSelector, mockMainPresenter);
     expectRegionSelectionSomeChanged(*mockModel, *mockRegionSelector);
 
     auto presenter = PreviewPresenter(packDeps(mockView.get(), std::move(mockModel), std::move(mockJobManager),
                                                std::move(mockDockedWidgets), std::move(mockRegionSelector)));
+    presenter.acceptMainPresenter(&mockMainPresenter);
     presenter.notifyRegionChanged();
   }
 
@@ -1023,6 +1029,7 @@ public:
     auto mockDockedWidgets = makePreviewDockedWidgets();
     auto mockRegionSelector = makeRegionSelector();
     auto mockPlotPresenter = std::make_unique<MockPlotPresenter>();
+    auto mockMainPresenter = MockBatchPresenter();
     Workspace_sptr reducedWorkspace = WorkspaceCreationHelper::create2DWorkspace(1, 1);
     std::vector<Workspace_sptr> reducedWss{reducedWorkspace};
     auto const summedWorkspace = createRectangularDetectorWorkspace();
@@ -1042,6 +1049,7 @@ public:
     auto presenter = PreviewPresenter(packDeps(mockView.get(), std::move(mockModel), std::move(mockJobManager),
                                                std::move(mockDockedWidgets), std::move(mockRegionSelector),
                                                std::move(mockPlotPresenter)));
+    presenter.acceptMainPresenter(&mockMainPresenter);
 
     presenter.notifySumBanksCompleted();
     presenter.notifyReductionAlgorithmError();
@@ -1235,7 +1243,7 @@ private:
     EXPECT_CALL(mockModel, getSelectedBanks()).WillOnce(Return(std::nullopt));
     EXPECT_CALL(mockMainPresenter, getMatchingROIDetectorIDsForPreviewRow()).WillOnce(Return(std::nullopt));
     EXPECT_CALL(mockModel, sumBanksAsync(Ref(mockJobManager))).Times(0);
-    expectRunReduction(mockView, mockModel, mockJobManager, mockRegionSelector, false);
+    expectRunReduction(mockView, mockModel, mockJobManager, mockRegionSelector, mockMainPresenter, false);
   }
 
   void expectRunSumBanksWithPlotExistingROIs(MockPreviewModel &mockModel, MockBatchPresenter &mockMainPresenter,
@@ -1388,7 +1396,8 @@ private:
   }
 
   void expectRunReduction(MockPreviewView &mockView, MockPreviewModel &mockModel, MockJobManager &mockJobManager,
-                          MockRegionSelector &mockRegionSelector, bool checkTheta = true) {
+                          MockRegionSelector &mockRegionSelector, MockBatchPresenter &mockMainPresenter,
+                          bool checkTheta = true) {
     auto ws = createLinearDetectorWorkspace();
 
     EXPECT_CALL(mockModel, getSelectedLoadedWs()).Times(AtLeast(1)).WillRepeatedly(Return(ws));
@@ -1415,6 +1424,7 @@ private:
     // Check reduction is executed
     EXPECT_CALL(mockModel, clearReducedWorkspaces()).Times(1);
     EXPECT_CALL(mockModel, reduceAsync(Ref(mockJobManager))).Times(1);
+    expectExperiementTableCheckPerformed(mockView, mockMainPresenter, true);
   }
 
   void expectRunReductionNoLoadedWs(MockPreviewModel &mockModel, MockJobManager &mockJobManager) {
@@ -1480,6 +1490,12 @@ private:
     }
     expectUpdateRegionSelectorWorkspace(*mockModel, *mockRegionSelector);
     EXPECT_CALL(*mockRegionSelector, displayRectangularRegion(_, _, _, _, _)).Times(static_cast<int>(roiMap.size()));
+  }
+
+  void expectExperiementTableCheckPerformed(MockPreviewView &mockView, MockBatchPresenter &mockMainPresenter,
+                                            bool updateExpected) {
+    EXPECT_CALL(mockMainPresenter, checkPreviewSettingsUpdated()).Times(1).WillRepeatedly(Return(updateExpected));
+    EXPECT_CALL(mockView, setApplyButtonEnabled(updateExpected)).Times(1);
   }
 
   Mantid::API::MatrixWorkspace_sptr createLinearDetectorWorkspace() {

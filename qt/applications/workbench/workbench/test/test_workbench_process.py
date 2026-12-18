@@ -22,6 +22,7 @@ class WorkbenchProcessQApplicationTest(unittest.TestCase):
     def _mock_app(self, colour_scheme):
         mock_app = Mock()
         mock_app.styleHints.return_value.colorScheme.return_value = colour_scheme
+        mock_app.allWidgets.return_value = []
         return mock_app
 
     def test_windows_dark_mode_switches_to_fusion_style(self):

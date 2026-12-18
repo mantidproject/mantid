@@ -8,6 +8,7 @@ from enum import Enum
 from typing import List, Any, Dict
 
 from mantid.kernel import ConfigService
+from mantidqt.utils.theme import COLOR_SCHEME_SETTING, saved_color_scheme
 
 from workbench.widgets.settings.base_classes.config_settings_changes_model import ConfigSettingsChangesModel
 from workbench.config import CONF
@@ -23,7 +24,7 @@ class GeneralProperties(Enum):
     PR_TIME_BETWEEN_RECOVERY = "projectRecovery.secondsBetween"
     PR_RECOVERY_ENABLED = "projectRecovery.enabled"
     USE_NOTIFICATIONS = "Notifications.Enabled"
-    APPLY_DARK_THEME_ENABLED = "editors.apply_dark_theme"
+    COLOR_SCHEME = COLOR_SCHEME_SETTING
     PROMPT_UPDATE_ON_STARTUP = "CheckMantidVersion.NotifyUpdateOnStartup"
 
 
@@ -142,8 +143,9 @@ class GeneralSettingsModel(ConfigSettingsChangesModel):
     def get_completion_enabled() -> str:
         return CONF.get(GeneralUserConfigProperties.COMPLETION_ENABLED.value, type=bool)
 
-    def get_apply_dark_theme_enabled(self) -> str:
-        return self.get_saved_value(GeneralProperties.APPLY_DARK_THEME_ENABLED.value)
+    @staticmethod
+    def get_color_scheme() -> str:
+        return saved_color_scheme()
 
     @staticmethod
     def get_use_legacy_instrument_view() -> bool:
@@ -205,5 +207,5 @@ class GeneralSettingsModel(ConfigSettingsChangesModel):
     def set_user_layout(self, value: dict) -> None:
         self.add_change(GeneralUserConfigProperties.USER_LAYOUT.value, value)
 
-    def set_apply_dark_theme_enabled(self, value: str) -> None:
-        self.add_change(GeneralProperties.APPLY_DARK_THEME_ENABLED.value, value)
+    def set_color_scheme(self, value: str) -> None:
+        self.add_change(GeneralProperties.COLOR_SCHEME.value, value)

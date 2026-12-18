@@ -17,8 +17,8 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/OptionalBool.h"
 #include <filesystem>
@@ -353,38 +353,37 @@ public:
     gws = AnalysisDataService::Instance().retrieveWS<WorkspaceGroup>(wsName);
     Workspace_sptr wsi = gws->getItem(0);
     auto ws = std::dynamic_pointer_cast<MatrixWorkspace>(wsi);
-    const auto &paramMap = ws->constInstrumentParameters();
-    std::shared_ptr<const Mantid::Geometry::Instrument> instr = ws->getInstrument();
+    auto const &componentInfo = ws->componentInfo();
 
-    Mantid::Geometry::Parameter_sptr alpha0Param = paramMap.get(&(*instr), "Alpha0", "fitting");
+    auto const alpha0Param = componentInfo.parameter(componentInfo.root(), "Alpha0", "fitting", false);
     TS_ASSERT(alpha0Param);
     if (alpha0Param) {
       const Mantid::Geometry::FitParameter &fitParam = alpha0Param->value<Mantid::Geometry::FitParameter>();
       TS_ASSERT_DELTA(boost::lexical_cast<double>(fitParam.getFormula()), 0.000008, 0.0000001);
     }
 
-    Mantid::Geometry::Parameter_sptr beta0Param = paramMap.get(&(*instr), "Beta0", "fitting");
+    auto const beta0Param = componentInfo.parameter(componentInfo.root(), "Beta0", "fitting", false);
     TS_ASSERT(beta0Param);
     if (beta0Param) {
       const Mantid::Geometry::FitParameter &fitParam = beta0Param->value<Mantid::Geometry::FitParameter>();
       TS_ASSERT_DELTA(boost::lexical_cast<double>(fitParam.getFormula()), 6.251096, 0.0000001);
     }
 
-    Mantid::Geometry::Parameter_sptr alpha1Param = paramMap.get(&(*instr), "Alpha1", "fitting");
+    auto const alpha1Param = componentInfo.parameter(componentInfo.root(), "Alpha1", "fitting", false);
     TS_ASSERT(alpha1Param);
     if (alpha1Param) {
       const Mantid::Geometry::FitParameter &fitParam = alpha1Param->value<Mantid::Geometry::FitParameter>();
       TS_ASSERT_DELTA(boost::lexical_cast<double>(fitParam.getFormula()), 0.0, 0.0000001);
     }
 
-    Mantid::Geometry::Parameter_sptr beta1Param = paramMap.get(&(*instr), "Kappa", "fitting");
+    auto const beta1Param = componentInfo.parameter(componentInfo.root(), "Kappa", "fitting", false);
     TS_ASSERT(beta1Param);
     if (beta0Param) {
       const Mantid::Geometry::FitParameter &fitParam = beta1Param->value<Mantid::Geometry::FitParameter>();
       TS_ASSERT_DELTA(boost::lexical_cast<double>(fitParam.getFormula()), 0.0, 0.0000001);
     }
 
-    Mantid::Geometry::Parameter_sptr sigmaSqParam = paramMap.get(&(*instr), "SigmaSquared", "fitting");
+    auto const sigmaSqParam = componentInfo.parameter(componentInfo.root(), "SigmaSquared", "fitting", false);
     TS_ASSERT(sigmaSqParam);
     if (sigmaSqParam) {
       const Mantid::Geometry::FitParameter &fitParam = sigmaSqParam->value<Mantid::Geometry::FitParameter>();
@@ -394,7 +393,7 @@ public:
       TS_ASSERT_DELTA(formulaValueCantreAt10, 0.399, 0.0000001);
     }
 
-    Mantid::Geometry::Parameter_sptr gammaParam = paramMap.get(&(*instr), "Gamma", "fitting");
+    auto const gammaParam = componentInfo.parameter(componentInfo.root(), "Gamma", "fitting", false);
     TS_ASSERT(gammaParam);
     if (gammaParam) {
       const Mantid::Geometry::FitParameter &fitParam = gammaParam->value<Mantid::Geometry::FitParameter>();
@@ -442,33 +441,30 @@ public:
     // 1st Workspace - bank 2
     Workspace_sptr wsi = gws->getItem(0);
     auto ws1 = std::dynamic_pointer_cast<MatrixWorkspace>(wsi);
-    const auto &paramMap1 = ws1->constInstrumentParameters();
-    std::shared_ptr<const Mantid::Geometry::Instrument> instr1 = ws1->getInstrument();
+    auto const &componentInfo1 = ws1->componentInfo();
     // 2nd Workspace - bank 3
     wsi = gws->getItem(1);
     auto ws2 = std::dynamic_pointer_cast<MatrixWorkspace>(wsi);
-    const auto &paramMap2 = ws2->constInstrumentParameters();
-    std::shared_ptr<const Mantid::Geometry::Instrument> instr2 = ws2->getInstrument();
+    auto const &componentInfo2 = ws2->componentInfo();
     // 3rd Workspace - bank 4
     wsi = gws->getItem(2);
     auto ws3 = std::dynamic_pointer_cast<MatrixWorkspace>(wsi);
-    const auto &paramMap3 = ws3->constInstrumentParameters();
-    std::shared_ptr<const Mantid::Geometry::Instrument> instr3 = ws3->getInstrument();
+    auto const &componentInfo3 = ws3->componentInfo();
 
     // Check Beta0 parameter in each workspace
-    Mantid::Geometry::Parameter_sptr beta0Param1 = paramMap1.get(&(*instr1), "Beta0", "fitting");
+    auto const beta0Param1 = componentInfo1.parameter(componentInfo1.root(), "Beta0", "fitting", false);
     TS_ASSERT(beta0Param1);
     if (beta0Param1) {
       const Mantid::Geometry::FitParameter &fitParam = beta0Param1->value<Mantid::Geometry::FitParameter>();
       TS_ASSERT_DELTA(boost::lexical_cast<double>(fitParam.getFormula()), 6.251096, 0.0000001);
     }
-    Mantid::Geometry::Parameter_sptr beta0Param2 = paramMap2.get(&(*instr2), "Beta0", "fitting");
+    auto const beta0Param2 = componentInfo2.parameter(componentInfo2.root(), "Beta0", "fitting", false);
     TS_ASSERT(beta0Param2);
     if (beta0Param2) {
       const Mantid::Geometry::FitParameter &fitParam = beta0Param2->value<Mantid::Geometry::FitParameter>();
       TS_ASSERT_DELTA(boost::lexical_cast<double>(fitParam.getFormula()), 7.251096, 0.0000001);
     }
-    Mantid::Geometry::Parameter_sptr beta0Param3 = paramMap3.get(&(*instr3), "Beta0", "fitting");
+    auto const beta0Param3 = componentInfo3.parameter(componentInfo3.root(), "Beta0", "fitting", false);
     TS_ASSERT(beta0Param3);
     if (beta0Param3) {
       const Mantid::Geometry::FitParameter &fitParam = beta0Param3->value<Mantid::Geometry::FitParameter>();
@@ -494,22 +490,20 @@ public:
     // 1st Workspace - bank 4
     wsi = gws->getItem(0);
     auto ws01 = std::dynamic_pointer_cast<MatrixWorkspace>(wsi);
-    const auto &paramMap01 = ws01->constInstrumentParameters();
-    std::shared_ptr<const Mantid::Geometry::Instrument> instr01 = ws01->getInstrument();
+    auto const &componentInfo01 = ws01->componentInfo();
     // 3rd Workspace - bank 2
     wsi = gws->getItem(2);
     auto ws03 = std::dynamic_pointer_cast<MatrixWorkspace>(wsi);
-    const auto &paramMap03 = ws03->constInstrumentParameters();
-    std::shared_ptr<const Mantid::Geometry::Instrument> instr03 = ws03->getInstrument();
+    auto const &componentInfo03 = ws03->componentInfo();
 
     // Check Beta0 parameter in each workspace
-    Mantid::Geometry::Parameter_sptr beta0Param01 = paramMap01.get(&(*instr01), "Beta0", "fitting");
+    auto const beta0Param01 = componentInfo01.parameter(componentInfo01.root(), "Beta0", "fitting", false);
     TS_ASSERT(beta0Param01);
     if (beta0Param01) {
       const Mantid::Geometry::FitParameter &fitParam = beta0Param01->value<Mantid::Geometry::FitParameter>();
       TS_ASSERT_DELTA(boost::lexical_cast<double>(fitParam.getFormula()), 3.012, 0.0000001);
     }
-    Mantid::Geometry::Parameter_sptr beta0Param03 = paramMap03.get(&(*instr03), "Beta0", "fitting");
+    auto const beta0Param03 = componentInfo03.parameter(componentInfo03.root(), "Beta0", "fitting", false);
     TS_ASSERT(beta0Param03);
     if (beta0Param03) {
       const Mantid::Geometry::FitParameter &fitParam = beta0Param03->value<Mantid::Geometry::FitParameter>();
@@ -553,10 +547,9 @@ public:
     gws = AnalysisDataService::Instance().retrieveWS<WorkspaceGroup>(wsName);
     Workspace_sptr wsi = gws->getItem(0);
     auto ws = std::dynamic_pointer_cast<MatrixWorkspace>(wsi);
-    const auto &paramMap = ws->constInstrumentParameters();
-    std::shared_ptr<const Mantid::Geometry::Instrument> instr = ws->getInstrument();
+    auto const &componentInfo = ws->componentInfo();
 
-    Mantid::Geometry::Parameter_sptr S_Param = paramMap.get(&(*instr), "S", "fitting");
+    auto const S_Param = componentInfo.parameter(componentInfo.root(), "S", "fitting", false);
     TS_ASSERT(S_Param);
     if (S_Param) {
       const Mantid::Geometry::FitParameter &fitParam = S_Param->value<Mantid::Geometry::FitParameter>();
@@ -569,7 +562,7 @@ public:
       TS_ASSERT_DELTA(formulaValueCantreAt20, 6891.6009, 0.0001);
     }
 
-    Mantid::Geometry::Parameter_sptr A_Param = paramMap.get(&(*instr), "A", "fitting");
+    auto const A_Param = componentInfo.parameter(componentInfo.root(), "A", "fitting", false);
     TS_ASSERT(A_Param);
     if (A_Param) {
       const Mantid::Geometry::FitParameter &fitParam = A_Param->value<Mantid::Geometry::FitParameter>();
@@ -580,7 +573,7 @@ public:
       TS_ASSERT_DELTA(formulaValueCantreAt20, 0.0049, 0.0001);
     }
 
-    Mantid::Geometry::Parameter_sptr B_Param = paramMap.get(&(*instr), "B", "fitting");
+    auto const B_Param = componentInfo.parameter(componentInfo.root(), "B", "fitting", false);
     TS_ASSERT(B_Param);
     if (B_Param) {
       const Mantid::Geometry::FitParameter &fitParam = B_Param->value<Mantid::Geometry::FitParameter>();

@@ -11,6 +11,8 @@
 #include "MantidAPI/InstrumentValidator.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 
 using namespace Mantid::Kernel;
@@ -25,13 +27,12 @@ public:
 
   void test_success() {
     auto ws = std::make_shared<WorkspaceTester>();
-    auto instr = std::make_shared<Mantid::Geometry::Instrument>("TestInstrument");
-    ws->setInstrument(instr);
     // Define a sample position
-    auto sample = new Mantid::Geometry::Component("samplePos", instr.get());
-    instr->setPos(0.0, 0.0, 0.0);
-    instr->add(sample);
-    instr->markAsSamplePos(sample);
+    Mantid::Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "TestInstrument");
+    builder.setSample(builder.addComponent(root, "samplePos"));
+    Mantid::Geometry::Instrument_sptr const instr = Mantid::Geometry::Instrument::fromBeamline(builder.build());
+    ws->setInstrument(instr);
 
     InstrumentValidator validator;
     TS_ASSERT_EQUALS(validator.checkValidity(ws), "");

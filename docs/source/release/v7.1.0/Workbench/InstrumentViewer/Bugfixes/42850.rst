@@ -1,0 +1,1 @@
+- The x-axis range of the line plot in the new :ref:`Instrument View <InstrumentViewer>` now follows the integration range when both are in the same unit, so the plot shows only the region being integrated and the peak markers within it.

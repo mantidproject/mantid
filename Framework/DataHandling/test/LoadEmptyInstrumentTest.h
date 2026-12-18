@@ -19,10 +19,10 @@
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/Logger.h"
 
+#include <numbers>
 #include <vector>
 
 using namespace Mantid::API;
@@ -119,6 +119,42 @@ public:
 
     // Check the total number of elements in the map for SLS
     check_workspace_detectors(output, 2502);
+  }
+
+  void testExecHRPDX() {
+    LoadEmptyInstrument loader;
+    loader.initialize();
+    loader.setPropertyValue("Filename", "HRPD-X_Definition.xml");
+    const std::string outputName = "LoadEmptyInstrumentTestHRPDX";
+    loader.setPropertyValue("OutputWorkspace", outputName);
+    TS_ASSERT_THROWS_NOTHING(loader.execute());
+    TS_ASSERT(loader.isExecuted());
+
+    const auto output = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>(outputName);
+    // 15236 detector pixels in 4 banks plus 5 monitors
+    check_workspace_detectors(output, 15241);
+    TS_ASSERT_EQUALS(output->getInstrument()->getName(), "HRPD-X");
+
+    const auto &detectorInfo = output->detectorInfo();
+    TS_ASSERT_DELTA(detectorInfo.l1(), 95.0, 1e-6);
+    for (Mantid::detid_t monitorID = 1001; monitorID <= 1005; ++monitorID) {
+      TS_ASSERT(detectorInfo.isMonitor(detectorInfo.indexOf(monitorID)));
+    }
+
+    // Detector IDs are <bank><module><pixel>; pixel numbers increase from high to low 2theta within a module.
+    // Reference L2 and 2theta values are from the HRPD-X DAE detector table.
+    constexpr double degToRad = std::numbers::pi / 180.0;
+    const auto firstPixel = detectorInfo.indexOf(310001);
+    const auto midPixel = detectorInfo.indexOf(310422);
+    const auto lastPixel = detectorInfo.indexOf(310456);
+    TS_ASSERT_DELTA(detectorInfo.l2(firstPixel), 2.3588, 1e-3);
+    TS_ASSERT_DELTA(detectorInfo.twoTheta(firstPixel), 55.880 * degToRad, 0.01 * degToRad);
+    TS_ASSERT_DELTA(detectorInfo.l2(midPixel), 3.2425, 1e-3);
+    TS_ASSERT_DELTA(detectorInfo.twoTheta(midPixel), 37.031 * degToRad, 0.01 * degToRad);
+    TS_ASSERT_DELTA(detectorInfo.l2(lastPixel), 3.3247, 1e-3);
+    TS_ASSERT_DELTA(detectorInfo.twoTheta(lastPixel), 35.970 * degToRad, 0.01 * degToRad);
+
+    AnalysisDataService::Instance().remove(outputName);
   }
 
   void testExecMUSR() {
@@ -265,9 +301,6 @@ public:
     MatrixWorkspace_sptr ws;
     ws = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>(wsName);
 
-    // get parameter map
-    const auto &paramMap = ws->constInstrumentParameters();
-
     // check that parameter have been read into the instrument parameter map
     const auto &componentInfo = ws->componentInfo();
     const auto &paramInfo = *componentInfo.sharedParameterInfo();
@@ -349,19 +382,20 @@ public:
     TS_ASSERT(fitParam4.getFormula().compare("") == 0);
 
     // check reserved keywords
-    std::vector<double> dummy = paramMap.getDouble("nickel-holder", "klovn");
+    auto const nickelHolder = componentInfo.indexOfAny("nickel-holder");
+    std::vector<double> dummy = componentInfo.getNumberParameter(nickelHolder, "klovn", false);
     TS_ASSERT_DELTA(dummy[0], 1.0, 0.0001);
-    dummy = paramMap.getDouble("nickel-holder", "pos");
+    dummy = componentInfo.getNumberParameter(nickelHolder, "pos", false);
     TS_ASSERT_EQUALS(dummy.size(), 0);
-    dummy = paramMap.getDouble("nickel-holder", "rot");
+    dummy = componentInfo.getNumberParameter(nickelHolder, "rot", false);
     TS_ASSERT_EQUALS(dummy.size(), 0);
-    dummy = paramMap.getDouble("nickel-holder", "taabe");
+    dummy = componentInfo.getNumberParameter(nickelHolder, "taabe", false);
     TS_ASSERT_DELTA(dummy[0], 200.0, 0.0001);
-    dummy = paramMap.getDouble("nickel-holder", "mistake");
+    dummy = componentInfo.getNumberParameter(nickelHolder, "mistake", false);
     TS_ASSERT_EQUALS(dummy.size(), 0);
 
     // check if <component-link> works
-    dummy = paramMap.getDouble("nickel-holder", "fjols");
+    dummy = componentInfo.getNumberParameter(nickelHolder, "fjols", false);
     TS_ASSERT_DELTA(dummy[0], 200.0, 0.0001);
 
     const auto det1008Index = detectorInfo.indexOf(1008);
@@ -373,11 +407,10 @@ public:
     TS_ASSERT_DELTA(param->value<double>(), 77.0, 0.0001);
 
     // test that can hold of "string" parameter in two ways
-    std::shared_ptr<const Instrument> i = ws->getInstrument();
-    std::shared_ptr<const IComponent> ptrNickelHolder = i->getComponentByName("nickel-holder");
-    std::string dummyString = paramMap.getString(&(*ptrNickelHolder), "fjols-string");
+    std::string const dummyString = componentInfo.getParameterAsString(nickelHolder, "fjols-string", false);
     TS_ASSERT(dummyString.compare("boevs") == 0);
-    std::vector<std::string> dummyStringVec = paramMap.getString("nickel-holder", "fjols-string");
+    std::vector<std::string> const dummyStringVec =
+        componentInfo.getStringParameter(nickelHolder, "fjols-string", false);
     TS_ASSERT(dummyStringVec[0].compare("boevs") == 0);
 
     // check if combined translation works
@@ -504,26 +537,26 @@ public:
     TS_ASSERT_DELTA(detectorInfo.position(det1206Index).Z(), 1, 0.0001);
 
     // testing r-position, t-position and p-position parameters
-    std::shared_ptr<const IComponent> ptrRTP_Test = i->getComponentByName("rtpTest1");
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().X(), 0.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Y(), 0.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Z(), 20.0, 0.0001);
-    ptrRTP_Test = i->getComponentByName("rtpTest2");
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().X(), 12.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Y(), 12.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Z(), 12.0, 0.0001);
-    ptrRTP_Test = i->getComponentByName("rtpTest3");
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().X(), 12.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Y(), 12.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Z(), 12.0, 0.0001);
-    ptrRTP_Test = i->getComponentByName("rtpTest4");
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().X(), 12.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Y(), 12.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Z(), 12.0, 0.0001);
-    ptrRTP_Test = i->getComponentByName("rtpTest5");
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().X(), 20.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Y(), 0.0, 0.0001);
-    TS_ASSERT_DELTA(ptrRTP_Test->getPos().Z(), 0.0, 0.0001);
+    auto rtpTest = componentInfo.indexOfAny("rtpTest1");
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).X(), 0.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Y(), 0.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Z(), 20.0, 0.0001);
+    rtpTest = componentInfo.indexOfAny("rtpTest2");
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).X(), 12.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Y(), 12.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Z(), 12.0, 0.0001);
+    rtpTest = componentInfo.indexOfAny("rtpTest3");
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).X(), 12.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Y(), 12.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Z(), 12.0, 0.0001);
+    rtpTest = componentInfo.indexOfAny("rtpTest4");
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).X(), 12.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Y(), 12.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Z(), 12.0, 0.0001);
+    rtpTest = componentInfo.indexOfAny("rtpTest5");
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).X(), 20.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Y(), 0.0, 0.0001);
+    TS_ASSERT_DELTA(componentInfo.position(rtpTest).Z(), 0.0, 0.0001);
 
     AnalysisDataService::Instance().remove(wsName);
   }

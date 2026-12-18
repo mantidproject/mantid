@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidFrameworkTestHelpers/FakeObjects.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include <cxxtest/TestSuite.h>
@@ -623,18 +624,9 @@ public:
   }
 
   void test_setting_instrument_fitting_parameters() {
-    std::shared_ptr<Mantid::Geometry::Instrument> instrument;
-    instrument.reset(new Mantid::Geometry::Instrument);
-    Mantid::Geometry::ObjComponent *source = new Mantid::Geometry::ObjComponent("source", instrument.get());
-    instrument->add(source);
-    source->setPos(0.0, 0.0, -10.0);
-    instrument->markAsSource(source);
-    Mantid::Geometry::Component *sample = new Mantid::Geometry::Component("sample", instrument.get());
-    instrument->add(sample);
-    instrument->markAsSamplePos(sample);
-    auto *det = new Mantid::Geometry::Detector("det", 1, nullptr);
-    instrument->add(det);
-    instrument->markAsDetector(det);
+    auto const instrument = ComponentCreationHelper::createMinimalInstrument(
+        Mantid::Kernel::V3D(0.0, 0.0, -10.0), Mantid::Kernel::V3D(), Mantid::Kernel::V3D());
+    auto const det = instrument->getDetector(1);
 
     API::MatrixWorkspace_sptr ws = createTestWorkspace(false);
     ws->setInstrument(instrument);

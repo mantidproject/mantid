@@ -18,6 +18,8 @@ from scipy.spatial import cKDTree
 from mantid.dataobjects import Workspace2D
 from instrumentview.renderers.shape_renderer import ShapeRenderer
 
+_MAX_EXTENT_ELEMENTS = 4_000_000  # vertex projections held at once while measuring shape extents
+
 
 class SideBySideShapeRenderer(ShapeRenderer):
     """ShapeRenderer with vertex-based overlap prevention for side-by-side.
@@ -117,25 +119,19 @@ class SideBySideShapeRenderer(ShapeRenderer):
             Per-detector boolean flag, True if the 3D rotation should be
             applied (tube banks), False otherwise (grid banks).
         """
-        det_info = self._workspace.detectorInfo()
-        all_det_ids = np.array(det_info.detectorIDs())
-        det_id_to_global = {int(did): idx for idx, did in enumerate(all_det_ids)}
+        # Map each bank's detector IDs to positions in `det_indices`, dropping
+        # IDs the workspace does not have and detectors not being drawn.
+        global_to_local = np.full(len(self._sorted_det_ids), -1, dtype=np.int64)
+        global_to_local[det_indices] = np.arange(len(det_indices))
 
-        # Build mapping: global_det_index -> local_index in `det_indices`
-        global_to_local = {int(gi): li for li, gi in enumerate(det_indices)}
-
-        # Convert detector-ID-based bank groups to local-index-based groups
-        bank_local_groups: list[tuple[list[int], str]] = []
+        bank_local_groups: list[tuple[np.ndarray, str]] = []
         for bank_det_ids, bank_type in bank_groups_by_detector_id:
-            local_indices = []
-            for did in bank_det_ids:
-                global_idx = det_id_to_global.get(int(did))
-                if global_idx is None:
-                    continue
-                local_idx = global_to_local.get(global_idx)
-                if local_idx is not None:
-                    local_indices.append(local_idx)
-            if local_indices:
+            ids = np.asarray(bank_det_ids, dtype=np.int64)
+            pos = np.minimum(np.searchsorted(self._sorted_det_ids, ids), len(self._sorted_det_ids) - 1)
+            found = self._sorted_det_ids[pos] == ids
+            local_indices = global_to_local[self._sorted_det_info_indices[pos[found]]]
+            local_indices = local_indices[local_indices >= 0]
+            if len(local_indices):
                 bank_local_groups.append((local_indices, bank_type))
 
         per_det_scale = np.ones(len(det_indices), dtype=np.float64)
@@ -149,9 +145,7 @@ class SideBySideShapeRenderer(ShapeRenderer):
             per_det_scale[:] = 1.0
             return per_det_scale, per_det_rotate
 
-        for local_indices, bank_type in bank_local_groups:
-            arr_local = np.array(local_indices)
-
+        for arr_local, bank_type in bank_local_groups:
             if bank_type == "tube":
                 per_det_rotate[arr_local] = True
 
@@ -167,7 +161,7 @@ class SideBySideShapeRenderer(ShapeRenderer):
             pos_2d = bank_proj_pos[:, :2]
             tree_2d = cKDTree(pos_2d)
             k = min(5, len(pos_2d))
-            nn_dists, nn_idx = tree_2d.query(pos_2d, k=k)
+            nn_dists, nn_idx = tree_2d.query(pos_2d, k=k, workers=-1)
             nn_dists = nn_dists[:, 1:]
             nn_idx = nn_idx[:, 1:]
 
@@ -179,12 +173,7 @@ class SideBySideShapeRenderer(ShapeRenderer):
                 safe_dists = np.maximum(dists, 1e-12)
                 nn_unit = nn_dirs / safe_dists[:, np.newaxis]
 
-                dir_extents = np.array(
-                    [
-                        self._shape_extent_along_direction_2d(det_indices[li], nn_unit[i], apply_rotation=apply_rot)
-                        for i, li in enumerate(arr_local)
-                    ]
-                )
+                dir_extents = self._shape_extents_along_directions_2d(det_indices[arr_local], nn_unit, apply_rotation=apply_rot)
 
                 safe_ext = np.maximum(dir_extents, 1e-12)
                 scales_j = dists / (2.0 * safe_ext)
@@ -195,22 +184,37 @@ class SideBySideShapeRenderer(ShapeRenderer):
 
         return per_det_scale, per_det_rotate
 
-    def _shape_extent_along_direction_2d(self, det_index: int, direction_2d: np.ndarray, apply_rotation: bool = False) -> float:
-        """Return the half-extent of a detector's shape along *direction_2d*.
+    def _shape_extents_along_directions_2d(
+        self, det_indices: np.ndarray, directions_2d: np.ndarray, apply_rotation: bool = False
+    ) -> np.ndarray:
+        """Return the half-extent of each detector's shape along its own direction in *directions_2d*.
 
-        Vertices are scaled, optionally rotated, then projected to XY.
-        The returned value is ``max(|v · direction_2d|)`` over all vertices.
+        Vertices are scaled, optionally rotated, then projected to XY, and each
+        value is ``max(|v · direction|)`` over that detector's vertices.  Rather
+        than transforming every detector's vertices, the direction is taken back
+        into the shape's own frame — ``(R v)[:2] · u`` is ``v · R[:2]^T u`` — so
+        all the detectors sharing a shape are done in one matrix product.
         """
-        shape_key = self._det_shape_keys[det_index]
-        template_verts, _, _ = self._shape_cache[shape_key]
-        if len(template_verts) == 0:
-            return 0.0
-
-        v = template_verts * self._det_scales[det_index]
+        weights = np.zeros((len(det_indices), 3))
         if apply_rotation:
-            v = (self._det_rotations[det_index] @ v.T).T
-        projections = v[:, :2] @ direction_2d
-        return float(np.max(np.abs(projections)))
+            weights = np.einsum("nij,ni->nj", self._det_rotations[det_indices][:, :2, :], directions_2d)
+        else:
+            weights[:, :2] = directions_2d
+        weights *= self._det_scales[det_indices]
+
+        extents = np.zeros(len(det_indices))
+        shape_keys = self._det_shape_keys[det_indices]
+        for key in np.unique(shape_keys):
+            template_verts, _, _ = self._shape_cache[key]
+            if len(template_verts) == 0:
+                continue
+            rows = np.flatnonzero(shape_keys == key)
+            # Chunked so that a raw mesh with many vertices on a large bank does not need one huge array.
+            step = max(1, _MAX_EXTENT_ELEMENTS // len(template_verts))
+            for start in range(0, len(rows), step):
+                chunk = rows[start : start + step]
+                extents[chunk] = np.abs(weights[chunk] @ template_verts.T).max(axis=1)
+        return extents
 
     def _shape_radial_extent_2d(self, det_index: int, apply_rotation: bool = False) -> float:
         """Return the maximum radial distance from origin to any vertex in 2D.

@@ -8,6 +8,7 @@ import mantid.simpleapi as mantid  # Have to import Mantid to setup paths
 import unittest
 
 from Diffraction.isis_powder.routines import common, common_enums
+from Diffraction.isis_powder.routines.instrument_settings import expand_parameter_list
 
 
 class ISISPowderCommonTest(unittest.TestCase):
@@ -54,7 +55,7 @@ class ISISPowderCommonTest(unittest.TestCase):
             bank_list.append(mantid.CreateSampleWorkspace(OutputWorkspace=out_name, XMin=0, XMax=1100, BinWidth=1))
 
         # Check a list of WS and single cropping value is detected
-        with self.assertRaisesRegex(ValueError, "The cropping values were not in a list or tuple type"):
+        with self.assertRaisesRegex(RuntimeError, "The number of TOF cropping values does not match"):
             common.crop_banks_using_crop_list(bank_list=bank_list, crop_values_list=1000)
 
         # Check a list of cropping values and a single workspace is detected
@@ -68,11 +69,15 @@ class ISISPowderCommonTest(unittest.TestCase):
         # Check we can crop a single workspace from the list
         cropped_single_ws_list = common.crop_banks_using_crop_list(bank_list=[bank_list[0]], crop_values_list=[cropping_value])
         self.assertEqual(cropped_single_ws_list[0].blocksize(), expected_number_of_bins)
-        mantid.DeleteWorkspace(Workspace=cropped_single_ws_list[0])
 
         # Check we can crop a whole list
         cropped_ws_list = common.crop_banks_using_crop_list(bank_list=bank_list[1:], crop_values_list=cropping_value_list[1:])
         for ws in cropped_ws_list[1:]:
+            self.assertEqual(ws.blocksize(), expected_number_of_bins)
+
+        # Check we can crop a whole list with a single crop pair
+        cropped_ws_list = common.crop_banks_using_crop_list(bank_list=bank_list, crop_values_list=cropping_value)
+        for ws in cropped_ws_list:
             self.assertEqual(ws.blocksize(), expected_number_of_bins)
             mantid.DeleteWorkspace(Workspace=ws)
 
@@ -89,7 +94,7 @@ class ISISPowderCommonTest(unittest.TestCase):
             bank_list.append(mantid.CreateSampleWorkspace(OutputWorkspace=out_name, XMin=x_min, XMax=x_max, BinWidth=1))
 
         # Check a list of WS and non list or tuple
-        with self.assertRaisesRegex(ValueError, "The cropping values were not in a list or tuple type"):
+        with self.assertRaisesRegex(RuntimeError, "The number of TOF cropping values does not match"):
             common.crop_banks_using_crop_list(bank_list=bank_list, crop_values_list=1000)
 
         # Check a cropping value and a single workspace is detected
@@ -223,6 +228,35 @@ class ISISPowderCommonTest(unittest.TestCase):
             self.assertEqual(val, expected_val)
         except KeyError:
             self.fail("dictionary_key_helper did not perform case insensitive lookup")
+
+    def test_expand_parameter_list_expand_case(self):
+        for raw_param, count in ((1, 2), (None, 3), ("abc", 5)):
+            expanded_param = expand_parameter_list(raw_param, count)
+            self.assertEqual(len(expanded_param), count)
+            self.assertEqual(set(expanded_param), {raw_param})
+
+    def test_expand_parameter_list_existing_list(self):
+        for raw_param, count in (([1, 2], 2), ([None, None, None], 3), (["ab", "cd"], 2), ([(1, 2), (3, 4), (5, 6)], 3)):
+            expanded_param = expand_parameter_list(raw_param, count)
+            self.assertEqual(len(expanded_param), count)
+            self.assertListEqual(expanded_param, raw_param)
+
+    def test_expand_parameter_list_wrong_length(self):
+        for raw_param, count in (([1, 2], 1), ([None, None, None], 2), (["ab", "cd"], 3), ([(1, 2), (3, 4), (5, 6)], 4)):
+            with self.assertRaisesRegex(RuntimeError, "Expected [0-9]* values in parameter, but received [0-9]*"):
+                expand_parameter_list(raw_param, count)
+
+        for raw_param, count in (([[1, 2], [3, 4]], 1), ([[1, 2], [3, 4]], 3)):
+            with self.assertRaisesRegex(RuntimeError, "Expected [0-9]* values in parameter, but received [0-9]*"):
+                expand_parameter_list(raw_param, count, list_of_lists=True)
+
+    def test_expand_parameter_list_for_list_of_lists(self):
+        self.assertListEqual(expand_parameter_list([[1, 2], [3, 4], [5, 6]], 3, list_of_lists=True), [[1, 2], [3, 4], [5, 6]])
+        self.assertListEqual(expand_parameter_list([1, 2], 3, list_of_lists=True), [[1, 2], [1, 2], [1, 2]])
+
+        self.assertEqual(expand_parameter_list(([1, 2], [3, 4], [5, 6]), 3, list_of_lists=True), ([1, 2], [3, 4], [5, 6]))
+        self.assertEqual(expand_parameter_list(((1, 2), (3, 4), (5, 6)), 3, list_of_lists=True), ((1, 2), (3, 4), (5, 6)))
+        self.assertListEqual(expand_parameter_list((1, 2), 3, list_of_lists=True), [(1, 2), (1, 2), (1, 2)])
 
     def test_extract_ws_spectra(self):
         number_of_expected_banks = 5

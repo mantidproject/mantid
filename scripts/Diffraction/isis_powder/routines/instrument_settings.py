@@ -4,6 +4,8 @@
 #   NScD Oak Ridge National Laboratory, European Spallation Source,
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 # SPDX - License - Identifier: GPL - 3.0 +
+from collections.abc import Sequence
+
 from Diffraction.isis_powder.routines import yaml_parser
 import warnings
 
@@ -209,3 +211,35 @@ def _print_known_keys(master_mapping):
     for param_entry in sorted_attributes:
         print(param_entry.ext_name + ", ", end="")
     print("\n----------------------------------")
+
+
+def _is_list_like(obj):
+    return isinstance(obj, Sequence) and not isinstance(obj, str)
+
+
+def _list_shape(obj):
+    if _is_list_like(obj):
+        return [len(obj)] + _list_shape(obj[0])
+    else:
+        return []
+
+
+def expand_parameter_list[T](parameter: T | list[T], expected_length: int, list_of_lists: bool = False) -> list[T]:
+    """
+    If parameter is a list/tuple, confirm that it is the correct length
+    If parameter is a single value, expand it to a list of the expected_length
+    Set list_of_lists for the case where the internal type can be a list/tuple
+    Note: A single value could be a tuple
+    """
+    shape = _list_shape(parameter)
+
+    if (list_of_lists and len(shape) == 1) or (not list_of_lists and shape == []):
+        return [parameter] * expected_length
+
+    if shape == []:
+        raise RuntimeError("Expected %s values in parameter, but received single value" % (expected_length))
+
+    if shape[0] != expected_length:
+        raise RuntimeError("Expected %s values in parameter, but received %s" % (expected_length, len(parameter)))
+
+    return parameter

@@ -7,6 +7,7 @@
 #include "QtEventView.h"
 #include "EventPresenter.h"
 #include "MantidKernel/UsageService.h"
+#include "MantidQtWidgets/Common/ColorTheme.h"
 
 namespace MantidQt::CustomInterfaces::ISISReflectometry {
 
@@ -122,9 +123,14 @@ std::string QtEventView::logBreakpoints() const { return textFrom(m_ui.logValueE
 
 std::string QtEventView::customBreakpoints() const { return textFrom(m_ui.customEdit); }
 
+namespace {
+// Light red on a light theme; dark red on a dark theme, so the theme's light text can still be read
+QColor invalidColour() { return MantidQt::MantidWidgets::isDarkMode() ? QColor("#6e2a24") : QColor("#ffb8ad"); }
+} // namespace
+
 void showAsInvalid(QLineEdit &lineEdit) {
   auto palette = lineEdit.palette();
-  palette.setColor(QPalette::Base, QColor("#ffb8ad"));
+  palette.setColor(QPalette::Base, invalidColour());
   lineEdit.setPalette(palette);
 }
 

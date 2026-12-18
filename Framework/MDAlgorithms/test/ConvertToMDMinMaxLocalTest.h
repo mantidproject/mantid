@@ -15,6 +15,7 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidKernel/ArrayProperty.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidMDAlgorithms/ConvertToMDMinMaxLocal.h"
@@ -203,27 +204,17 @@ private:
       ws->getAxis(0)->setUnit("TOF");
     }
 
-    Mantid::Geometry::Instrument_sptr testInst(new Mantid::Geometry::Instrument);
+    Mantid::Geometry::BeamlineBuilder builder;
+    auto const root = builder.addAssembly(Mantid::Geometry::BeamlineBuilder::noParent, "");
     // Define a source and sample position
-    // Define a source component
-    Mantid::Geometry::ObjComponent *source =
-        new Mantid::Geometry::ObjComponent("moderator", Mantid::Geometry::IObject_sptr(), testInst.get());
-    source->setPos(Mantid::Kernel::V3D(0, 0.0, -15.));
-    testInst->add(source);
-    testInst->markAsSource(source);
-    // Define a sample as a simple sphere
-    Mantid::Geometry::Component *sample = new Mantid::Geometry::Component("samplePos", testInst.get());
-    testInst->setPos(0.0, 0.0, 0.0);
-    testInst->add(sample);
-    testInst->markAsSamplePos(sample);
+    builder.setSource(
+        builder.addObjComponent(root, "moderator", Mantid::Kernel::V3D(0, 0.0, -15.), Mantid::Kernel::Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "samplePos"));
     // Detector
-    Mantid::Geometry::Detector *physicalPixel = new Mantid::Geometry::Detector("pixel", 1, testInst.get());
-    physicalPixel->setPos(0.5, 0, 5.0);
-    testInst->add(physicalPixel);
-    testInst->markAsDetector(physicalPixel);
-    ws->setInstrument(testInst);
+    builder.addDetector(root, "pixel", 1, Mantid::Kernel::V3D(0.5, 0, 5.0), Mantid::Kernel::Quat(), nullptr);
+    ws->setInstrument(Mantid::Geometry::Instrument_sptr(Mantid::Geometry::Instrument::fromBeamline(builder.build())));
 
-    ws->getSpectrum(0).addDetectorID(physicalPixel->getID());
+    ws->getSpectrum(0).addDetectorID(1);
 
     if (Ei > 0) {
       ws->mutableRun().addProperty(new Mantid::Kernel::PropertyWithValue<double>("Ei", Ei));

@@ -70,6 +70,7 @@ public:
   void restoreDefaults() override;
 
   bool hasValidSettings() const noexcept override;
+  bool previewHasUpdatedSettings(PreviewRow const &previewRow) const override;
 
 protected:
   std::unique_ptr<IExperimentOptionDefaults> m_experimentDefaults;

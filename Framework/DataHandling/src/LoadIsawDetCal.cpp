@@ -20,7 +20,6 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
 
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Strings.h"
 #include "MantidKernel/V3D.h"
 
@@ -244,24 +243,12 @@ void LoadIsawDetCal::exec() {
       // Scaling will need both scale factors if LoadIsawPeaks or LoadIsawDetCal
       // has already
       // applied a calibration
-      if (inputW) {
-        Geometry::ParameterMap const &pmap = inputW->instrumentParameters();
-        auto oldscalex = pmap.getDouble(detname, std::string("scalex"));
-        auto oldscaley = pmap.getDouble(detname, std::string("scaley"));
-        if (!oldscalex.empty())
-          detScaling.scaleX *= oldscalex[0];
-        if (!oldscaley.empty())
-          detScaling.scaleY *= oldscaley[0];
-      }
-      if (inputP) {
-        Geometry::ParameterMap const &pmap = inputP->instrumentParameters();
-        auto oldscalex = pmap.getDouble(detname, std::string("scalex"));
-        auto oldscaley = pmap.getDouble(detname, std::string("scaley"));
-        if (!oldscalex.empty())
-          detScaling.scaleX *= oldscalex[0];
-        if (!oldscaley.empty())
-          detScaling.scaleY *= oldscaley[0];
-      }
+      auto const oldscalex = componentInfo.getNumberParameter(bankIndex, "scalex", false);
+      auto const oldscaley = componentInfo.getNumberParameter(bankIndex, "scaley", false);
+      if (!oldscalex.empty())
+        detScaling.scaleX *= oldscalex[0];
+      if (!oldscaley.empty())
+        detScaling.scaleY *= oldscaley[0];
 
       rectangularDetectorScalings.emplace_back(detScaling);
 

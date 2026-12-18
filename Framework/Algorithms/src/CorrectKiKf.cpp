@@ -108,7 +108,7 @@ void CorrectKiKf::exec() {
       // If a DetectorGroup is present should provide a value as a property
       // instead
       else if (spectrumInfo.hasUniqueDetector(i)) {
-        getEfixedFromParameterMap(Efi, i, spectrumInfo, componentInfo);
+        getEfixedFromParameters(Efi, i, spectrumInfo, componentInfo);
       } else {
         g_log.information() << "Workspace Index " << i << ": cannot find detector"
                             << "\n";
@@ -218,7 +218,7 @@ void CorrectKiKf::execEvent() {
         // If a DetectorGroup is present should provide a value as a property
         // instead
       } else if (spectrumInfo.hasUniqueDetector(i)) {
-        getEfixedFromParameterMap(Efi, i, spectrumInfo, componentInfo);
+        getEfixedFromParameters(Efi, i, spectrumInfo, componentInfo);
       } else {
         g_log.information() << "Workspace Index " << i << ": cannot find detector"
                             << "\n";
@@ -286,8 +286,8 @@ void CorrectKiKf::correctKiKfEventHelper(std::vector<T> &wevector, double efixed
   }
 }
 
-void CorrectKiKf::getEfixedFromParameterMap(double &Efi, int64_t i, const SpectrumInfo &spectrumInfo,
-                                            const ComponentInfo &componentInfo) {
+void CorrectKiKf::getEfixedFromParameters(double &Efi, int64_t i, const SpectrumInfo &spectrumInfo,
+                                          const ComponentInfo &componentInfo) {
   Efi = 0;
 
   // A spectrum of several detectors has no parameters of its own

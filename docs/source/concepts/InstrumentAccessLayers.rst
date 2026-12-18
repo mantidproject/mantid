@@ -56,16 +56,16 @@ _____________
 ``ParameterInfo`` is the Instrument 2.0 home for an instrument's **named parameters**, supplied by an IDF.
 These are used by calibration algorithms, such as ``"x-pixel-size"``, ``"TubePressure"``,
 and include fitting parameters like ``IkedaCarpenterPV:Alpha0``.
-It is the replacement for the storage inside the legacy ``ParameterMap``.
+It replaces the legacy ``ParameterMap``, which has been removed.
 
-While  ``ParameterMap`` is keyed by ``ComponentID`` (a pointer into the legacy instrument tree),
-the ``ParameterInfo`` is keyed by the same **component index** that ``ComponentInfo`` uses,
-and its recursive lookups walk ``ComponentInfo::parent()`` instead.
-The legacy tree is no longer needed to find a parameter.
+``ParameterInfo`` is keyed by the same **component index** that ``ComponentInfo`` uses,
+and its recursive lookups walk ``ComponentInfo::parent()``.
+The legacy tree is not needed to find a parameter.
 
 ``ParameterInfo`` is owned by ``ComponentInfo``, and in normal use you do not handle it directly.
 Parameter accessors on ``ComponentInfo`` are the public face of it.
-``ParameterMap`` now delegates to ``ParameterInfo`` rather than keeping its own store..
+A parametrized legacy component, such as one returned by ``ExperimentInfo::getInstrument()``,
+reads its parameters from the same ``ComponentInfo`` by its component index.
 
 Two behaviours are worth knowing because they are inherited from the legacy semantics:
 
@@ -91,7 +91,7 @@ so it does not fit the index-based layers:
 * the default view and view axis for the :ref:`instrument viewer <InstrumentViewer>`, and
 * for indirect geometry instruments, the separate physical instrument, if the definition has one.
 
-``ParameterMap::buildInstrumentMetadata`` creates it from the legacy instrument when the instrument is set on a workspace,
+``Instrument::makeOwnedBeamline()`` creates it from the legacy instrument when the instrument is set on a workspace,
 and ``ExperimentInfo`` shares ownership of it in the same way as the ``ComponentInfo`` and ``DetectorInfo``.
 Copies of a workspace share the same ``InstrumentMetadata`` rather than rebuilding it.
 Use ``ExperimentInfo::instrumentMetadata()`` instead of the matching ``Instrument`` methods:
@@ -258,7 +258,7 @@ Named parameters
 ________________
 
 Named parameters are reached through ``ComponentInfo``, by component index,
-rather than through a component pointer and a ``ParameterMap``.
+rather than through a component pointer.
 The read accessors match the legacy ``IComponent`` ones exactly,
 including the "empty vector if absent" convention and the ``recursive`` flag that defaults to ``true``,
 so migrating a call site is close to a rename once the index is in hand.
@@ -300,7 +300,7 @@ so migrating a call site is close to a rename once the index is in hand.
   auto pixelSizes = componentInfo.getNumberParameter(bankIndex, "x-pixel-size");
 
 Writing a parameter needs a non-const ``ComponentInfo`` from ``ExperimentInfo::mutableComponentInfo()``,
-and replaces the corresponding ``ParameterMap::addDouble()`` and friends.
+and replaces the ``addDouble()`` and friends of the removed ``ParameterMap``.
 
 * ``addDouble(componentIndex, name, value)``
 * ``addInt(componentIndex, name, value)``

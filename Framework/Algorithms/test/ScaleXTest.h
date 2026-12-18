@@ -9,7 +9,6 @@
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidAlgorithms/ScaleX.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include <cxxtest/TestSuite.h>
 
 #include "MantidDataObjects/EventWorkspace.h"
@@ -91,7 +90,6 @@ public:
     using namespace Mantid::Geometry;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceWithFullInstrument(10, 10);
-    auto &pmap = inputWS->instrumentParameters();
     const std::string parname("factor");
 
     auto &componentInfo = inputWS->mutableComponentInfo();
@@ -103,8 +101,7 @@ public:
     componentInfo.addDouble(spectrumInfo.firstDetectorIndex(1), parname, det2Factor);
 
     const double instFactor(100);
-    auto inst = inputWS->getInstrument();
-    pmap.addDouble(inst->getComponentID(), parname, instFactor);
+    componentInfo.addDouble(componentInfo.root(), parname, instFactor);
 
     auto result = runScaleX(inputWS, "Multiply", -1.0, parname);
 
@@ -133,7 +130,6 @@ public:
 
     bool retainEventInfo = true;
     auto inputWS = WorkspaceCreationHelper::createEventWorkspaceWithFullInstrument(2, 3, retainEventInfo);
-    auto &pmap = inputWS->instrumentParameters();
     const std::string parname("factor");
 
     auto &componentInfo = inputWS->mutableComponentInfo();
@@ -145,8 +141,7 @@ public:
     componentInfo.addDouble(spectrumInfo.firstDetectorIndex(1), parname, det2Factor);
 
     const double instFactor(100);
-    auto inst = inputWS->getInstrument();
-    pmap.addDouble(inst->getComponentID(), parname, instFactor);
+    componentInfo.addDouble(componentInfo.root(), parname, instFactor);
 
     auto result = runScaleX(inputWS, "Multiply", -1, parname);
     auto resultEventWS = std::dynamic_pointer_cast<Mantid::API::IEventWorkspace>(result);
@@ -179,11 +174,10 @@ public:
     using namespace Mantid::Kernel;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceWithFullInstrument(10, 10);
-    auto &pmap = inputWS->instrumentParameters();
     const std::string parname("factor");
     const double instFactor(10);
-    auto inst = inputWS->getInstrument();
-    pmap.addDouble(inst->getComponentID(), parname, instFactor);
+    auto &componentInfo = inputWS->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.root(), parname, instFactor);
 
     double algFactor(2.0);
     bool combine(true);
@@ -197,11 +191,10 @@ public:
     using namespace Mantid::Kernel;
 
     auto inputWS = WorkspaceCreationHelper::create2DWorkspaceWithFullInstrument(10, 10);
-    auto &pmap = inputWS->instrumentParameters();
     const std::string parname("factor");
     const double instFactor(10);
-    auto inst = inputWS->getInstrument();
-    pmap.addDouble(inst->getComponentID(), parname, instFactor);
+    auto &componentInfo = inputWS->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.root(), parname, instFactor);
 
     double algFactor(2.0);
     bool combine(true);

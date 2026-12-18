@@ -13,7 +13,7 @@
 #include "MantidDataObjects/PeaksWorkspace.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/IDTypes.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/Timer.h"
 #include <cxxtest/TestSuite.h>
 #include <filesystem>
@@ -85,8 +85,8 @@ public:
     std::string outfile2 = "./LAUE2";
 
     // Now try with setting detector parameter
-    auto &paramMap = ws->instrumentParameters();
-    paramMap.addDouble(inst.get(), "detScale1", 0.5);
+    auto &componentInfo = ws->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.root(), "detScale1", 0.5);
 
     SaveLauenorm alg2;
     TS_ASSERT_THROWS_NOTHING(alg2.initialize())

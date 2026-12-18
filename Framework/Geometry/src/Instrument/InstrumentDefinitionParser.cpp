@@ -275,9 +275,9 @@ Instrument_sptr InstrumentDefinitionParser::parseXML(Kernel::ProgressBase *progr
     m_metadata->setPhysicalInstrument(physical.componentInfo, physical.detectorInfo);
     createNeutronicInstrument();
   }
+  m_metadata->setLogfileUnits(m_logfileUnit);
   m_builder.setMetadata(m_metadata);
   Instrument_sptr instrument = Instrument::fromBeamline(m_builder.build());
-  instrument->getLogfileUnit() = m_logfileUnit;
 
   // Add/overwrite any instrument params with values specified in
   // <component-link> XML elements

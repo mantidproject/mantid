@@ -30,7 +30,7 @@ class ComponentInfo;
   The reason for having both DetectorInfo classes in parallel is:
   - We need to be able to move around the DetectorInfo object including data it
     contains such as a vector of mask flags. This is relevant for the interface
-    of ExperimentInfo, when replacing the ParameterMap or when setting a new
+    of ExperimentInfo, when replacing the beamline or when setting a new
     instrument.
   - API::DetectorInfo contains a caching mechanism and is frequently flushed
     upon modification of the instrument and is thus hard to handle outside the

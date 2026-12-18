@@ -940,6 +940,32 @@ public:
     TS_ASSERT_THROWS(presenter.notifyPreviewApplyRequested(previewRow), InvalidTableException const &);
   }
 
+  void testPreviewHasUpdatedSettingsIdentifiesMatchingRows() {
+    // makeExperiment will create a model Experiment with two lookup rows and a wildcard row
+    auto presenter = makePresenter(makeDefaults(), makeExperiment());
+    auto previewRow = PreviewRow({"1234"});
+    previewRow.setSelectedBanks("3-22"s);
+    previewRow.setProcessingInstructions(ROIType::Signal, "4-6"s);
+    previewRow.setProcessingInstructions(ROIType::Background, "2-3,7-8"s);
+    previewRow.setProcessingInstructions(ROIType::Transmission, "4"s);
+    previewRow.setTheta(2.3);
+
+    TS_ASSERT(!presenter.previewHasUpdatedSettings(previewRow));
+  }
+
+  void testPreviewHasUpdatedSettingsIdentifiesNonMatchingRows() {
+    // makeExperiment will create a model Experiment with two lookup rows and a wildcard row
+    auto presenter = makePresenter(makeDefaults(), makeExperiment());
+    auto previewRow = PreviewRow({"1234"});
+    previewRow.setSelectedBanks("3-22"s);
+    previewRow.setProcessingInstructions(ROIType::Signal, "4-8"s);
+    previewRow.setProcessingInstructions(ROIType::Background, "2-3,7-8"s);
+    previewRow.setProcessingInstructions(ROIType::Transmission, "4"s);
+    previewRow.setTheta(2.3);
+
+    TS_ASSERT(presenter.previewHasUpdatedSettings(previewRow));
+  }
+
 private:
   NiceMock<MockExperimentView> m_view;
   NiceMock<MockBatchPresenter> m_mainPresenter;

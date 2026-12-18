@@ -1177,6 +1177,7 @@ void ParameterMap::buildInstrumentMetadata() {
       m_instrument->getValidFromDate(), m_instrument->getValidToDate(), m_instrument->getFilename(),
       m_instrument->getXmlText(), m_instrument->getDefaultView(), m_instrument->getDefaultAxis(), physicalComponentInfo,
       physicalDetectorInfo);
+  m_instrumentMetadata->setLogfileUnits(m_instrument->getLogfileUnit());
 }
 
 /** Return memory used by the parameter map, in bytes.

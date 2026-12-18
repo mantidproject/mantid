@@ -13,7 +13,6 @@
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Objects/InstrumentRayTracer.h"
 #include <cxxtest/TestSuite.h>
 #include <memory>
@@ -64,7 +63,7 @@ public:
     // Directly in Z+ = towards the detector center
     V3D testDir(0.0, 0.0, 1.0);
     for (size_t i = 0; i < 100; i++) {
-      auto const [compInfo, detInfo] = InstrumentVisitor::makeWrappers(*m_inst);
+      auto const [compInfo, detInfo] = ComponentCreationHelper::makeWrappers(*m_inst);
       InstrumentRayTracer tracker(*compInfo, *detInfo);
       tracker.traceFromSample(testDir);
       Links results = tracker.getResults();

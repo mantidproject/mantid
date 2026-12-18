@@ -1,0 +1,1 @@
+- In :ref:`algm-CropWorkspaceForMDNorm`, the maximum limit is correctly accounted for if the algorithm is called multiple times.

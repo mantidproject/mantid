@@ -657,6 +657,14 @@ public:
     runGetMatchingROIDetectorIDsForPreviewRowTest(maybeLookupRow, lookupRow.roiDetectorIDs());
   }
 
+  void testCheckPreviewHasUpdatedSettings() {
+    auto presenter = makePresenter(makeModel());
+    auto const previewRow = PreviewRow({"12345"});
+    EXPECT_CALL(*m_previewPresenter, getPreviewRow()).Times(1).WillOnce(ReturnRef(previewRow));
+    EXPECT_CALL(*m_experimentPresenter, previewHasUpdatedSettings(CheckRunNumbers(previewRow.runNumbers()))).Times(1);
+    presenter->checkPreviewSettingsUpdated();
+  }
+
   void testGetMatchingROIDetectorIDsForPreviewRowNoDetectorIdsInLookupRow() {
     auto lookupRow = makeLookupRow(std::nullopt);
     lookupRow.setRoiDetectorIDs(std::nullopt);
