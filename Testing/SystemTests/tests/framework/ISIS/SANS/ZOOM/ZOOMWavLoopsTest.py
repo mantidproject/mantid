@@ -39,7 +39,7 @@ class ZOOMWavRangeReductionLoopsTest(MantidSystemTest):
         Set1D()
 
         AssignSample("16182")
-        WavRangeReduction([1.75, 6.5, 10.75], [6.5, 10.75, 16.5])
+        WavRangeReduction(wav_start=[1.75, 6.5, 10.75], wav_end=[6.5, 10.75, 16.5])
 
     def validate(self):
         self.disableChecking.append("Instrument")

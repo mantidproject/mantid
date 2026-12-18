@@ -37,7 +37,7 @@ class SANSLOQCan2DTest_TOML(systemtesting.MantidSystemTest):
         AssignSample("99630.RAW")  # They file seems to be named wrongly.
         AssignCan("99631.RAW")  # The file seems to be named wrongly.
 
-        WavRangeReduction(None, None, False)
+        WavRangeReduction(wav_start=None, wav_end=None, full_trans_wav=False)
 
     def validate(self):
         # Need to disable checking of the Spectra-Detector map because it isn't

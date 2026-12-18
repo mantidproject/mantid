@@ -34,7 +34,7 @@ class SANS2DFrontNoGravTest(systemtesting.MantidSystemTest):
 
         AssignSample("2500.nxs")
 
-        WavRangeReduction(4.6, 12.85, False)
+        WavRangeReduction(wav_start=4.6, wav_end=12.85, full_trans_wav=False)
 
     def validate(self):
         self.disableChecking.append("SpectraMap")
@@ -56,7 +56,7 @@ class SANS2DWithExtraLengthGravityTest(systemtesting.MantidSystemTest):
         Gravity(True, extraLength)
         Set1D()
         AssignSample("2500.nxs")
-        WavRangeReduction(4.6, 12.85, False)
+        WavRangeReduction(wav_start=4.6, wav_end=12.85, full_trans_wav=False)
 
     def validate(self):
         self.disableChecking.append("SpectraMap")
