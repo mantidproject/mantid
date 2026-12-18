@@ -37,6 +37,7 @@ from mantid.kernel import logger
 _AXIS_PARALLEL_TOLERANCE = 1e-12  # minimum norm to treat a vector as non-degenerate
 _CROSS_PRODUCT_TOLERANCE = 1e-6  # minimum cross-product norm before falling back to alternative axis
 _MIN_FACE_AREA_FRACTION = 0.01  # cuboid faces smaller than this fraction of the largest are never drawn as its quad
+_GRID_POSITION_TOLERANCE = 0.01  # fraction of a pixel step a grid bank's pixel may sit off its grid point
 
 
 class ShapeRenderer(InstrumentRenderer):
@@ -58,6 +59,9 @@ class ShapeRenderer(InstrumentRenderer):
     # times it, which is the difference between a smooth rotate and a stuttering
     # one.  The fallback is linear and costs about 9 ms at this same cap.
     _MAX_OUTLINE_CELLS = 50000
+    # Whether flat grid banks (rectangular detectors) are drawn as one surface
+    # each, see ``_find_grid_banks``.
+    _USE_GRID_SURFACES = True
 
     def __init__(self, workspace, use_optimised_shapes: bool = True):
         super().__init__()
@@ -96,6 +100,12 @@ class ShapeRenderer(InstrumentRenderer):
         # side-by-side renderer, where the outline needs no lift because the
         # detectors are laid out flat with nothing in front of them.
         self._mesh_det_indices: np.ndarray | None = None
+        # Flat grid banks drawn as one surface each: per bank, its pixel corners
+        # ((nx+1)*(ny+1), 3) in world coordinates and ny; per detector, which
+        # bank it belongs to (-1 for none) and its cell ``i * ny + j`` in it.
+        self._grid_banks: list[tuple[np.ndarray, int]] = []
+        self._det_grid_bank: np.ndarray | None = None
+        self._det_grid_cell: np.ndarray | None = None
 
     # -----------------------------------------------------------------
     # Pre-computation: fetch shape meshes and detector transforms once
@@ -169,6 +179,8 @@ class ShapeRenderer(InstrumentRenderer):
         self._det_shape_keys = det_shape_keys
         self._shape_depths = _shape_depths(shape_cache)
         self._beam_axis = get_beam_axis(self._workspace)
+        if self._use_optimised_shapes and self._USE_GRID_SURFACES:
+            self._find_grid_banks(comp_info, n_det)
 
         # Build sorted lookup for _resolve_detector_indices — avoids a Python
         # loop over every detector on each render call.
@@ -179,6 +191,41 @@ class ShapeRenderer(InstrumentRenderer):
 
         self._precomputed = True
         logger.information(f"ShapeRenderer.precomputed {n_det} detectors, {len(shape_cache)} unique shapes")
+
+    def _find_grid_banks(self, comp_info, n_det: int) -> None:
+        """Find the flat grid banks whose pixels can be drawn as one surface per bank.
+
+        A rectangular detector's pixels tile its plane, so rather than a quad
+        per pixel with four corners of its own, the bank is drawn as one
+        surface on its grid of pixel corners, each pixel a cell of it.  That
+        holds a quarter of the vertices, and they come from the bank's single
+        transform rather than one rotation per pixel, which is where the time
+        goes in building the mesh for an instrument with millions of pixels.
+
+        Each pixel is drawn the full grid step across, so any gap between
+        pixels is filled in.  A bank whose pixels do not all sit on their grid
+        points, say because single pixels were moved by a calibration, is left
+        to be drawn pixel by pixel.
+        """
+        det_grid_bank = np.full(n_det, -1, dtype=np.int64)
+        det_grid_cell = np.zeros(n_det, dtype=np.int64)
+        grid_banks: list[tuple[np.ndarray, int]] = []
+        for bank in range(n_det, comp_info.size()):
+            if not comp_info.isGridDetector(bank) or comp_info.pixelGridNZ(bank) != 0:
+                continue
+            surface = _grid_bank_surface(comp_info, bank, self._all_positions_3d)
+            if surface is None:
+                logger.information(f"ShapeRenderer: pixels of {comp_info.name(bank)} are off its grid, drawing them one by one")
+                continue
+            dets, cells, corners, ny = surface
+            if np.any(det_grid_bank[dets] >= 0):
+                continue
+            det_grid_bank[dets] = len(grid_banks)
+            det_grid_cell[dets] = cells
+            grid_banks.append((corners, ny))
+        self._grid_banks = grid_banks
+        self._det_grid_bank = det_grid_bank if grid_banks else None
+        self._det_grid_cell = det_grid_cell
 
     def _extract_optimised_shape(
         self,
@@ -458,9 +505,9 @@ class ShapeRenderer(InstrumentRenderer):
         """Return the picked detectors' surface, or None if there is nothing to draw.
 
         The surface is what gets silhouetted; ``_add_picked_highlight_actor``
-        turns it into the outline actually drawn.  Each detector carries its own
-        copy of its template vertices, so neighbouring detectors do not share
-        points and every detector is outlined individually rather than the
+        turns it into the outline actually drawn.  Every picked cell is given
+        corners of its own, so that the pixels of a grid bank, which share their
+        corners in the mesh, are each outlined individually rather than the
         selection being outlined as one region.
 
         Past ``_MAX_OUTLINE_CELLS`` the outline is replaced by marker points
@@ -489,6 +536,8 @@ class ShapeRenderer(InstrumentRenderer):
             return None
         # Drop the inherited counts/visibility arrays so the outline is drawn as a solid colour.
         picked_surface.clear_data()
+        if self._det_grid_bank is not None:
+            picked_surface = picked_surface.separate_cells()
         return picked_surface
 
     def _build_picked_marker_points(self, mesh: pv.PolyData, picked_cells: np.ndarray, c2d: np.ndarray) -> pv.PolyData | None:
@@ -633,11 +682,16 @@ class ShapeRenderer(InstrumentRenderer):
         # so detectors farther from the mesh centre sit above closer ones.
         mesh_centre_2d = detector_positions[:, :2].mean(axis=0)
 
+        # Detectors in flat grid banks are drawn below as one surface per bank.
+        in_grid = np.zeros(len(detector_indices), dtype=bool)
+        if self._det_grid_bank is not None:
+            in_grid = self._det_grid_bank[detector_indices] >= 0
+
         # Group detectors by shape key for batch processing
-        unique_keys = np.unique(shape_keys)
+        unique_keys = np.unique(shape_keys[~in_grid])
 
         for key in unique_keys:
-            mask = shape_keys == key
+            mask = (shape_keys == key) & ~in_grid
             group_indices = np.where(mask)[0]  # indices into det_indices/positions arrays
             n_group = len(group_indices)
 
@@ -721,6 +775,14 @@ class ShapeRenderer(InstrumentRenderer):
             faces_per_det[group_indices] = n_faces
             vertex_offset += n_group * n_verts
 
+        if in_grid.any():
+            for verts, quads, rows in self._grid_bank_surfaces(detector_indices, detector_positions, projection, flip_beam, mesh_centre_2d):
+                all_verts_list.append(verts)
+                all_faces_list.append(np.hstack([np.full((len(quads), 1), 4, dtype=np.int64), quads + vertex_offset]).ravel())
+                cell_to_det_list.append(rows)
+                faces_per_det[rows] = 1
+                vertex_offset += len(verts)
+
         if len(all_verts_list) == 0:
             return pv.PolyData(), np.array([], dtype=np.int64), faces_per_det
 
@@ -730,6 +792,73 @@ class ShapeRenderer(InstrumentRenderer):
 
         mesh = pv.PolyData(all_verts, all_faces)
         return mesh, cell_to_det, faces_per_det
+
+    def _grid_bank_surfaces(
+        self,
+        detector_indices: np.ndarray,
+        detector_positions: np.ndarray,
+        projection: Projection | None,
+        flip_beam: bool,
+        mesh_centre_2d: np.ndarray,
+    ):
+        """Yield ``(vertices, quads, rows)`` for each grid bank with detectors among *detector_indices*.
+
+        *quads* index *vertices*, one quad per detector, and *rows* are those
+        detectors' positions in *detector_indices*.  Only the corners the
+        detectors use are kept, so a bank with a few masked pixels is not drawn
+        whole in the masked mesh.
+        """
+        bank_of = self._det_grid_bank[detector_indices]
+        for bank in np.unique(bank_of[bank_of >= 0]):
+            rows = np.flatnonzero(bank_of == bank)
+            corners, ny = self._grid_banks[bank]
+            i, j = np.divmod(self._det_grid_cell[detector_indices[rows]], ny)
+            first = i * (ny + 1) + j
+            quads = np.column_stack([first, first + ny + 1, first + ny + 2, first + 1])
+
+            used = np.zeros(len(corners), dtype=bool)
+            used[quads] = True
+            renumber = np.cumsum(used) - 1
+            quads = renumber[quads]
+            verts = corners[used]
+            if projection is not None:
+                verts, quads = self._project_grid_surface(verts, quads, detector_positions[rows, 0], projection, flip_beam, mesh_centre_2d)
+            yield verts, quads, rows
+
+    def _project_grid_surface(
+        self,
+        verts: np.ndarray,
+        quads: np.ndarray,
+        centres_u: np.ndarray,
+        projection: Projection,
+        flip_beam: bool,
+        mesh_centre_2d: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Project a grid bank's shared corners, splitting off the cells that straddle the projection's seam.
+
+        Each cell is kept beside its detector's projected centre, *centres_u*,
+        as ``_assemble_mesh`` does for a detector drawn on its own.  A corner
+        shared by cells either side of the seam cannot be in both places, so
+        those cells are given corners of their own.
+        """
+        points = reflect_points_in_axis(verts, axis=self._beam_axis) if flip_beam else verts
+        projected = projection.project_points(points, apply_x_correction=False)
+        u_period = projection.u_period
+        shifts = np.round((centres_u[:, np.newaxis] - projected[quads, 0]) / u_period) * u_period
+
+        corner_shift = np.zeros(len(projected))
+        corner_shift[quads] = shifts
+        split = np.any(shifts != corner_shift[quads], axis=1)
+        own_corners = projected[quads[split]].reshape(-1, 2)
+        own_corners[:, 0] += shifts[split].ravel()
+        quads = quads.copy()
+        quads[split] = len(projected) + np.arange(own_corners.shape[0]).reshape(-1, 4)
+        projected[:, 0] += corner_shift
+        projected = np.vstack([projected, own_corners])
+
+        # Lifted with distance from the centre, as for detectors drawn on their own.
+        depth = np.linalg.norm(projected - mesh_centre_2d, axis=1) * 1e-4
+        return np.column_stack([projected, depth]), quads
 
 
 def _triangles_to_verts_faces(raw_mesh: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -801,6 +930,47 @@ def _orient_faces_consistently(verts: np.ndarray, faces: np.ndarray) -> np.ndarr
     if not np.allclose(oriented.points, verts):
         return faces
     return oriented.faces.reshape(-1, 4)[:, 1:].astype(np.int64)
+
+
+def _grid_bank_surface(comp_info, bank: int, positions: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, int] | None:
+    """Return ``(detectors, cells, corners, ny)`` for the flat grid bank *bank*, or None if its pixels are off its grid.
+
+    *detectors* are the bank's detector indices and *cells* each one's place
+    ``i * ny + j`` on the grid; *corners* are the ``(nx+1) * (ny+1)`` pixel
+    corners in world coordinates, corner ``(i, j)`` at row ``i * (ny + 1) + j``.
+    Pixel ``(i, j)`` is the cell between corners ``(i, j)`` and ``(i+1, j+1)``.
+    """
+    nx, ny = comp_info.pixelGridNX(bank), comp_info.pixelGridNY(bank)
+    x_start, y_start = comp_info.pixelGridXStart(bank), comp_info.pixelGridYStart(bank)
+    x_step, y_step = comp_info.pixelGridXStep(bank), comp_info.pixelGridYStep(bank)
+    dets = np.asarray(comp_info.detectorsInSubtree(bank), dtype=np.int64)
+    if len(dets) != nx * ny or x_step == 0 or y_step == 0:
+        return None
+
+    q = comp_info.rotation(bank)
+    rotation = Rotation.from_quat([q.imagI(), q.imagJ(), q.imagK(), q.real()]).as_matrix()
+    origin = np.asarray(comp_info.position(bank), dtype=np.float64)
+    scale = np.asarray(comp_info.scaleFactor(bank), dtype=np.float64)
+
+    # The pixels' positions in the bank's own unrotated, unscaled frame, and the grid points they should be on.
+    local = (positions[dets] - origin) @ rotation / scale
+    i = np.rint((local[:, 0] - x_start) / x_step).astype(np.int64)
+    j = np.rint((local[:, 1] - y_start) / y_step).astype(np.int64)
+    if i.min() < 0 or i.max() >= nx or j.min() < 0 or j.max() >= ny:
+        return None
+    off_grid = np.abs(local - np.column_stack([x_start + i * x_step, y_start + j * y_step, np.zeros(len(dets))]))
+    if off_grid.max() > _GRID_POSITION_TOLERANCE * min(abs(x_step), abs(y_step)):
+        return None
+    cells = i * ny + j
+    if len(np.unique(cells)) != len(cells):
+        return None
+
+    corner_x = x_start + (np.arange(nx + 1) - 0.5) * x_step
+    corner_y = y_start + (np.arange(ny + 1) - 0.5) * y_step
+    corners = np.zeros((nx + 1, ny + 1, 3))
+    corners[:, :, 0], corners[:, :, 1] = np.meshgrid(corner_x, corner_y, indexing="ij")
+    corners = (corners.reshape(-1, 3) * scale) @ rotation.T + origin
+    return dets, cells, corners, ny
 
 
 def _make_fallback_shape() -> tuple[np.ndarray, np.ndarray, int]:
