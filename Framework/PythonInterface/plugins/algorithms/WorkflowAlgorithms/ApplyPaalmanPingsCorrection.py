@@ -368,6 +368,32 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
             )
         return self._corrections_approximation(sample_workspace, container_workspace, factor_workspaces_wavelength)
 
+    def _six_factor_corrections_approximation(self, sample_workspace, container_workspace, environment_workspace, factor_workspaces):
+        aee = factor_workspaces["aee"]
+        aece = factor_workspaces["aece"]
+        acce = factor_workspaces["acce"]
+        acsce = factor_workspaces["acsce"]
+        aesce = factor_workspaces["aesce"]
+        assce = factor_workspaces["assce"]
+
+        # See the Sample Environment Corrections section of the PaalmanPingsMonteCarloAbsorption documentation for the equation used here.
+
+        corr_env = Divide(environment_workspace, aee, StoreInADS=False)
+
+        corr_can = Divide(Minus(container_workspace, Multiply(corr_env, aece, StoreInADS=False), StoreInADS=False), acce, StoreInADS=False)
+
+        corr_sample = Divide(
+            Minus(
+                sample_workspace,
+                Minus(Multiply(corr_can, acsce, StoreInADS=False), Multiply(corr_env, aesce, StoreInADS=False), StoreInADS=False),
+                StoreInADS=False,
+            ),
+            assce,
+            StoreInADS=False,
+        )
+
+        return corr_sample
+
     def _three_factor_corrections_approximation(self, sample_workspace, container_workspace, factor_workspaces):
         acc = factor_workspaces["acc"]
         acsc = factor_workspaces["acsc"]
