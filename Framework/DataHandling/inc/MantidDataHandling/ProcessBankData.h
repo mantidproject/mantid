@@ -11,6 +11,7 @@
 #include "MantidKernel/Task.h"
 
 #include <memory>
+#include <span>
 
 namespace Mantid {
 namespace API {
@@ -39,13 +40,17 @@ public:
    * @param event_weight :: array with weights for events
    * @param min_event_id ;: minimum detector ID to load
    * @param max_event_id :: maximum detector ID to load
+   * @param eventsPerDetId :: optional number of events on each detector ID, covering at least
+   * [min_event_id, max_event_id]. When supplied, pre-counting uses it rather than scanning the events again.
+   * @param firstDetIdCounted :: detector ID of index 0 in eventsPerDetId
    */
   ProcessBankData(DefaultEventLoader &loader, const std::string &entry_name, API::Progress *prog,
                   std::shared_ptr<std::vector<uint32_t>> const &event_id,
                   std::shared_ptr<std::vector<float>> const &event_time_of_flight, size_t numEvents, size_t startAt,
                   std::shared_ptr<std::vector<uint64_t>> const &event_index,
                   std::shared_ptr<BankPulseTimes> const &thisBankPulseTimes, bool have_weight,
-                  std::shared_ptr<std::vector<float>> const &event_weight, detid_t min_event_id, detid_t max_event_id);
+                  std::shared_ptr<std::vector<float>> const &event_weight, detid_t min_event_id, detid_t max_event_id,
+                  std::shared_ptr<std::vector<size_t> const> eventsPerDetId = nullptr, detid_t firstDetIdCounted = 0);
 
   void run() override;
 
@@ -57,10 +62,6 @@ private:
   DefaultEventLoader &m_loader;
   /// NXS address to bank
   std::string entry_name;
-  /// Vector where (index = pixel ID+pixelID_to_wi_offset), value = workspace index)
-  const std::vector<size_t> &pixelID_to_wi_vector;
-  /// Offset in the pixelID_to_wi_vector to use.
-  detid_t pixelID_to_wi_offset;
   /// Progress reporting
   API::Progress *prog;
   /// event pixel ID array
@@ -83,6 +84,10 @@ private:
   detid_t m_min_detid;
   /// Maximum pixel id (inclusive)
   detid_t m_max_detid;
+  /// Optional number of events on each detector ID, shared by the tasks for one bank. Kept to own m_counts.
+  std::shared_ptr<std::vector<size_t> const> m_eventsPerDetId;
+  /// Number of events on each detector ID in [m_min_detid, m_max_detid], index 0 is m_min_detid. Empty if not counted.
+  std::span<const size_t> m_counts;
 }; // ENDDEF-CLASS ProcessBankData
 } // namespace DataHandling
 } // namespace Mantid

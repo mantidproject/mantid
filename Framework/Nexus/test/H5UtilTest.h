@@ -31,6 +31,12 @@ public:
       std::filesystem::remove(filename);
   }
 
+  void test_isThreadSafe() {
+    // Mantid's conda environment provides a thread-safe HDF5. Ask twice to check the cached answer.
+    TS_ASSERT(H5Util::isThreadSafe());
+    TS_ASSERT(H5Util::isThreadSafe());
+  }
+
   void test_strings() {
     const std::string FILENAME("H5UtilTest_strings.h5");
     const std::string GRP_NAME("strings");
