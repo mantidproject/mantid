@@ -1,0 +1,1 @@
+- :ref:`NormaliseToMonitor <algm-NormaliseToMonitor>` now reports an error when the integration range does not overlap the X range of the monitor, instead of dividing by a zero monitor integral.
