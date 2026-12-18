@@ -23,6 +23,10 @@
 #include "MantidKernel/UnitFactory.h"
 #include "MantidKernel/WarningSuppressions.h"
 
+#include <cstring>
+#include <stdexcept>
+#include <string>
+
 using namespace Mantid;
 using namespace Mantid::Kernel;
 using namespace Mantid::API;
@@ -261,6 +265,10 @@ public:
     AnalysisDataService::Instance().remove("normMon4");
     TS_ASSERT(!AnalysisDataService::Instance().doesExist("NormWS"));
   }
+
+  void testIntegrationRangeAboveMonitorThrows() { assertIntegrationRangeOutsideMonitorThrows("20", "30"); }
+
+  void testIntegrationRangeBelowMonitorThrows() { assertIntegrationRangeOutsideMonitorThrows("-5", "-1"); }
 
   void testFailsOnSettingBothMethods() {
     NormaliseToMonitor norm3;
@@ -510,6 +518,23 @@ public:
   GNU_DIAG_ON("dangling-reference")
 
 private:
+  /// The monitor of the setUpWorkspace input covers X from 0 to 10
+  void assertIntegrationRangeOutsideMonitorThrows(const std::string &rangeMin, const std::string &rangeMax) {
+    setUpWorkspace();
+    NormaliseToMonitor norm;
+    norm.initialize();
+    norm.setRethrows(true);
+    TS_ASSERT_THROWS_NOTHING(norm.setPropertyValue("InputWorkspace", "normMon"))
+    TS_ASSERT_THROWS_NOTHING(norm.setPropertyValue("OutputWorkspace", "normMonOutside"))
+    TS_ASSERT_THROWS_NOTHING(norm.setPropertyValue("MonitorSpectrum", "0"))
+    TS_ASSERT_THROWS_NOTHING(norm.setPropertyValue("IntegrationRangeMin", rangeMin))
+    TS_ASSERT_THROWS_NOTHING(norm.setPropertyValue("IntegrationRangeMax", rangeMax))
+    TS_ASSERT_THROWS_ASSERT(
+        norm.execute(), const std::invalid_argument &error,
+        TS_ASSERT(strstr(error.what(), "does not overlap the X range of the monitor, which is 0 to 10")))
+    TS_ASSERT(!norm.isExecuted())
+  }
+
   MatrixWorkspace_sptr makeTestDetectorScanWorkspace() {
     const size_t N_DET = 10;
     const size_t N_BINS = 5;
