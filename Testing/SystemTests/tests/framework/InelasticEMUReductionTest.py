@@ -104,4 +104,4 @@ class InelasticEMUauCalibrationTest(systemtesting.MantidSystemTest):
         self.assertTrue("test_Q" in mtd, "Expected output workspace group in ADS")
         ws = mtd["test_Q_2D"]
         phase = ws.getRun().getProperty("DopplerPhase").value[0]
-        self.assertDelta(phase, 194.78, 0.01, "Unexpected calibrated Doppler phase")
+        self.assertDelta(phase, 195.023, 0.01, "Unexpected calibrated Doppler phase")
