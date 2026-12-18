@@ -1088,6 +1088,15 @@ Optional attributes of <logfile> are:
    horizontal plane in units of meters. Note pi/180=0.0174533 in
    "sin(value\*0.0174533)" above is to transform degrees to radians.
 
+-  *default* - the number to use in place of the log value when the log
+   named by *id* is missing from the workspace. Any *eq* is still applied
+   to it, so for example
+   ``<logfile id="det_arc1" eq="180.0+value" default="-90.0"/>`` gives 90
+   when there is no ``det_arc1`` log. If *default* is not given and the log
+   is missing, the parameter is not set: *eq* is not evaluated, and a
+   position or rotation is left as it was before. Either way, a message is
+   written to the log at information level.
+
 Another option for specifying a value for a parameter is to use the
 notation:
 
