@@ -28,10 +28,12 @@ QtPlottingView::~QtPlottingView() = default;
 
 void QtPlottingView::initLayout() {
   m_ui.setupUi(this);
+  m_ui.detectorMapYAxis->addItem("Spectrum Number", enumIndex(DetectorMapYAxis::SpectrumNumber));
   m_ui.detectorMapYAxis->addItem("Detector Index", enumIndex(DetectorMapYAxis::DetectorId));
   m_ui.detectorMapYAxis->addItem("Detector angle, theta", enumIndex(DetectorMapYAxis::Theta));
   m_ui.detectorMapXAxis->addItem("Time of Flight", enumIndex(DetectorMapXAxis::TimeOfFlight));
   m_ui.detectorMapXAxis->addItem("Lambda", enumIndex(DetectorMapXAxis::Lambda));
+  m_ui.alignmentXAxis->addItem("Spectrum Number", enumIndex(AlignmentXAxis::SpectrumNumber));
   m_ui.alignmentXAxis->addItem("Detector Index", enumIndex(AlignmentXAxis::DetectorId));
   m_ui.alignmentXAxis->addItem("Detector angle, theta", enumIndex(AlignmentXAxis::Theta));
   auto const filterChanged = [this]() {
