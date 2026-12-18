@@ -1,0 +1,1 @@
+- On Linux, the ``tbbmalloc`` memory allocator is now set in ``LD_PRELOAD`` when a conda environment containing ``mantid`` is activated, so it is also used when running Mantid from ``python`` and not only from Workbench. This should improve the performance of many algorithms. ``LD_PRELOAD`` is restored to its previous value when the environment is deactivated.

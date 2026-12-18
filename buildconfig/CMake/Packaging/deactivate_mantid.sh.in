@@ -1,0 +1,11 @@
+# Restore LD_PRELOAD to the value it had before the environment was activated.
+# Configured by CMake and installed into ${CONDA_PREFIX}/etc/conda/deactivate.d
+if [ -n "${_MANTID_SET_LD_PRELOAD+x}" ]; then
+  if [ -n "${_MANTID_BACKUP_LD_PRELOAD+x}" ]; then
+    export LD_PRELOAD="${_MANTID_BACKUP_LD_PRELOAD}"
+    unset _MANTID_BACKUP_LD_PRELOAD
+  else
+    unset LD_PRELOAD
+  fi
+  unset _MANTID_SET_LD_PRELOAD
+fi

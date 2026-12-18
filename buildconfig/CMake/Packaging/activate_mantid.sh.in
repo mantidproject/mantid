@@ -1,0 +1,12 @@
+# Preload the oneTBB malloc proxy so that python processes in this environment use tbbmalloc.
+# Configured by CMake and installed into ${CONDA_PREFIX}/etc/conda/activate.d
+_mantid_tbbmalloc="${CONDA_PREFIX}/lib/@TBBMALLOC_RUNTIME_LIB_NAME@"
+if [ -f "${_mantid_tbbmalloc}" ]; then
+  # remember any existing value so that deactivation can restore it
+  if [ -n "${LD_PRELOAD+x}" ]; then
+    export _MANTID_BACKUP_LD_PRELOAD="${LD_PRELOAD}"
+  fi
+  export LD_PRELOAD="${_mantid_tbbmalloc}${LD_PRELOAD:+:${LD_PRELOAD}}"
+  export _MANTID_SET_LD_PRELOAD=1
+fi
+unset _mantid_tbbmalloc
