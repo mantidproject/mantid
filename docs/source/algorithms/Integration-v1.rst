@@ -33,7 +33,8 @@ properties can be mixed: for instance, the histogram specific lower
 integration limits can be given by ``RangeLowerList`` while all upper limits
 can be set to the same value by ``RangeUpper``. If both list and non-list versions
 are given, then the range is chosen which gives stricter limits for each
-histogram.
+histogram. A lower limit must not be greater than the upper limit it is paired
+with, otherwise the algorithm reports an error.
 
 No rebinning takes place as part of this algorithm. If the integration limits given
 do not coincide with a bin boundary then the behaviour depends on the ``IncludePartialBins``

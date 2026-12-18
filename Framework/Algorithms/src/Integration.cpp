@@ -96,14 +96,16 @@ public:
   bool isSameForEverySpectrum() const { return m_isQuick; }
 
   /**
-   * Converts limits that are the same for every spectrum, see isSameForEverySpectrum
+   * Converts limits that are the same for every spectrum, see isSameForEverySpectrum. Does not check the result, as
+   * validateInputs has already converted the limits of every spectrum with convert
    * @param lower :: The lower limit in RangeUnit, or NO_LOWER_LIMIT
    * @param upper :: The upper limit in RangeUnit, or EMPTY_DBL()
    * @return The limits in the X unit
-   * @throw std::runtime_error if the limits cannot be converted
    */
-  std::pair<double, double> convertForEverySpectrum(const double lower, const double upper) const {
-    return checked("", [&] { return convertQuickly(lower, upper); });
+  std::pair<double, double> convertQuickly(const double lower, const double upper) const {
+    const auto toX = [this](const double value) { return m_factor * std::pow(value, m_power); };
+    // A negative power reverses the order, e.g. energy falls as wavelength rises
+    return toXLimits(lower, upper, toX, [this] { return m_power < 0.0; });
   }
 
   /**
@@ -140,12 +142,6 @@ private:
       throw std::runtime_error("The integration limits" + where + " are not valid values of " + m_rangeUnit->unitID() +
                                ".");
     return limits;
-  }
-
-  std::pair<double, double> convertQuickly(const double lower, const double upper) const {
-    const auto toX = [this](const double value) { return m_factor * std::pow(value, m_power); };
-    // A negative power reverses the order, e.g. energy falls as wavelength rises
-    return toXLimits(lower, upper, toX, [this] { return m_power < 0.0; });
   }
 
   std::pair<double, double> convertWithDetectorValues(const std::size_t index, const HistogramX &x, const double lower,
@@ -307,8 +303,7 @@ void Integration::exec() {
   std::optional<std::pair<double, double>> commonLimits;
   if (limitConverter && limitConverter->isSameForEverySpectrum() && minRanges.empty() && maxRanges.empty()) {
     const auto [lower, upper] = spectrumLimits(0, minRange, maxRange, minRanges, maxRanges);
-    if (lower <= upper)
-      commonLimits = limitConverter->convertForEverySpectrum(lower, upper);
+    commonLimits = limitConverter->convertQuickly(lower, upper);
   }
 
   double progressStart = 0.0;
@@ -372,25 +367,13 @@ void Integration::exec() {
     if (rebinned_output)
       Fout = &rebinned_output->dataF(outWI);
 
-    double lowerLimit{0.0}, upperLimit{0.0};
-    std::tie(lowerLimit, upperLimit) =
-        spectrumLimits(static_cast<std::size_t>(outWI), minRange, maxRange, minRanges, maxRanges);
-
-    if (upperLimit < lowerLimit) {
-      std::ostringstream sout;
-      sout << "Upper integration limit " << upperLimit << " for workspace index " << i
-           << " smaller than the lower limit " << lowerLimit << ". Setting integral to zero.\n";
-      g_log.warning() << sout.str();
-      progress.report();
-      continue;
-    }
-
-    if (commonLimits) {
-      std::tie(lowerLimit, upperLimit) = *commonLimits;
-    } else if (limitConverter) {
-      std::tie(lowerLimit, upperLimit) =
-          limitConverter->convert(static_cast<std::size_t>(i), inSpec.x(), lowerLimit, upperLimit);
-    }
+    // validateInputs has checked that the upper limit is not below the lower limit
+    auto limits = commonLimits
+                      ? *commonLimits
+                      : spectrumLimits(static_cast<std::size_t>(outWI), minRange, maxRange, minRanges, maxRanges);
+    if (!commonLimits && limitConverter)
+      limits = limitConverter->convert(static_cast<std::size_t>(i), inSpec.x(), limits.first, limits.second);
+    auto [lowerLimit, upperLimit] = limits;
     // A side without a limit is integrated to the end of the spectrum, which is also what the output X records
     if (lowerLimit == NO_LOWER_LIMIT)
       lowerLimit = inSpec.x().front();
@@ -641,6 +624,10 @@ std::map<std::string, std::string> Integration::validateInputs() {
       break;
     }
   }
+  // The list checks above and below cover the other ways the limits of a spectrum could cross
+  if (!isEmpty(minRange) && !isEmpty(maxRange) && minRange > maxRange) {
+    issues["RangeUpper"] = "RangeUpper is less than RangeLower.";
+  }
   if (!isEmpty(minRange)) {
     if (std::any_of(maxRanges.cbegin(), maxRanges.cend(), [minRange](const auto x) { return x < minRange; })) {
       issues["RangeUpperList"] = "RangeUpperList has a value lower than RangeLower.";
@@ -703,9 +690,6 @@ std::map<std::string, std::string> Integration::validateInputs() {
     for (int i = firstIndex; i <= lastIndex; ++i) {
       const auto [lower, upper] =
           spectrumLimits(static_cast<std::size_t>(i - firstIndex), minRange, maxRange, minRanges, maxRanges);
-      // exec sets the integral to zero for these spectra without using the limits
-      if (upper < lower)
-        continue;
       converter.convert(static_cast<std::size_t>(i), workspace->x(i), lower, upper);
     }
   } catch (const std::exception &error) {

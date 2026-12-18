@@ -838,6 +838,19 @@ public:
     TS_ASSERT(validationIssues(createTofWorkspace(), "TOF", Mantid::EMPTY_DBL(), Mantid::EMPTY_DBL()).empty());
   }
 
+  void testRangeLowerGreaterThanRangeUpperIsAnIssue() {
+    const auto issues = validationIssues(createTofWorkspace(), "", 4000.0, 2000.0);
+
+    assertIssue(issues, "RangeUpper", "less than RangeLower");
+  }
+
+  void testRangeLowerGreaterThanRangeUpperIsAnIssueBeforeConversion() {
+    const auto issues = validationIssues(createTofWorkspace(), "Wavelength", 2.0, 1.0);
+
+    assertIssue(issues, "RangeUpper", "less than RangeLower");
+    TS_ASSERT_EQUALS(issues.count("RangeUnit"), 0);
+  }
+
   void testRangeUnitIssueStopsExecution() {
     TS_ASSERT_THROWS(integrate(createTofWorkspace(), "Wavelength", Mantid::EMPTY_DBL(), Mantid::EMPTY_DBL()),
                      const std::runtime_error &);
