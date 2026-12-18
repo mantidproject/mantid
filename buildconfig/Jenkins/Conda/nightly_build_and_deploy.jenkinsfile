@@ -386,6 +386,9 @@ pipeline {
                 sh "${CISCRIPT_DIR}/create-conda-lockfile ${WORKSPACE} ${lockfile_options()} ${platformOptions}"
               }
 
+              package_standalone("${PLATFORM}")
+              archive_standalone_package("${PLATFORM}")
+
               // Replace local channels before archiving the lock file.
               script {
                 def channel = params.ANACONDA_CHANNEL.trim()
@@ -396,8 +399,6 @@ pipeline {
                 sh "sed -i '/- url: file:\\/\\/.*conda-bld/{N;d;}' ${LOCKFILE_NAME}"
               }
 
-              package_standalone("${PLATFORM}")
-              archive_standalone_package("${PLATFORM}")
               archiveArtifacts artifacts: "**/${LOCKFILE_NAME}",
                 allowEmptyArchive: false,
                 fingerprint: true,
