@@ -34,6 +34,11 @@ using namespace Mantid::DataHandling;
 using namespace Mantid::DataObjects;
 
 class LoadEMUauTest : public CxxTest::TestSuite {
+
+  template <typename T> T firstValue(const Run &run, const std::string &tag) {
+    return run.getTimeSeriesProperty<T>(tag)->firstValue();
+  }
+
 public:
   void test_load_emu_algorithm_init() {
     LoadEMUTar algToBeTested;
@@ -78,20 +83,18 @@ public:
     TS_ASSERT(run.getProperty("start_time")->value().compare("2018-07-26T10:13:12") == 0)
     TS_ASSERT(run.getProperty("end_time")->value().find("2018-07-26T10:17:12.6") == 0)
 
-    // test some data properties
-    auto logpm = [&run](const std::string &tag) {
-      return dynamic_cast<TimeSeriesProperty<double> *>(run.getProperty(tag))->firstValue();
-    };
-    TS_ASSERT_DELTA(logpm("DopplerFrequency"), 9.974, 1.0e-3);
-    TS_ASSERT_DELTA(logpm("DopplerAmplitude"), 0.075, 1.0e-4);
-    TS_ASSERT_DELTA(logpm("CalibratePhase"), 0.0, 1.0e-3);
+    TS_ASSERT_DELTA(firstValue<double>(run, "DopplerFrequency"), 9.974, 1.0e-3);
+    TS_ASSERT_DELTA(firstValue<double>(run, "DopplerAmplitude"), 0.075, 1.0e-4);
+    TS_ASSERT_DELTA(firstValue<double>(run, "DopplerPhase"), 194.80, 1.0e-2);
+    TS_ASSERT_EQUALS(firstValue<int>(run, "DopplerRun"), 0);
+    TS_ASSERT_EQUALS(run.getPropertyValueAsType<std::int32_t>("CalibratePhase"), 0);
 
-    TS_ASSERT_DELTA(logpm("ReactorPower"), 19.066, 1.0e-3);
-    TS_ASSERT_DELTA(logpm("ScanPeriod"), 240.733, 1.0e-3);
-    TS_ASSERT_DELTA(logpm("env_P01PSP03"), 20.0, 1.0e-3);
-    TS_ASSERT_DELTA(logpm("env_T01S00"), 295.002, 1.0e-3);
-    TS_ASSERT_DELTA(logpm("env_T02SP06"), 300.0, 1.0e-3);
-    TS_ASSERT_THROWS(logpm("env_T3S1"), const std::runtime_error &);
+    TS_ASSERT_DELTA(firstValue<double>(run, "ReactorPower"), 19.066, 1.0e-3);
+    TS_ASSERT_DELTA(firstValue<double>(run, "ScanPeriod"), 240.733, 1.0e-3);
+    TS_ASSERT_DELTA(firstValue<double>(run, "env_P01PSP03"), 20.0, 1.0e-3);
+    TS_ASSERT_DELTA(firstValue<double>(run, "env_T01S00"), 295.002, 1.0e-3);
+    TS_ASSERT_DELTA(firstValue<double>(run, "env_T02SP06"), 300.0, 1.0e-3);
+    TS_ASSERT_THROWS(firstValue<double>(run, "env_T3S1"), const std::runtime_error &);
 
     // test some instrument parameters
     auto instr = output->getInstrument();
@@ -127,21 +130,14 @@ public:
     EventWorkspace_sptr output = AnalysisDataService::Instance().retrieveWS<EventWorkspace>(outputSpace);
     auto run = output->run();
 
-    // useful lambda fns
-    auto logpm = [&run](const std::string &tag) {
-      return dynamic_cast<TimeSeriesProperty<double> *>(run.getProperty(tag))->firstValue();
-    };
-    auto logpmi = [&run](const std::string &tag) {
-      return dynamic_cast<TimeSeriesProperty<int> *>(run.getProperty(tag))->firstValue();
-    };
     // check number of histograms and the sum
     TS_ASSERT_EQUALS(output->getNumberHistograms(), 6592);
     TS_ASSERT_EQUALS(output->getNumberEvents(), 3135);
 
     // check the beam monitor rates
-    TS_ASSERT_DELTA(logpm("BeamMonitorRate"), 1482.76, 1.0e-2);
-    TS_ASSERT_DELTA(logpm("BeamMonitorBkgRate"), 1.01, 1.0e-2);
-    TS_ASSERT_EQUALS(logpmi("MonitorCounts"), 27510);
+    TS_ASSERT_DELTA(firstValue<double>(run, "BeamMonitorRate"), 1482.76, 1.0e-2);
+    TS_ASSERT_DELTA(firstValue<double>(run, "BeamMonitorBkgRate"), 1.01, 1.0e-2);
+    TS_ASSERT_EQUALS(firstValue<int>(run, "MonitorCounts"), 27510);
 
     // repeat with the beam spectrum included
     outputSpace = "LoadEMUauTestA";
@@ -154,9 +150,9 @@ public:
 
     // check total number of events, and counts
     TS_ASSERT_EQUALS(output->getNumberEvents(), 3135 + 27510);
-    TS_ASSERT_DELTA(logpm("BeamMonitorRate"), 1482.76, 1.0e-2);
-    TS_ASSERT_DELTA(logpm("BeamMonitorBkgRate"), 1.01, 1.0e-2);
-    TS_ASSERT_EQUALS(logpmi("MonitorCounts"), 27510);
+    TS_ASSERT_DELTA(firstValue<double>(run, "BeamMonitorRate"), 1482.76, 1.0e-2);
+    TS_ASSERT_DELTA(firstValue<double>(run, "BeamMonitorBkgRate"), 1.01, 1.0e-2);
+    TS_ASSERT_EQUALS(firstValue<int>(run, "MonitorCounts"), 27510);
   }
 
   void test_find_definition_file() {
@@ -175,6 +171,42 @@ public:
   }
 
   void test_phase_calibration() {
+    LoadEMUHdf algToBeTested;
+
+    if (!algToBeTested.isInitialized())
+      algToBeTested.initialize();
+
+    std::string outputSpace = "LoadEMUauTest";
+    algToBeTested.setPropertyValue("OutputWorkspace", outputSpace);
+
+    const std::string inputFile = "EMU0020985.hdf";
+    algToBeTested.setPropertyValue("Filename", inputFile);
+    algToBeTested.setPropertyValue("BinaryEventPath", "./EMU0020985.bin");
+    algToBeTested.setPropertyValue("CalibrateDopplerPhase", "0");
+    TS_ASSERT_THROWS_NOTHING(algToBeTested.execute());
+    TS_ASSERT(algToBeTested.isExecuted());
+
+    // get workspace generated and run
+    EventWorkspace_sptr output = AnalysisDataService::Instance().retrieveWS<EventWorkspace>(outputSpace);
+    auto run = output->run();
+
+    TS_ASSERT_EQUALS(run.getPropertyValueAsType<std::int32_t>("CalibratePhase"), 0);
+    TS_ASSERT_DELTA(firstValue<double>(run, "DopplerPhase"), 194.80, 1.0e-2);
+    TS_ASSERT_EQUALS(firstValue<int>(run, "DopplerRun"), 0);
+
+    algToBeTested.setPropertyValue("CalibrateDopplerPhase", "1");
+    TS_ASSERT_THROWS_NOTHING(algToBeTested.execute());
+    TS_ASSERT(algToBeTested.isExecuted());
+
+    // get workspace generated and run
+    auto run2 = AnalysisDataService::Instance().retrieveWS<EventWorkspace>(outputSpace)->run();
+
+    TS_ASSERT_EQUALS(run2.getPropertyValueAsType<std::int32_t>("CalibratePhase"), 1);
+    TS_ASSERT_DELTA(firstValue<double>(run2, "DopplerPhase"), 194.78, 1.0e-2);
+    TS_ASSERT_EQUALS(firstValue<int>(run2, "DopplerRun"), 1);
+  }
+
+  void test_phase_calibration_skipped() {
     LoadEMUTar algToBeTested;
 
     if (!algToBeTested.isInitialized())
@@ -194,10 +226,8 @@ public:
     EventWorkspace_sptr output = AnalysisDataService::Instance().retrieveWS<EventWorkspace>(outputSpace);
     auto run = output->run();
 
-    // check the Doppler phase is now zero
-    auto logpm = [&run](const std::string &tag) {
-      return dynamic_cast<TimeSeriesProperty<double> *>(run.getProperty(tag))->firstValue();
-    };
-    TS_ASSERT_DELTA(logpm("CalibratePhase"), 1.0, 1.0e-3);
+    TS_ASSERT_EQUALS(run.getPropertyValueAsType<std::int32_t>("CalibratePhase"), 1);
+    TS_ASSERT_DELTA(firstValue<double>(run, "DopplerPhase"), 194.80, 1.0e-2);
+    TS_ASSERT_EQUALS(firstValue<int>(run, "DopplerRun"), 0);
   }
 };
