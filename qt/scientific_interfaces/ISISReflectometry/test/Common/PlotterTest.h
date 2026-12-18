@@ -9,7 +9,10 @@
 #include "../../../ISISReflectometry/GUI/Common/Plotter.h"
 #include "../../../ISISReflectometry/GUI/Plotting/model/PlottingModel.h"
 #include "MantidAPI/AlgorithmManager.h"
+#include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/FrameworkManager.h"
+#include "MantidAPI/MatrixWorkspace.h"
+#include "MantidAPI/Run.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidPythonInterface/core/GlobalInterpreterLock.h"
 #include "MantidPythonInterface/core/WrapPython.h"
@@ -35,12 +38,15 @@ public:
     boost::python::import("mantid.api").attr("FrameworkManager").attr("Instance")();
   }
 
-  void tearDown() override { closeAllFigures(); }
+  void tearDown() override {
+    closeAllFigures();
+    Mantid::API::AnalysisDataService::Instance().clear();
+  }
 
   void testAlignmentPlotEventWorkspace() {
     using namespace MantidQt::CustomInterfaces::ISISReflectometry;
     closeAllFigures();
-    LoadEventWorkspace();
+    prepareEventPlotWorkspaces();
     auto model = PlottingModel{};
     auto const outputs = model.workspacesForPlotting({{"IvsQ_31832_1", {"31832"}, 1, {}}},
                                                      PlotOutputSelection{PlotOutputType::Alignment});
@@ -53,7 +59,7 @@ public:
   void testDetectorMapPlotEventWorkspace() {
     using namespace MantidQt::CustomInterfaces::ISISReflectometry;
     closeAllFigures();
-    LoadEventWorkspace();
+    prepareEventPlotWorkspaces();
     auto model = PlottingModel{};
     auto const outputs = model.workspacesForPlotting({{"IvsQ_31832_1", {"31832"}, 1, {}}},
                                                      PlotOutputSelection{PlotOutputType::DetectorMap});
@@ -388,13 +394,20 @@ public:
   }
 
 private:
-  void LoadEventWorkspace() {
+  void prepareEventPlotWorkspaces() {
     auto load = Mantid::API::AlgorithmManager::Instance().createUnmanaged("LoadEventNexus");
     load->initialize();
     load->setPropertyValue("Filename", "POLREF00031832.nxs");
-    load->setPropertyValue("OutputWorkspace", "TOF");
+    load->setPropertyValue("OutputWorkspace", "TOF_processed");
     load->setProperty("LoadMonitors", true);
     load->execute();
+
+    createWorkspace("IvsQ_31832_1", "MomentumTransfer");
+    auto &ads = Mantid::API::AnalysisDataService::Instance();
+    auto const input = ads.retrieveWS<Mantid::API::MatrixWorkspace>("TOF_processed_1");
+    auto const output = ads.retrieveWS<Mantid::API::MatrixWorkspace>("IvsQ_31832_1");
+    input->mutableRun().addProperty("reflectometry_processed_tof_id", input->getName());
+    output->mutableRun().addProperty("reflectometry_processed_tof_id", input->getName());
   }
 
   void createWorkspace(std::string const &name, std::string const &xUnit = "TOF") {
