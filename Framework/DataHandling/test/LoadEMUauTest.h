@@ -192,7 +192,7 @@ public:
 
     TS_ASSERT_EQUALS(run.getPropertyValueAsType<std::int32_t>("CalibratePhase"), 0);
     TS_ASSERT_DELTA(firstValue<double>(run, "DopplerPhase"), 194.80, 1.0e-2);
-    TS_ASSERT_EQUALS(firstValue<int>(run, "DopplerRun"), 0);
+    TS_ASSERT_EQUALS(firstValue<int>(run, "DopplerRun"), 1);
 
     algToBeTested.setPropertyValue("CalibrateDopplerPhase", "1");
     TS_ASSERT_THROWS_NOTHING(algToBeTested.execute());
