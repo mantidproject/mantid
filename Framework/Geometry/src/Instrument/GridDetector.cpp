@@ -32,10 +32,10 @@ using Kernel::V3D;
 
 /** Constructor for a parametrized GridDetector
  * @param base: the base (un-parametrized) GridDetector
- * @param map: pointer to the ParameterMap
+ * @param beamline: the beamline the component is a view of
  * */
-GridDetector::GridDetector(const GridDetector *base, const ParameterMap *map)
-    : CompAssembly(base, map), IObjComponent(nullptr), m_gridBase(base), m_minDetId(0), m_maxDetId(0) {
+GridDetector::GridDetector(const GridDetector *base, std::shared_ptr<const BeamlineRef> beamline)
+    : CompAssembly(base, std::move(beamline)), IObjComponent(nullptr), m_gridBase(base), m_minDetId(0), m_maxDetId(0) {
   init();
   setGeometryHandler(new GeometryHandler(this));
 }
@@ -286,12 +286,18 @@ int const &GridDetector::zpixels() const {
 }
 
 //-------------------------------------------------------------------------------------------------
+/// The value of a scale parameter ("scalex", "scaley" or "scalez") of a parametrized panel, or 1 if it has none
+double GridDetector::scaleParameter(std::string const &name) const {
+  auto const values = m_beamline->componentInfo->getNumberParameter(index(), name, false);
+  return values.empty() ? 1.0 : values.front();
+}
+
+//-------------------------------------------------------------------------------------------------
 /// Returns the step size in the X direction
 double GridDetector::xstep() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scaling = m_map->get(m_gridBase, "scalex")->value<double>();
+    scaling = scaleParameter("scalex");
     return m_gridBase->xstep() * scaling;
   } else
     return this->m_xstep;
@@ -302,8 +308,7 @@ double GridDetector::xstep() const {
 double GridDetector::ystep() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaling = m_map->get(m_gridBase, "scaley")->value<double>();
+    scaling = scaleParameter("scaley");
     return m_gridBase->ystep() * scaling;
   } else
     return this->m_ystep;
@@ -314,8 +319,7 @@ double GridDetector::ystep() const {
 double GridDetector::zstep() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalez"))
-      scaling = m_map->get(m_gridBase, "scalez")->value<double>();
+    scaling = scaleParameter("scalez");
     return m_gridBase->zstep() * scaling;
   } else
     return this->m_zstep;
@@ -326,8 +330,7 @@ double GridDetector::zstep() const {
 double GridDetector::xstart() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scaling = m_map->get(m_gridBase, "scalex")->value<double>();
+    scaling = scaleParameter("scalex");
     return m_gridBase->xstart() * scaling;
   } else
     return this->m_xstart;
@@ -338,8 +341,7 @@ double GridDetector::xstart() const {
 double GridDetector::ystart() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaling = m_map->get(m_gridBase, "scaley")->value<double>();
+    scaling = scaleParameter("scaley");
     return m_gridBase->ystart() * scaling;
   } else
     return this->m_ystart;
@@ -350,8 +352,7 @@ double GridDetector::ystart() const {
 double GridDetector::zstart() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalez"))
-      scaling = m_map->get(m_gridBase, "scalez")->value<double>();
+    scaling = scaleParameter("scalez");
     return m_gridBase->zstart() * scaling;
   } else
     return this->m_zstart;
@@ -362,8 +363,7 @@ double GridDetector::zstart() const {
 double GridDetector::xsize() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scaling = m_map->get(m_gridBase, "scalex")->value<double>();
+    scaling = scaleParameter("scalex");
     return m_gridBase->xsize() * scaling;
   } else
     return this->m_xsize;
@@ -374,8 +374,7 @@ double GridDetector::xsize() const {
 double GridDetector::ysize() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaling = m_map->get(m_gridBase, "scaley")->value<double>();
+    scaling = scaleParameter("scaley");
     return m_gridBase->ysize() * scaling;
   } else
     return this->m_ysize;
@@ -386,8 +385,7 @@ double GridDetector::ysize() const {
 double GridDetector::zsize() const {
   if (isParametrized()) {
     double scaling = 1.0;
-    if (m_map->contains(m_gridBase, "scalez"))
-      scaling = m_map->get(m_gridBase, "scalez")->value<double>();
+    scaling = scaleParameter("scalez");
     return m_gridBase->zsize() * scaling;
   } else
     return this->m_zsize;
@@ -468,14 +466,11 @@ V3D GridDetector::getPosAtXYZ(int x, int y, int z) const {
 V3D GridDetector::getRelativePosAtXYZ(int x, int y, int z) const {
   if (isParametrized()) {
     double scalex = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scalex = m_map->get(m_gridBase, "scalex")->value<double>();
+    scalex = scaleParameter("scalex");
     double scaley = 1.0;
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaley = m_map->get(m_gridBase, "scaley")->value<double>();
+    scaley = scaleParameter("scaley");
     double scalez = 1.0;
-    if (m_map->contains(m_gridBase, "scalez"))
-      scalez = m_map->get(m_gridBase, "scalez")->value<double>();
+    scalez = scaleParameter("scalez");
     return m_gridBase->getRelativePosAtXYZ(x, y, z) * V3D(scalex, scaley, scalez);
   } else
     return V3D(m_xstart + m_xstep * x, m_ystart + m_ystep * y, m_zstart + m_zstep * z);
@@ -806,12 +801,9 @@ void GridDetector::getBoundingBoxAtXYZ(int const x, int const y, int const z, Bo
   //     so the per-pixel box matches the scaled pixel size (consistent with getPosAtXYZ).
   if (isParametrized()) {
     double scalex = 1.0, scaley = 1.0, scalez = 1.0;
-    if (m_map->contains(m_gridBase, "scalex"))
-      scalex = m_map->get(m_gridBase, "scalex")->value<double>();
-    if (m_map->contains(m_gridBase, "scaley"))
-      scaley = m_map->get(m_gridBase, "scaley")->value<double>();
-    if (m_map->contains(m_gridBase, "scalez"))
-      scalez = m_map->get(m_gridBase, "scalez")->value<double>();
+    scalex = scaleParameter("scalex");
+    scaley = scaleParameter("scaley");
+    scalez = scaleParameter("scalez");
     box.xMin() *= scalex;
     box.xMax() *= scalex;
     box.yMin() *= scaley;
@@ -842,10 +834,8 @@ void GridDetector::getBoundingBoxAtXYZ(int const x, int const y, int const z, Bo
  */
 void GridDetector::getBoundingBox(BoundingBox &assemblyBox) const {
   if (isParametrized()) {
-    if (hasComponentInfo()) {
-      assemblyBox = m_map->componentInfo().boundingBox(index(), &assemblyBox);
-      return;
-    }
+    assemblyBox = m_beamline->componentInfo->boundingBox(index(), &assemblyBox);
+    return;
   }
   BoundingBox bb;
   BoundingBox compBox;

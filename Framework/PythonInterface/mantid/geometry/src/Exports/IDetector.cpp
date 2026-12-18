@@ -5,9 +5,9 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/IDetector.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/SolidAngleParams.h"
 #include "MantidKernel/V3D.h"
 #include "MantidPythonInterface/core/GetPointer.h"
@@ -46,9 +46,9 @@ double solidAngleDeprecated(const IDetector &self, const V3D &observer) {
     throw boost::python::error_already_set();
   // Redirect through the preferred ComponentInfo access layer. A detector's
   // component index equals its detector index.
-  const auto &parameterMap = self.parameterMap();
-  const auto index = parameterMap.detectorInfo().indexOf(self.getID());
-  return parameterMap.componentInfo().solidAngle(index, Mantid::Geometry::SolidAngleParams(observer));
+  const auto &beamline = self.beamline();
+  const auto index = beamline.detectorInfo->indexOf(self.getID());
+  return beamline.componentInfo->solidAngle(index, Mantid::Geometry::SolidAngleParams(observer));
 }
 
 double getTwoThetaDeprecated(const IDetector &self, const V3D &observer, const V3D &axis) {

@@ -81,8 +81,8 @@ public:
   /// single; returns the centre of a detector
   virtual det_topology getTopology(Kernel::V3D &center) const = 0;
 
-  /// Helper for legacy access mode. Returns a reference to the ParameterMap.
-  virtual const ParameterMap &parameterMap() const = 0;
+  /// Helper for legacy access mode. Returns the beamline this detector is a view of.
+  virtual const BeamlineRef &beamline() const = 0;
 
   /// (Empty) Constructor.
   /// prevent Warning C4436 and many failing unit tests on MSVC 2015.
