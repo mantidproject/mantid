@@ -1,0 +1,1 @@
+- The HYSPEC instrument definition now places the moderator and the first two monitors upstream of the sample when the ``msd`` log is missing, for example after :ref:`algm-LoadEmptyInstrument`. Previously they were placed at the sample position.

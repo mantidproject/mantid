@@ -225,6 +225,12 @@ public:
     TS_ASSERT_DELTA(logFile->evaluateEquation(-2.0), 4.0, 1e-12);
   }
 
+  void test_evaluateEquation_negates_negative_value() {
+    // as used for 2theta on HB3A; writing the value into the equation as text gave "--2", which does not parse
+    XMLInstrumentParameter_sptr logFile = make_logfile_object("mean", "-value");
+    TS_ASSERT_DELTA(logFile->evaluateEquation(-2.0), 2.0, 1e-12);
+  }
+
   void test_evaluateEquation_without_value_throws() {
     XMLInstrumentParameter_sptr logFile = make_logfile_object("mean", "2*x");
     TS_ASSERT_THROWS(logFile->evaluateEquation(1.0), const Mantid::Kernel::Exception::InstrumentDefinitionError &);
