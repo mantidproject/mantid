@@ -31,13 +31,15 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
         # Load the sample and can
         sample_ws = Load("irs26176_graphite002_red.nxs")
         can_ws = Load("irs26173_graphite002_red.nxs")
+        env_ws = Load("irs26174_graphite002_red.nxs")
 
         # Convert sample and can to wavelength
         sample_ws = ConvertUnits(InputWorkspace=sample_ws, Target="Wavelength", EMode="Indirect", EFixed=1.845)
         can_ws = ConvertUnits(InputWorkspace=can_ws, Target="Wavelength", EMode="Indirect", EFixed=1.845)
+        env_ws = ConvertUnits(InputWorkspace=env_ws, Target="Wavelength", EMode="Indirect", EFixed=1.845)
 
         # Load the corrections workspace
-        Load("irs26176_graphite002_cyl_Abs.nxs", OutputWorkspace="corrections_ws")
+        Load("irs26176_graphite002_cyl_Abs_env.nxs", OutputWorkspace="corrections_ws")
         cls._corrections_ws = mtd["corrections_ws"]
 
         # Interpolate each of the correction factor workspaces
@@ -86,6 +88,8 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
         def is_factor(workspace, factor):
             if factor == "ass":
                 return factor in workspace.name() and "assc" not in workspace.name()
+            elif factor == "acc":
+                return factor in workspace.name() and "acce" not in workspace.name()
             else:
                 return factor in workspace.name()
 
