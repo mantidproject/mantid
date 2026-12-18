@@ -26,7 +26,8 @@ from instrumentview.renderers.point_cloud_renderer import PointCloudRenderer
 from instrumentview.renderers.shape_renderer import ShapeRenderer
 from instrumentview.renderers.side_by_side_shape_renderer import SideBySideShapeRenderer
 
-from instrumentview.InteractorStyles import InteractorStyles
+from instrumentview.InteractorStyles import CursorZoomInteractorStyle, InteractorStyles
+from instrumentview.SpaceNavController import SpaceNavController
 
 
 class SuppressRendering:
@@ -88,6 +89,11 @@ class FullInstrumentViewPresenter:
         self.monitor_colour = (230, 55, 55)
         self.sample_position_colour = (70, 160, 70)
         self.setup()
+        self._space_nav = SpaceNavController.create_if_available(
+            on_motion=self._on_spacemouse_motion,
+            on_button=self._on_spacemouse_button,
+            is_active=self._view.isActiveWindow,
+        )
 
     def _callback_worker(self):
         while True:
@@ -874,6 +880,9 @@ class FullInstrumentViewPresenter:
             del self._ads_observer
         if hasattr(self, "_callback_queue"):
             self._callback_queue.put(self._callback_stop_sentinel)
+        if getattr(self, "_space_nav", None) is not None:
+            self._space_nav.close()
+            self._space_nav = None
         # The styles hold callbacks from VTK that keep the plotter alive, see InteractorStyles.cleanup
         if getattr(self, "_interactor_styles", None) is not None:
             self._interactor_styles.cleanup()
@@ -1024,6 +1033,22 @@ class FullInstrumentViewPresenter:
             self._view.main_plotter.iren.style = self._interactor_styles.RUBBERBAND_ZOOM
         else:
             self._view.main_plotter.iren.style = self._interactor_styles.SCROLL_ZOOM_WITH_PICKING
+
+    def _active_cursor_zoom_style(self) -> CursorZoomInteractorStyle | None:
+        """The interactor style in use, if it is one a 3D mouse can move; the rubber band zoom is not."""
+        style = self._view.main_plotter.iren.style
+        return style if isinstance(style, CursorZoomInteractorStyle) else None
+
+    def _on_spacemouse_motion(self, translation: np.ndarray, rotation: np.ndarray, time_step: float) -> None:
+        style = self._active_cursor_zoom_style()
+        if style is not None:
+            style.apply_spacemouse_motion(translation, rotation, time_step)
+
+    def _on_spacemouse_button(self, button: int) -> None:
+        """Either button returns to the full view, as right-clicking a flat projection does."""
+        style = self._active_cursor_zoom_style()
+        if style is not None:
+            style._reset_camera_and_notify()
 
     def _get_renderer_for_mode(self, mode: str):
         if mode == self._view._RENDER_MODE_POINTS:

@@ -480,6 +480,65 @@ class TestThreeDInteractorStyle(_CursorZoomStyleTestBase):
         zoom_drag_mock.assert_not_called()
 
 
+class TestSpaceMouseMotion(_CursorZoomStyleTestBase):
+    def _camera_state(self, renderer):
+        camera = renderer.GetActiveCamera()
+        return np.array(camera.GetFocalPoint()), np.array(camera.GetPosition()), camera.GetParallelScale()
+
+    def test_pan_moves_the_instrument_with_the_cap(self):
+        style, renderer, _ = self._create_style()
+        camera = renderer.GetActiveCamera()
+        right = np.cross(camera.GetDirectionOfProjection(), camera.GetViewUp())
+        focal_before, position_before, _ = self._camera_state(renderer)
+        style.apply_spacemouse_motion(np.array([1.0, 0.0, 0.0]), np.zeros(3), 0.1)
+        focal_after, position_after, scale_after = self._camera_state(renderer)
+        expected_shift = -right * style._SPACEMOUSE_PAN_SPEED * self.FULL_VIEW_SCALE * 0.1
+        assert_array_almost_equal(focal_after - focal_before, expected_shift)
+        assert_array_almost_equal(position_after - position_before, expected_shift)
+        self.assertAlmostEqual(scale_after, self.FULL_VIEW_SCALE)
+
+    def test_pushing_into_the_screen_zooms_in(self):
+        style, renderer, _ = self._create_style()
+        style.apply_spacemouse_motion(np.array([0.0, 0.0, 1.0]), np.zeros(3), 0.5)
+        self.assertAlmostEqual(renderer.GetActiveCamera().GetParallelScale(), self.FULL_VIEW_SCALE / style._SPACEMOUSE_ZOOM_SPEED**0.5)
+
+    def test_zooming_out_stops_at_the_full_view(self):
+        style, renderer, _ = self._create_style()
+        style.apply_spacemouse_motion(np.array([0.0, 0.0, -1.0]), np.zeros(3), 1.0)
+        self.assertAlmostEqual(renderer.GetActiveCamera().GetParallelScale(), self.FULL_VIEW_SCALE)
+
+    def test_rotation_turns_the_view_about_the_focal_point(self):
+        style, renderer, _ = self._create_style(ThreeDInteractorStyle)
+        camera = renderer.GetActiveCamera()
+        direction_before = np.array(camera.GetDirectionOfProjection())
+        distance_before = camera.GetDistance()
+        style.apply_spacemouse_motion(np.zeros(3), np.array([0.0, 1.0, 0.0]), 0.1)
+        self.assertFalse(np.allclose(camera.GetDirectionOfProjection(), direction_before))
+        self.assertAlmostEqual(camera.GetDistance(), distance_before)
+        assert_array_almost_equal(camera.GetFocalPoint(), (0, 0, 0))
+        self.assertAlmostEqual(np.dot(camera.GetViewUp(), camera.GetDirectionOfProjection()), 0.0)
+
+    def test_flat_projection_ignores_rotation(self):
+        style, renderer, _ = self._create_style(FlatProjectionInteractorStyle)
+        before = self._camera_state(renderer)
+        style.apply_spacemouse_motion(np.zeros(3), np.array([1.0, 1.0, 1.0]), 0.1)
+        after = self._camera_state(renderer)
+        for value_before, value_after in zip(before, after):
+            assert_array_almost_equal(value_after, value_before)
+
+    def test_motion_notifies_camera_changed(self):
+        style, _, _ = self._create_style()
+        callback = mock.MagicMock()
+        style.set_camera_changed_callback(callback)
+        style.apply_spacemouse_motion(np.array([0.5, 0.0, 0.0]), np.zeros(3), 0.1)
+        callback.assert_called_once()
+
+    def test_motion_after_cleanup_does_nothing(self):
+        style, _, _ = self._create_style()
+        style.remove_observers()
+        style.apply_spacemouse_motion(np.ones(3), np.ones(3), 0.1)
+
+
 class TestInteractorStylesCleanup(unittest.TestCase):
     def test_cleanup_releases_callbacks_and_plotter_from_every_style(self):
         styles = InteractorStyles(
