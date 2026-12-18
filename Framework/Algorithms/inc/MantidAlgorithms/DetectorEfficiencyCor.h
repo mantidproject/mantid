@@ -76,8 +76,7 @@ public:
   const std::string summary() const override {
     return "This algorithm adjusts the binned data in a workspace for detector "
            "efficiency, calculated from the neutrons' kinetic energy, the gas "
-           "filled detector's geometry and gas pressure. The data are then "
-           "multiplied by :math:`k_i/k_f`";
+           "filled detector's geometry and gas pressure.";
   }
 
   /// Algorithm's version for identification overriding a virtual method
