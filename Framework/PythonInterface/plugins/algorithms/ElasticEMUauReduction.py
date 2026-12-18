@@ -339,8 +339,16 @@ class ElasticEMUauReduction(PythonAlgorithm):
         # updates the amplitude and speed from the file to complete the doppler
         # settings and update the load options
         self._doppler.set_amplitude_speed(sample_file, ds_index)
-        self._analyse_load_opts["OverrideDopplerPhase"] = self._doppler.phase
-        self._refn_load_opts["OverrideDopplerPhase"] = self._doppler.phase
+        if self._doppler._phase_option.lower() == "auto":
+            self._analyse_load_opts["OverrideDopplerPhase"] = None
+            self._analyse_load_opts["CalibrateDopplerPhase"] = True
+            self._refn_load_opts["OverrideDopplerPhase"] = None
+            self._refn_load_opts["CalibrateDopplerPhase"] = True
+        else:
+            self._analyse_load_opts["OverrideDopplerPhase"] = self._doppler.phase
+            self._analyse_load_opts["CalibrateDopplerPhase"] = False
+            self._refn_load_opts["OverrideDopplerPhase"] = self._doppler.phase
+            self._refn_load_opts["CalibrateDopplerPhase"] = False
         self._analyse_load_opts["OverrideDopplerFrequency"] = self._doppler.frequency
         self._refn_load_opts["OverrideDopplerFrequency"] = self._doppler.frequency
 
@@ -390,9 +398,9 @@ class ElasticEMUauReduction(PythonAlgorithm):
         # instrument parameters
         self._inst_ws = LoadEmptyInstrument(Filename="EMUau_Definition.xml")
         LoadParameterFile(self._inst_ws, "EMUau_Parameters.xml")
-        component_info = self._inst_ws.componentInfo()
-        self._efixed = component_info.getNumberParameter("EFixed")[0]
-        self._analysed_v2 = component_info.getNumberParameter("AnalysedV2")[0]
+        self._instrument = self._inst_ws.getInstrument()
+        self._efixed = self._instrument.getNumberParameter("EFixed")[0]
+        self._analysed_v2 = self._instrument.getNumberParameter("AnalysedV2")[0]
         self._pixels_per_tube = 64  # load from instrument
         self._file_prefix = "EMU"
 
@@ -466,6 +474,10 @@ class ElasticEMUauReduction(PythonAlgorithm):
             ("OverrideDopplerFrequency", "DopplerFrequency", 0.0001),
             ("SelectDataset", "SelectDataset", 0.1),
         ]
+
+        # if calibrate doppler is set then check the setting and replace the DopplerPhase check
+        if lopts.get("CalibrateDopplerPhase") is True:
+            params = [("CalibrateDopplerPhase", "CalibratePhase", 0.1) if p[0] == "OverrideDopplerPhase" else p for p in params]
 
         load_merge(
             LoadEMUHdf,
@@ -582,7 +594,7 @@ class ElasticEMUauReduction(PythonAlgorithm):
             CloneWorkspace(InputWorkspace=input_ws, OutputWorkspace=output_ws)
         ows = mtd[output_ws]
         for i in range(len(yv)):
-            ows.mutableY(i)[:] = yft[:, i]
+            ows.dataY(i)[:] = yft[:, i]
 
     def scan_time_to_refn(self, parameter: str, input_ws: str, output_ws: str, tsmap, bin_params) -> None:
         iws = mtd[input_ws]

@@ -282,8 +282,16 @@ class InelasticEMUauReduction(PythonAlgorithm):
         # updates the amplitude and speed from the file to complete the doppler
         # settings and update the load options
         self._doppler.set_amplitude_speed(sample_file, ds_index)
-        self._analyse_load_opts["OverrideDopplerPhase"] = self._doppler.phase
-        self._refn_load_opts["OverrideDopplerPhase"] = self._doppler.phase
+        if self._doppler._phase_option.lower() == "auto":
+            self._analyse_load_opts["OverrideDopplerPhase"] = None
+            self._analyse_load_opts["CalibrateDopplerPhase"] = True
+            self._refn_load_opts["OverrideDopplerPhase"] = None
+            self._refn_load_opts["CalibrateDopplerPhase"] = True
+        else:
+            self._analyse_load_opts["OverrideDopplerPhase"] = self._doppler.phase
+            self._analyse_load_opts["CalibrateDopplerPhase"] = False
+            self._refn_load_opts["OverrideDopplerPhase"] = self._doppler.phase
+            self._refn_load_opts["CalibrateDopplerPhase"] = False
         self._analyse_load_opts["OverrideDopplerFrequency"] = self._doppler.frequency
         self._refn_load_opts["OverrideDopplerFrequency"] = self._doppler.frequency
 
@@ -291,9 +299,9 @@ class InelasticEMUauReduction(PythonAlgorithm):
         # instrument parameters
         self._inst_ws = LoadEmptyInstrument(Filename="EMUau_Definition.xml")
         LoadParameterFile(self._inst_ws, "EMUau_Parameters.xml")
-        component_info = self._inst_ws.componentInfo()
-        self._efixed = component_info.getNumberParameter("EFixed")[0]
-        self._analysed_v2 = component_info.getNumberParameter("AnalysedV2")[0]
+        self._instrument = self._inst_ws.getInstrument()
+        self._efixed = self._instrument.getNumberParameter("EFixed")[0]
+        self._analysed_v2 = self._instrument.getNumberParameter("AnalysedV2")[0]
         self._pixels_per_tube = 64  # load from instrument
         self._file_prefix = "EMU"
 
@@ -372,6 +380,10 @@ class InelasticEMUauReduction(PythonAlgorithm):
             ("OverrideDopplerFrequency", "DopplerFrequency", 0.0001),
             ("SelectDataset", "SelectDataset", 0.1),
         ]
+
+        # if calibrate doppler is set then check the setting and replace the DopplerPhase check
+        if lopts.get("CalibrateDopplerPhase") is True:
+            params = [("CalibrateDopplerPhase", "CalibratePhase", 0.1) if p[0] == "OverrideDopplerPhase" else p for p in params]
 
         emu_loader = LoadEMU if self._cfg._file_extn == ".tar" else LoadEMUHdf
         load_merge(
