@@ -152,7 +152,6 @@ pipeline {
         checkoutSource("${GIT_SHA}")
         script {
           env.GIT_TAG = generate_git_tag()
-          env.LOCKFILE_NAME = "mantidworkbench-${env.GIT_TAG}.conda-lock.yml"
         }
         echo "${env.GIT_TAG}"
       }
@@ -330,42 +329,6 @@ pipeline {
       }
     }
 
-    stage('Create conda lock file') {
-      agent { label 'linux-64' } // Use linux for simplicity with shell scripts
-      when {
-        beforeAgent true
-        beforeOptions true
-        // Only run this stage when packages are built.
-        expression { params.BUILD_PACKAGE != 'none' }
-      }
-      steps {
-        checkoutSource("${GIT_SHA}")
-
-        copyArtifacts filter: "**/conda-bld/**/*.conda",
-          fingerprintArtifacts: true,
-          projectName: '${JOB_NAME}',
-          selector: specific('${BUILD_NUMBER}'),
-          target: './',
-          flatten: false
-
-        script {
-          // Determine which platforms to include in the lockfile.
-          def platforms = params.BUILD_PACKAGE == 'all' ?
-              ['linux-64', 'win-64', 'osx-arm64'] :
-              [params.BUILD_PACKAGE]
-          def platformOptions = platforms.collect {
-              "--platform ${it}"
-          }.join(' ')
-          sh "${CISCRIPT_DIR}/create-conda-lockfile ${WORKSPACE} ${lockfile_options()} ${platformOptions}"
-        }
-
-        archiveArtifacts artifacts: "**/${LOCKFILE_NAME}",
-          allowEmptyArchive: false,
-          fingerprint: true,
-          onlyIfSuccessful: true
-      }
-    }
-
     stage('Package standalone matrix') {
       matrix {
         axes {
@@ -392,6 +355,9 @@ pipeline {
                 timestamps()
                 retry(3)
             }
+            environment {
+              LOCKFILE_NAME = "mantidworkbench-${env.GIT_TAG}-${PLATFORM}.conda-lock.yml"
+            }
             steps {
               // Clean up conda-bld before we start to avoid any
               // confusion with old packages
@@ -407,15 +373,26 @@ pipeline {
                 target: './',
                 flatten: false
 
-              copyArtifacts filter: "**/${LOCKFILE_NAME}",
-                fingerprintArtifacts: true,
-                projectName: '${JOB_NAME}',
-                selector: specific('${BUILD_NUMBER}'),
-                target: './',
-                flatten: true
+              // Create conda-lock file to enable reproducible mantidworkbench conda installs.
+              // Use it to create the standalone packages.
+              script {
+                // Determine which platforms to include in the lockfile.
+                def platforms = params.BUILD_PACKAGE == 'all' ?
+                    ['linux-64', 'win-64', 'osx-arm64'] :
+                    [params.BUILD_PACKAGE]
+                def platformOptions = platforms.collect {
+                    "--platform ${it}"
+                }.join(' ')
+                sh "${CISCRIPT_DIR}/create-conda-lockfile ${WORKSPACE} ${lockfile_options()} ${platformOptions}"
+              }
 
               package_standalone("${PLATFORM}")
               archive_standalone_package("${PLATFORM}")
+              archiveArtifacts artifacts: "**/${LOCKFILE_NAME}",
+                allowEmptyArchive: false,
+                fingerprint: true,
+                onlyIfSuccessful: true
+
             }
           }
         }
@@ -477,7 +454,8 @@ pipeline {
       }
       steps {
         checkoutSource("${GIT_SHA}")
-        // Standalone packages next
+
+        // Copy standalone packages from previous stage.
         sh 'rm -fr ${WORKSPACE}/standalone-packages'
         copyArtifacts filter: '*.exe, *.dmg, *.tar.xz',
           fingerprintArtifacts: true,
@@ -485,6 +463,7 @@ pipeline {
           selector: specific('${BUILD_NUMBER}'),
           target: 'standalone-packages',
           flatten: true
+
         // Copy conda packages and create a tarball to upload to the github release for backup.
         sh 'rm -fr ${WORKSPACE}/conda-packages'
         copyArtifacts filter: '**/conda-bld/**/*.conda',
@@ -494,10 +473,20 @@ pipeline {
           target: 'conda-packages',
           flatten: true
         sh 'tar -cvf conda-packages.tar ${WORKSPACE}/conda-packages/'
+
+        // Copy lock files to be uploaded to the github release.
+        sh 'rm -fr ${WORKSPACE}/conda-lock-files'
+        copyArtifacts filter: '**/*.conda-lock.yml',
+          fingerprintArtifacts: true,
+          projectName: '${JOB_NAME}',
+          selector: specific('${BUILD_NUMBER}'),
+          target: 'conda-lock-files',
+          flatten: true
+
         // Publish to github. Single quotes are required for token variables to avoid them leaking
         sh "${CISCRIPT_DIR}/publish-to-github ${WORKSPACE}" + ' ${GITHUB_TOKEN} ' +\
           "${GITHUB_RELEASES_REPO} ${GIT_TAG} ${GIT_SHA} ${prerelease_option()} " +\
-          "${WORKSPACE}/standalone-packages/* ${WORKSPACE}/conda-packages.tar"
+          "${WORKSPACE}/standalone-packages/* ${WORKSPACE}/conda-packages.tar ${WORKSPACE}/conda-lock-files/*"
       }
     }
 
