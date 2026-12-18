@@ -75,17 +75,20 @@ void FilterBadPulses::exec() {
   this->g_log.information() << "Filtering pcharge outside of " << min_pcharge << " to " << max_pcharge << '\n';
   size_t inputNumEvents = inputWS->getNumberEvents();
 
-  // Child Algorithme does all of the actual work - do not set the output
-  // workspace
+  // The child algorithm does all of the actual work. When the output workspace is the input workspace, setting it in
+  // the child makes it filter the events in place, instead of creating a second workspace.
   auto filterAlgo = createChildAlgorithm("FilterByLogValue", 0., 1.);
   filterAlgo->setProperty("InputWorkspace", inputWS);
+  EventWorkspace_sptr outputWS = getProperty("OutputWorkspace");
+  if (outputWS == inputWS)
+    filterAlgo->setProperty("OutputWorkspace", inputWS);
   filterAlgo->setProperty("LogName", LOG_CHARGE_NAME);
   filterAlgo->setProperty("MinimumValue", min_pcharge);
   filterAlgo->setProperty("MaximumValue", max_pcharge);
   filterAlgo->execute();
 
   // just grab the child's output workspace
-  EventWorkspace_sptr outputWS = filterAlgo->getProperty("OutputWorkspace");
+  outputWS = filterAlgo->getProperty("OutputWorkspace");
   size_t outputNumEvents = outputWS->getNumberEvents();
   this->setProperty("OutputWorkspace", outputWS);
 
