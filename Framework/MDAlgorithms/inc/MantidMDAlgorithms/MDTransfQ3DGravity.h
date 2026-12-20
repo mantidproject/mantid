@@ -104,12 +104,16 @@ public:
    * surfaceSlope is the slope of the surface along the incident horizontal
    * direction (0 = horizontal); none for a surface containing true vertical, or
    * a bulk sample, which the path meets at the sample centre's horizontal position.
+   * curvature is the full s^2 coefficient of the path, y = c0 + c1 s - curvature s^2:
+   * kg (1 + tanBeam^2) with kg = g / (2 v^2), the curvature at the beam slope. It
+   * is not the kg that outgoingSlope takes, which applies the slope factor itself.
    * Invalid if the path never meets the surface, or meets it only upstream of the near slit. */
-  static IncomingLeg incomingLeg(double kg, double tanBeam, double x1, double x2,
+  static IncomingLeg incomingLeg(double curvature, double tanBeam, double x1, double x2,
                                  std::optional<double> surfaceSlope = 0.);
 
   /** Slope at its start of the path that reaches a point rise above its start over
-   * horizontalLength, for y = t s - kg (1 + t^2) s^2; none if no such path exists. */
+   * horizontalLength, for y = t s - kg (1 + t^2) s^2 with kg = g / (2 v^2); none if
+   * no such path exists. */
   static std::optional<double> outgoingSlope(double kg, double rise, double horizontalLength);
 
   /// Read and check the gravity_* logs; throws std::invalid_argument if they are not usable

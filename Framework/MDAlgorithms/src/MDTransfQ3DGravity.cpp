@@ -98,33 +98,33 @@ std::vector<std::string> MDTransfQ3DGravity::getEmodes() const {
   return {Kernel::DeltaEMode::asString(Kernel::DeltaEMode::Elastic)};
 }
 
-MDTransfQ3DGravity::IncomingLeg MDTransfQ3DGravity::incomingLeg(const double kg, const double tanBeam, const double x1,
-                                                                const double x2,
+MDTransfQ3DGravity::IncomingLeg MDTransfQ3DGravity::incomingLeg(const double curvature, const double tanBeam,
+                                                                const double x1, const double x2,
                                                                 const std::optional<double> surfaceSlope) {
-  // The parabola y = c0 + c1 s - kg s^2 (s horizontal along the direction of
-  // travel, sample centre at s = 0) through the slit centres (-x1, x1 tanBeam)
-  // and (-x2, x2 tanBeam) has c1 = tanBeam - kg (x1 + x2) and c0 = -kg x1 x2.
-  const double c1 = tanBeam - kg * (x1 + x2);
-  const double c0 = -kg * x1 * x2;
+  // The parabola y = c0 + c1 s - curvature s^2 (s horizontal along the direction of
+  // travel, sample centre at s = 0) through the slit centres (-x1, -x1 tanBeam)
+  // and (-x2, -x2 tanBeam) has c1 = tanBeam - curvature (x1 + x2) and c0 = -curvature x1 x2.
+  const double c1 = tanBeam - curvature * (x1 + x2);
+  const double c0 = -curvature * x1 * x2;
   // the horizontal path is straight, so it meets a surface containing true vertical at s = 0
   if (!surfaceSlope)
     return {.tanTheta = c1, .impact = 0., .height = c0, .valid = true};
   // without gravity the path is the straight line through the sample centre
   if (c0 == 0.)
     return {.tanTheta = c1, .impact = 0., .height = 0., .valid = true};
-  // the surface is y = surfaceSlope s, so c0 + b s - kg s^2 = 0 with b = c1 - surfaceSlope
+  // the surface is y = surfaceSlope s, so c0 + b s - curvature s^2 = 0 with b = c1 - surfaceSlope
   const double b = c1 - *surfaceSlope;
-  const double discriminant = b * b + 4. * kg * c0;
+  const double discriminant = b * b + 4. * curvature * c0;
   if (discriminant < 0.)
     return {.tanTheta = c1, .impact = 0., .height = 0., .valid = false};
-  // root nearest the sample centre, in a form that is stable as kg -> 0. The roots multiply to
-  // -c0 / kg > 0, so both are upstream or both downstream
+  // root nearest the sample centre, in a form that is stable as curvature -> 0. The roots multiply to
+  // -c0 / curvature > 0, so both are upstream or both downstream
   const double impact = -2. * c0 / (b + std::copysign(std::sqrt(discriminant), b));
   // a path that meets the surface only before the near slit never reaches the sample; a level beam
   // on a horizontal surface meets it exactly at the near slit
   if (impact < -x1 * (1. + NEAR_SLIT_TOLERANCE))
     return {.tanTheta = c1, .impact = impact, .height = 0., .valid = false};
-  return {.tanTheta = c1 - 2. * kg * impact, .impact = impact, .height = *surfaceSlope * impact, .valid = true};
+  return {.tanTheta = c1 - 2. * curvature * impact, .impact = impact, .height = *surfaceSlope * impact, .valid = true};
 }
 
 std::optional<double> MDTransfQ3DGravity::outgoingSlope(const double kg, const double rise,
