@@ -227,7 +227,7 @@ public:
     auto run = output->run();
 
     TS_ASSERT_EQUALS(run.getPropertyValueAsType<std::int32_t>("CalibratePhase"), 1);
-    TS_ASSERT_DELTA(firstValue<double>(run, "DopplerPhase"), 194.80, 1.0e-2);
+    TS_ASSERT_DELTA(firstValue<double>(run, "DopplerPhase"), 194.80, 0.01);
     TS_ASSERT_EQUALS(firstValue<int>(run, "DopplerRun"), 0);
   }
 };
