@@ -1,12 +1,21 @@
 # Preload the oneTBB malloc proxy so that python processes in this environment use tbbmalloc.
 # Configured by CMake and installed into ${CONDA_PREFIX}/etc/conda/activate.d
+#
+# State is saved per activation level (CONDA_SHLVL) so that stacked environments that also
+# contain mantid do not overwrite the value saved by the environment beneath them.
 _mantid_tbbmalloc="${CONDA_PREFIX}/lib/@TBBMALLOC_RUNTIME_LIB_NAME@"
+_mantid_level="${CONDA_SHLVL:-0}"
 if [ -f "${_mantid_tbbmalloc}" ]; then
-  # remember any existing value so that deactivation can restore it
-  if [ -n "${LD_PRELOAD+x}" ]; then
-    export _MANTID_BACKUP_LD_PRELOAD="${LD_PRELOAD}"
+  # Only save the original value the first time this level is activated, so that running
+  # this script again without deactivating keeps the original and does not prefix twice.
+  if ! eval "[ -n \"\${_MANTID_SET_LD_PRELOAD_${_mantid_level}+x}\" ]"; then
+    if [ -n "${LD_PRELOAD+x}" ]; then
+      eval "export _MANTID_BACKUP_LD_PRELOAD_${_mantid_level}=\"\${LD_PRELOAD}\""
+    fi
+    eval "export _MANTID_SET_LD_PRELOAD_${_mantid_level}=1"
   fi
-  export LD_PRELOAD="${_mantid_tbbmalloc}${LD_PRELOAD:+:${LD_PRELOAD}}"
-  export _MANTID_SET_LD_PRELOAD=1
+  eval "_mantid_original=\"\${_MANTID_BACKUP_LD_PRELOAD_${_mantid_level}-}\""
+  export LD_PRELOAD="${_mantid_tbbmalloc}${_mantid_original:+:${_mantid_original}}"
+  unset _mantid_original
 fi
-unset _mantid_tbbmalloc
+unset _mantid_tbbmalloc _mantid_level
