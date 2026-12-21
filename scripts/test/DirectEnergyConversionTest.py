@@ -349,15 +349,15 @@ class DirectEnergyConversionTest(unittest.TestCase):
         self.assertEqual(mono_s.getNumberHistograms(), mono_ref.getNumberHistograms())
         spectrum_info = mono_ref.spectrumInfo()
         for index in range(mono_ref.getNumberHistograms()):
-            self.assertEqual(list(mono_s.readX(index)), list(mono_ref.readX(index)))
+            self.assertEqual(list(mono_s.x(index)), list(mono_ref.x(index)))
             # The event run subtracts background with RemoveBackground, which does not skip monitors
             if spectrum_info.isMonitor(index):
                 continue
             # Events are binned exactly while the reference histogram is spread across energy bins, so only the
             # totals agree. They are compared to the total signal, as the background leaves a small net total
-            event_total = sum(mono_s.readY(index))
-            ref_total = sum(mono_ref.readY(index))
-            signal = sum(abs(y) for y in mono_ref.readY(index))
+            event_total = sum(mono_s.y(index))
+            ref_total = sum(mono_ref.y(index))
+            signal = sum(abs(y) for y in mono_ref.y(index))
             self.assertLess(abs(event_total - ref_total), 0.05 * signal, f"workspace index {index}")
 
     def test_tof_range(self):
