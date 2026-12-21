@@ -168,8 +168,15 @@ double XMLInstrumentParameter::createParamValue(const TimeSeriesProperty<double>
     }
   }
 
-  // Check if m_eq is specified if yes evaluate this equation
+  return evaluateEquation(extractedValue);
+}
 
+/**
+ * Apply the eq attribute of the \<logfile\> element, with every "value" in it replaced by the value given.
+ * @param extractedValue :: The value to put in place of "value" in the equation
+ * @return The result of the equation, or the value unchanged if no equation was given
+ */
+double XMLInstrumentParameter::evaluateEquation(const double extractedValue) const {
   if (m_eq.empty())
     return extractedValue;
 

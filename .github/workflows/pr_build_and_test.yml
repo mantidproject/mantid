@@ -75,6 +75,9 @@ jobs:
           fetch-depth: 100
           fetch-tags: true
           path: source
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-pixi
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
@@ -135,6 +138,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - name: Install pixi
         uses: ./.github/actions/setup-pixi
@@ -229,6 +236,9 @@ jobs:
           # Needed to fetch the tags for versioningit
           fetch-depth: 100
           fetch-tags: true
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - name: Install pixi
         uses: ./.github/actions/setup-pixi
@@ -454,6 +464,9 @@ jobs:
           # Needed to fetch the tags for versioningit
           fetch-depth: 100
           fetch-tags: true
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - name: Install pixi
         uses: ./.github/actions/setup-pixi

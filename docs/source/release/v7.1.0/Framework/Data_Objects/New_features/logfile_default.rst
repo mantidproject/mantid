@@ -1,0 +1,1 @@
+- :ref:`Instrument definition <InstrumentDefinitionFile>` and parameter files can give a ``<logfile>`` element a ``default`` value to use when the sample log is missing, for example in a workspace made by :ref:`algm-LoadEmptyInstrument`. The ``eq`` equation is still applied to it. Without a ``default``, the parameter is left unset when the log is missing, as before.
