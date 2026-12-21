@@ -1638,6 +1638,21 @@ class TestShapeRendererGridBanks(unittest.TestCase):
         self.assertEqual(highlight.n_cells, 2)
         self.assertEqual(highlight.n_points, 8)
 
+    def test_picked_cells_outside_grid_banks_keep_their_shared_corners(self):
+        renderer = self._renderer()
+        mesh, renderer._cell_to_detector, _, _ = self._mesh_3d(renderer)
+        renderer._mesh_det_indices = np.arange(self._n_det)
+        # Treat two neighbouring cells as a shape outside any grid bank, e.g. a sphere's triangles
+        renderer._det_grid_bank[[0, 1]] = -1
+        visibility = np.zeros(self._n_det)
+        visibility[[0, 1, 9]] = 1
+
+        highlight = renderer._build_picked_highlight_mesh(mesh, visibility)
+
+        self.assertIsInstance(highlight, pv.PolyData)  # the silhouette needs one
+        self.assertEqual(highlight.n_cells, 3)
+        self.assertEqual(highlight.n_points, 6 + 4)  # two cells on one shared edge, plus a grid pixel on its own
+
 
 if __name__ == "__main__":
     unittest.main()

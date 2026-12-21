@@ -505,7 +505,7 @@ class ShapeRenderer(InstrumentRenderer):
         """Return the picked detectors' surface, or None if there is nothing to draw.
 
         The surface is what gets silhouetted; ``_add_picked_highlight_actor``
-        turns it into the outline actually drawn.  Every picked cell is given
+        turns it into the outline actually drawn.  Every picked grid cell is given
         corners of its own, so that the pixels of a grid bank, which share their
         corners in the mesh, are each outlined individually rather than the
         selection being outlined as one region.
@@ -537,7 +537,12 @@ class ShapeRenderer(InstrumentRenderer):
         # Drop the inherited counts/visibility arrays so the outline is drawn as a solid colour.
         picked_surface.clear_data()
         if self._det_grid_bank is not None:
-            picked_surface = picked_surface.separate_cells()
+            # Only grid cells share corners with their neighbours; other shapes keep theirs,
+            # or every triangle of them would be outlined.
+            in_grid = self._det_grid_bank[c2d[picked_cells]] >= 0
+            grid_cells = picked_surface.remove_cells(~in_grid, inplace=False).separate_cells()
+            other_cells = picked_surface.remove_cells(in_grid, inplace=False)
+            picked_surface = grid_cells.merge(other_cells, merge_points=False)
         return picked_surface
 
     def _build_picked_marker_points(self, mesh: pv.PolyData, picked_cells: np.ndarray, c2d: np.ndarray) -> pv.PolyData | None:
