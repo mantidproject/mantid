@@ -15,7 +15,7 @@ source $SCRIPT_DIR/pixi-utils
 REPO_ROOT_DIR=$SCRIPT_DIR/../../..
 
 # Parse arguments
-WORKSPACE=$1
+# $1 is WORKSPACE and unused
 GITHUB_TOKEN=$2
 RELEASES_REPO=$3
 RELEASES_TAG_NAME=$4

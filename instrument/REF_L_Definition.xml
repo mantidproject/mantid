@@ -1,9 +1,9 @@
 <instrument xmlns="http://www.mantidproject.org/IDF/1.0" 
             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
             xsi:schemaLocation="http://www.mantidproject.org/IDF/1.0 http://schema.mantidproject.org/IDF/1.0/IDFSchema.xsd"
- name="REF_L" valid-from="2024-08-26 00:00:00" 
+ name="REF_L" valid-from="2024-08-26 00:00:00"
 					     valid-to="2100-01-31 23:59:59"
-					     last-modified="2024-08-29 00:00:00">
+					     last-modified="2026-12-15 00:00:00">
   <defaults>
     <length unit="metre"/>
     <angle unit="degree"/>
@@ -14,8 +14,9 @@
     </reference-frame>
   </defaults>
   <!--SOURCE AND SAMPLE POSITION-->
+  <!-- Moderator and detector1 positions are set by run date in REF_L_Parameters.xml -->
   <component type="moderator">
-    <location z="-13.685"/>
+    <location z="-13.64"/>
   </component>
   <type is="Source" name="moderator"/>
   <component type="sample-position">
@@ -24,34 +25,22 @@
   <type is="SamplePos" name="sample-position"/>
 
   <!--DETECTOR-->
+  <!-- The arm pivots at the sample position. A positive tthd moves the detector up (+y),
+       which is a rotation of -tthd about the x axis. Mantid substitutes the log value into
+       the equation as text, so "0-value" keeps negative tthd values valid. -->
   <component type="DetectorArm">
     <location>
-      <parameter name="r-position">
-        <value val="0"/>
-      </parameter>
-      <parameter name="t-position">
-        <value val="0"/>
-      </parameter>
-      <parameter name="p-position">
-        <value val="0"/>
-      </parameter>
       <parameter name="rotx">
-        <value val="0"/>
-      </parameter>
-      <parameter name="roty">
-        <value val="0"/>
-      </parameter>
-      <parameter name="rotz">
-        <value val="0"/>
+        <logfile id="tthd" eq="0-value"/>
       </parameter>
     </location>
-  </component> 
+  </component>
 
   <type name="DetectorArm">
     <component type="panel" idstart="0" idfillbyfirst="y">
       <location name="detector1">
         <parameter name="z">
-          <value val="1.362"/>
+          <value val="1.86"/>
         </parameter>
       </location>
     </component>

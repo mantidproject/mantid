@@ -16,7 +16,7 @@ source $SCRIPT_DIR/pixi-utils
 REPO_ROOT_DIR=$SCRIPT_DIR/../../..
 
 # Parse arguments
-WORKSPACE=$1
+# $1 is WORKSPACE and unused
 TOKEN=$2
 CHANNEL=$3
 LABEL=$4

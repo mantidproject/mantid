@@ -9,6 +9,7 @@
 #include <cxxtest/TestSuite.h>
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidKernel/Exception.h"
 
@@ -44,29 +45,27 @@ public:
     instrument->add(det3);
     instrument->markAsMonitor(det3);
 
-    pmap.reset(new ParameterMap);
+    beamline = instrument->makeOwnedBeamline();
   }
 
   void test_Constructor_Throws_With_Invalid_Pointers() {
-    TS_ASSERT_THROWS(Instrument(std::shared_ptr<Instrument>(), std::shared_ptr<ParameterMap>()),
+    TS_ASSERT_THROWS(Instrument(std::shared_ptr<Instrument>(), std::shared_ptr<BeamlineRef>()),
                      const std::invalid_argument &);
-    // std::shared_ptr<Instrument> instr = std::make_shared<Instrument>();
-    // TS_ASSERT_THROWS(Instrument(instr,std::shared_ptr<ParameterMap>()),const
-    // std::invalid_argument &);
-    std::shared_ptr<ParameterMap> paramMap = std::make_shared<ParameterMap>();
-    TS_ASSERT_THROWS(Instrument(std::shared_ptr<Instrument>(), paramMap), const std::invalid_argument &);
+    TS_ASSERT_THROWS(Instrument(instrument, std::shared_ptr<BeamlineRef>()), const std::invalid_argument &);
+    TS_ASSERT_THROWS(Instrument(instrument, std::make_shared<BeamlineRef>()), const std::invalid_argument &);
+    TS_ASSERT_THROWS(Instrument(std::shared_ptr<Instrument>(), beamline), const std::invalid_argument &);
   }
 
   void test_getMonitors() {
     // testDetector injects a pointer into `instrument` that is deleted later.
     // Instrument::getMonitors will then cause a segmentation fault, so this
     // test must run before we have invalid pointers.
-    Instrument pinstrument(instrument, pmap);
+    Instrument pinstrument(instrument, beamline);
     TS_ASSERT_EQUALS(pinstrument.getMonitorIDs().size(), 1)
   }
 
   void testDetector() {
-    Instrument pinstrument(instrument, pmap);
+    Instrument pinstrument(instrument, beamline);
     TS_ASSERT_THROWS(pinstrument.getDetector(0), const Exception::NotFoundError &);
     TS_ASSERT_EQUALS(pinstrument.getDetector(1)->getID(), det->getID());
     TS_ASSERT_THROWS(pinstrument.getDetector(2), const Exception::NotFoundError &);
@@ -81,7 +80,7 @@ public:
   }
 
   void testCasts() {
-    Instrument *pi = new Instrument(instrument, pmap);
+    Instrument *pi = new Instrument(instrument, beamline);
     TS_ASSERT(dynamic_cast<ICompAssembly *>(pi));
     TS_ASSERT(dynamic_cast<Component *>(pi));
     delete pi;
@@ -100,7 +99,7 @@ public:
 
 private:
   std::shared_ptr<Instrument> instrument;
-  Mantid::Geometry::ParameterMap_sptr pmap;
+  std::shared_ptr<BeamlineRef> beamline;
   Detector *det;
   Detector *det2;
   Detector *det3;

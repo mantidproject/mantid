@@ -8,6 +8,8 @@
 
 #include <cxxtest/TestSuite.h>
 
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 // makeWrappers() returns a unique_ptr<DetectorInfo>, so the complete type is needed here.
 #include "MantidGeometry/Instrument/DetectorInfo.h"
@@ -15,12 +17,13 @@
 #include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 
 #include <memory>
 #include <sstream>
+#include <string>
+#include <vector>
 
 using namespace Mantid::Geometry;
 
@@ -204,9 +207,242 @@ public:
     TS_ASSERT(!parameters.getRecursiveFittingParameter(componentInfo, bankIndex, "Alpha0", "NoSuchFunction"));
   }
 
-  /// The rekeying performed by InstrumentVisitor must carry every parameter across, keyed by
-  /// the matching component index.
+  void test_names_of_the_legacy_parameters_and_types() {
+    // This should be the only test to use the string values explicitly
+    TS_ASSERT_EQUALS(ParameterInfo::pDouble(), "double");
+    TS_ASSERT_EQUALS(ParameterInfo::pInt(), "int");
+    TS_ASSERT_EQUALS(ParameterInfo::pBool(), "bool");
+    TS_ASSERT_EQUALS(ParameterInfo::pString(), "string");
+    TS_ASSERT_EQUALS(ParameterInfo::pV3D(), "V3D");
+    TS_ASSERT_EQUALS(ParameterInfo::pQuat(), "Quat");
+
+    TS_ASSERT_EQUALS(ParameterInfo::pos(), "pos");
+    TS_ASSERT_EQUALS(ParameterInfo::posx(), "x");
+    TS_ASSERT_EQUALS(ParameterInfo::posy(), "y");
+    TS_ASSERT_EQUALS(ParameterInfo::posz(), "z");
+
+    TS_ASSERT_EQUALS(ParameterInfo::rot(), "rot");
+    TS_ASSERT_EQUALS(ParameterInfo::rotx(), "rotx");
+    TS_ASSERT_EQUALS(ParameterInfo::roty(), "roty");
+    TS_ASSERT_EQUALS(ParameterInfo::rotz(), "rotz");
+
+    TS_ASSERT_EQUALS(ParameterInfo::scale(), "sca");
+  }
+
+  void test_entries_are_empty_for_an_empty_store() {
+    ParameterInfo const parameters;
+    TS_ASSERT(parameters.entries().empty());
+  }
+
+  void test_entries_give_every_parameter_with_its_component_index_in_index_order() {
+    ParameterInfo parameters;
+    parameters.add(5, makeDouble("b", 2.0));
+    parameters.add(2, makeDouble("a", 1.0));
+    parameters.add(5, makeDouble("a", 3.0));
+
+    auto const entries = parameters.entries();
+    TS_ASSERT_EQUALS(entries.size(), 3);
+    TS_ASSERT_EQUALS(entries[0].first, 2);
+    TS_ASSERT_EQUALS(entries[0].second->name(), "a");
+    // Within a component, ordered by name
+    TS_ASSERT_EQUALS(entries[1].first, 5);
+    TS_ASSERT_EQUALS(entries[1].second->name(), "a");
+    TS_ASSERT_EQUALS(entries[1].second->value<double>(), 3.0);
+    TS_ASSERT_EQUALS(entries[2].first, 5);
+    TS_ASSERT_EQUALS(entries[2].second->name(), "b");
+  }
+
+  void test_entries_of_a_beamline_give_component_indices() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto const comp = instrument->getChild(0);
+    beamline->mutableComponentInfo().addInt(comp->index(), "P", 3);
+
+    auto const entries = beamline->componentInfo->sharedParameterInfo()->entries();
+    TS_ASSERT_EQUALS(entries.size(), 1);
+    TS_ASSERT_EQUALS(entries[0].first, comp->index());
+    TS_ASSERT_EQUALS(entries[0].second->value<int>(), 3);
+  }
+
+  void test_parameter_filenames_are_kept_in_load_order() {
+    ParameterInfo parameters;
+    TS_ASSERT(parameters.parameterFilenames().empty());
+    parameters.addParameterFilename("first.xml");
+    parameters.addParameterFilename("second.xml");
+
+    std::vector<std::string> const expected{"first.xml", "second.xml"};
+    TS_ASSERT_EQUALS(parameters.parameterFilenames(), expected);
+    // They are not parameters
+    TS_ASSERT(parameters.empty());
+    // ...and are copied with the store
+    ParameterInfo const copy(parameters);
+    TS_ASSERT_EQUALS(copy.parameterFilenames(), expected);
+  }
+
+  void test_parameter_filenames_through_ComponentInfo() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const beamline = instrument->makeOwnedBeamline();
+    beamline->mutableComponentInfo().addParameterFilename("params.xml");
+
+    std::vector<std::string> const expected{"params.xml"};
+    TS_ASSERT_EQUALS(beamline->componentInfo->parameterFilenames(), expected);
+    TS_ASSERT_EQUALS(beamline->componentInfo->sharedParameterInfo()->parameterFilenames(), expected);
+  }
+
+  void test_asStringEntry() {
+    auto const parameter = ParameterFactory::create(ParameterInfo::pString(), "S");
+    parameter->fromString("hello");
+    TS_ASSERT_EQUALS(ParameterInfo::asStringEntry("a-component", *parameter),
+                     "a-component;string;S;hello;visible:true|");
+    parameter->setVisible(false);
+    TS_ASSERT_EQUALS(ParameterInfo::asStringEntry("a-component", *parameter),
+                     "a-component;string;S;hello;visible:false|");
+  }
+
+  void test_asString_names_detectors_by_id_and_other_components_by_full_name() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
+    auto const &detectorInfo = *beamline->detectorInfo;
+    auto const bank = instrument->getChild(0);
+    size_t const detectorIndex = 0;
+    componentInfo.addInt(bank->index(), "P", 5);
+    componentInfo.addString(detectorIndex, "S", "hello", nullptr, "false");
+
+    auto const &store = *componentInfo.sharedParameterInfo();
+    auto const detectorEntry =
+        "detID:" + std::to_string(detectorInfo.detectorIDs()[detectorIndex]) + ";string;S;hello;visible:false|";
+    auto const bankEntry = bank->getFullName() + ";int;P;5;visible:true|";
+    TS_ASSERT_EQUALS(componentInfo.fullName(bank->index()), bank->getFullName());
+    // In component-index order: detectors have the lowest indices
+    TS_ASSERT_EQUALS(ParameterInfo::asString(store.entries(), componentInfo, detectorInfo), detectorEntry + bankEntry);
+    TS_ASSERT_EQUALS(ParameterInfo::asString({}, componentInfo, detectorInfo), "");
+  }
+
+  void test_asString_for_doubles() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
+    auto const root = componentInfo.root();
+    componentInfo.addDouble(root, "d", 0.123456789012345);
+    componentInfo.addV3D(root, "v", Mantid::Kernel::V3D(0.123456789012345, 0.123456789012345, 0.123456789012345));
+    TS_ASSERT_EQUALS(componentInfo.parameter(root, "d")->asString(), "0.123456789012345");
+    TS_ASSERT_EQUALS(componentInfo.parameter(root, "v")->asString(),
+                     "[0.123456789012345,0.123456789012345,0.123456789012345]");
+  }
+
+  void test_diff_of_equal_beamlines_is_empty() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const lhs = instrument->makeOwnedBeamline();
+    auto const rhs = instrument->makeOwnedBeamline();
+    // Empty
+    TS_ASSERT_EQUALS(ParameterInfo::diff(*lhs->componentInfo, *rhs->componentInfo), "");
+    TS_ASSERT_EQUALS(ParameterInfo::diff(*lhs->componentInfo, *lhs->componentInfo), "");
+
+    lhs->mutableComponentInfo().addDouble(lhs->componentInfo->root(), "TestName", 5.1);
+    rhs->mutableComponentInfo().addDouble(rhs->componentInfo->root(), "TestName", 5.1);
+    TS_ASSERT_EQUALS(ParameterInfo::diff(*lhs->componentInfo, *rhs->componentInfo), "");
+  }
+
+  void test_diff_matches_components_by_full_name_across_instruments() {
+    auto const lhsInstrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const rhsInstrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const lhs = lhsInstrument->makeOwnedBeamline();
+    auto const rhs = rhsInstrument->makeOwnedBeamline();
+    lhs->mutableComponentInfo().addInt(lhsInstrument->getChild(0)->index(), "P", 1);
+    rhs->mutableComponentInfo().addInt(rhsInstrument->getChild(0)->index(), "P", 1);
+    TS_ASSERT_EQUALS(ParameterInfo::diff(*lhs->componentInfo, *rhs->componentInfo), "");
+
+    // The same parameter on another component differs
+    auto const other = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const otherBeamline = other->makeOwnedBeamline();
+    otherBeamline->mutableComponentInfo().addInt(otherBeamline->componentInfo->root(), "P", 1);
+    auto const result = ParameterInfo::diff(*lhs->componentInfo, *otherBeamline->componentInfo);
+    TS_ASSERT_DIFFERS(result.find("No matching RHS component name"), std::string::npos);
+  }
+
+  void test_diff_reports_a_different_value() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const lhs = instrument->makeOwnedBeamline();
+    auto const rhs = instrument->makeOwnedBeamline();
+    auto const root = lhs->componentInfo->root();
+    lhs->mutableComponentInfo().addDouble(root, "TestName", 5.1);
+    rhs->mutableComponentInfo().addDouble(root, "TestName", 5.2);
+
+    auto const result = ParameterInfo::diff(*lhs->componentInfo, *rhs->componentInfo);
+    TS_ASSERT_DIFFERS(result, "");
+    TS_ASSERT_DIFFERS(result.find("Parameter name is: TestName"), std::string::npos);
+    TS_ASSERT_DIFFERS(result.find("RHS param with same name has value: 5.2"), std::string::npos);
+
+    // A parameter of another name on the same component
+    auto const renamed = instrument->makeOwnedBeamline();
+    renamed->mutableComponentInfo().addDouble(root, "OtherName", 5.1);
+    TS_ASSERT_DIFFERS(ParameterInfo::diff(*lhs->componentInfo, *renamed->componentInfo)
+                          .find("Found matching RHS component name but not parameter name"),
+                      std::string::npos);
+
+    // A parameter of the same value but another type
+    auto const retyped = instrument->makeOwnedBeamline();
+    retyped->mutableComponentInfo().addInt(root, "TestName", 5);
+    TS_ASSERT_DIFFERS(ParameterInfo::diff(*lhs->componentInfo, *retyped->componentInfo), "");
+  }
+
+  void test_diff_compares_doubles_within_the_tolerance() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const lhs = instrument->makeOwnedBeamline();
+    auto const rhs = instrument->makeOwnedBeamline();
+    auto const root = lhs->componentInfo->root();
+    lhs->mutableComponentInfo().addDouble(root, "TestName", 100.0);
+    rhs->mutableComponentInfo().addDouble(root, "TestName", 100.5);
+    auto const &lhsInfo = *lhs->componentInfo;
+    auto const &rhsInfo = *rhs->componentInfo;
+
+    // Absolute tolerance
+    TS_ASSERT_DIFFERS(ParameterInfo::diff(lhsInfo, rhsInfo), "");
+    TS_ASSERT_DIFFERS(ParameterInfo::diff(lhsInfo, rhsInfo, false, false, 0.1), "");
+    TS_ASSERT_EQUALS(ParameterInfo::diff(lhsInfo, rhsInfo, false, false, 1.0), "");
+    // Relative tolerance: the difference is 0.5% of the values
+    TS_ASSERT_DIFFERS(ParameterInfo::diff(lhsInfo, rhsInfo, false, true, 0.001), "");
+    TS_ASSERT_EQUALS(ParameterInfo::diff(lhsInfo, rhsInfo, false, true, 0.01), "");
+  }
+
+  void test_diff_reports_a_different_number_of_parameters() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const lhs = instrument->makeOwnedBeamline();
+    auto const rhs = instrument->makeOwnedBeamline();
+    lhs->mutableComponentInfo().addDouble(lhs->componentInfo->root(), "TestName", 5.1);
+
+    TS_ASSERT_EQUALS(ParameterInfo::diff(*lhs->componentInfo, *rhs->componentInfo),
+                     "Number of parameters does not match: 1 not equal to 0");
+  }
+
+  void test_diff_firstDiffOnly_stops_at_the_first_difference() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    auto const lhs = instrument->makeOwnedBeamline();
+    auto const rhs = instrument->makeOwnedBeamline();
+    auto const root = lhs->componentInfo->root();
+    lhs->mutableComponentInfo().addDouble(root, "TestName", 5.1);
+    rhs->mutableComponentInfo().addDouble(root, "TestName", 5.2);
+    lhs->mutableComponentInfo().addDouble(root, "TestName2", 5.1);
+    rhs->mutableComponentInfo().addDouble(root, "TestName2", 5.3);
+
+    std::string const mismatch = "Parameter mismatch";
+    auto const all = ParameterInfo::diff(*lhs->componentInfo, *rhs->componentInfo);
+    auto const first = ParameterInfo::diff(*lhs->componentInfo, *rhs->componentInfo, true);
+    TS_ASSERT_EQUALS(countOf(all, mismatch), 2);
+    TS_ASSERT_EQUALS(countOf(first, mismatch), 1);
+  }
+
 private:
+  static size_t countOf(std::string const &text, std::string const &pattern) {
+    size_t count = 0;
+    for (auto position = text.find(pattern); position != std::string::npos;
+         position = text.find(pattern, position + pattern.size())) {
+      ++count;
+    }
+    return count;
+  }
+
   static std::shared_ptr<Parameter> makeDouble(std::string const &name, double const value) {
     auto parameter = ParameterFactory::create("double", name);
     parameter->fromString(std::to_string(value));

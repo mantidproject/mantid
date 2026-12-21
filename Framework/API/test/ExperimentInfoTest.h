@@ -10,11 +10,13 @@
 #include "MantidAPI/Sample.h"
 #include "MantidAPI/SpectrumInfo.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
+#include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Instrument/XMLInstrumentParameter.h"
 #include "MantidKernel/ConfigService.h"
@@ -22,6 +24,7 @@
 #include "MantidKernel/Interpolation.h"
 #include "MantidKernel/Matrix.h"
 #include "MantidKernel/SingletonHolder.h"
+#include "MantidKernel/TimeSeriesProperty.h"
 
 #include "MantidAPI/FileFinder.h"
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
@@ -38,6 +41,7 @@
 #include <boost/regex.hpp>
 #include <cxxtest/TestSuite.h>
 
+#include <optional>
 #include <set>
 #include <unordered_map>
 
@@ -62,8 +66,11 @@ public:
     TS_ASSERT(i->isEmptyInstrument());
     TS_ASSERT_EQUALS(ws.getInstrument()->type(), "Instrument");
 
-    // Should be set even though we have just an empty instrument.
-    TS_ASSERT(i->getParameterMap()->hasDetectorInfo(i->baseInstrument().get()));
+    // Should be set even though we have just an empty instrument: the instrument is a view of this experiment's
+    // beamline.
+    auto const &beamline = i->beamline();
+    TS_ASSERT(beamline.detectorInfo);
+    TS_ASSERT_EQUALS(beamline.componentInfo.get(), &ws.componentInfo());
   }
 
   void test_GetSetInstrument_default() {
@@ -130,15 +137,15 @@ public:
     physInst->setName("MyPhysicalInst");
     inst1->setPhysicalInstrument(std::move(physInst));
     ws.setInstrument(inst1);
-    auto &pmap = ws.instrumentParameters();
-    pmap.addDouble(inst1->getComponentID(), "neutronicParam", 1.5);
+    auto &componentInfo = ws.mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.root(), "neutronicParam", 1.5);
 
-    // Building the physical wrappers must not have rekeyed the workspace's own map
+    // Building the physical wrappers must not have rekeyed the workspace's own parameters
     // into the physical instrument's index domain
-    const auto &componentInfo = ws.componentInfo();
     TS_ASSERT(ws.instrumentMetadata().hasPhysicalInstrument());
     TS_ASSERT_EQUALS(componentInfo.parameters(componentInfo.root()).count("neutronicParam"), 1);
-    TS_ASSERT_EQUALS(pmap.getDouble("MyTestInst", "neutronicParam"), std::vector<double>{1.5});
+    TS_ASSERT_EQUALS(componentInfo.getNumberParameter(componentInfo.indexOfAny("MyTestInst"), "neutronicParam", false),
+                     std::vector<double>{1.5});
 
     // A copy shares the read-only metadata of its source
     ExperimentInfo copy(ws);
@@ -421,14 +428,13 @@ public:
   void test_clone_does_not_share_parameters_with_original() {
     ExperimentInfo original;
     original.setInstrument(ComponentCreationHelper::createTestInstrumentCylindrical(1));
-    const auto component = original.getInstrument()->getComponentByName("bank1");
-    TS_ASSERT(component);
+    auto const bankIndex = original.componentInfo().indexOfAny("bank1");
 
     const std::unique_ptr<ExperimentInfo> clone(original.cloneExperimentInfo());
-    clone->instrumentParameters().addDouble(component.get(), "only_on_the_clone", 1.0);
+    clone->mutableComponentInfo().addDouble(bankIndex, "only_on_the_clone", 1.0);
 
-    TS_ASSERT(clone->instrumentParameters().contains(component.get(), "only_on_the_clone"));
-    TS_ASSERT(!original.instrumentParameters().contains(component.get(), "only_on_the_clone"));
+    TS_ASSERT(clone->componentInfo().hasParameter(bankIndex, "only_on_the_clone", false));
+    TS_ASSERT(!original.componentInfo().hasParameter(bankIndex, "only_on_the_clone", false));
   }
 
   void test_clone_then_copy() {
@@ -525,8 +531,8 @@ public:
     const double test_ef(32.7);
     const Mantid::detid_t test_id = 3;
     IDetector_const_sptr det = exptInfo->getInstrument()->getDetector(test_id);
-    ParameterMap &pmap = exptInfo->instrumentParameters();
-    pmap.addDouble(det.get(), "Efixed", test_ef);
+    auto &componentInfo = exptInfo->mutableComponentInfo();
+    componentInfo.addDouble(exptInfo->detectorInfo().indexOf(test_id), "Efixed", test_ef);
 
     TS_ASSERT_EQUALS(exptInfo->getEFixed(det), test_ef);
     TS_ASSERT_EQUALS(exptInfo->getEFixed(test_id), test_ef);
@@ -534,10 +540,11 @@ public:
 
   void test_getEfixed_in_indirect_mode_looks_recursively_for_Efixed_parameter() {
     ExperimentInfo_sptr exptInfo(new ExperimentInfo);
-    Instrument_sptr inst = addInstrumentWithIndirectEmodeParameter(exptInfo);
+    addInstrumentWithIndirectEmodeParameter(exptInfo);
     const double test_ef(32.7);
     const Mantid::detid_t test_id = 3;
-    exptInfo->instrumentParameters().addDouble(inst.get(), "Efixed", test_ef);
+    auto &componentInfo = exptInfo->mutableComponentInfo();
+    componentInfo.addDouble(componentInfo.root(), "Efixed", test_ef);
     IDetector_const_sptr det = exptInfo->getInstrument()->getDetector(test_id);
 
     TS_ASSERT_EQUALS(exptInfo->getEFixed(det), test_ef);
@@ -878,10 +885,10 @@ public:
     ExperimentInfo expInfo;
     expInfo.setInstrument(inst);
     expInfo.readParameterMap("detID:1;string;par;11;22;33;44");
-    auto &pmap = expInfo.instrumentParameters();
-    auto det = expInfo.getInstrument()->getDetector(1);
-    auto value = pmap.getString(det.get(), "par");
-    TS_ASSERT_EQUALS(pmap.get(det.get(), "par")->visible(), true);
+    auto const &componentInfo = expInfo.componentInfo();
+    auto const detIndex = expInfo.detectorInfo().indexOf(1);
+    auto const value = componentInfo.getParameterAsString(detIndex, "par", false);
+    TS_ASSERT_EQUALS(componentInfo.parameter(detIndex, "par", "", false)->visible(), true);
     TS_ASSERT_EQUALS(value, "11;22;33;44");
   }
 
@@ -891,25 +898,20 @@ public:
     ExperimentInfo expInfo;
     expInfo.setInstrument(inst);
     expInfo.readParameterMap("detID:1;string;par;11;22;33;44;visible:false");
-    auto &pmap = expInfo.instrumentParameters();
-    auto det = expInfo.getInstrument()->getDetector(1);
-    auto value = pmap.getString(det.get(), "par");
-    TS_ASSERT_EQUALS(pmap.get(det.get(), "par")->visible(), false);
-    TS_ASSERT_EQUALS(value, "11;22;33;44");
+    auto const detIndex = expInfo.detectorInfo().indexOf(1);
+    TS_ASSERT_EQUALS(expInfo.componentInfo().parameter(detIndex, "par", "", false)->visible(), false);
+    TS_ASSERT_EQUALS(expInfo.componentInfo().getParameterAsString(detIndex, "par", false), "11;22;33;44");
 
     expInfo.readParameterMap("detID:1;string;par;11;22;33;44;visible:true");
-    auto &pmap2 = expInfo.instrumentParameters();
-    det = expInfo.getInstrument()->getDetector(1);
-    value = pmap2.getString(det.get(), "par");
-    TS_ASSERT_EQUALS(pmap2.get(det.get(), "par")->visible(), true);
-    TS_ASSERT_EQUALS(value, "11;22;33;44");
+    TS_ASSERT_EQUALS(expInfo.componentInfo().parameter(detIndex, "par", "", false)->visible(), true);
+    TS_ASSERT_EQUALS(expInfo.componentInfo().getParameterAsString(detIndex, "par", false), "11;22;33;44");
   }
 
   void test_populateInstrumentParameters_handles_two_fitting_functions_sharing_parameter_name() {
     // Regression test for the IDF parse bug: two functions on the same component declaring the
     // same parameter short name (e.g. Bk2BkExpConvPV:Gamma and IkedaCarpenterPV:Gamma) used to
     // collide in the IDF cache; the fix function-qualifies the cache key, while the runtime
-    // ParameterMap still stores entries under the short name "Gamma".
+    // ParameterInfo still stores entries under the short name "Gamma".
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
 
     const auto comp = inst->getChild(0).get();
@@ -936,22 +938,25 @@ public:
 
     expt.populateInstrumentParameters();
 
-    const auto &paramMap = expt.instrumentParameters();
+    auto const &componentInfo = expt.componentInfo();
+    auto const &parameterInfo = *componentInfo.sharedParameterInfo();
+    auto const compIndex = comp->index();
 
-    // Both entries must be present in the runtime ParameterMap.
-    auto bk2bk = paramMap.getRecursiveFittingParameter(comp, "Gamma", "Bk2BkExpConvPV");
+    // Both entries must be present in the runtime ParameterInfo.
+    auto const bk2bk = parameterInfo.getRecursiveFittingParameter(componentInfo, compIndex, "Gamma", "Bk2BkExpConvPV");
     TS_ASSERT(bk2bk);
     TS_ASSERT_EQUALS(bk2bk->value<FitParameter>().getFunction(), "Bk2BkExpConvPV");
     TS_ASSERT_DELTA(bk2bk->value<FitParameter>().getValue(), 1.5, 1e-12);
 
-    auto ikedaPV = paramMap.getRecursiveFittingParameter(comp, "Gamma", "IkedaCarpenterPV");
+    auto const ikedaPV =
+        parameterInfo.getRecursiveFittingParameter(componentInfo, compIndex, "Gamma", "IkedaCarpenterPV");
     TS_ASSERT(ikedaPV);
     TS_ASSERT_EQUALS(ikedaPV->value<FitParameter>().getFunction(), "IkedaCarpenterPV");
     TS_ASSERT_DELTA(ikedaPV->value<FitParameter>().getValue(), 2.5, 1e-12);
 
     // Backwards-compat: short-name lookup must still find a fitting parameter (callers like
     // NormaliseByDetector that don't supply a function name should keep working).
-    auto byShortName = paramMap.getRecursive(comp, "Gamma", "fitting");
+    auto const byShortName = componentInfo.parameter(compIndex, "Gamma", "fitting", true);
     TS_ASSERT(byShortName);
     const auto &fp = byShortName->value<FitParameter>();
     TS_ASSERT(fp.getFunction() == "Bk2BkExpConvPV" || fp.getFunction() == "IkedaCarpenterPV");
@@ -972,6 +977,68 @@ public:
 
     expt.populateInstrumentParameters();
     TS_ASSERT_EQUALS(componentInfo.getNumberParameter(compIndex, "a-double", false).at(0), 1.5);
+  }
+
+  void test_logfile_parameter_with_missing_log_uses_default() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    inst->getLogfileCache().insert(
+        {{"roty", comp}, makeLogfileParameter("roty", "", comp, "missing_arc", "180.0+value", 90.0)});
+    inst->getLogfileCache().insert(
+        {{"r-position", comp}, makeLogfileParameter("r-position", "", comp, "missing_lin", "0.5+value", 0.0)});
+    inst->getLogfileCache().insert(
+        {{"t-position", comp}, makeLogfileParameter("t-position", "", comp, "missing_arc", "", 90.0)});
+    ExperimentInfo expt;
+    expt.setInstrument(inst);
+
+    expt.populateInstrumentParameters();
+
+    // r = 0.5 at theta = 90 degrees puts the component on the +x axis, turned by 270 degrees about y
+    const auto &componentInfo = expt.componentInfo();
+    const auto position = componentInfo.position(comp->index());
+    TS_ASSERT_DELTA(position.X(), 0.5, 1e-12);
+    TS_ASSERT_DELTA(position.Y(), 0.0, 1e-12);
+    TS_ASSERT_DELTA(position.Z(), 0.0, 1e-12);
+    V3D beam(0, 0, 1);
+    componentInfo.rotation(comp->index()).rotate(beam);
+    TS_ASSERT_DELTA(beam.X(), -1.0, 1e-12);
+    TS_ASSERT_DELTA(beam.Y(), 0.0, 1e-12);
+    TS_ASSERT_DELTA(beam.Z(), 0.0, 1e-12);
+  }
+
+  void test_logfile_parameter_with_missing_log_and_no_default_is_not_set() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    for (const std::string name : {"vertical gap", "r-position", "z", "roty"})
+      inst->getLogfileCache().insert({{name, comp}, makeLogfileParameter(name, "", comp, "missing_log", "0.5+value")});
+    ExperimentInfo expt;
+    expt.setInstrument(inst);
+    const auto positionBefore = expt.componentInfo().position(comp->index());
+    const auto rotationBefore = expt.componentInfo().rotation(comp->index());
+
+    expt.populateInstrumentParameters();
+
+    // reflectometry code relies on the parameter being absent, rather than zero
+    const auto &componentInfo = expt.componentInfo();
+    TS_ASSERT(componentInfo.getNumberParameter(comp->index(), "vertical gap", false).empty());
+    TS_ASSERT_EQUALS(componentInfo.position(comp->index()), positionBefore);
+    TS_ASSERT_EQUALS(componentInfo.rotation(comp->index()), rotationBefore);
+  }
+
+  void test_logfile_parameter_ignores_default_when_log_present() {
+    Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
+    const auto comp = inst->getChild(0).get();
+    inst->getLogfileCache().insert(
+        {{"a-double", comp}, makeLogfileParameter("a-double", "", comp, "present_log", "180.0+value", 90.0)});
+    ExperimentInfo expt;
+    expt.setInstrument(inst);
+    auto log = std::make_unique<TimeSeriesProperty<double>>("present_log");
+    log->addValue("2000-11-30T01:01:01", 10.0);
+    expt.mutableRun().addProperty(std::move(log));
+
+    expt.populateInstrumentParameters();
+
+    TS_ASSERT_DELTA(expt.componentInfo().getNumberParameter(comp->index(), "a-double", false).at(0), 190.0, 1e-12);
   }
 
   void test_logfile_parameters_added_to_one_workspace_are_not_seen_by_another_sharing_its_instrument() {
@@ -1034,20 +1101,25 @@ public:
 
 private:
   /// A double-valued logfile parameter with a fixed value, as the instrument definition parser makes them.
-  static std::shared_ptr<XMLInstrumentParameter> makeLogfileParameter(const std::string &name, const std::string &value,
-                                                                      const IComponent *comp) {
+  static std::shared_ptr<XMLInstrumentParameter>
+  makeLogfileParameter(const std::string &name, const std::string &value, const IComponent *comp,
+                       const std::string &logfileID = "", const std::string &eq = "",
+                       const std::optional<double> logfileDefault = std::nullopt) {
     std::string penaltyFactor;
-    return std::make_shared<XMLInstrumentParameter>(
-        /*logfileID*/ "", value, std::make_shared<Mantid::Kernel::Interpolation>(), /*formula*/ "", /*formulaUnit*/ "",
+    auto parameter = std::make_shared<XMLInstrumentParameter>(
+        logfileID, value, std::make_shared<Mantid::Kernel::Interpolation>(), /*formula*/ "", /*formulaUnit*/ "",
         /*resultUnit*/ "", name, /*type*/ "double", /*tie*/ "", std::vector<std::string>(2, ""), penaltyFactor,
-        /*fitFunc*/ "", /*extractSingleValueAs*/ "", /*eq*/ "", comp, /*angleConvertConst*/ 1.0, /*description*/ "",
-        /*visible*/ "true");
+        /*fitFunc*/ "", /*extractSingleValueAs*/ "mean", eq, comp, /*angleConvertConst*/ 1.0,
+        /*description*/ "", /*visible*/ "true");
+    parameter->m_logfileDefault = logfileDefault;
+    return parameter;
   }
 
   void addInstrumentWithParameter(ExperimentInfo &expt, const std::string &name, const std::string &value) {
     Instrument_sptr inst = ComponentCreationHelper::createTestInstrumentCylindrical(1);
     expt.setInstrument(inst);
-    expt.instrumentParameters().addString(inst.get(), name, value);
+    auto &componentInfo = expt.mutableComponentInfo();
+    componentInfo.addString(componentInfo.root(), name, value);
   }
 
   void addRunWithLog(ExperimentInfo &expt, const std::string &name, const double value) {
@@ -1062,7 +1134,8 @@ private:
 
   Instrument_sptr addInstrumentWithIndirectEmodeParameter(const ExperimentInfo_sptr &exptInfo) {
     Instrument_sptr inst = addInstrument(exptInfo);
-    exptInfo->instrumentParameters().addString(inst.get(), "deltaE-mode", "indirect");
+    auto &componentInfo = exptInfo->mutableComponentInfo();
+    componentInfo.addString(componentInfo.root(), "deltaE-mode", "indirect");
     return inst;
   }
 

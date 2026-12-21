@@ -6,9 +6,9 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidDataObjects/Peak.h"
 #include "MantidDataObjects/NoShape.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/InstrumentRayTracer.h"
@@ -42,8 +42,8 @@ namespace {
  */
 template <typename Func> bool withRayTracer(Instrument const &inst, Func const &func) {
   if (inst.isParametrized()) {
-    auto const &pmap = *inst.getParameterMap();
-    return func(InstrumentRayTracer(pmap.componentInfo(), pmap.detectorInfo()));
+    auto const &beamline = inst.beamline();
+    return func(InstrumentRayTracer(*beamline.componentInfo, *beamline.detectorInfo));
   }
   auto const [compInfo, detInfo] = inst.makeBaseBeamline();
   return func(InstrumentRayTracer(*compInfo, *detInfo));

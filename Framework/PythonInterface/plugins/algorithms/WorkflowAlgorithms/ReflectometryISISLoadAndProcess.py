@@ -17,6 +17,7 @@ from mantid.kernel import (
     Direction,
     EnabledWhenProperty,
     FloatBoundedValidator,
+    IntArrayProperty,
     IntBoundedValidator,
     Property,
     PropertyCriterion,
@@ -37,6 +38,7 @@ TemporaryADSWorkspaces = tuple[dict[str, MatrixWorkspace | WorkspaceGroup | str 
 
 
 class Prop:
+    SPECTRUM_MASK = "SpectrumMask"
     RUNS = "InputRunList"
     ROI_DETECTOR_IDS = "ROIDetectorIDs"
     FIRST_TRANS_RUNS = "FirstTransmissionRunList"
@@ -119,6 +121,7 @@ class ReflectometryISISLoadAndProcess(DataProcessorAlgorithm):
         """Execute the algorithm."""
         cloned_workspaces, input_workspace_names = self._load()
         cloned_workspace_names, cloned_workspace_objects = zip(*cloned_workspaces)
+        self._mask_workspaces(*cloned_workspace_objects)
         adjusted_theta = self._calibrate(*cloned_workspace_objects)
         self._should_sum_banks(*cloned_workspace_objects)
         sliced_tof_workspace_names = []
@@ -204,6 +207,23 @@ class ReflectometryISISLoadAndProcess(DataProcessorAlgorithm):
             (cloned_second_transmission_workspace_name, cloned_second_transmission_workspace),
         )
         return reduction_inputs, input_workspace_names
+
+    def _mask_workspaces(self, *workspaces):
+        spectrum_numbers = self.getProperty(Prop.SPECTRUM_MASK).value
+        if len(spectrum_numbers) == 0:
+            return
+        for workspace in workspaces:
+            if workspace is None:
+                continue
+            if isinstance(workspace, WorkspaceGroup):
+                self._mask_workspaces(*workspace)
+            else:
+                # Transmission runs may cover a different range of spectra.
+                present = sorted(set(workspace.getSpectrumNumbers()).intersection(spectrum_numbers.tolist()))
+                if not present:
+                    continue
+                alg = self.createChildAlgorithm("MaskDetectors", Workspace=workspace, SpectraList=present)
+                alg.execute()
 
     def _calibrate(
         self,
@@ -303,6 +323,10 @@ class ReflectometryISISLoadAndProcess(DataProcessorAlgorithm):
         self.declareProperty(Prop.RELOAD, True, doc="If true, reload input workspaces if they are of the incorrect type")
         self.declareProperty(Prop.GROUP_TOF, True, doc="If true, group the TOF workspaces")
 
+        self.declareProperty(
+            IntArrayProperty(Prop.SPECTRUM_MASK, []),
+            doc="Spectrum numbers to mask before slicing and reduction, specified as comma-separated numbers and ranges.",
+        )
         self.declareProperty(Prop.HIDE_INPUT, False, doc="If true, make the input workspaces invisible in the ADS.")
 
     def _declareCalibrationProperties(self):

@@ -22,6 +22,7 @@
 
 namespace Mantid {
 namespace Geometry {
+struct BeamlineRef;
 class ComponentInfo;
 class DetectorInfo;
 class Instrument;
@@ -47,6 +48,8 @@ public:
   ParameterMap();
   /// Const constructor
   ParameterMap(const ParameterMap &other);
+  /// A view of a beamline, of the instrument the given base component belongs to
+  ParameterMap(BeamlineRef const &beamline, IComponent const &base);
   ~ParameterMap();
   /// Returns true if the map is empty, false otherwise
   inline bool empty() const { return m_parameterInfo->empty(); }
@@ -310,13 +313,6 @@ public:
   Geometry::ComponentInfo &mutableComponentInfo();
   Geometry::InstrumentMetadata const &instrumentMetadata() const;
   void setInstrument(const Instrument *instrument);
-
-  /** Rebuild the 2.0 layers for a map that was copy-constructed from `source`.
-   *
-   * The copy constructor deliberately leaves them null; ExperimentInfo calls this after
-   * copying, because it is the owner and the only caller that needs them. A map whose
-   * instrument is not set is left alone. */
-  void rebuildBeamlineFrom(const ParameterMap &source);
 
   /** @name Shared ownership of the 2.0 layers, for ExperimentInfo only.
    *

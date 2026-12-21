@@ -132,7 +132,7 @@ Agent Connection
 ^^^^^^^^^^^^^^^^
 
 The Jenkins JNLP connections are maintained by a crontab entry.
-The script is in the `mantid repository <https://github.com/mantidproject/mantid/blob/main/buildconfig/Jenkins/jenkins-slave.sh>`__.
+The script is in the `mantid repository <https://github.com/mantidproject/mantid/blob/main/buildconfig/Jenkins/jenkins-agent.sh>`__.
 The comments at the top describe a how to customize the script for a new agent.
 
 Misc Groovy Scripts

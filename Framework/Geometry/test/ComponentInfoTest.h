@@ -10,6 +10,8 @@
 
 #include "MantidBeamline/ComponentInfo.h"
 #include "MantidGeometry/IComponent.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
@@ -734,17 +736,15 @@ public:
     TS_ASSERT_EQUALS(detMemSize2 - detMemSize1, detMemSize3 - detMemSize2);
   }
 
-  void test_named_parameter_read_through_to_parameter_map() {
+  void test_named_parameters_read_back() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto bank = instrument->getComponentByName("bank1");
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     const size_t bankIndex = componentInfo->root() - 3;
-    pmap.addDouble(bank.get(), "my_double", 42.0);
-    pmap.addString(bank.get(), "my_string", "hello");
-    pmap.addBool(bank.get(), "my_bool", true);
-    pmap.addInt(bank.get(), "my_int", 7);
+    componentInfo->addDouble(bankIndex, "my_double", 42.0);
+    componentInfo->addString(bankIndex, "my_string", "hello");
+    componentInfo->addBool(bankIndex, "my_bool", true);
+    componentInfo->addInt(bankIndex, "my_int", 7);
 
     TS_ASSERT(componentInfo->hasParameter(bankIndex, "my_double"));
     TS_ASSERT(!componentInfo->hasParameter(bankIndex, "no_such_parameter"));
@@ -778,8 +778,7 @@ public:
 
   void test_named_parameter_recursive_lookup_and_no_recursion() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     const size_t bankIndex = componentInfo->root() - 3;
     componentInfo->addDouble(bankIndex, "bank_level_param", 1.5);
@@ -795,40 +794,24 @@ public:
   }
 
   void test_named_parameters_are_live_not_a_snapshot() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto bank = instrument->getComponentByName("bank1");
-    ParameterMap pmap;
+    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
+    auto const bank = instrument->getComponentByName("bank1");
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto const parametrizedBank = ParComponentFactory::create(bank, beamline);
+    auto const bankIndex = bank->index();
 
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    const auto &componentInfo = std::get<0>(wrappers);
-    const size_t bankIndex = componentInfo->root() - 3;
+    TS_ASSERT(!parametrizedBank->hasParameter("added_later"));
 
-    TS_ASSERT(!componentInfo->hasParameter(bankIndex, "added_later"));
-
-    // ensure that adding a parameter to the map after ocnstruction can be found
-    pmap.addDouble(bank.get(), "added_later", 3.0);
-    TS_ASSERT(componentInfo->hasParameter(bankIndex, "added_later"));
-    TS_ASSERT_EQUALS(componentInfo->getNumberParameter(bankIndex, "added_later").at(0), 3.0);
-  }
-
-  void test_parameter_written_through_ComponentInfo_is_visible_in_the_ParameterMap() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    auto bank = instrument->getComponentByName("bank1");
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    const auto &componentInfo = std::get<0>(wrappers);
-    const size_t bankIndex = bank->index();
-
-    componentInfo->addDouble(bankIndex, "from_component_info", 1.0);
-    // The map and the ComponentInfo share one store, so the map sees the parameter
-    TS_ASSERT(pmap.contains(bank.get(), "from_component_info"));
-    TS_ASSERT_EQUALS(pmap.get(bank.get(), "from_component_info")->value<double>(), 1.0);
+    // A parameter written through the ComponentInfo after the view was made is seen by the view
+    beamline->mutableComponentInfo().addDouble(bankIndex, "added_later", 3.0);
+    TS_ASSERT(beamline->componentInfo->hasParameter(bankIndex, "added_later"));
+    TS_ASSERT(parametrizedBank->hasParameter("added_later"));
+    TS_ASSERT_EQUALS(parametrizedBank->getNumberParameter("added_later").at(0), 3.0);
   }
 
   void test_parameters_written_through_ComponentInfo_read_back_typed() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -847,8 +830,7 @@ public:
 
   void test_parameter_and_parameterByType() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     auto const bankIndex = componentInfo.root() - 3;
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -875,8 +857,7 @@ public:
 
   void test_getParameterType_reports_the_stored_type() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
     const size_t detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -901,8 +882,7 @@ public:
 
   void test_position_and_rotation_parameters_read_back() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     auto const bankIndex = componentInfo.root() - 3;
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -922,15 +902,14 @@ public:
   void test_getParameterAsString_matches_the_legacy_component() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     auto bank = instrument->getComponentByName("bank1");
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    auto &componentInfo = *std::get<0>(wrappers);
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
     auto const bankIndex = bank->index();
     componentInfo.addDouble(bankIndex, "a_double", 2.5);
     componentInfo.addInt(bankIndex, "an_int", 7);
     componentInfo.addString(bankIndex, "a_string", "hello");
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
-    auto const parametrizedBank = ParComponentFactory::create(bank, &pmap);
+    auto const parametrizedBank = ParComponentFactory::create(bank, beamline);
 
     for (auto const &name : {"a_double", "an_int", "a_string", "no_such_parameter"}) {
       TS_ASSERT_EQUALS(componentInfo.getParameterAsString(bankIndex, name),
@@ -943,8 +922,7 @@ public:
 
   void test_getParameterVisible() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     auto const bankIndex = componentInfo.root() - 3;
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -962,8 +940,7 @@ public:
 
   void test_parameter_descriptions() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     auto const bankIndex = componentInfo.root() - 3;
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
@@ -983,9 +960,8 @@ public:
   void test_setDescription_round_trips_through_ComponentInfo_and_the_legacy_component() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     auto bank = instrument->getComponentByName("bank1");
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    auto &componentInfo = *std::get<0>(wrappers);
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
     auto const bankIndex = bank->index();
     auto const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
 
@@ -997,7 +973,8 @@ public:
     // A component's own description is not inherited by its children.
     TS_ASSERT_EQUALS(componentInfo.getDescription(detectorIndex), "");
 
-    auto const parametrizedBank = std::dynamic_pointer_cast<const Component>(ParComponentFactory::create(bank, &pmap));
+    auto const parametrizedBank =
+        std::dynamic_pointer_cast<const Component>(ParComponentFactory::create(bank, beamline));
     TS_ASSERT_EQUALS(parametrizedBank->getDescription(), componentInfo.getDescription(bankIndex));
 
     // Setting it again replaces the description in place rather than adding a second parameter.
@@ -1008,9 +985,8 @@ public:
 
   void test_getParameterAsString_reads_any_type() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    auto &componentInfo = *std::get<0>(wrappers);
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto &componentInfo = beamline->mutableComponentInfo();
     size_t const bankIndex = componentInfo.root() - 3;
     size_t const detectorIndex = componentInfo.children(componentInfo.children(bankIndex)[0])[0];
 
@@ -1025,34 +1001,14 @@ public:
     TS_ASSERT_EQUALS(componentInfo.getParameterAsString(detectorIndex, "a_string"), "hello");
     TS_ASSERT_EQUALS(componentInfo.getParameterAsString(detectorIndex, "a_string", false), "");
     TS_ASSERT_EQUALS(componentInfo.getParameterAsString(detectorIndex, "a_string"),
-                     pmap.getString(instrument->getDetector(std::get<1>(wrappers)->detectorIDs()[detectorIndex]).get(),
-                                    "a_string", true));
-  }
-
-  /// The whole point of writing through ComponentInfo: it lands in the same store the owning
-  /// ParameterMap reads, so the legacy pointer-keyed API sees it immediately.
-  void test_parameters_written_through_ComponentInfo_are_visible_in_the_ParameterMap() {
-    auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    auto bank = instrument->getComponentByName("bank1");
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
-    auto &componentInfo = *std::get<0>(wrappers);
-    const size_t bankIndex = bank->index();
-
-    componentInfo.addDouble(bankIndex, "written_via_2_0", 42.0);
-
-    TS_ASSERT(pmap.contains(bank.get(), "written_via_2_0"));
-    TS_ASSERT_EQUALS(pmap.get(bank.get(), "written_via_2_0")->value<double>(), 42.0);
-
-    // ...and the reverse direction still works.
-    pmap.addDouble(bank.get(), "written_via_1_0", 1.0);
-    TS_ASSERT_EQUALS(componentInfo.getNumberParameter(bankIndex, "written_via_1_0").at(0), 1.0);
+                     ParComponentFactory::createDetector(
+                         instrument->getDetector(beamline->detectorInfo->detectorIDs()[detectorIndex]).get(), beamline)
+                         ->getParameterAsString("a_string", true));
   }
 
   void test_addParameter_replaces_case_insensitively_like_the_legacy_map() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -1065,8 +1021,7 @@ public:
 
   void test_clearParameter_removes_it() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -1076,10 +1031,26 @@ public:
     TS_ASSERT(!componentInfo.hasParameter(bankIndex, "transient", false));
   }
 
+  void test_clearParameter_by_name_removes_it_from_every_component() {
+    auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
+    auto &componentInfo = *std::get<0>(wrappers);
+    auto const bankIndex = componentInfo.root() - 3;
+    auto const root = componentInfo.root();
+
+    componentInfo.addDouble(bankIndex, "transient", 1.0);
+    componentInfo.addDouble(root, "transient", 2.0);
+    componentInfo.addDouble(root, "kept", 3.0);
+    componentInfo.clearParameter("transient");
+
+    TS_ASSERT(!componentInfo.hasParameter(bankIndex, "transient", false));
+    TS_ASSERT(!componentInfo.hasParameter(root, "transient", false));
+    TS_ASSERT(componentInfo.hasParameter(root, "kept", false));
+  }
+
   void test_clearParameters_removes_all_of_them_from_the_shared_store() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     auto &componentInfo = *std::get<0>(wrappers);
     const size_t bankIndex = componentInfo.root() - 3;
 
@@ -1108,17 +1079,20 @@ public:
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     const auto frame = std::make_shared<ReferenceFrame>(Z, X, Right, "source");
     instrument->setReferenceFrame(frame);
-    ParameterMap pmap;
-    auto wrappers = InstrumentVisitor::makeWrappers(*instrument, &pmap);
+    auto const beamline = instrument->makeOwnedBeamline();
+    Instrument const parametrized(instrument, beamline);
 
+    TS_ASSERT_EQUALS(beamline->componentInfo->referenceFrame(), frame);
+    // ...and so is that of the ComponentInfo made from the parametrized instrument
+    auto const wrappers = InstrumentVisitor::makeWrappers(parametrized);
     TS_ASSERT_EQUALS(std::get<0>(wrappers)->referenceFrame(), frame);
   }
 
   void test_hasSameBase_for_clones_of_the_cached_beamline() {
     auto const instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 2);
     auto const [base, baseDetectorInfo] = instrument->makeBaseBeamline();
-    ParameterMap pmap;
-    auto const [attached, attachedDetectorInfo] = instrument->makeBeamline(pmap);
+    auto const owned = instrument->makeOwnedBeamline();
+    auto const &attached = owned->componentInfo;
     auto const copy = attached->cloneWithoutDetectorInfo();
 
     TS_ASSERT(base->hasSameBase(*attached));
@@ -1231,7 +1205,7 @@ public:
     TS_ASSERT_EQUALS(componentInfo->fullName(componentInfo->root()), componentInfo->name(componentInfo->root()));
 
     // Every component must agree with IComponent::getFullName(), which is the identifier
-    // ParameterMap serialization writes for non-detector components.
+    // ParameterInfo::asString writes for non-detector components.
     std::vector<IComponent_const_sptr> components;
     static_cast<ICompAssembly const &>(*instrument).getChildren(components, true);
     components.emplace_back(instrument);
@@ -1241,9 +1215,9 @@ public:
     }
   }
 
-  void test_named_parameter_no_owning_parameter_map() {
+  void test_named_parameter_none_on_a_new_ComponentInfo() {
     auto instrument = ComponentCreationHelper::createTestInstrumentRectangular2(1, 4);
-    // No ParameterMap supplied: the resulting ComponentInfo has none of its own.
+    // Walking a base instrument gives a ComponentInfo with an empty parameter store of its own.
     auto wrappers = InstrumentVisitor::makeWrappers(*instrument);
     const auto &componentInfo = std::get<0>(wrappers);
     const size_t bankIndex = componentInfo->root() - 3;

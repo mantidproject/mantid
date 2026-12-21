@@ -34,9 +34,9 @@ public:
 protected:
   void setSpectrumFromInstrument(const Geometry::Instrument_const_sptr &poldiInstrument);
   Geometry::IComponent_const_sptr getSourceComponent(const Geometry::Instrument_const_sptr &poldiInstrument);
-  Geometry::Parameter_sptr getSpectrumParameter(const Geometry::IComponent_const_sptr &source,
-                                                const Geometry::ParameterMap_sptr &instrumentParameterMap);
-  void setSpectrum(const Geometry::Parameter_sptr &spectrumParameter);
+  std::shared_ptr<const Geometry::Parameter> getSpectrumParameter(size_t const sourceIndex,
+                                                                  Geometry::ComponentInfo const &componentInfo);
+  void setSpectrum(const std::shared_ptr<const Geometry::Parameter> &spectrumParameter);
 
   Kernel::Interpolation m_spectrum;
 };

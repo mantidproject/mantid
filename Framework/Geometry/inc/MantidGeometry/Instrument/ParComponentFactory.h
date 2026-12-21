@@ -17,7 +17,7 @@
 
 namespace Mantid {
 namespace Geometry {
-class ParameterMap;
+struct BeamlineRef;
 class IComponent;
 class IDetector;
 class Detector;
@@ -31,17 +31,16 @@ class Instrument;
 */
 class MANTID_GEOMETRY_DLL ParComponentFactory {
 public:
-  /// Create a parameterized detector from the given base component and
-  /// ParameterMap and
-  /// return a shared_ptr<IDetector>
-  static std::shared_ptr<IDetector> createDetector(const IDetector *base, const ParameterMap *map);
+  /// Create a parameterized detector from the given base component, as a view of the given beamline
+  static std::shared_ptr<IDetector> createDetector(const IDetector *base,
+                                                   std::shared_ptr<const BeamlineRef> const &beamline);
 
-  /// Create a parameterized instrument from the given base and ParameterMap
+  /// Create a parameterized instrument from the given base, as a view of the given beamline
   static std::shared_ptr<Instrument> createInstrument(const std::shared_ptr<const Instrument> &base,
-                                                      const std::shared_ptr<ParameterMap> &map);
-  /// Create a parameterized component from the given base component and
-  /// ParameterMap
-  static std::shared_ptr<IComponent> create(const std::shared_ptr<const IComponent> &base, const ParameterMap *map);
+                                                      std::shared_ptr<const BeamlineRef> const &beamline);
+  /// Create a parameterized component from the given base component, as a view of the given beamline
+  static std::shared_ptr<IComponent> create(const std::shared_ptr<const IComponent> &base,
+                                            std::shared_ptr<const BeamlineRef> const &beamline);
 };
 
 } // Namespace Geometry

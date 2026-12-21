@@ -1,7 +1,7 @@
 name: Close issues with PRs merged into release-next.
 
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] only calls a pinned action, never checks out PR code
     types: [closed]
     branches:
       - release-next

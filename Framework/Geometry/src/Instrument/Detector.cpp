@@ -26,6 +26,8 @@ using Kernel::V3D;
  * @param map: pointer to the ParameterMap
  * */
 Detector::Detector(const Detector *base, const ParameterMap *map) : ObjComponent(base, map), m_id(base->m_id) {}
+Detector::Detector(Detector const *base, std::shared_ptr<BeamlineRef const> const &beamline)
+    : ObjComponent(base, beamline), m_id(base->m_id) {}
 
 /** Constructor
  *  @param name :: The name of the component

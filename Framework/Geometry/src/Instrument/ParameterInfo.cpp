@@ -6,9 +6,16 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
+#include "MantidKernel/DateAndTime.h"
+#include "MantidNexus/NexusFile.h"
 
+#include <cmath>
 #include <numeric>
+#include <ranges>
+#include <sstream>
+#include <unordered_map>
 
 namespace Mantid::Geometry {
 
@@ -20,32 +27,117 @@ ParameterInfo::ComponentParameters const &emptyParameters() {
   return empty;
 }
 
-/** Type matching as the legacy ParameterMap performed it.
+/** Type matching for get() and contains().
  *
- * Note the deliberate asymmetry with matchesType() below: ParameterMap::positionOf() and
- * contains() compare types case-sensitively with operator==, while getByType() compares them
- * case-insensitively with strcasecmp. Both behaviours are preserved rather than unified, since
- * unifying them would change lookup results for existing instrument definition files.
+ * Note the deliberate asymmetry with matchesType() below: get() and contains() compare types
+ * case-sensitively with operator==, while getByType() compares them case-insensitively. Both behaviours are preserved
+ * rather than unified, since unifying them would change lookup results for existing instrument definition files.
  */
 bool matchesNamedType(Parameter const &parameter, std::string const &type) {
   return type.empty() || parameter.type() == type;
 }
 
-/// Case-insensitive type matching, as used by ParameterMap::getByType(). See matchesNamedType().
+/// Case-insensitive type matching, as used by getByType(). See matchesNamedType().
 /// Expressed through the comparator rather than a direct strcasecmp call so that the Windows
 /// (_stricmp) and POSIX (strcasecmp) spellings stay in one place.
 bool matchesType(Parameter const &parameter, std::string const &type) {
   Kernel::CaseInsensitiveStringComparator const less;
   return !less(parameter.type(), type) && !less(type, parameter.type());
 }
+
+/// Whether two doubles differ by more than errorVal, relative to their mean magnitude, or absolutely when that is
+/// smaller than errorVal
+bool relErr(double const x1, double const x2, double const errorVal) {
+  double const num = std::fabs(x1 - x2);
+  double const den = 0.5 * (std::fabs(x1) + std::fabs(x2));
+  if (den < errorVal)
+    return (num > errorVal);
+  return (num / den > errorVal);
+}
+
+/// Every parameter of a beamline keyed by its component's full name
+std::unordered_multimap<std::string, std::shared_ptr<Parameter>> byFullName(ComponentInfo const &componentInfo) {
+  std::unordered_multimap<std::string, std::shared_ptr<Parameter>> result;
+  if (auto const &store = componentInfo.sharedParameterInfo()) {
+    for (auto const &[index, parameters] : *store) {
+      auto const fullName = componentInfo.fullName(index);
+      for (auto const &[parameterName, parameter] : parameters) {
+        static_cast<void>(parameterName);
+        result.emplace(fullName, parameter);
+      }
+    }
+  }
+  return result;
+}
 } // namespace
+
+std::string const &ParameterInfo::pos() {
+  static std::string const name = "pos";
+  return name;
+}
+std::string const &ParameterInfo::posx() {
+  static std::string const name = "x";
+  return name;
+}
+std::string const &ParameterInfo::posy() {
+  static std::string const name = "y";
+  return name;
+}
+std::string const &ParameterInfo::posz() {
+  static std::string const name = "z";
+  return name;
+}
+std::string const &ParameterInfo::rot() {
+  static std::string const name = "rot";
+  return name;
+}
+std::string const &ParameterInfo::rotx() {
+  static std::string const name = "rotx";
+  return name;
+}
+std::string const &ParameterInfo::roty() {
+  static std::string const name = "roty";
+  return name;
+}
+std::string const &ParameterInfo::rotz() {
+  static std::string const name = "rotz";
+  return name;
+}
+std::string const &ParameterInfo::pDouble() {
+  static std::string const name = "double";
+  return name;
+}
+std::string const &ParameterInfo::pInt() {
+  static std::string const name = "int";
+  return name;
+}
+std::string const &ParameterInfo::pBool() {
+  static std::string const name = "bool";
+  return name;
+}
+std::string const &ParameterInfo::pString() {
+  static std::string const name = "string";
+  return name;
+}
+std::string const &ParameterInfo::pV3D() {
+  static std::string const name = "V3D";
+  return name;
+}
+std::string const &ParameterInfo::pQuat() {
+  static std::string const name = "Quat";
+  return name;
+}
+std::string const &ParameterInfo::scale() {
+  static std::string const name = "sca";
+  return name;
+}
 
 void ParameterInfo::add(size_t const componentIndex, std::shared_ptr<Parameter> const &parameter) {
   if (!parameter) {
     return;
   }
   auto &componentParameters = m_store[componentIndex];
-  // Add-or-replace, matching legacy ParameterMap::add(). The name comparison is the
+  // Add-or-replace, as parameters have always been added. The name comparison is the
   // multimap's own case-insensitive comparator, so "Alpha" replaces an existing "alpha".
   auto const existing = componentParameters.find(parameter->name());
   if (existing != componentParameters.end()) {
@@ -202,8 +294,8 @@ namespace {
 /** Erase a component's parameters of exactly this name, returning whether anything was removed.
  *
  * The match is case-SENSITIVE, which is necessary to preserve legacy inconsistency in string comparison.
- * ParameterMap::clearParametersByName compared with case-sensitive operator== on the parameter name.
- * ParameterMap lookups used strcasecmp, which is case-insensitive.
+ * Clearing has always compared parameter names case-sensitively with operator==, while lookups
+ * are case-insensitive.
  *
  * The inconsistency is preserved rather than fixed here.
  */
@@ -279,7 +371,138 @@ size_t ParameterInfo::getMemorySize() const {
   // The XMLInstrumentParameter objects are shared with the instrument that declared them, so only
   // the map nodes are counted.
   size_t const logfileMem = m_logfileParameters.size() * (sizeof(LogfileParameters::value_type) + 4 * sizeof(void *));
-  return sizeof(*this) + storeMem + parameterObjectsMem + logfileMem;
+  size_t const filenamesMem = std::accumulate(
+      m_parameterFilenames.cbegin(), m_parameterFilenames.cend(), m_parameterFilenames.size() * sizeof(std::string),
+      [](size_t const acc, std::string const &filename) { return acc + filename.capacity(); });
+  return sizeof(*this) + storeMem + parameterObjectsMem + logfileMem + filenamesMem;
+}
+
+std::vector<ParameterInfo::Entry> ParameterInfo::entries() const {
+  std::vector<Entry> result;
+  result.reserve(size());
+  for (auto const &[index, componentParameters] : m_store) {
+    for (auto const &[parameterName, parameter] : componentParameters) {
+      static_cast<void>(parameterName);
+      result.emplace_back(index, parameter);
+    }
+  }
+  return result;
+}
+
+/**
+ * The string form of the given parameters.
+ * @param entries :: The parameters, by component index
+ * @param componentInfo :: The ComponentInfo the component indices refer to
+ * @param detectorInfo :: The DetectorInfo that goes with it
+ * @returns A string containing the parameters
+ */
+std::string ParameterInfo::asString(std::vector<Entry> const &entries, ComponentInfo const &componentInfo,
+                                    DetectorInfo const &detectorInfo) {
+  std::stringstream out;
+  for (auto const &[index, parameter] : entries) {
+    if (parameter) {
+      // Identify the component: a detector by its ID, anything else by its full path name, which is unambiguous
+      std::string const component = componentInfo.isDetector(index)
+                                        ? "detID:" + std::to_string(detectorInfo.detectorIDs()[index])
+                                        : componentInfo.fullName(index);
+      out << asStringEntry(component, *parameter);
+    }
+  }
+  return out.str();
+}
+
+/**
+ * The string form of one parameter.
+ * @param component :: The component, as "detID:id-value" for a detector or its full name otherwise
+ * @param parameter :: The parameter
+ * @returns The entry, including its terminating '|'
+ */
+std::string ParameterInfo::asStringEntry(std::string const &component, Parameter const &parameter) {
+  auto const paramVisible = "visible:" + std::string(parameter.visible() == 1 ? "true" : "false");
+  return component + ';' + parameter.type() + ';' + parameter.name() + ';' + parameter.asString() + ';' + paramVisible +
+         '|';
+}
+
+/** Save the string form of the parameters to an open NeXus file.
+ * @param file :: open NeXus file
+ * @param group :: name of the group to create
+ * @param contents :: the parameters, as given by asString()
+ */
+void ParameterInfo::saveNexus(Nexus::File *file, std::string const &group, std::string const &contents) {
+  file->makeGroup(group, "NXnote", true);
+  file->putAttr("version", 1);
+  file->writeData("author", "");
+  file->writeData("date", Types::Core::DateAndTime::getCurrentTime().toISO8601String());
+  file->writeData("description", "A string representation of the parameter "
+                                 "map. The format is either: "
+                                 "|detID:id-value;param-type;param-name;param-"
+                                 "value| for a detector or  "
+                                 "|comp-name;param-type;param-name;param-value|"
+                                 " for other components.");
+  file->writeData("type", "text/plain");
+  file->writeData("data", contents);
+  file->closeGroup();
+}
+
+std::string ParameterInfo::diff(ComponentInfo const &lhs, ComponentInfo const &rhs, bool const firstDiffOnly,
+                                bool const relative, double const doubleTolerance) {
+  if (&lhs == &rhs || lhs.sharedParameterInfo() == rhs.sharedParameterInfo())
+    return std::string();
+
+  auto const lhsSize = lhs.sharedParameterInfo() ? lhs.sharedParameterInfo()->size() : 0;
+  auto const rhsSize = rhs.sharedParameterInfo() ? rhs.sharedParameterInfo()->size() : 0;
+  if (lhsSize != rhsSize) {
+    return std::string("Number of parameters does not match: ") + std::to_string(lhsSize) + " not equal to " +
+           std::to_string(rhsSize);
+  }
+
+  // Component indices are only meaningful within one beamline, so compare by full name
+  auto const thisMap = byFullName(lhs);
+  auto const rhsMap = byFullName(rhs);
+
+  std::stringstream strOutput;
+  for (auto const &[fullName, param] : thisMap) {
+    bool match(false);
+    auto const [rhsBegin, rhsEnd] = rhsMap.equal_range(fullName);
+    for (auto const &rhsParam : std::ranges::subrange(rhsBegin, rhsEnd) | std::views::values) {
+      if (param->name() == rhsParam->name()) {
+        if ((param->type() == rhsParam->type()) && (rhsParam->type() == "double")) {
+          if (relative) {
+            if (!relErr(param->value<double>(), rhsParam->value<double>(), doubleTolerance))
+              match = true;
+          } else if (std::abs(param->value<double>() - rhsParam->value<double>()) <= doubleTolerance)
+            match = true;
+        } else if (param->asString() == rhsParam->asString()) {
+          match = true;
+        }
+        if (match)
+          break;
+      }
+    }
+
+    if (!match) {
+      // output some information that helps with understanding the mismatch
+      strOutput << "Parameter mismatch LHS=RHS for LHS parameter in component with name: " << fullName
+                << ". Parameter name is: " << param->name() << " and value: " << param->asString() << '\n';
+      bool const componentWithSameNameRHS = rhsBegin != rhsEnd;
+      bool parameterWithSameNameRHS = false;
+      for (auto const &rhsParam : std::ranges::subrange(rhsBegin, rhsEnd) | std::views::values) {
+        if (param->name() == rhsParam->name()) {
+          parameterWithSameNameRHS = true;
+          strOutput << "RHS param with same name has value: " << rhsParam->asString() << '\n';
+        }
+      }
+      if (!componentWithSameNameRHS) {
+        strOutput << "No matching RHS component name\n";
+      }
+      if (componentWithSameNameRHS && !parameterWithSameNameRHS) {
+        strOutput << "Found matching RHS component name but not parameter name\n";
+      }
+      if (firstDiffOnly)
+        return strOutput.str();
+    }
+  }
+  return strOutput.str();
 }
 
 } // namespace Mantid::Geometry

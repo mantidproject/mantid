@@ -38,7 +38,7 @@ public:
     InstrumentVisitor visitor(visitee);
 
     // Return the DetectorInfo object
-    return InstrumentVisitor::makeWrappers(*visitee, nullptr).first;
+    return InstrumentVisitor::makeWrappers(*visitee).first;
   }
 
   void test_iterator_cbegin() {

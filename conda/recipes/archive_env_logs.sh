@@ -5,6 +5,7 @@ prefix=$2
 package_name=$3
 
 # Use build_platform rather than target_platform as the latter is 'noarch' for noarch packages
+# shellcheck disable=SC2154 # build_platform is set by conda-build
 log_directory=../../../env_logs/$build_platform
 mkdir -p $log_directory
 

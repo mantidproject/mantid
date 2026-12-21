@@ -39,7 +39,7 @@ Usage
 
 .. testcode:: CreateEPPExample
 
-    from mantid.kernel import DeltaEModeType, UnitConversion
+    from mantid.kernel import DeltaEModeType, UnitConversion, UnitParametersMap, UnitParams
     import numpy
 
     CreateSampleWorkspace(
@@ -63,7 +63,11 @@ Usage
     L1 = spectrum_info.l1()
     for i in range(ws.getNumberHistograms()):
         L2 = spectrum_info.l2(i)
-        tof = UnitConversion.run('Energy', 'TOF', Ei, L1, L2, 0.0, DeltaEModeType.Direct, Ei)
+        params = UnitParametersMap()
+        params[UnitParams.l2] = L2
+        params[UnitParams.twoTheta] = 0.0
+        params[UnitParams.efixed] = Ei
+        tof = UnitConversion.run('Energy', 'TOF', Ei, L1, DeltaEModeType.Direct, params)
         ys =ws.mutableY(i)
         ys += peak(ws.x(i), tof)
     # The 'Ei' sample log shall hold the incident energy.

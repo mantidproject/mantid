@@ -54,7 +54,7 @@ jobs:
         if: ${{ steps.changes.outputs.devsite == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           rm -rf developer_repo/*
-          cp -r build_devsite_html/* developer_repo/
+          cp -R build_devsite_html/* developer_repo/
 
       # publish devsite to mantidproject/developer repo when merged to main branch
       - name: Publish developer site

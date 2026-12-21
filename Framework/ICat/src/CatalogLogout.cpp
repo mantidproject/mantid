@@ -31,7 +31,9 @@ void CatalogLogout::exec() {
   auto keepAliveInstances = API::AlgorithmManager::Instance().runningInstancesOf("CatalogKeepAlive");
 
   for (auto &instance : keepAliveInstances) {
-    auto keepAliveInstance = API::AlgorithmManager::Instance().getAlgorithm(instance->getAlgorithmID());
+    // The shared_ptr from runningInstancesOf() keeps the algorithm alive, so there is no need to look it up again
+    // by ID (it may already have been removed from the manager). Only cancel() needs non-const access.
+    const auto keepAliveInstance = std::const_pointer_cast<API::IAlgorithm>(instance);
 
     if (logoutSession == instance->getPropertyValue("Session")) {
       keepAliveInstance->cancel();

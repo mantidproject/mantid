@@ -16,6 +16,7 @@
 #include "MantidGeometry/ICompAssembly.h"
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/IDetector.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
@@ -23,7 +24,7 @@
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Instrument/PositionAndRotationAccumulator.h"
 #include "MantidGeometry/Instrument/XMLInstrumentParameter.h"
 
@@ -67,9 +68,8 @@ Kernel::Logger g_log("ExperimentInfo");
 
 /** Constructor
  */
-ExperimentInfo::ExperimentInfo() : m_parmap(new ParameterMap()), sptr_instrument(new Instrument()) {
-  m_parmap->setInstrument(sptr_instrument.get());
-  adoptBeamline();
+ExperimentInfo::ExperimentInfo() : sptr_instrument(new Instrument()) {
+  adoptBeamline(sptr_instrument->makeOwnedBeamline());
 }
 
 /**
@@ -140,7 +140,7 @@ const std::string ExperimentInfo::toString() const {
   out << "\n";
 
   // parameter files loaded
-  auto paramFileVector = this->constInstrumentParameters().getParameterFilenames();
+  auto const &paramFileVector = componentInfo().parameterFilenames();
   for (auto const &itFilename : paramFileVector) {
     out << "Parameters from: " << itFilename;
     out << "\n";
@@ -198,28 +198,24 @@ void ExperimentInfo::setInstrument(const Instrument_const_sptr &instr) {
   }
   if (instr->isParametrized()) {
     sptr_instrument = instr->baseInstrument();
-    // We take a *copy* of the ParameterMap since we are modifying it by setting
-    // a pointer to our DetectorInfo, and in case it contains legacy parameters
-    // such as positions or rotations.
-    const auto &source = *instr->getParameterMap();
-    m_parmap = std::make_shared<ParameterMap>(source);
-    // The copy carries the source's instrument pointer, so the setInstrument() below sees no
-    // change and returns early. The beamline therefore has to be rebuilt explicitly -- this is
-    // the copy-on-write of the instrument geometry, and it used to happen implicitly inside
-    // ParameterMap's copy constructor.
-    m_parmap->rebuildBeamlineFrom(source);
+    // We take a *copy* of the instrument's beamline, parameters included, so that changes to either are not seen by
+    // the other
+    adoptBeamline(sptr_instrument->cloneBeamline(instr->beamline()));
   } else {
     sptr_instrument = instr;
-    m_parmap = std::make_shared<ParameterMap>();
+    adoptBeamline(sptr_instrument->makeOwnedBeamline());
   }
-  m_parmap->setInstrument(sptr_instrument.get());
-  adoptBeamline();
 }
 
-void ExperimentInfo::adoptBeamline() {
-  m_componentInfo = m_parmap->sharedComponentInfo();
-  m_detectorInfo = m_parmap->sharedDetectorInfo();
-  m_instrumentMetadata = m_parmap->sharedInstrumentMetadata();
+void ExperimentInfo::adoptBeamline(std::shared_ptr<const Geometry::BeamlineRef> beamline) {
+  if (!beamline->writable) {
+    throw std::logic_error("ExperimentInfo::adoptBeamline: the beamline must be writable");
+  }
+  m_beamline = std::move(beamline);
+  // The beamline is writable, so it holds the layers as mutable
+  m_componentInfo = std::const_pointer_cast<ComponentInfo>(m_beamline->componentInfo);
+  m_detectorInfo = std::const_pointer_cast<Geometry::DetectorInfo>(m_beamline->detectorInfo);
+  m_instrumentMetadata = m_beamline->metadata;
 }
 
 /** Get a shared pointer to the parametrized instrument associated with this
@@ -230,31 +226,7 @@ void ExperimentInfo::adoptBeamline() {
 Instrument_const_sptr ExperimentInfo::getInstrument() const {
   populateIfNotLoaded();
   checkDetectorInfoSize(*sptr_instrument, detectorInfo());
-  return Geometry::ParComponentFactory::createInstrument(sptr_instrument, m_parmap);
-}
-
-/**  Returns a new copy of the instrument parameters
- *    @return a (new) copy of the instruments parameter map
- */
-Geometry::ParameterMap &ExperimentInfo::instrumentParameters() {
-  populateIfNotLoaded();
-  return *m_parmap;
-}
-
-/**  Returns a const reference to the instrument parameters.
- *    @return a const reference to the instrument ParameterMap.
- */
-const Geometry::ParameterMap &ExperimentInfo::instrumentParameters() const {
-  populateIfNotLoaded();
-  return *m_parmap;
-}
-
-/**  Returns a const reference to the instrument parameters.
- *    @return a const reference to the instrument ParameterMap.
- */
-const Geometry::ParameterMap &ExperimentInfo::constInstrumentParameters() const {
-  populateIfNotLoaded();
-  return *m_parmap;
+  return Geometry::ParComponentFactory::createInstrument(sptr_instrument, m_beamline);
 }
 
 namespace {
@@ -278,7 +250,15 @@ struct ParameterValue {
   operator double() {
     if (info.m_logfileID.empty())
       return boost::lexical_cast<double>(info.m_value);
-    else {
+    else if (info.m_logfileDefault && !runData.hasProperty(info.m_logfileID)) {
+      const double value = info.evaluateEquation(*info.m_logfileDefault);
+      g_log.information() << "Log '" << info.m_logfileID << "' for instrument parameter '" << info.m_paramName
+                          << "' is missing. Using " << *info.m_logfileDefault << " for its value, which gives " << value
+                          << "\n";
+      return value;
+    } else {
+      // Throws if the log is missing, so that a parameter without a default is left unset. Code such as
+      // NRCalculateSlitResolution relies on being able to tell that the parameter is absent.
       const TimeROI *roi = &runData.getTimeROI();
       return info.createParamValue(runData.getTimeSeriesProperty<double>(info.m_logfileID), roi);
     }
@@ -299,9 +279,9 @@ struct ParameterValue {
 } // namespace
 
 namespace {
-bool isPositionParameter(const std::string &name) { return ParameterMap::pos() == name; }
+bool isPositionParameter(const std::string &name) { return ParameterInfo::pos() == name; }
 
-bool isRotationParameter(const std::string &name) { return ParameterMap::rot() == name; }
+bool isRotationParameter(const std::string &name) { return ParameterInfo::rot() == name; }
 
 bool isScaleParameter(const std::string &name) { return (name == "scalex" || name == "scaley"); }
 
@@ -361,10 +341,6 @@ void ExperimentInfo::populateInstrumentParameters() {
   // Reference to the run
   const auto &runData = run();
 
-  // Get pointer to parameter map that we may add parameters to and information
-  // about
-  // the parameters that my be specified in the instrument definition file (IDF)
-  Geometry::ParameterMap &paramMap = instrumentParameters();
   Geometry::PositionAndRotationAccumulator posAndRot;
 
   auto &compInfo = mutableComponentInfo();
@@ -374,14 +350,12 @@ void ExperimentInfo::populateInstrumentParameters() {
 
   std::map<size_t, RTP> rtpParams;
 
-  // In this loop position and rotation parameters are inserted into the
-  // temporary map paramMapForPosAndRot. In the subsequent loop, after all
-  // parameters have been parsed, we update positions and rotations in
-  // DetectorInfo and the temporary map goes out of scope. The main reason for
-  // this is that ParameterMap will then take care of assembling parameters for
-  // individual position or rotation components into a vector or quaternion. In
-  // particular, we cannot directly change DetectorInfo since the order of
-  // rotation components is not guaranteed.
+  // In this loop position and rotation parameters are collected in the
+  // accumulator. In the subsequent loop, after all parameters have been parsed,
+  // we update positions and rotations in ComponentInfo. The accumulator assembles
+  // the individual position or rotation components into a vector or quaternion; we
+  // cannot directly change ComponentInfo since the order of rotation components is
+  // not guaranteed.
   for (const auto &[key, paramInfo] : paramInfoFromIDF) {
     const auto compIndex = key.first;
     // Use the parameter's short name (e.g. "Alpha0"), not the cache key. The cache key may be
@@ -427,14 +401,13 @@ void ExperimentInfo::populateInstrumentParameters() {
   }
   // Special case RectangularDetector: Parameters scalex and scaley affect pixel
   // positions.
-  for (const auto &item : paramMap.entries()) {
-    if (isScaleParameter(item.second->name())) {
-      adjustPositionsFromScaleFactor(compInfo, item.first, item.second->name(), item.second->value<double>());
+  if (auto const &store = compInfo.sharedParameterInfo()) {
+    for (const auto &[index, parameter] : store->entries()) {
+      if (isScaleParameter(parameter->name())) {
+        adjustPositionsFromScaleFactor(compInfo, index, parameter->name(), parameter->value<double>());
+      }
     }
   }
-  // paramMapForPosAndRot goes out of scope, dropping all position and rotation
-  // parameters of detectors (parameters for non-detector components have been
-  // inserted into paramMap via DetectorInfo::setPosition(IComponent *)).
 }
 
 /** Sets the number of detector groups.
@@ -664,19 +637,15 @@ double ExperimentInfo::getEFixedForIndirect(const std::shared_ptr<const Geometry
                                             const std::vector<std::string> &parameterNames) const {
   double efixed = 0.;
   for (auto &parameterName : parameterNames) {
-    Parameter_sptr par = constInstrumentParameters().getRecursive(detector.get(), parameterName);
-    if (par) {
-      efixed = par->value<double>();
-    } else {
-      std::vector<double> efixedVec = detector->getNumberParameter(parameterName);
-      if (efixedVec.empty()) {
-        int detid = detector->getID();
-        IDetector_const_sptr detectorSingle = getInstrument()->getDetector(detid);
-        efixedVec = detectorSingle->getNumberParameter(parameterName);
-      }
-      if (!efixedVec.empty()) {
-        efixed = efixedVec.at(0);
-      }
+    // A parametrized detector of this experiment carries its parameters; a base detector, or one of another
+    // experiment, is looked up here by its ID
+    std::vector<double> efixedVec = detector->getNumberParameter(parameterName);
+    if (efixedVec.empty()) {
+      auto const detIndex = detectorInfo().indexOf(detector->getID());
+      efixedVec = componentInfo().getNumberParameter(detIndex, parameterName);
+    }
+    if (!efixedVec.empty()) {
+      efixed = efixedVec.at(0);
     }
   }
   if (efixed == 0.) {
@@ -855,7 +824,7 @@ const SpectrumInfo &ExperimentInfo::spectrumInfo() const {
       cacheDefaultDetectorGrouping();
     if (!m_spectrumInfoWrapper) {
       static_cast<void>(detectorInfo());
-      m_spectrumInfoWrapper = std::make_unique<SpectrumInfo>(*m_spectrumInfo, *this, m_parmap->mutableDetectorInfo());
+      m_spectrumInfoWrapper = std::make_unique<SpectrumInfo>(*m_spectrumInfo, *this, *m_detectorInfo);
     }
   }
   // Rebuild any spectrum definitions that are out of date. Accessing
@@ -1266,14 +1235,13 @@ void ExperimentInfo::loadInstrumentParametersNexus(Nexus::File *file, std::strin
   }
 }
 
-/** Parse the result of ParameterMap.asString() into the ParameterMap
- * of the current instrument. The instrument needs to have been loaded
- * already, of course.
+/** Add the instrument parameters given in the string form saved in NeXus files (see ParameterInfo::asString()).
+ * The instrument needs to have been loaded already, of course.
  *
- * @param parameterStr :: result of ParameterMap.asString()
+ * @param parameterStr :: the parameters, as given by ParameterInfo::asString()
  */
 void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
-  Geometry::ParameterMap &pmap = this->instrumentParameters();
+  populateIfNotLoaded();
   auto &compInfo = mutableComponentInfo();
   auto &detInfo = mutableDetectorInfo();
 
@@ -1294,7 +1262,7 @@ void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
     // if( comp_name == prev_name ) continue; this blocks reading in different
     // parameters of the same component. RNT
     // prev_name = comp_name;
-    // Resolve the component once, to an index. Both forms written by ParameterMap::asString()
+    // Resolve the component once, to an index. Both forms written by ParameterInfo::asString()
     // are resolvable without consulting the legacy instrument tree: "detID:<id>" through
     // DetectorInfo, and a full path through ComponentInfo::indexOfFullName().
     size_t compIndex = Geometry::ComponentInfo::invalidIndex;
@@ -1346,7 +1314,7 @@ void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
     if (paramName == "masked") {
       auto value = getParam<bool>(paramType, paramValue);
       if (value) {
-        // Do not add masking to ParameterMap, it is stored in DetectorInfo
+        // Masking is not a parameter, it is stored in DetectorInfo
         const auto componentIndex = compIndex;
         if (!compInfo.isDetector(componentIndex)) {
           throw std::runtime_error("Found masking for a non-detector "
@@ -1357,15 +1325,13 @@ void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
                                                     // index (guarantee)
       }
     } else if (isPositionParameter(paramName)) {
-      // We are parsing a string obtained from a ParameterMap. The map may
-      // contain posx, posy, and posz (in addition to pos). However, when these
+      // The string may contain posx, posy, and posz (in addition to pos). However, when these
       // component wise positions are set, 'pos' is updated accordingly. We are
       // thus ignoring position components below.
       const auto newRelPos = getParam<V3D>(paramType, paramValue);
       updatePosition(compInfo, compIndex, newRelPos);
     } else if (isRotationParameter(paramName)) {
-      // We are parsing a string obtained from a ParameterMap. The map may
-      // contain rotx, roty, and rotz (in addition to rot). However, when these
+      // The string may contain rotx, roty, and rotz (in addition to rot). However, when these
       // component wise rotations are set, 'rot' is updated accordingly. We are
       // thus ignoring rotation components below.
       const auto newRelRot = getParam<Quat>(paramType, paramValue);
@@ -1377,7 +1343,7 @@ void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
         adjustPositionsFromScaleFactor(compInfo, compIndex, paramName, getParam<double>(paramType, paramValue));
       // For fitting parameters, route through addFittingParameter so that two functions on the same
       // component sharing a parameter short name (e.g. IkedaCarpenterPV:Gamma and
-      // Bk2BkExpConvPV:Gamma) both survive a NeXus save/load round-trip. ParameterMap::add only
+      // Bk2BkExpConvPV:Gamma) both survive a NeXus save/load round-trip. addParameter() only
       // dedupes by (component, name) and would silently overwrite the first entry with the second.
       // The fitting-function name is embedded as the second comma-separated field of the value
       // string written by populateWithParameter().
@@ -1407,12 +1373,12 @@ void ExperimentInfo::readParameterMap(const std::string &parameterStr) {
           }
         }
         if (!fittingFunction.empty()) {
-          pmap.addFittingParameter(compIndex, paramName, fittingFunction, paramValue, &paramDescr, paramVisibility);
+          compInfo.addFittingParameter(compIndex, paramName, fittingFunction, paramValue, &paramDescr, paramVisibility);
         } else {
-          pmap.add(paramType, compIndex, paramName, paramValue, &paramDescr, paramVisibility);
+          compInfo.addParameter(compIndex, paramType, paramName, paramValue, &paramDescr, paramVisibility);
         }
       } else {
-        pmap.add(paramType, compIndex, paramName, paramValue, &paramDescr, paramVisibility);
+        compInfo.addParameter(compIndex, paramType, paramName, paramValue, &paramDescr, paramVisibility);
       }
     }
   }
@@ -1448,7 +1414,7 @@ void ExperimentInfo::populateWithParameter(Geometry::ComponentInfo &compInfo,
   if (name == "masked") {
     bool value(paramValue);
     if (value) {
-      // Do not add masking to ParameterMap, it is stored in DetectorInfo
+      // Masking is not a parameter, it is stored in DetectorInfo
       if (!compInfo.isDetector(compIndex))
         throw std::runtime_error("Found masking for a non-detector component. This is not possible");
       mutableDetectorInfo().setMasked(compIndex,
