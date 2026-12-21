@@ -51,6 +51,9 @@ jobs:
           # Needed to fetch the tags for versioningit
           fetch-depth: 100
           fetch-tags: true
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - name: Install pixi
         run: |
