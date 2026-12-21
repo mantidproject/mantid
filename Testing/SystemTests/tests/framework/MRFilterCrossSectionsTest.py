@@ -41,9 +41,13 @@ class MRFilterCrossSectionsTest(systemtesting.MantidSystemTest):
             CrossSectionWorkspaces=ws_stem_name,
         )
 
-        expected_event_count = {"on_on": 2, "on_off": 635929, "off_on": 1, "off_off": 646987}
-        for suffix in ["on_on", "on_off", "off_on", "off_off"]:
+        # LoadEventNexus trims the WaveTriggerDownstairs log to the intervals that are not paused. With the trimmed
+        # log, the "on_on" and "off_on" states are not created.
+        expected_event_count = {"on_off": 635933, "off_off": 646983}
+        for suffix, expected in expected_event_count.items():
             partial_ws_name = ws_stem_name + "_" + suffix
             event_count = mtd[partial_ws_name].getNumberEvents()
-            self.assertEqual(event_count, expected_event_count[suffix])
+            self.assertEqual(event_count, expected)
             DeleteWorkspace(partial_ws_name)
+        for suffix in ["on_on", "off_on"]:
+            self.assertFalse(mtd.doesExist(ws_stem_name + "_" + suffix))
