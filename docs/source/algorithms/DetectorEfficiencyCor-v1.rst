@@ -22,24 +22,21 @@ the :ref:`algm-ConvertUnits` algorithm.
 
 To estimate the true number of neutrons that entered the detector the
 counts in each bin are divided by the detector efficiency of that
-detector at that energy. The efficiency iteslef is calculated from
-the formula, tabulated within the algorithm.
+detector at that energy. The efficiency itself is calculated from
+the formula, tabulated within the algorithm. It depends on the final
+wavenumber :math:`k_f` of the neutron, i.e. its wavenumber on hitting the
+detector (dependent on the detector and energy bin), which is calculated,
+in angstrom\ :sup:`-1`, as
 
-The numbers of counts are then multiplied by the value of
-:math:`k_i/k_f` for each bin. In that formula :math:`k_i` is the
-wavenumber a neutron leaving the source (the same for all neutrons) and
-:math:`k_f` is the wavenumber on hitting the detector (dependent on the
-detector and energy bin). They're calculated, in angstrom\ :sup:`-1`, as
-
-| :math:`k_i = \sqrt{\frac{E_i}{2.07212466}}`
 | :math:`k_f = \sqrt{\frac{E_i - \Delta E}{2.07212466}}`
 
 where :math:`E_i` and :math:`\Delta E` are energies in meV, the initial
 neutron kinetic energy and the energy lost to the sample respectively.
+:math:`\Delta E` is taken at the centre of each bin.
 
-Note: it is not possible to use this :py:obj:`algorithm <mantid.api.Algorithm>` to
-correct for the detector efficiency alone. One solution to this is to
-divide the output of the algorithm by :math:`k_i/k_f` calculated as above.
+The data are not multiplied by :math:`k_i/k_f`; the algorithm applies the
+detector efficiency correction only. If a spectrum contains several
+detectors, the correction factors of the individual detectors are averaged.
 
 .. seealso:: :ref:`algm-DetectorEfficiencyCorUser` algorithm, which may provide
              more instrument specific efficiency corrections.
