@@ -79,7 +79,7 @@ To create a new test environment with packages from the local build:
    mamba activate local-package-test
    workbench
 
-To test the local build with pixi:
+To test the local build with ``pixi``:
 
 .. code:: sh
 
@@ -87,7 +87,7 @@ To test the local build with pixi:
    cd local-package-test
 
    pixi init
-   pixi project channel add "file://$PWD/../conda-bld"
+   pixi workspace channel prepend "file://$PWD/../conda-bld"
    pixi add mantidworkbench
    pixi run workbench
 
