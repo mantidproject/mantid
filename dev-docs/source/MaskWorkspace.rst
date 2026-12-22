@@ -12,8 +12,12 @@ Overview
 A :py:obj:`mantid.dataobjects.MaskWorkspace` records which detectors should be excluded from a calculation.
 It is separate from the data it describes, so one mask can be applied to many workspaces, combined with other masks, or saved to a file.
 
-The rest of this page has two parts:
+No single piece of code defines what a mask means. ``MaskWorkspace`` stores values, but each algorithm decides for itself which values to read and how to match them to detectors.
+The same mask can therefore give different results in different places.
 
+The rest of this page has three main parts:
+
+- `What a mask means in each context`_ describes how each part of Mantid uses masks. Read it if you pass a mask from one part to another.
 - `Working with masks`_ is the recommended way to create, read, change and apply a mask. Start here.
 - `Pitfalls`_ lists the places where the implementation behaves in ways you may not expect.
   Read it before writing C++ or Python that inspects a mask directly.
@@ -101,6 +105,96 @@ Do not assume that the detector flags of a ``MaskWorkspace`` are clear, because 
        These masks also have an empty detector ID map. See `The detector ID map can be empty or stale`_.
 
 This matters when you check or unmask a detector. See `isMasked reads both stores`_.
+
+What a mask means in each context
+---------------------------------
+
+A ``MaskWorkspace`` carries no record of which convention it follows. You have to know this from where it came from and where it is going.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 30 25 25
+
+   * - Context
+     - What the mask is
+     - What is read
+     - Take care
+   * - **Transfer**: ``ExtractMask``, ``LoadMask``, ``SaveMask``, ``MaskDetectors``
+     - A portable copy of a mask
+     - Y values, per spectrum
+     - Matching may be by workspace index
+   * - **Masked data**: any data workspace
+     - Not a ``MaskWorkspace``. The mask is a property of the detectors.
+     - Detector flags, per detector
+     - Applying a mask also clears data
+   * - **Calibration**: ``GetDetectorOffsets``, ``PDCalibration``
+     - A running record. The algorithm adds the detectors that fail to the mask you pass in, **changing it in place**.
+     - Both stores, synchronised on output
+     - Needs one spectrum per non-monitor detector
+   * - **Diagnostics**: ``FindDetectorsOutsideLimits``, ``MedianDetectorTest``, ``DetectorEfficiencyVariation``, ``CreatePSDBleedMask``
+     - A test result for each spectrum
+     - Y values
+     - The detector ID map is empty, so lookups by ID fail
+   * - **Calibration files**: ``SaveCalFile``, ``SaveDiffCal``
+     - A column saying which detectors to use
+     - ``isMasked`` for ``SaveCalFile``, Y values for ``SaveDiffCal``
+     - The file has the **opposite** meaning: in ``select`` and ``use``, 1 means keep
+   * - **Instrument view**: ``InstrumentActor``
+     - Edits that are not yet applied to the data
+     - ``isMasked``, combined with the flags of the data
+     - The data is unchanged until the mask is applied
+   * - **Peaks**: ``MaskDetectors`` on a ``PeaksWorkspace``
+     - A set of detector flags
+     - Detector flags only
+     - An ordinary mask has no effect
+
+Problems mostly occur where a mask crosses from one row to another.
+For example, a diagnostics mask works in ``MaskDetectors``, which reads Y values, but loses detectors in ``SaveCalFile``, which looks them up by ID.
+
+Before you pass a mask to a different context, check:
+
+- **Type:** is it still a ``MaskWorkspace``? See below.
+- **Polarity:** does 1 mean masked? ``IdentifyNoisyDetectors``, for example, returns an ordinary workspace in which **0** marks a noisy detector.
+- **Grouping:** does the receiver need one spectrum per detector?
+- **Flags and map:** does the receiver use ``isMasked`` or detector IDs?
+  If so, clean the mask as shown in `isMasked reads both stores`_.
+
+The workspace type changes the meaning
+######################################
+
+The ``MaskedWorkspace`` property of ``MaskDetectors`` accepts any workspace.
+What it reads depends on the type of that workspace, the type of the target, and whether they have the same number of spectra:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 35 25
+
+   * - ``MaskedWorkspace`` and target
+     - Treated as masked
+     - Matched by
+   * - ``MaskWorkspace``, same number of spectra
+     - Y value greater than 0.5
+     - Workspace index
+   * - ``MaskWorkspace``, different number, or ``ForceInstrumentMasking=True``
+     - Y value greater than 0.5
+     - Detector ID
+   * - Any other workspace, same number of spectra
+     - Detector flags. Y values are ignored.
+     - Workspace index
+   * - Any other workspace, different number
+     - Y value **equal to 0**. Detector flags are ignored.
+     - Detector ID
+   * - ``MaskWorkspace``, target is a ``PeaksWorkspace``
+     - Detector flags. Y values are ignored.
+     - Detector index
+
+The fourth case expects a workspace that has already been masked, because masking sets its data to 0. It has two side effects:
+
+- Detectors that simply recorded no counts are masked too.
+- A mask stored in an ordinary ``Workspace2D``, with 1 for masked, is applied **inverted**. With the same number of spectra it would do nothing at all.
+
+``ForceInstrumentMasking`` has no effect unless ``MaskedWorkspace`` is a ``MaskWorkspace``.
+The choice is made in ``MaskDetectors::exec``, ``handleMaskByMaskWorkspace``, ``handleMaskByMatrixWorkspace`` and ``appendToDetectorListFromWS``.
 
 Working with masks
 ------------------
@@ -357,7 +451,7 @@ Code references
 - `SpectrumInfo.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/API/src/SpectrumInfo.cpp>`__:
   ``isMasked`` and ``setMasked`` for a spectrum
 - `MaskDetectors.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/MaskDetectors.cpp>`__:
-  ``exec``, ``execPeaks``, ``handleMaskByMaskWorkspace``
+  ``exec``, ``execPeaks``, ``handleMaskByMaskWorkspace``, ``handleMaskByMatrixWorkspace``, ``appendToDetectorListFromWS``
 - `SaveDiffCal.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/SaveDiffCal.cpp>`__:
   ``writeIntFieldFromSVWS``
 - `LoadCalFile.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/LoadCalFile.cpp>`__
@@ -371,6 +465,12 @@ Code references
   ``validateInputs``, and synchronising the two stores in ``exec``
 - `DetectorDiagnostic.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/DetectorDiagnostic.cpp>`__:
   ``generateEmptyMask``
+- `IdentifyNoisyDetectors.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/IdentifyNoisyDetectors.cpp>`__:
+  ``getStdDev`` sets noisy detectors to 0
+- `SaveCalFile.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/SaveCalFile.cpp>`__:
+  ``select`` column
+- `InstrumentActor.cpp <https://github.com/mantidproject/mantid/blob/main/qt/widgets/instrumentview/src/InstrumentActor.cpp>`__:
+  ``initMaskHelper``, ``applyMaskWorkspace``
 - `LoadNexusProcessed.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/LoadNexusProcessed.cpp>`__:
   ``reinitSpecialWorkspace2D``
 - `MaskWorkspaceTest.h <https://github.com/mantidproject/mantid/blob/main/Framework/DataObjects/test/MaskWorkspaceTest.h>`__:
