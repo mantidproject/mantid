@@ -18,6 +18,7 @@
 #include "MantidGeometry/Instrument/Goniometer.h"
 #include "MantidGeometry/MDGeometry/MDFrameFactory.h"
 #include "MantidMDAlgorithms/MDTransfFactory.h"
+#include "MantidMDAlgorithms/MDTransfQ3DGravity.h"
 
 #include <boost/lexical_cast.hpp>
 #include <utility>
@@ -178,6 +179,7 @@ void MDWSDescription::setUpMissingParameters(const MDWSDescription &SourceMatrWS
   m_InWS = SourceMatrWS.m_InWS;
   m_Emode = SourceMatrWS.m_Emode;
   m_LorentzCorr = SourceMatrWS.m_LorentzCorr;
+  m_GravityCorr = SourceMatrWS.m_GravityCorr;
   m_AbsMin = SourceMatrWS.m_AbsMin;
   this->AlgID = SourceMatrWS.AlgID;
 
@@ -230,7 +232,7 @@ void MDWSDescription::checkWSCorresponsMDWorkspace(const MDWSDescription &NewMDW
 /// empty constructor
 MDWSDescription::MDWSDescription(unsigned int nDimensions)
     : m_Wtransf(3, 3, true), m_RotMatrix(9, 0), m_buildingNewWorkspace(true), m_Emode(Kernel::DeltaEMode::Undefined),
-      m_LorentzCorr(false), m_AbsMin(0.), m_coordinateSystem(Mantid::Kernel::None) {
+      m_LorentzCorr(false), m_GravityCorr(false), m_AbsMin(0.), m_coordinateSystem(Mantid::Kernel::None) {
 
   this->resizeDimDescriptions(nDimensions);
   m_DimMin.assign(m_NDims, std::numeric_limits<double>::quiet_NaN());
@@ -402,6 +404,30 @@ Mantid::Kernel::SpecialCoordinateSystem MDWSDescription::getCoordinateSystem() c
  * @return True only if in Q3D mode
  */
 bool MDWSDescription::isQ3DMode() const { return this->AlgID == "Q3D"; }
+
+/**
+ * @return the Q transformation for this description's Q mode, corrected for gravity if requested
+ */
+std::shared_ptr<MDTransfInterface> MDWSDescription::createQTransformation() const {
+  return createQTransformation(AlgID, m_GravityCorr);
+}
+
+/**
+ * The factory hands out one shared instance per Q mode. The gravity-corrected
+ * Q3D conversion is not a mode of its own, and is created afresh here.
+ * @param qMode -- the QDimensions value
+ * @param gravityCorrection -- correct the Q3D conversion for gravity
+ * @return the Q transformation
+ */
+std::shared_ptr<MDTransfInterface> MDWSDescription::createQTransformation(const std::string &qMode,
+                                                                          const bool gravityCorrection) {
+  if (gravityCorrection) {
+    if (qMode != "Q3D")
+      throw std::invalid_argument("The gravity correction needs QDimensions Q3D, not " + qMode);
+    return std::make_shared<MDTransfQ3DGravity>();
+  }
+  return MDTransfFactory::Instance().create(qMode);
+}
 
 bool MDWSDescription::hasLattice() const { return m_InWS->sample().hasOrientedLattice(); }
 

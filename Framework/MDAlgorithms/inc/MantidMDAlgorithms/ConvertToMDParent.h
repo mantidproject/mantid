@@ -34,6 +34,8 @@ public:
   int version() const override = 0;
   /// Algorithm's category for identification
   const std::string category() const override;
+  /// checks shared by ConvertToMD and ConvertToMDMinMaxLocal
+  std::map<std::string, std::string> validateInputs() override;
 
 protected:
   void init() override;

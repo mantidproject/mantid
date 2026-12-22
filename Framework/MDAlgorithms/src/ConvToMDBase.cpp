@@ -61,7 +61,7 @@ size_t ConvToMDBase::initialize(const MDAlgorithms::MDWSDescription &WSD,
 
   // retrieve the class which does the conversion of workspace data into MD WS
   // coordinates;
-  m_QConverter = MDTransfFactory::Instance().create(WSD.AlgID);
+  m_QConverter = WSD.createQTransformation();
 
   // initialize the MD coordinates conversion class
   m_QConverter->initialize(WSD);
