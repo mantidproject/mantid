@@ -153,6 +153,11 @@ mpi = "==1.0.1"
 libboost-mpi = "1.90.*"
 mpi4py = ">=4.1.1,<5"
 
+# Preload tbbmalloc for everything run in the dev environment (python, tests, workbench), as the mantid package's
+# conda activation script does for user environments. Any existing LD_PRELOAD is kept after it.
+[target.linux-64.activation.env]
+LD_PRELOAD = "$CONDA_PREFIX/lib/libtbbmalloc_proxy.so.2${LD_PRELOAD:+:$LD_PRELOAD}"
+
 [target.win-64.dependencies]
 conda-wrappers = ">=1.1.3,<2"
 lib3mf = ">=2.4.1,<3"

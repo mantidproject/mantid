@@ -114,6 +114,23 @@ configure_file(
 # Needs to be executable
 execute_process(COMMAND "chmod" "+x" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/AddPythonPath.py" OUTPUT_QUIET ERROR_QUIET)
 
+# conda activation/deactivation scripts so that LD_PRELOAD is set to tbbmalloc for anything run in an environment with
+# the mantid package installed, e.g. plain python, and not only mantidworkbench. Skipped for sanitizer builds.
+if(MANTID_FRAMEWORK_LIB STREQUAL "BUILD"
+   AND TBBMALLOC_RUNTIME_LIB
+   AND NOT USE_SANITIZERS_LOWER MATCHES "address"
+)
+  get_filename_component(TBBMALLOC_RUNTIME_LIB_NAME "${TBBMALLOC_RUNTIME_LIB}" NAME)
+  configure_file(
+    ${CMAKE_MODULE_PATH}/Packaging/activate_mantid.sh.in ${CMAKE_BINARY_DIR}/etc/conda/activate.d/mantid.sh @ONLY
+  )
+  configure_file(
+    ${CMAKE_MODULE_PATH}/Packaging/deactivate_mantid.sh.in ${CMAKE_BINARY_DIR}/etc/conda/deactivate.d/mantid.sh @ONLY
+  )
+  install(FILES ${CMAKE_BINARY_DIR}/etc/conda/activate.d/mantid.sh DESTINATION ${ETC_DIR}/conda/activate.d)
+  install(FILES ${CMAKE_BINARY_DIR}/etc/conda/deactivate.d/mantid.sh DESTINATION ${ETC_DIR}/conda/deactivate.d)
+endif()
+
 # Package version
 unset(PYTHON_ARGS)
 
