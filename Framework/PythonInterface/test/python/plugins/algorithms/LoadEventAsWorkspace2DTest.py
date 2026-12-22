@@ -29,11 +29,13 @@ class PausedRun:
     so the pulses kept by the pause filter are unambiguous.
     """
 
-    def __init__(self, directory, name, paused_pulse_ranges, pause_values=None, event_in_last_pulse=False):
+    def __init__(self, directory, name, paused_pulse_ranges, pause_values=None, event_in_last_pulse=False, pause_log=None):
         """
         :param paused_pulse_ranges: list of [first, last) pulse index ranges in which the run is paused. If last is None,
             the run is still paused at its end
         :param pause_values: values of the `pause` log, to override the ones derived from the ranges
+        :param pause_log: list of (time in seconds from the start of the run, value) entries of the `pause` log, to override
+            the ones derived from the ranges. The times can be negative
         :param event_in_last_pulse: move the last event of the first bank to the last pulse, which is at the end of the run
         """
         self.path = os.path.join(directory, name)
@@ -63,6 +65,8 @@ class PausedRun:
                 values.append(0)
         if pause_values is not None:
             times, values = [0.0, self.boundary(100)][: len(pause_values)], pause_values
+        if pause_log is not None:
+            times, values = [time for time, _ in pause_log], [value for _, value in pause_log]
         self.pause_times, self.pause_values = np.array(times), np.array(values, dtype="int32")
         self._add_logs()
 
@@ -195,6 +199,22 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "outside the run") as context:
             self._load(FilterByTimeStart=start, FilterByTimeStop=start + 100.0)
         self.assertNotIn("paused", str(context.exception))
+
+    def test_pause_log_before_the_run_start_only_raises(self):
+        # the only unpaused interval is before the start of the run, so the whole run is paused
+        run = PausedRun(self._directory, "before_run.nxs.h5", [], pause_log=[(-10.0, 0), (0.0, 1)])
+        with self.assertRaisesRegex(RuntimeError, "whole run is paused"):
+            self._load(run)
+
+    def test_pause_log_entry_before_the_run_start_is_clipped(self):
+        # an unpaused entry 10 s before the start of the run must not add to the duration
+        pause_log = [(-10.0, 0), (self.run.boundary(60000), 1), (self.run.boundary(90000), 0)]
+        run = PausedRun(self._directory, "entry_before_run.nxs.h5", [(60000, 90000)], pause_log=pause_log)
+        out = self._load(run)
+        expected = run.run_length - run.paused_time()
+        self.assertAlmostEqual(self._duration(out), expected, delta=1e-6)
+        self.assertAlmostEqual(out.run().getTimeROI().durationInSeconds(), expected, delta=1e-6)
+        self.assertEqual(self._counts(out), run.event_count())
 
     def test_whole_run_paused_raises(self):
         run = PausedRun(self._directory, "all_paused.nxs.h5", [], pause_values=[1, 1])

@@ -263,9 +263,11 @@ void LoadEventAsWorkspace2D::exec() {
     const auto *pauseLog = dynamic_cast<const Kernel::ITimeSeriesProperty *>(WS->run().getLogData("pause"));
     if (pauseLog && WS->run().getLogData("pause")->size() > 1) {
       // keep pause == 0 with the "Left" boundary, as LoadEventNexus does. The upper bound of an ROI is exclusive, so
-      // it is extended by one nanosecond to keep a pulse recorded exactly at the end of the run.
-      pauseROI =
-          pauseLog->makeFilterByValue(0., 0., true, Kernel::TimeInterval(runstart, endtime + int64_t(1)), 0., false);
+      // it is extended by one nanosecond to keep a pulse recorded exactly at the end of the run. The ROI is clipped
+      // to the run, because the log can have entries outside of it.
+      const Kernel::TimeInterval runInterval(runstart, endtime + int64_t(1));
+      const Kernel::TimeROI runBounds(runInterval.start(), runInterval.stop());
+      pauseROI = pauseLog->makeFilterByValue(0., 0., true, runInterval, 0., false, &runBounds);
       if (pauseROI->useNone() || pauseROI->useAll())
         throw std::runtime_error("The whole run is paused, so no events are kept. "
                                  "Set IncludeRunPauses=True to keep the events recorded during the pause.");
