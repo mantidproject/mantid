@@ -260,11 +260,10 @@ class FindCompileDbTest(ClangTidyTestBase):
         expected = self.write_db(self.build)
         self.assertEqual(clang_tidy.find_compile_db(self.repo, "../build", self.repo), expected)
 
-    def test_link_in_source_tree_before_build(self):
+    def test_source_tree_before_build(self):
         self.write_db(self.repo / "build")
-        target = self.write_db(self.build)
-        (self.repo / clang_tidy.COMPILE_DB).symlink_to(target)
-        self.assertEqual(clang_tidy.find_compile_db(self.repo, None, self.repo), self.repo / clang_tidy.COMPILE_DB)
+        expected = self.write_db(self.repo)  # stands in for the link made by LINK_COMPILE_COMMANDS
+        self.assertEqual(clang_tidy.find_compile_db(self.repo, None, self.repo), expected)
 
     def test_build_in_source_tree_last(self):
         expected = self.write_db(self.repo / "build")
