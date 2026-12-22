@@ -655,13 +655,18 @@ Code that uses a mask then has one thing to call, and nothing to interpret:
 Details that matter:
 
 - ``DetectorIndex`` and ``DetectorID`` are separate types, not plain integers, so that passing the wrong one does not compile.
-- A detector index is only valid for the instrument it came from. An algorithm must check once, before the loop, that the mask and the data have the same instrument, as ``GetDetectorOffsets`` does today.
-  A mask without an instrument has no detector indices, so only the methods that use detector IDs work on it.
-- Any cached flags must be updated by ``setMasked``, and must be safe to read from several threads.
-  This only works if ``setMasked`` is the only way to change a mask. If Y values can still be changed directly, the cache can go stale, just as ``detID_to_WI`` does today.
+- A mask without an instrument has no detector indices, so only the methods that use detector IDs work on it.
+- ``setMasked`` updates any cached flags. The cache goes stale only if code bypasses ``setMasked`` and changes Y values directly.
+  Current Mantid cannot prevent that, so it is a matter for code review. Algorithms that do it today, such as ``LoadMask``, ``LoadCalFile`` and the diagnostics, need to move to ``setMasked`` first.
+- Reading a mask from several threads is safe if nothing changes it at the same time.
+  Calibration algorithms read and update a mask in the same parallel loop, for different detectors. The cache should use one byte per detector, not ``std::vector<bool>``, whose neighboring values share memory.
 - Data workspaces keep ``DetectorInfo::isMasked``. A mask and masked data are converted into each other only by ``ExtractMask`` and ``MaskDetectors``.
 - ``setMasked`` should also be available in Python.
 - Zero counts are not a mask. Code that wants to treat them as one creates a mask from them explicitly.
+
+.. warning:: Applying a mask is the job of each algorithm, so the algorithm must make sure that the mask fits the data.
+    A detector index is only valid for the instrument it came from. Before looping by index, check once that the mask and the data have the same instrument.
+    ``GetDetectorOffsets::validateInputs`` checks that the mask covers every detector ID and that the detector counts match.
 
 **What becomes private or is removed:**
 
