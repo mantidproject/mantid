@@ -239,6 +239,15 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         self.assertEqual(self._counts(out), TOTAL_EVENTS)
         self.assertEqual(out.run().getLogData("pause").size(), len(self.run.pause_values))
 
+    def test_pause_log_excluded_by_the_log_lists(self):
+        # the pause log is not loaded, so the filter cannot be applied: the counts and the duration are the unfiltered ones
+        self.assertLess(self._counts(self._load()), TOTAL_EVENTS)
+        for lists in ({"LogBlockList": ["pause"]}, {"LogAllowList": ["proton_charge"]}):
+            out = self._load(**lists)
+            self.assertFalse(out.run().hasProperty("pause"))
+            self.assertEqual(self._counts(out), TOTAL_EVENTS)
+            self.assertTrue(out.run().getTimeROI().useAll())
+
     def test_include_run_pauses_window_inside_pause(self):
         first, last = self.run.boundary(60000), self.run.boundary(90000)
         width = last - first

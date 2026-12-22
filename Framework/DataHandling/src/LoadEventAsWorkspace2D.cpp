@@ -107,9 +107,10 @@ void LoadEventAsWorkspace2D::init() {
                   "If true, load the instrument definition file (IDF) from the input NeXus file. "
                   "If false, Mantid will load the most appropriate IDF from the instrument repository.");
   declareProperty("IncludeRunPauses", false,
-                  "If false (default), the intervals in which the 'pause' log is 1 are excluded from the counts, "
+                  "If false (default), the intervals in which the 'pause' log is not 0 are excluded from the counts, "
                   "'duration', the proton charge and the logs. If true, nothing is filtered and the values in the "
-                  "file are kept. The filter applies only if the 'pause' log has more than one entry.");
+                  "file are kept. The filter applies only if the 'pause' log is loaded, so it must not be excluded by "
+                  "LogAllowList or LogBlockList, and only if the log has more than one entry.");
 }
 
 std::map<std::string, std::string> LoadEventAsWorkspace2D::validateInputs() {
@@ -273,6 +274,12 @@ void LoadEventAsWorkspace2D::exec() {
                                  "Set IncludeRunPauses=True to keep the events recorded during the pause.");
       g_log.notice("Excluding the intervals in which the run was paused");
     }
+  } else if (!includeRunPauses) {
+    const std::vector<std::string> allowList = getProperty("LogAllowList");
+    const std::vector<std::string> blockList = getProperty("LogBlockList");
+    if (!allowList.empty() || !blockList.empty())
+      g_log.warning("The 'pause' log is not loaded, so the paused intervals are not excluded. Check LogAllowList "
+                    "and LogBlockList.");
   }
 
   // run TimeROI: the unpaused intervals intersected with the [FilterByTimeStart, FilterByTimeStop] window
