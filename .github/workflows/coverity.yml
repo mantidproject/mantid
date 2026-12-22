@@ -21,9 +21,58 @@ concurrency:
 permissions:
   contents: read
 
+# The Coverity Scan upload is three requests: builds/init and builds/<id>/enqueue need the project token,
+# the upload of the tarball to the signed URL returned by builds/init does not. The token (COVERITY_TOKEN
+# secret) and project id (COVERITY_PROJECT_ID variable) are kept in the "coverity" environment (main only),
+# and only the init and enqueue jobs, on GitHub-hosted runners, use them. The build job on the self-hosted
+# runner never sees the token, only the signed upload URL.
+
 jobs:
+  init:
+    # only submit from main, where the "coverity" environment is available
+    if: ${{ github.repository == 'mantidproject/mantid' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment: coverity
+    permissions: {}
+    outputs:
+      upload_url: ${{ steps.init.outputs.upload_url }}
+      build_id: ${{ steps.init.outputs.build_id }}
+
+    steps:
+      - name: Start a Coverity Scan build
+        id: init
+        env:
+          COVERITY_TOKEN: ${{ secrets.COVERITY_TOKEN }}
+          COVERITY_PROJECT_ID: ${{ vars.COVERITY_PROJECT_ID }}
+        run: |
+          if [ -z "${COVERITY_PROJECT_ID}" ]; then
+            echo "COVERITY_PROJECT_ID is not set in the coverity environment"
+            exit 1
+          fi
+          # a successful response contains the signed upload URL, so only print it on failure
+          if ! curl --silent --show-error --fail-with-body -X POST \
+            --data-urlencode "token=${COVERITY_TOKEN}" \
+            --data-urlencode "version=${GITHUB_REF}" \
+            --data-urlencode "email=mantidproject@gmail.com" \
+            --data-urlencode "file_name=mantid.tar.gz" \
+            --output response "https://scan.coverity.com/projects/${COVERITY_PROJECT_ID}/builds/init"; then
+            cat response
+            exit 1
+          fi
+          upload_url=$(jq -r '.url // empty' response)
+          build_id=$(jq -r '.build_id // empty' response)
+          if [ -z "${upload_url}" ] || [ -z "${build_id}" ]; then
+            echo "builds/init did not return an upload URL and build id"
+            exit 1
+          fi
+          echo "Coverity Scan build id: ${build_id}"
+          echo "upload_url=${upload_url}" >> "${GITHUB_OUTPUT}"
+          echo "build_id=${build_id}" >> "${GITHUB_OUTPUT}"
+
   build:
-    if: ${{ github.event_name != 'schedule' || github.repository == 'mantidproject/mantid' }}
+    needs: init
+    # init is skipped outside main, the build still runs (e.g. on a pull request changing this file) but does not upload
+    if: ${{ !cancelled() && needs.init.result != 'failure' && (github.event_name != 'schedule' || github.repository == 'mantidproject/mantid') }}
     runs-on:
       - ${{ (inputs.RUNNER_LABEL == '' && 'self-hosted') || inputs.RUNNER_LABEL }}
       - self-hosted
@@ -96,13 +145,33 @@ jobs:
           fi
 
       - name: Upload result
-        # only run on schedule or workflow_dispatch when the secret is available
-        if: ${{ github.ref == 'refs/heads/main' }}
+        # only when init ran (on main); the signed URL only allows uploading this one build
+        if: ${{ needs.init.result == 'success' }}
+        env:
+          UPLOAD_URL: ${{ needs.init.outputs.upload_url }}
         run: |
           cd ${GITHUB_WORKSPACE}/build
-          curl --fail-with-body -X POST -d version=${GITHUB_REF} -d email=mantidproject@gmail.com -d token=${{ secrets.COVERITY_TOKEN }} -d file_name="${REPORT_FILE}" https://scan.coverity.com/projects/335/builds/init > response
-          cat response
-          upload_url=$(jq -r '.url' response)
-          build_id=$(jq -r '.build_id' response)
-          curl -f -X PUT --header "Content-Type: application/json" --upload-file ${REPORT_FILE} $upload_url
-          curl -f -X PUT -d token=${{ secrets.COVERITY_TOKEN }} https://scan.coverity.com/projects/335/builds/$build_id/enqueue
+          if [ -z "${UPLOAD_URL}" ]; then
+            echo "No upload URL from the init job"
+            exit 1
+          fi
+          curl --silent --show-error --fail-with-body -X PUT --header "Content-Type: application/json" --upload-file ${REPORT_FILE} "${UPLOAD_URL}"
+
+  enqueue:
+    needs: [init, build]
+    # only after the tarball was uploaded
+    if: ${{ needs.init.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: coverity
+    permissions: {}
+
+    steps:
+      - name: Queue the Coverity Scan analysis
+        env:
+          COVERITY_TOKEN: ${{ secrets.COVERITY_TOKEN }}
+          COVERITY_PROJECT_ID: ${{ vars.COVERITY_PROJECT_ID }}
+          BUILD_ID: ${{ needs.init.outputs.build_id }}
+        run: |
+          curl --silent --show-error --fail-with-body -X PUT \
+            --data-urlencode "token=${COVERITY_TOKEN}" \
+            "https://scan.coverity.com/projects/${COVERITY_PROJECT_ID}/builds/${BUILD_ID}/enqueue"
