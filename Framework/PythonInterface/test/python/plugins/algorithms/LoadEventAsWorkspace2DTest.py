@@ -189,6 +189,13 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
             self._load(FilterByTimeStart=first + width / 3, FilterByTimeStop=first + 2 * width / 3)
         self.assertIn("time window", str(context.exception))
 
+    def test_window_after_the_end_of_the_run_raises(self):
+        # the window contains no paused time at all, so the error must not blame the pauses
+        start = self.run.run_length + 100.0
+        with self.assertRaisesRegex(RuntimeError, "outside the run") as context:
+            self._load(FilterByTimeStart=start, FilterByTimeStop=start + 100.0)
+        self.assertNotIn("paused", str(context.exception))
+
     def test_whole_run_paused_raises(self):
         run = PausedRun(self._directory, "all_paused.nxs.h5", [], pause_values=[1, 1])
         with self.assertRaisesRegex(RuntimeError, "IncludeRunPauses") as context:

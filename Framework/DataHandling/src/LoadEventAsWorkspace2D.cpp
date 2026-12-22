@@ -280,6 +280,8 @@ void LoadEventAsWorkspace2D::exec() {
     runROI = Kernel::TimeROI(filter_time_start, filter_time_stop);
   if (pauseROI) {
     if (runROI) {
+      if (filter_time_stop <= runstart || filter_time_start >= endtime)
+        throw std::runtime_error("The selected time window lies outside the run, so no events are kept.");
       runROI->update_intersection(*pauseROI);
       if (runROI->useNone() || runROI->useAll())
         throw std::runtime_error("The selected time window contains only paused time, so no events are kept. "
