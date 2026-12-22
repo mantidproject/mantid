@@ -42,6 +42,7 @@ public:
   ALCInterface(QWidget *parent = nullptr);
 
   void loadedDataChanged() override;
+  void loadingStopped() override;
   void correctedDataChanged() override;
   void closeEvent(QCloseEvent *event) override;
   static std::string name() { return "ALC"; }
@@ -97,6 +98,9 @@ private:
 
   /// External plotter
   std::unique_ptr<Widgets::MplCpp::ExternalPlotter> m_externalPlotter;
+
+  /// Set when the interface was closed while loading, so it closes once loading stops
+  bool m_closeRequested;
 
   /// Steps of the ALC interface
   enum Steps { DataLoading = 0, BaselineModel = 1, PeakFitting = 2 };

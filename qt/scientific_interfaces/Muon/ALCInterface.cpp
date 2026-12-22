@@ -20,6 +20,7 @@
 
 #include "QInputDialog"
 #include <QCloseEvent>
+#include <QTimer>
 
 #include "MantidAPI/ITableWorkspace.h"
 #include "MantidAPI/MatrixWorkspace.h"
@@ -78,6 +79,8 @@ void ALCInterface::closeEvent(QCloseEvent *event) {
   // check if currently loading data
   if (m_dataLoading) {
     if (m_dataLoading->isLoading()) {
+      // Cancel the load and close once it has stopped (see loadingStopped)
+      m_closeRequested = true;
       m_dataLoading->cancelLoading();
       event->ignore();
     } else {
@@ -90,7 +93,8 @@ void ALCInterface::closeEvent(QCloseEvent *event) {
 // namespace CustomInterfaces
 ALCInterface::ALCInterface(QWidget *parent)
     : UserSubWindow(parent), m_ui(), m_peakFittingView(nullptr), m_dataLoading(nullptr), m_baselineModelling(nullptr),
-      m_peakFitting(nullptr), m_externalPlotter(std::make_unique<Widgets::MplCpp::ExternalPlotter>()) {}
+      m_peakFitting(nullptr), m_externalPlotter(std::make_unique<Widgets::MplCpp::ExternalPlotter>()),
+      m_closeRequested(false) {}
 
 void ALCInterface::initLayout() {
   m_ui.setupUi(this);
@@ -127,6 +131,14 @@ void ALCInterface::initLayout() {
   assert(m_ui.stepView->count() == STEP_NAMES.count()); // Should have names for all steps
 
   switchStep(0); // We always start from the first step
+}
+
+void ALCInterface::loadingStopped() {
+  if (m_closeRequested) {
+    m_closeRequested = false;
+    // Queue the close so the presenter has returned from its load handler before the window closes
+    QTimer::singleShot(0, this, &ALCInterface::close);
+  }
 }
 
 void ALCInterface::loadedDataChanged() {

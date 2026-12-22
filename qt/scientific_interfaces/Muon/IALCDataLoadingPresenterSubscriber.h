@@ -21,6 +21,9 @@ public:
 
   /// Notify the subscriber that the loaded data has changed.
   virtual void loadedDataChanged() = 0;
+
+  /// Notify the subscriber that loading has stopped (finished, failed or cancelled).
+  virtual void loadingStopped() = 0;
 };
 
 } // namespace CustomInterfaces
