@@ -108,6 +108,47 @@ active.
 Clicking a detector toggles it, so clicking a selected detector deselects it, and any number of
 detectors can be selected.
 
+.. _InstrumentViewer 3D mouse:
+
+3D mouse
+########
+
+On Linux the view can also be moved with a 3Dconnexion 3D mouse, such as a SpaceMouse or
+SpaceNavigator. The view moves as if the cap were holding the instrument, and keeps moving for as
+long as the cap is pushed, faster the further it is pushed.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 30 30
+
+    * - Cap movement
+      - ``3D``
+      - Flat projection
+    * - Push left or right, or lift and press
+      - Move the instrument across the screen
+      - Move the instrument across the screen
+    * - Push away from you or pull towards you
+      - Zoom in or out
+      - Zoom in or out
+    * - Tilt or twist
+      - Rotate the instrument about the centre of the view
+      - Not used
+    * - Either button
+      - Reset the zoom and position
+      - Reset the view
+
+As with the wheel, zooming out stops at the full view. The 3D mouse does nothing while
+``Rectangle Zoom`` is active, and only moves the Instrument View that has focus, so with several open
+only the one last clicked on responds.
+
+The 3D mouse is read through the ``spacenavd`` service, which most Linux distributions provide in
+a package called ``spacenavd`` or ``spacenav``. It must be installed and running when the Instrument
+View is opened; if it is started afterwards, close and reopen the Instrument View. No other setup
+is needed, and the 3D mouse cannot be used on Windows or macOS.
+
+For large instruments the view can follow the 3D mouse unevenly while it redraws. Choosing a faster
+render mode on the ``Settings`` tab makes the movement smoother.
+
 Projection
 ##########
 
