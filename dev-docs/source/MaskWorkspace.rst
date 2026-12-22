@@ -556,7 +556,7 @@ These are times to check every detector once, for 1,048,576 detectors with one d
 *Single-threaded, median of 5, on one Linux workstation with the 18 December 2026 nightly build. Use them for comparison only.*
 
 Two things follow. Converting a whole mask to flags costs about the same as reading its Y values once, and about an eighth of checking each detector with ``isMasked``.
-Algorithms do not need to choose between the convenience of a mask workspace and the speed of flags.
+A ``MaskWorkspace`` could therefore keep an array of flags internally and answer ``isMasked`` from it, at close to the speed of detector flags.
 Checking that two workspaces really have matching spectra is also cheap enough to do every time.
 
 Differences with no clear benefit
@@ -585,7 +585,7 @@ No technical reason was found for these, in the code or its history. Each should
    * - ``MaskDetectors`` reads flags instead of Y values for a ``PeaksWorkspace``
      - Y values for every target
    * - ``MaskDetectors`` infers what to read from the workspace type and size
-     - ``MaskDetectors`` asks the workspace for its mask, whatever its type. Zero counts are used only if the caller requests it.
+     - ``MaskDetectors`` takes a ``MaskWorkspace``. For masked data, run ``ExtractMask`` first. Zero counts are used only if the caller requests it.
    * - ``IdentifyNoisyDetectors`` returns 0 for a noisy detector in an ordinary workspace
      - A ``MaskWorkspace``, with 1 for masked
 
@@ -596,16 +596,17 @@ The proposed design
 
 **There is one way to ask.** Code that uses a mask asks ``isMasked``, and never needs to know which store holds the answer. The next section describes this interface.
 
-**Algorithms ask for the mask once, at the start.** They get an array of flags in detector index order, which is as fast to read as detector flags are today.
+**Speed is the job of the mask, not of the caller.** The mask may keep an array of flags so that ``isMasked`` is fast in a loop, but the array is private and is never handed out.
+A raw array would bring back the original problem: the caller would have to know its order, what true means, and whether it is still up to date.
 
 Each context keeps what it needs:
 
 - **Transfer:** ``MaskDetectors`` keeps matching by workspace index, but first checks that the spectra match, and uses detector IDs if they do not.
-- **Calibration:** the algorithm works on its own copy of the array, then writes the result to the Y values of the mask and the flags of the output data.
+- **Calibration:** the algorithm reads with ``isMasked`` and records failures with ``setMasked``. At the end, it applies the mask to the output data.
 - **Diagnostics:** results stay one per spectrum, in Y values. The map is built only if something asks for it, so there is no added cost.
 - **Files:** the reader and writer convert the meaning of 1 at the point of reading and writing, and write every detector in a group.
-- **Peaks:** the array is copied to the flags of the ``PeaksWorkspace``.
-- **Instrument view:** pending edits stay in a ``MaskWorkspace``, and the array is recalculated after each edit rather than looked up for each detector.
+- **Peaks:** the mask is applied to a ``PeaksWorkspace`` in the same way as to any other data.
+- **Instrument view:** pending edits stay in a ``MaskWorkspace``, and drawing uses ``isMasked`` by detector index, which avoids a lookup by ID for each detector.
 
 One question, one answer
 ########################
@@ -626,27 +627,27 @@ These can disagree, and nothing tells the caller which is right. The effect is v
 Better documentation cannot fix this. If two sources can be read, some code will read the wrong one.
 How a mask is stored should be private, so that it can change without affecting the code that uses it.
 
-**Proposed interface.** Every workspace answers the same question in the same way, whether it is a mask or masked data:
+**Proposed interface.** ``MaskWorkspace`` is the only object that code uses to ask about a mask:
 
 .. code-block:: c++
 
-    // Proposed. These names do not exist yet.
-    class DetectorMask {
+    // Proposed. These overloads and types do not exist yet.
+    class MaskWorkspace {
     public:
-      bool isMasked(DetectorIndex index) const;           // for loops, as fast as a detector flag
+      bool isMasked(DetectorIndex index) const;           // fast, for loops
       bool isMasked(DetectorID id) const;                 // throws if the ID is unknown
       bool isMasked(const SpectrumDefinition &def) const; // true if all detectors are masked
-      std::vector<detid_t> maskedDetectorIDs() const;
+      void setMasked(DetectorID id, bool masked = true);
+      std::set<detid_t> getMaskedDetectors() const;
+
+    private:
+      // Stored values, detector ID map and any cached flags
     };
 
-    // Data workspaces fill this from detector flags, and MaskWorkspace from its Y values.
-    DetectorMask MatrixWorkspace::detectorMask() const;
-
-An algorithm then has no choice to make, and no need to check the type of the workspace:
+Code that uses a mask then has one thing to call, and nothing to interpret:
 
 .. code-block:: c++
 
-    const auto mask = maskSource->detectorMask();
     for (size_t i = 0; i < detectorInfo.size(); ++i)
       if (!mask.isMasked(DetectorIndex(i)))
         process(i);
@@ -654,9 +655,12 @@ An algorithm then has no choice to make, and no need to check the type of the wo
 Details that matter:
 
 - ``DetectorIndex`` and ``DetectorID`` are separate types, not plain integers, so that passing the wrong one does not compile.
-- ``DetectorMask`` is a read-only snapshot. Algorithms should use it and discard it. If it were stored on a workspace it would become a third source of truth.
-- A mask without an instrument has no detector indices, so only the methods that use detector IDs work on it.
-- Masks are changed only through ``setMasked``, which should also be available in Python.
+- A detector index is only valid for the instrument it came from. An algorithm must check once, before the loop, that the mask and the data have the same instrument, as ``GetDetectorOffsets`` does today.
+  A mask without an instrument has no detector indices, so only the methods that use detector IDs work on it.
+- Any cached flags must be updated by ``setMasked``, and must be safe to read from several threads.
+  This only works if ``setMasked`` is the only way to change a mask. If Y values can still be changed directly, the cache can go stale, just as ``detID_to_WI`` does today.
+- Data workspaces keep ``DetectorInfo::isMasked``. A mask and masked data are converted into each other only by ``ExtractMask`` and ``MaskDetectors``.
+- ``setMasked`` should also be available in Python.
 - Zero counts are not a mask. Code that wants to treat them as one creates a mask from them explicitly.
 
 **What becomes private or is removed:**
@@ -717,13 +721,13 @@ These changes do not need a new design. The first two fix wrong results without 
 4. Check that spectra match before matching by workspace index. This can change results, so it needs a release note and system tests.
 5. Move code that reads Y values or flags directly to ``getMaskedDetectors`` or ``isMaskedIndex``, then block the methods it no longer needs.
 
-The remaining ideas are best kept for a new design: one store for each type, ``detectorMask()`` on every workspace, separate types for IDs and indices, and a mask that is not a ``MatrixWorkspace``.
+The remaining ideas are best kept for a new design: one store for each type, a fast ``isMasked`` by detector index, separate types for IDs and indices, and a mask that is not a ``MatrixWorkspace``.
 
 Advice for a new design
 #######################
 
-- **Store a mask in one place.** If a copy is needed for speed, make it a temporary snapshot.
-- **Keep the storage private.** Offer ``isMasked``, not the values behind it.
+- **Store a mask in one place.** If a copy is needed for speed, keep it private and let only the mask update it.
+- **Keep the storage private.** Offer ``isMasked``, not the values behind it, and do not hand out arrays or copies for callers to interpret.
 - **Do not inherit an interface that contradicts your own.** Most of the problems on this page come from a mask also being a data workspace.
 - **Define each term once:** which value means masked, what happens for an unknown detector, and whether a group is masked by "any" or "all".
 - **Convert at the edges.** File formats and other conventions are translated when reading and writing, not in between.
