@@ -49,9 +49,9 @@ class SingleFileFindPeaksIntegrate(systemtesting.MantidSystemTest):
 
         self.assertEqual(peaks.getNumberPeaks(), 15)
         ol = peaks.sample().getOrientedLattice()
-        self.assertDelta(ol.a(), 5.231258554, 1.0e-7)
-        self.assertDelta(ol.b(), 5.257701834, 1.0e-7)
-        self.assertDelta(ol.c(), 19.67041036, absolute_tolerance)
+        self.assertDelta(ol.a(), 5.231258969, 1.0e-7)
+        self.assertDelta(ol.b(), 5.257701367, 1.0e-7)
+        self.assertDelta(ol.c(), 19.67041016, absolute_tolerance)
         self.assertEqual(ol.alpha(), 90)
         self.assertEqual(ol.beta(), 90)
         self.assertEqual(ol.gamma(), 90)
@@ -103,9 +103,9 @@ class SingleFilePredictPeaksUBFromFindPeaksIntegrate(systemtesting.MantidSystemT
 
         self.assertEqual(peaks.getNumberPeaks(), 114)
         ol = peaks.sample().getOrientedLattice()
-        self.assertDelta(ol.a(), 5.231258554, 1.0e-7)
-        self.assertDelta(ol.b(), 5.257701834, 1.0e-7)
-        self.assertDelta(ol.c(), 19.67041036, absolute_tolerance)
+        self.assertDelta(ol.a(), 5.231258969, 1.0e-7)
+        self.assertDelta(ol.b(), 5.257701367, 1.0e-7)
+        self.assertDelta(ol.c(), 19.67041016, absolute_tolerance)
         self.assertEqual(ol.alpha(), 90)
         self.assertEqual(ol.beta(), 90)
         self.assertEqual(ol.gamma(), 90)
@@ -136,8 +136,8 @@ class MultiFileFindPeaksIntegrate(systemtesting.MantidSystemTest):
         absolute_tolerance = 1e-6 if "arm" in platform.machine() else 1e-7
 
         ol = integrated.sample().getOrientedLattice()
-        self.assertDelta(ol.a(), 5.261051697, 1.0e-7)
-        self.assertDelta(ol.b(), 5.224167511, 1.0e-7)
+        self.assertDelta(ol.a(), 5.261051126, 1.0e-7)
+        self.assertDelta(ol.b(), 5.224168049, 1.0e-7)
         self.assertDelta(ol.c(), 19.689643636, absolute_tolerance)
         self.assertEqual(ol.alpha(), 90)
         self.assertEqual(ol.beta(), 90)
@@ -149,7 +149,7 @@ class MultiFileFindPeaksIntegrate(systemtesting.MantidSystemTest):
         self.assertEqual(peak0.getL(), 10)
         self.assertEqual(peak0.getRunNumber(), 182)
         self.assertAlmostEqual(peak0.getWavelength(), 1.008, places=5)
-        self.assertAlmostEqual(peak0.getIntensity(), 6578.5329412, places=5)
+        self.assertAlmostEqual(peak0.getIntensity(), 6578.5328807, places=5)
         self.assertEqual(peak0.getBinCount(), 827)
 
         peak1 = integrated.getPeak(integrated.getNumberPeaks() - 1)
@@ -158,7 +158,7 @@ class MultiFileFindPeaksIntegrate(systemtesting.MantidSystemTest):
         self.assertEqual(peak1.getL(), 0)
         self.assertEqual(peak1.getRunNumber(), 183)
         self.assertAlmostEqual(peak1.getWavelength(), 1.008, places=5)
-        self.assertAlmostEqual(peak1.getIntensity(), 11316.7193962, places=5)
+        self.assertAlmostEqual(peak1.getIntensity(), 11316.7204105, places=5)
         self.assertEqual(peak1.getBinCount(), 134)
 
         DeleteWorkspaces([ws_name + "_data", ws_name + "_peaks", ws_name + "_integrated"])
@@ -248,8 +248,8 @@ class MultiFilePredictPeaksUBFromFindPeaksIntegrate(systemtesting.MantidSystemTe
 
         # should be the same as from MultiFileFindPeaksIntegrate test
         ol = integrated.sample().getOrientedLattice()
-        self.assertDelta(ol.a(), 5.261051697, 1.0e-7)
-        self.assertDelta(ol.b(), 5.224167511, 1.0e-7)
+        self.assertDelta(ol.a(), 5.261051126, 1.0e-7)
+        self.assertDelta(ol.b(), 5.224168049, 1.0e-7)
         self.assertDelta(ol.c(), 19.689643636, absolute_tolerance)
         self.assertEqual(ol.alpha(), 90)
         self.assertEqual(ol.beta(), 90)
@@ -261,7 +261,7 @@ class MultiFilePredictPeaksUBFromFindPeaksIntegrate(systemtesting.MantidSystemTe
         self.assertEqual(peak0.getL(), 8)
         self.assertEqual(peak0.getRunNumber(), 182)
         self.assertAlmostEqual(peak0.getWavelength(), 1.008, places=5)
-        self.assertAlmostEqual(peak0.getIntensity(), 122.269802, places=5)
+        self.assertAlmostEqual(peak0.getIntensity(), 122.269810, places=5)
         self.assertEqual(peak0.getBinCount(), 0)
 
         peak1 = integrated.getPeak(integrated.getNumberPeaks() - 1)

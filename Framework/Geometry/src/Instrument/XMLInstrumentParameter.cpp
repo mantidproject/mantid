@@ -180,31 +180,20 @@ double XMLInstrumentParameter::evaluateEquation(const double extractedValue) con
   if (m_eq.empty())
     return extractedValue;
 
-  size_t found;
-  std::string equationStr = m_eq;
-  found = equationStr.find("value");
-  if (found == std::string::npos) {
+  if (!m_eq.contains("value")) {
     throw Kernel::Exception::InstrumentDefinitionError(
         std::string("Equation attribute for <parameter>") + " element (eq=" + m_eq +
         ") in instrument definition file must contain the string: \"value\"." +
         ". \"value\" is replaced by a value from the logfile.");
   }
 
-  std::stringstream readDouble;
-  readDouble << extractedValue;
-  std::string extractedValueStr = readDouble.str();
-  equationStr.replace(found, 5, extractedValueStr);
-
-  // check if more than one 'value' in m_eq
-
-  while (equationStr.contains("value")) {
-    found = equationStr.find("value");
-    equationStr.replace(found, 5, extractedValueStr);
-  }
-
   try {
+    // Pass the number to muparser as a variable, rather than as text in the equation, so that it is not rounded
+    // and a negative value stays grouped (e.g. value^2 with -2 gives 4)
+    double value = extractedValue;
     mu::Parser p;
-    p.SetExpr(equationStr);
+    p.DefineVar("value", &value);
+    p.SetExpr(m_eq);
     return p.Eval();
   } catch (mu::Parser::exception_type &e) {
     throw Kernel::Exception::InstrumentDefinitionError(
