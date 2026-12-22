@@ -11,11 +11,6 @@ set(_python_package_functions_dir ${CMAKE_CURRENT_LIST_DIR})
 # to the binary tree. It expects a setup.py to be found in
 # ${CMAKE_CURRENT_SOURCE_DIR}/setup.py
 # Optional keyword arguments:
-#   - EXECUTABLE: If this option provided then it is assumed the package contains a
-#                 startup script and this is installed in the package bin
-#                 directory
-#   - EGGLINKNAME: Pass in a new name for the egg link, e.g. EGGLINKNAME mylink,
-#                  creates a new egg link called mylink
 #   - INSTALL_LIB_DIRS: A list of install directories.
 #   - INSTALL_BIN_DIR: Destination for an executable to be installed
 #   - EXCLUDE_ON_INSTALL: Specifies a regex of files to exclude from the install
@@ -29,38 +24,17 @@ function(add_python_package pkg_name)
   set(_egg_link_dir ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR})
 
   cmake_parse_arguments(
-    _parsed_arg "EXECUTABLE;GENERATE_SITECUSTOMIZE" "EGGLINKNAME;EXCLUDE_FROM_INSTALL;INSTALL_BIN_DIR"
-    "INSTALL_LIB_DIRS" ${ARGN}
+    _parsed_arg "GENERATE_SITECUSTOMIZE" "EXCLUDE_FROM_INSTALL;INSTALL_BIN_DIR" "INSTALL_LIB_DIRS" ${ARGN}
   )
-
-  if(_parsed_arg_EGGLINKNAME)
-    set(_egg_link ${_egg_link_dir}/${_parsed_arg_EGGLINKNAME}.egg-link)
-  else()
-    # if no egg-link name is specified, then use the target name
-    set(_egg_link ${_egg_link_dir}/${pkg_name}.egg-link)
-  endif()
-
-  if(_parsed_arg_EXECUTABLE)
-    if(WIN32)
-      # add .exe in the executable name for Windows, otherwise it can't find it during the install step
-      set(_executable_name ${pkg_name}.exe)
-      set(_startup_script_full_name ${pkg_name}-script.pyw)
-      set(_startup_script ${_egg_link_dir}/${_startup_script_full_name})
-    else()
-      set(_startup_script_full_name)
-      set(_startup_script)
-      set(_executable_name ${pkg_name})
-    endif()
-    set(_startup_exe ${_egg_link_dir}/${_executable_name})
-  endif()
 
   # set empty variable to put dependencies into
   set(_pkg_depends)
 
   # create the developer setup which just creates a pth file rather than copying things over outputs a stamp file,
-  # preventing subsequent installs of the same package unless dependencies change
+  # preventing subsequent installs of the same package unless dependencies change. pip writes the editable install into
+  # the Python environment, not the build tree, so the stamp is the only output: listing files that pip does not create
+  # as BYPRODUCTS would make Ninja rerun the install on every build.
   set(_stamp "${CMAKE_CURRENT_BINARY_DIR}/${pkg_name}.pip.stamp")
-  set(_outputs ${_egg_link} ${_startup_script} ${_startup_exe})
   set(_version_str ${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}${VERSION_TWEAK})
   if(NOT CONDA_BUILD)
     add_custom_command(
@@ -71,7 +45,6 @@ function(add_python_package pkg_name)
       COMMAND ${CMAKE_COMMAND} -E touch ${_stamp}
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
       DEPENDS ${_setup_py}
-      BYPRODUCTS ${_outputs}
     )
     set(_pkg_depends ${_pkg_depends} ${_stamp})
   endif()
