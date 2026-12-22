@@ -8,6 +8,7 @@ Tools Overview
    :hidden:
 
    AlgorithmProfiler
+   ClangTidy
    Graphify
 
 
@@ -74,49 +75,15 @@ Thread checking
 -  A pain to get working with OpenMP. GCC must be recompiled to use a different call to create OMP threads or helgrind/drd cannot "see" the thread calls. Use this `script <https://github.com/UCSCSlang/Adversarial-Helgrind/raw/master/drd/scripts/download-and-build-gcc>`__ to recompile the same version off gcc that is onyour system. The script will need editing to change the appropriate variables.
 
 
-IWYU
-----
+Include checks
+--------------
 
-`include what you
-use <https://code.google.com/p/include-what-you-use/>`__ (iwyu) is a
-clang-based tool for determining what include statements are needed in
-C/C++ files. Below are instructions for getting it to run with mantid on
-linux which is a filled in version of `this
-bug <https://code.google.com/p/include-what-you-use/issues/detail?id=164>`__.
-
-#. Install the software. The version available from system installs
-   should be fine (e.g. yum or apt-get).
-#. Get a copy of
-   `iwyu_tool.py <https://code.google.com/p/include-what-you-use/source/browse/trunk/iwyu_tool.py>`__
-   which is in the project's repository, but may not be installed if you
-   got it from your operating system locations (e.g. yum).
-#. Run ``cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=TRUE``. This will
-   generate an extra file, ``compile_commands.json``, in your build area
-   which has instructions on compiling every file in mantid.
-#. Run :literal:`iwyu_tool.py -p `pwd` 2> iwyu.log` to generate the
-   report of changes redirecting into the file ``iwyu.log``. This will
-   take a long time since it is going through the whole repository. If
-   you want it for a single file, then supply that as an additional
-   argument with full path. Only one file can be supplied at a time.
-#. Run ``fix_includes < iwyu.log`` and compile the results. Depending on
-   how you installed iwyu, the program may be called
-   ``fix_includes.py``. If it doesn't compile, the most likely suspect
-   is that iwyu included a private header. See `iwyu instructions for
-   users <https://code.google.com/p/include-what-you-use/wiki/InstructionsForUsers#How_to_Run>`__
-   for ways to handle this. Generally, they suggest deleting the
-   offending lines.
-#. Check that your build path didn't make it into source files. Since
-   ``compile_commands.json`` has full paths, iwyu will put full paths in
-   the include statements. This will not produce an error on your
-   system, but it will on the build servers. The easiest way to check is
-   to use `the silver
-   searcher <https://github.com/ggreer/the_silver_searcher>`__ to check
-   for your username in your source tree.
-#. Enjoy your success.
-
-**Note:** ``iwyu`` outputs to ``stderr`` and always returns a failure
-status code since it generates no output. The output stream also affects
-``iwyu_tool.py``
+The ``misc-include-cleaner`` check in ``.clang-tidy`` reports includes that are not used,
+and names that are used without directly including the header that provides them.
+Run it with ``pixi run tidy``, which can also apply the fixes with ``--fix``;
+editors that use ``clangd`` show the same warnings while editing.
+See :ref:`ClangTidy` for details.
+The check honors ``// IWYU pragma: keep`` and ``// IWYU pragma: export`` comments for includes that should stay.
 
 Network Related Tools
 ---------------------
@@ -140,108 +107,21 @@ issues when a network interface is still active but very slow. More details can 
 Clang-tidy
 ----------
 
-Clang-tidy is a set of tools which allows a developer to detect and fix code which does not follow current best practices,
-such as unused parameters or not using range-based for loops. Primarily this is used for modernising C++ code.
+Clang-tidy checks C++ code for style problems and likely bugs, and can fix some of them automatically.
+``pixi run tidy`` runs the checks that editors show, and ``pixi run tidy-static`` runs checks for finding bugs.
+See :ref:`ClangTidy` for how to set it up and run it.
 
-The full list of clang-tidy checks can be seen `here <https://clang.llvm.org/extra/clang-tidy/checks/list.html>`_.
+.. _Coverity:
 
-Installing
-~~~~~~~~~~
+Coverity
+--------
 
-Mantid does not come packaged with clang-tidy; each developer must download it themselves.
+`Coverity Scan <https://scan.coverity.com/projects/mantidproject-mantid?tab=overview>`_ is a static analysis service that analyzes the whole of the C++ code.
+The `Coverity workflow <https://github.com/mantidproject/mantid/blob/main/.github/workflows/coverity.yml>`_ builds ``main`` every other day and uploads the results.
+The project overview page shows the current number of outstanding and fixed defects.
+Viewing individual defects requires an account on Coverity Scan with access to the Mantid project.
 
-- **Ubuntu**: Run ``sudo apt-get install clang clang-tidy`` in the command line. The ``clang`` package is needed to get the system headers.
-- **Windows**: Download the `Visual Studio extension <https://marketplace.visualstudio.com/items?itemName=caphyon.ClangPowerTools>`_. Windows can operate clang-tidy from Visual Studio alone and so do not need to touch cmake.
-- **Conda** install ``clang-tools`` (for ``clang-tidy``) and ``clangxx`` (for system headers and compiler to reduce clang-tidy diagnostic errors)
-- Alternatively, download the latest clang-tidy `pre-compiled binary <http://releases.llvm.org/download.html>`_. Windows users should add to path when prompted.
-
-
-To make use of the sanitizers on the command line, on needs the re-run
-
-.. code-block:: sh
-
-   cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=on .
-
-in the build tree.
-Then symbolically link the ``compile_commands.json`` from the build tree into the source tree.
-
-Many IDEs support which is described in the `clang-tidy documentation <https://clang.llvm.org/extra/clang-tidy/Integrations.html>`_.
-
-Visual Studio
-~~~~~~~~~~~~~
-
-Once you have installed the clang-tidy extension, Visual Studio will have additional options under ``Tools -> Options -> Clang Power Tools``.
-Here you can select which checks to run via a checkbox or by supplying a custom check string. For example::
-
-    -*,cppcoreguidelines-*,modernize-*
-
-will disable basic default checks (``-*``) and run all conversions to modern C++ (``modernize-*``), such as converting to range-based for loops or using the auto keyword.
-Other settings *should* not require alteration for clang-tidy to work.
-
-To run clang-tidy, right click on a target and highlight ``Clang Power Tools``. You will have a number of options. ``Tidy`` will highlight code which fails one of the checks, whereas
-``Tidy fix`` will automatically change your code.
-
-*Note: clang-tidy does not work on* **ALL BUILD** *so it is necessary to select a subtarget.*
-
-Cmake
-~~~~~
-
-**Not advised:** Mantid provides clang-tidy functionality through cmake.
-The guide `How To Setup Clang Tooling For LLVM <https://clang.llvm.org/docs/HowToSetupToolingForLLVM.html>`_ gives valuable information for configuration.
-
-In the cmake gui, find the ``CLANG_TIDY_EXE`` parameter. If you are a non-Linux developer, you may have to manually point to your clang-tidy install.
-Configure, and check the cmake log for the message `clang-tidy found`. If the `clang-tidy not found` warning was posted instead then it has not worked.
-
-Once you have clang-tidy, there are several relevant parameters you will want to change:
-
-- ``ENABLE_CLANG_TIDY`` will turn on clang-tidy support. This will run clang-tidy as part of the compile step and greatly slow-down compilation. It can be disabled again with this variable.
-- ``CLANG_TIDY_CHECKS`` is a semi-colon separated list of checks for clang-tidy to carry out. This defaults to all ``modernize-`` checks.
-- ``APPLY_CLANG_TIDY_FIX`` will automatically change the code whenever a check has returned a result. The behaviour of ``ENABLE_CLANG_TIDY`` without this checked is to highlight issues only.
-
-Configure the build to check that your selected options are reflected in ``CMAKE_CXX_CLANG_TIDY``, and then generate.
-When you next build, clang-tidy will perform the selected checks on the code included in the target.
-
-*Note: There is a known issue that clang-tidy is only being applied to certain directories within* ``Framework`` *and* ``Mantidplot``.
-
-Command line
-~~~~~~~~~~~~
-
-The ``run-clang-tidy`` wrapper will run multiple instances of ``clang-tidy`` in parallel.
-
-.. code-block:: sh
-
-   run-clang-tidy -config-file=/full/path/to/src/code/.clang-tidy  Framework/Nexus/src/Nexus
-
-will run ``clang-tidy`` in parallel on all files that contain the path ``Framework/Nexus/src/Nexus``.
-One can also supply a single file (e.g. ``Framework/Nexus/src/NexusFile.cpp``) or a single target (e.g. ``NexusTest``) which will analyze all files that contribute to that target.
-A notable limitation of the wrapper is that it needs a full path to the configuration file, but not to the source files.
-
-To run a specific check and apply it
-
-.. code-block:: sh
-
-   run-clang-tidy -config "{Checks: '-*,modernize-use-nullptr'}" -p $(pwd) Framework/Nexus/src/NexusFile.cpp -fix
-
-will automatically change the file in the source tree.
-
-Options
-~~~~~~~
-
-The full list of `current clang-tidy checks <https://clang.llvm.org/extra/clang-tidy/checks/list.html>`_.
-
-Some clang-tidy checks have optional arguments. For example, ``modernize-loop-convert``, which changes loops to range-based,
-assigns a riskiness to each loop and can accept a ``MinConfidence`` argument to determine which risk levels to address.
-
-Adding the optional arguments is clunky and will rarely be required, so it has not been directly added to Mantid's cmake setup.
-To add optional arguments, add the following onto the end of ``CLANG_TIDY_CHECKS``::
-
-    -config={CheckOptions: [ {key: check-to-choose-option.option-name, value: option-value} ]}
-
-For example, to convert all loops classified as *risky* or above, we would append::
-
-    -config={CheckOptions: [ {key: modernize-loop-convert.MinConfidence, value: risky} ]}
-
-clang-tidy does not have a concept of c++ standards it should use and leaves it to the developer to know which to turn on and off.
+``pixi run tidy-static`` finds some of the same kinds of defects before code is merged; see :ref:`ClangTidy` for how they compare.
 
 CMake chart of target dependencies
 ----------------------------------

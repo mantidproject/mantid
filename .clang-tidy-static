@@ -1,0 +1,31 @@
+# Yaml file format
+# Checks for finding bugs, run on demand with `pixi run tidy-static`.
+# The task passes this file to clang-tidy with --config-file. Nothing reads it automatically,
+# so it does not affect clangd. The checks shown in editors are in .clang-tidy.
+Checks: >
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -bugprone-throwing-static-initialization,
+  performance-*,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-virtual-class-destructor,
+  misc-definitions-in-headers,
+  misc-header-include-cycle,
+  misc-misleading-bidirectional,
+  misc-misleading-identifier,
+  misc-new-delete-overloads,
+  misc-non-copyable-objects,
+  misc-redundant-expression,
+  misc-static-initialization-cycle,
+  misc-throw-by-value-catch-by-reference,
+  misc-unconventional-assign-operator,
+  misc-uniqueptr-reset-release,
+
+# Disabled because they report patterns used throughout the code rather than bugs
+#   -bugprone-easily-swappable-parameters: adjacent parameters of the same type
+#   -bugprone-reserved-identifier: names such as i__1 in code translated from Fortran
+#   -bugprone-throwing-static-initialization: file-scope loggers, atoms and algorithm registrations
