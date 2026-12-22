@@ -1,5 +1,8 @@
 {
-  "version": 2,
+  "version": 5,
+  "vendor": {
+    "mantidproject.org/notes": "Version 5 is the newest that Visual Studio supports. Record why a preset differs from the others under this key in its vendor field; CMake ignores vendor fields."
+  },
   "cmakeMinimumRequired": {
     "major": 4,
     "minor": 2,
@@ -20,6 +23,14 @@
     {
       "name": "ci-default",
       "description": "Inherited by all CI configurations",
+      "vendor": {
+        "mantidproject.org/notes": [
+          "Intentional differences from the developer presets:",
+          "Release rather than Debug, so asserts are compiled out (-DNDEBUG) and optimization-dependent warnings can appear.",
+          "ENABLE_PRECOMMIT is off because CI runs pre-commit separately; COLORED_COMPILER_OUTPUT is off for readable logs.",
+          "SIMPLEAPI_STUBS_IN_ALL and DOCS_PLOTDIRECTIVE are on; both default to off for developers."
+        ]
+      },
       "hidden": true,
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -61,6 +72,9 @@
     {
       "name": "linux-64-ci",
       "description": "Build options for a CI build on Linux",
+      "vendor": {
+        "mantidproject.org/notes": "Precompiled headers are off so that ccache can cache compiles."
+      },
       "inherits": [
         "ci-default",
         "conda"
@@ -72,6 +86,9 @@
     {
       "name": "win-64-ci",
       "description": "Build options for a CI build on windows with Ninja",
+      "vendor": {
+        "mantidproject.org/notes": "Precompiled headers are off so that ccache can cache compiles. The MSVC version comes from vcvarsall in the build script, not from this preset."
+      },
       "inherits": [
         "ci-default",
         "conda"
