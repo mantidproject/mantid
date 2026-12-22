@@ -61,7 +61,7 @@ public:
     TS_ASSERT_EQUALS(options.layout, PlotLayout::Tiled);
     TS_ASSERT_EQUALS(options.xAxis.label, "Time of Flight");
     TS_ASSERT_EQUALS(options.xAxis.unit, R"($\mu s$)");
-    TS_ASSERT_EQUALS(options.yAxis.label, "Detector Index");
+    TS_ASSERT_EQUALS(options.yAxis.label, "Spectrum Number");
     TS_ASSERT_EQUALS(options.yAxis.unit, "");
     TS_ASSERT_EQUALS(options.zAxis.label, "");
   }
@@ -97,7 +97,7 @@ public:
     TS_ASSERT_EQUALS(*options.horizontalMarker, 0.0);
   }
 
-  void testAlignmentOptionsUseDetectorIndexAndIntegratedIntensityAxes() {
+  void testAlignmentOptionsUseSpectrumNumberAndIntegratedIntensityAxes() {
     auto provider = PlotOptionsProvider{};
 
     auto const options = provider.optionsFor(PlotOutputType::Alignment, PlotLayout::Individual);
@@ -105,7 +105,7 @@ public:
     TS_ASSERT_EQUALS(options.outputType, PlotOutputType::Alignment);
     TS_ASSERT_EQUALS(options.plotStyle, PlotStyle::Line);
     TS_ASSERT_EQUALS(options.layout, PlotLayout::Individual);
-    TS_ASSERT_EQUALS(options.xAxis.label, "Detector Index");
+    TS_ASSERT_EQUALS(options.xAxis.label, "Spectrum Number");
     TS_ASSERT_EQUALS(options.xAxis.unit, "");
     TS_ASSERT_EQUALS(options.yAxis.label, "Integrated Intensity");
     TS_ASSERT_EQUALS(options.yAxis.unit, "Counts");
