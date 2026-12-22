@@ -6,97 +6,298 @@ MaskWorkspace
 .. contents::
   :local:
 
-.. note:: This document is may require additional work
+Overview
+--------
 
-What is it?
------------
+A :py:obj:`mantid.dataobjects.MaskWorkspace` records which detectors should be excluded from a calculation.
+It is separate from the data it describes, so one mask can be applied to many workspaces, combined with other masks, or saved to a file.
 
-A :py:obj:`mantid.dataobjects.MaskWorkspace` is a :py:obj:`mantid.dataobjects.SpecialWorkspace2D`
-that may be applied to another Workspace in order to non-destructively exclude data from future calculations.
-It may be reused to apply masking to additional Workspaces as applicable to your workflow.
+The rest of this page has two parts:
 
-How Does it Work?
------------------
+- `Working with masks`_ is the recommended way to create, read, change and apply a mask. Start here.
+- `Pitfalls`_ lists the places where the implementation behaves in ways you may not expect.
+  Read it before writing C++ or Python that inspects a mask directly.
 
-It does so by mapping :term:`Detector ID <Detector ID>`'s to a boolean value.
+File and function names are given throughout so that each statement can be checked against the code. See `Code references`_ for links.
 
-`0` = Unmasked = LIVE_VALUE
+The mental model
+----------------
 
-`1` = Masked = DEAD_VALUE
+A ``MaskWorkspace`` is a :py:obj:`mantid.dataobjects.SpecialWorkspace2D`: a workspace in which every spectrum holds exactly one value.
+The Y value of each spectrum is the mask:
 
+.. list-table::
+   :header-rows: 1
+   :widths: 15 20 65
 
-This boolean is stored in the first and only y-value of one of many spectra *initially* mapped 1:1 to the Detector ID's of an Instrument. 😐
+   * - Y value
+     - Meaning
+     - Name in ``MaskWorkspace.cpp``
+   * - 0
+     - Keep (unmasked)
+     - ``LIVE_VALUE``
+   * - 1
+     - Exclude (masked)
+     - ``DEAD_VALUE``
 
-This is per the implementation of :py:obj:`mantid.dataobjects.SpecialWorkspace2D`.
+X and E values carry no mask information.
 
-.. note:: This mapping is not *guaranteed* to always be 1:1, as the mapping allows multiple Detector ID to be associated with the same Spectrum.
-    However, it is uncommon to group a mask's detector mapping and the MaskWorkspace interface has no methods supporting such an operation.
-    (*An example of such a usecase would improve this article. Otherwise MaskWorkspace should actively enforce a 1:1 policy.*)
+To find the value for a :term:`detector ID <Detector ID>`, the workspace uses a map from detector ID to :term:`workspace index <Workspace index>`
+(``SpecialWorkspace2D::detID_to_WI``)::
 
-This mapping seems odd at first, but serves a pragmantic purpose when interfacing with the rest of Workbench.
-*Opinion:* This implementation conflates frontend/backend representation of the data by modeling its format after what a user might expect particle data to be in.
-E.g. Each Detector has a Spectrum with data recorded over some unit, but for a SpecialWorkspace2D this value would be constant.
+    detector ID --(detID_to_WI)--> workspace index --> Y value
 
+A mask built from an instrument has one spectrum per detector, and leaves out monitors by default.
+A mask built from another workspace copies that workspace's grouping, so one spectrum, and therefore one mask value, may cover several detectors.
 
-The **X Data/Y Data** of the MaskWorkspace should be the **only source of truth** when determining if a Detector ID is masked.
+The two places a mask can live
+##############################
 
-However, as a :py:obj:`mantid.dataobjects.SpecialWorkspace2D`, it also has a SpectrumInfo->DectectorInfo.
+This is the source of most of the confusion around masking. Mantid stores masking in two different places:
 
-This DetectorInfo also has the capability to track whether or not a given Detector ID is masked.😐
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
 
-The SpectrumInfo *also* can track if a Detector ID is masked but becomes unreliable for more complex mappings.
+   * -
+     - Y values
+     - Detector flags
+   * - Stored in
+     - The spectra of a ``MaskWorkspace``
+     - ``DetectorInfo``, on **every** workspace that has an instrument
+   * - Looked up by
+     - Workspace index, or detector ID through the map
+     - :term:`Detector index <Detector index>`
+   * - Applies to
+     - Whole spectra
+     - Individual detectors
+   * - Used for
+     - Carrying a mask around
+     - Marking the detectors of a data workspace as masked
 
-**Don't use either of the above.^**
+``SpectrumInfo`` is not a third store. ``SpectrumInfo::isMasked`` reads the detector flags, and is true only if *all* detectors in the spectrum are flagged.
 
-These objects serve as metadata about the Workspace.
-On any other Workspace, these determine if specific Detector IDs or Spectrum are masked.
-In the case of a MaskWorkspace, relying on these instead of the main data creates indirection and uncertainty.
-*Opinion:* The masking aspect of DetectorInfo and SpectrumInfo probably shouldnt have been included on MaskWorkspace to begin with.
+A ``MaskWorkspace`` has an instrument, so it has **both**: its Y values and its own set of detector flags.
+Nothing keeps the two in step.
 
+**Rule of thumb:** on a data workspace, use the detector flags. On a ``MaskWorkspace``, use the Y values and leave its detector flags unset.
+The standard algorithms mostly follow this convention, but the class does not enforce it.
 
-.. note:: Typically, throughout the codebase if a Detector ID *does not exist* in a MaskWorkspace, it is considered *Masked*.
-    However, it is safer to fully define and validate that your MaskWorkspace has a value assigned for each Detector ID of your target workspace.
-    *Opinion:* There may be an opportunity for performance improvement if instead a mask only held Detector IDs it masked, e.g. the opposite of what is currently assumed.
-    Or had an option to invert what its values meant.
+Working with masks
+------------------
 
+The usual workflow is to mask a workspace, extract the mask, then apply it elsewhere:
 
-Implementation Notes
---------------------
+.. code-block:: python
 
-.. note:: This document was not written by the author of MaskWorkspace.  These notes may border on speculation.
+    from mantid.simpleapi import CreateSampleWorkspace, ExtractMask, MaskDetectors, mtd
 
-MaskWorkspace/SpecialWorkspace2D contains a map member variable `detID_to_WI`.
-This member serves in part as a cache for the map that would normally be generated as part of `MatrixWorkspace::getIndicesFromDetectorIDs`.
-This is used to track which Detector IDs are associated with which Spectrum.
-I do not reccommend doing so, but this mapping supports assiging multiple Detector IDs to the same Spectrum.
-This is a byproduct of being a :py:obj:`mantid.dataobjects.SpecialWorkspace2D`, and is applicable in other child classes such as :py:obj:`mantid.dataobjects.GroupingWorkspace`,
-If this sounds useful, maybe MaskWorkspace could be expanded to support such behavior with additional context beyond just this arbitrary map.
-But currently, it is usually expected to have a 1:1 mapping of Detector ID to Spectrum, though this is not guaranteed.
-Some Detector ID's, such as those associated with monitors, are not associated with the workspace, but may be part of the Instrument
+    # Four detectors, with IDs 4, 5, 6 and 7
+    data = CreateSampleWorkspace(NumBanks=1, BankPixelWidth=2)
+    other = CreateSampleWorkspace(NumBanks=1, BankPixelWidth=2)
 
-This implementation mirrors what DetectorInfo already does except you have the overhead of this map variable (and all the metadata associated with workspaces and specta).
+    # Flag a detector on the data workspace
+    MaskDetectors(data, DetectorList=[4])
 
-DetectorInfo instead associates a Detector ID with an arbitrary index in a vector.
-This index then serves as a key to access several other vectors that store property information associate with the detector(like if it is masked).
-This makes DetectorInfo lighter on memory but lookups based on Detector ID require an initial search to find the appropriate index.
-*(A cost-benefit analysis with timing and memory statistics of this implementation vs a map of detector objects would improve this doc.)*
-*(e.g. It seems like we are already creating overhead, as `m_isMasked.size()`, `m_isMonitor.size()` seems to equal the total number of positions,
-despite the normal case in which they are actually significantly smaller in size. (Framework/Beamline/src/DetectorInfo.cpp))*
+    # Convert the detector flags to a MaskWorkspace
+    ExtractMask(data, OutputWorkspace="mask")
+    mask = mtd["mask"]
+    print(mask.isMasked(4), mask.isMasked(5))  # True False
 
-A Detector ID is then just a unique user-facing name of a Detector, and the backend ID is just an index.
-So really, a Detector ID is more of a property on a Detector rather than a real identifier.
-This is further implied, because certain properties of a Detector ID value can denote a certain kind of detector, for instance if it is negative.
-An actual ID is agnostic of the set of properties is represents.
-*(This doc could use a note explaining why Detector ID as a concept is necessary. I think it has to do with how real Instruments handle enumerating their detectors)*
+    # Mask one more detector, then apply the mask to another workspace
+    mask.setValue(5, 1.0)
+    print(list(mask.getMaskedDetectors()))  # [4, 5]
+    MaskDetectors(other, MaskedWorkspace=mask)
 
-Thus, a MaskWorkspace then must serve **both** as the **front end interface** mapping Detector ID to Detector index,
-and as the **backend data** used to apply masking to Workspaces.
+.. warning:: A ``MaskWorkspace`` does not alter data, but applying one does.
+    ``MaskDetectors`` clears the data in each masked spectrum of the target workspace, as well as setting the detector flags.
+    Clone the workspace first if you need the original counts.
 
+Algorithms
+##########
 
-Its also worth noting that each spectrum has a SpectrumDefinition, which contains the *indexes* of each Detector ID associated with it.
-It is the mapping of these indexes to a DetectorInfo that determines if a whole Spectrum is masked implictly.
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
 
+   * - To do this
+     - Use
+   * - Create a mask from a workspace's detector flags
+     - :ref:`algm-ExtractMask`
+   * - Apply a mask, or add detectors to one
+     - :ref:`algm-MaskDetectors`
+   * - Combine or invert masks
+     - :ref:`algm-BinaryOperateMasks`, :ref:`algm-InvertMask`
+   * - Read or write a mask file
+     - :ref:`algm-LoadMask`, :ref:`algm-SaveMask`
 
-.. note:: There actually *does seem to exist* a `m_detIDToIndex` map member on DetectorInfo that is seemingly only initialized and used by :ref:`algm-SaveDiffCal`.
-    So hypothetically, one might move the generation of this map to DetectorInfo itself, and use that to backend both SaveDiffcal and SpecialWorkspace2D.
-    (Framework/Geometry/src/Instrument/DetectorInfo.cpp)
+Reading and changing a mask in code
+###################################
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 38 28
+
+   * - To do this
+     - C++
+     - Python
+   * - Create an empty mask
+     - ``MaskWorkspace(instrument)``
+     - :ref:`algm-ExtractMask` on an unmasked workspace
+   * - Mask or unmask a detector ID
+     - ``setMasked(id, bool)``
+     - ``setValue(id, 1.0)`` or ``setValue(id, 0.0)``
+   * - Check a detector ID
+     - ``isMasked(id)``
+     - ``isMasked(id)``
+   * - List masked detector IDs
+     - ``getMaskedDetectors()``
+     - ``getMaskedDetectors()``
+   * - Check that the mask covers a detector ID
+     - ``containsDetID(id)``
+     - Not available
+   * - Mask or check a spectrum
+     - ``setMaskedIndex(i, bool)``, ``isMaskedIndex(i)``
+     - Read or write the Y value
+
+If your algorithm needs a mask value for every detector, check for that in ``validateInputs``.
+``GetDetectorOffsets::validateInputs`` is an example.
+
+Pitfalls
+--------
+
+isMasked reads both stores
+##########################
+
+``MaskWorkspace::isMasked(id)`` returns true if the Y value is non-zero **or** the mask workspace's own detector flag is set.
+Other methods and algorithms read only one of the two:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 20 20
+
+   * - Code
+     - Y values
+     - Mask's own detector flags
+   * - ``MaskWorkspace::isMasked``
+     - Yes
+     - Yes
+   * - ``MaskWorkspace::isMaskedIndex``, ``getMaskedDetectors``, ``getMaskedWkspIndices``
+     - Yes
+     - No
+   * - ``MaskDetectors`` applying a mask to a data workspace
+     - Yes
+     - No
+   * - ``MaskDetectors`` applying a mask to a ``PeaksWorkspace`` (``MaskDetectors::execPeaks``)
+     - No
+     - Yes
+   * - ``ExtractMask`` with a ``MaskWorkspace`` as input
+     - Yes
+     - Yes
+
+Consequences:
+
+- If a detector flag is set on the mask, ``isMasked`` can report a detector as masked while ``getMaskedDetectors`` omits it.
+- ``setMasked(id, false)`` changes only the Y value. If the flag is set, ``isMasked(id)`` stays true.
+- An ordinary mask, with Y values but no flags, has **no effect** on a ``PeaksWorkspace`` in ``MaskDetectors``.
+
+In C++, these methods deal with the two stores explicitly:
+
+- ``combineToDetectorMasks`` adds the mask's values to a set of detector flags.
+- ``combineFromDetectorMasks`` adds a set of detector flags to the Y values.
+- ``isConsistentWithDetectorMasks`` checks whether they agree.
+
+The two ``combine`` methods only ever add masking; they never remove it.
+All three throw ``NotImplementedError`` if the mask does not have one spectrum per non-monitor detector.
+
+A detector that is not in the mask is not masked
+################################################
+
+If a detector ID is not in the map and its flag is not set, ``isMasked(id)`` returns false. It does not throw or warn.
+The writing methods differ: ``setMasked`` and ``setValue`` throw ``std::invalid_argument`` for an unknown ID.
+
+This means that an incomplete mask silently keeps the detectors it does not mention.
+In C++, use ``containsDetID`` or ``containsDetIDs`` to tell "not masked" from "not in the mask".
+Monitors are a common case, as they are left out by default.
+
+Masks can be grouped
+####################
+
+``ExtractMask`` keeps the grouping of its input unless ``UngroupDetectors`` is true. In a grouped mask:
+
+- Masking one detector masks **every** detector in its spectrum, because they share one Y value.
+- As a result, ``ExtractMask`` on a grouped workspace can widen the mask. If detectors 4 and 5 are grouped and only 4 is flagged, the output masks both.
+  ``SpectrumInfo::isMasked`` would report that same input spectrum as *not* masked, because it requires all detectors to be flagged.
+- ``getNumberMasked`` counts a masked spectrum once, however many detectors it has.
+  Use ``getMaskedDetectors().size()`` to count detectors.
+
+Use ``UngroupDetectors=True`` if you need a value per detector.
+
+MaskDetectors may match by workspace index
+##########################################
+
+When the mask and the target have the same number of spectra, ``MaskDetectors`` matches them by **workspace index** and ignores detector IDs.
+Otherwise it matches by detector ID (``MaskDetectors::handleMaskByMaskWorkspace``).
+If the spectra are in a different order in the two workspaces, matching by index masks the wrong detectors.
+Set ``ForceInstrumentMasking=True`` to always match by detector ID.
+
+The detector ID map can go stale
+################################
+
+``detID_to_WI`` is a cache. Changing which detectors belong to a spectrum does not update it, and lookups by ID then use the wrong spectrum.
+Call ``buildDetectorIDMapping()`` after any such change.
+The ``MaskWorkspace(numvectors)`` constructor does not build the map at all, so only the index-based methods are useful on its result.
+
+This has caused real bugs: masks loaded from file once had an incorrect map, which led to a crash in ``GetDetectorOffsets``
+(`#40302 <https://github.com/mantidproject/mantid/pull/40302>`__).
+``LoadNexusProcessed::reinitSpecialWorkspace2D`` now rebuilds it after loading.
+
+Masked values are not always 1
+##############################
+
+``SpecialWorkspace2D::binaryAND`` adds the two values, so combining two masks with ``AND`` gives 2 where both are masked.
+``isMasked`` treats any non-zero value as masked, but ``MaskDetectors`` tests for a value greater than 0.5.
+Write only 0 or 1, and test with ``isMasked`` or ``isMaskedIndex`` rather than comparing with 1.
+
+isMasked on a set means "all"
+#############################
+
+``isMasked`` with a set (a list in Python) returns true only if **every** detector is masked. For an empty set it returns false.
+
+Why there are two stores
+------------------------
+
+``DetectorInfo`` holds the properties of an instrument's detectors as arrays with one entry per detector, including the mask and monitor flags.
+Its hash map from detector ID to detector index, ``m_detIDToIndex``, is what ``DetectorInfo::indexOf`` uses.
+This suits data workspaces, where algorithms loop over detectors by index.
+
+``MaskWorkspace`` instead presents a mask as an ordinary workspace.
+It can therefore be plotted, shown in the instrument view, saved, and passed between algorithms like any other workspace.
+The cost is that it also inherits everything else a workspace has, including the second set of mask flags.
+:py:obj:`mantid.dataobjects.GroupingWorkspace` uses the same ``SpecialWorkspace2D`` design, but its values are group numbers, so it does not have two competing answers.
+
+Code references
+---------------
+
+- `MaskWorkspace.h <https://github.com/mantidproject/mantid/blob/main/Framework/DataObjects/inc/MantidDataObjects/MaskWorkspace.h>`__
+  and `MaskWorkspace.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataObjects/src/MaskWorkspace.cpp>`__:
+  mask values, ``isMasked``, and the ``combine`` methods
+- `SpecialWorkspace2D.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataObjects/src/SpecialWorkspace2D.cpp>`__:
+  constructors, ``buildDetectorIDMapping``, ``getValue``, ``setValue``, ``binaryAND``
+- `DetectorInfo.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Geometry/src/Instrument/DetectorInfo.cpp>`__ (Geometry):
+  ``indexOf``
+- `DetectorInfo.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Beamline/src/DetectorInfo.cpp>`__ (Beamline):
+  storage of the detector flags
+- `SpectrumInfo.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/API/src/SpectrumInfo.cpp>`__:
+  ``isMasked`` and ``setMasked`` for a spectrum
+- `MaskDetectors.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/MaskDetectors.cpp>`__:
+  ``exec``, ``execPeaks``, ``handleMaskByMaskWorkspace``
+- `ExtractMask.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/ExtractMask.cpp>`__
+- `GetDetectorOffsets.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/GetDetectorOffsets.cpp>`__:
+  ``validateInputs``
+- `LoadNexusProcessed.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/LoadNexusProcessed.cpp>`__:
+  ``reinitSpecialWorkspace2D``
+- `MaskWorkspaceTest.h <https://github.com/mantidproject/mantid/blob/main/Framework/DataObjects/test/MaskWorkspaceTest.h>`__:
+  short examples of the C++ interface
+
+See also the :ref:`Glossary`.

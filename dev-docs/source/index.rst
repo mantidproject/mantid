@@ -320,9 +320,9 @@ Component Overviews
    LoadAlgorithmHook
    LiveListenerMigration
    Logging
+   MaskWorkspace
    MatplotlibInCpp
    MultiThreadingInMantid
-   MaskWorkspace
    PythonVSCppAlgorithms
    SampleLogsDev
    ScriptRepository
