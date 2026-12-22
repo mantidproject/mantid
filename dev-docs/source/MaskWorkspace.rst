@@ -82,8 +82,9 @@ A ``MaskWorkspace`` has an instrument, so it has **both**: its Y values and its 
 Nothing keeps the two in step.
 
 **Rule of thumb:** on a data workspace, use the detector flags. On a ``MaskWorkspace``, use the Y values.
+``getMaskedDetectors`` is the most dependable way to read a mask, as it uses only the Y values and the detector IDs of each spectrum.
 
-Do not assume that the detector flags of a ``MaskWorkspace`` are clear, because algorithms follow two different conventions:
+Do not assume that the detector flags of a ``MaskWorkspace`` are clear, because algorithms follow different conventions:
 
 .. list-table::
    :header-rows: 1
@@ -95,8 +96,11 @@ Do not assume that the detector flags of a ``MaskWorkspace`` are clear, because 
      - Clear
    * - ``GetDetectorOffsets``, ``PDCalibration``, ``LoadCalFile``
      - Set to match the Y values
+   * - ``FindDetectorsOutsideLimits``, ``MedianDetectorTest``, ``DetectorEfficiencyVariation``, ``CreatePSDBleedMask``
+     - Copied from the input workspace, so newly masked detectors are not flagged.
+       These masks also have an empty detector ID map. See `The detector ID map can be empty or stale`_.
 
-This matters when you unmask something. See `isMasked reads both stores`_.
+This matters when you check or unmask a detector. See `isMasked reads both stores`_.
 
 Working with masks
 ------------------
@@ -221,7 +225,17 @@ Consequences:
 - For the same reason, a detector whose flag is set still reads as masked after ``InvertMask``.
 - An ordinary mask, with Y values but no flags, has **no effect** on a ``PeaksWorkspace`` in ``MaskDetectors``.
 
-To get a mask that is safe to edit, run ``ExtractMask`` on it. The output has the combined masking in its Y values, and its flags are clear.
+To turn any mask into one that is safe to check and edit, apply it to a workspace and extract it again:
+
+.. code-block:: python
+
+    # data is an unmasked workspace with the same instrument and spectra as the mask
+    temp = CloneWorkspace(data)
+    MaskDetectors(temp, MaskedWorkspace=mask)
+    ExtractMask(temp, OutputWorkspace="clean_mask")
+
+The output has clear flags and a complete detector ID map.
+Do not run ``ExtractMask`` directly on the mask unless you know its map is complete, or masked detectors can be lost.
 
 In C++, these methods deal with the two stores explicitly:
 
@@ -254,7 +268,6 @@ Masks can be grouped
   ``SpectrumInfo::isMasked`` would report that same input spectrum as *not* masked, because it requires all detectors to be flagged.
 - ``getNumberMasked`` counts a masked spectrum once, however many detectors it has.
   Use ``getMaskedDetectors().size()`` to count detectors.
-
 - Not all algorithms support one. ``SaveDiffCal`` writes the mask value for only the first detector ID in each spectrum
   (``SaveDiffCal::writeIntFieldFromSVWS``), so the other detectors in a masked group are saved as usable.
 
@@ -277,12 +290,24 @@ Detector IDs, detector indices and workspace indices are all plain integers, so 
 ``isMasked`` takes a detector ID and ``isMaskedIndex`` takes a workspace index.
 Passing an index to ``isMasked`` usually returns false, because the ID is unknown, or silently answers for a different detector.
 
-The detector ID map can go stale
-################################
+The detector ID map can be empty or stale
+#########################################
 
-``detID_to_WI`` is a cache. Changing which detectors belong to a spectrum does not update it, and lookups by ID then use the wrong spectrum.
+``detID_to_WI`` is a cache, and only some of the ways to create a mask fill it.
+
+**Empty map.** Masks from ``FindDetectorsOutsideLimits``, ``MedianDetectorTest``, ``DetectorEfficiencyVariation`` and ``CreatePSDBleedMask`` have an empty map.
+All four use ``DetectorDiagnostic::generateEmptyMask``, which calls ``create<MaskWorkspace>`` and never builds it. On these masks:
+
+- ``isMasked(id)`` returns **false** for detectors that the algorithm masked, unless they were already flagged on its input.
+- ``ExtractMask`` and ``SaveCalFile`` rely on ``isMasked``, so they silently drop those detectors.
+- ``setMasked`` and ``setValue`` throw for every detector ID.
+- ``getMaskedDetectors``, ``isMaskedIndex`` and ``MaskDetectors`` on a data workspace work correctly.
+
+In C++, call ``buildDetectorIDMapping()`` on the mask. In Python, apply and extract the mask as shown in `isMasked reads both stores`_.
+The ``MaskWorkspace(numvectors)`` constructor does not build the map either, and its spectra have no detector IDs, so only the index-based methods are useful on its result.
+
+**Stale map.** Changing which detectors belong to a spectrum does not update it, and lookups by ID then use the wrong spectrum.
 Call ``buildDetectorIDMapping()`` after any such change.
-The ``MaskWorkspace(numvectors)`` constructor does not build the map at all, so only the index-based methods are useful on its result.
 
 This has caused real bugs: masks loaded from file once had an incorrect map, which led to a crash in ``GetDetectorOffsets``
 (`#40302 <https://github.com/mantidproject/mantid/pull/40302>`__).
@@ -298,7 +323,7 @@ Code that reads Y values directly does not agree on what counts as masked:
 - ``MaskDetectors``: greater than 0.5
 - ``MaskWorkspaceToCalFile`` and some SANS scripts (``_yield_masked_det_ids``): exactly 1, so a value of 2 is treated as **not** masked
 
-Write only 0 or 1, and test with ``isMasked`` or ``isMaskedIndex`` rather than comparing with 1.
+Write only 0 or 1, and test with ``isMaskedIndex`` or ``getMaskedDetectors`` rather than comparing with 1.
 
 isMasked on a set means "all"
 #############################
@@ -344,6 +369,8 @@ Code references
 - `ExtractMask.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/ExtractMask.cpp>`__
 - `GetDetectorOffsets.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/GetDetectorOffsets.cpp>`__:
   ``validateInputs``, and synchronising the two stores in ``exec``
+- `DetectorDiagnostic.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/DetectorDiagnostic.cpp>`__:
+  ``generateEmptyMask``
 - `LoadNexusProcessed.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/LoadNexusProcessed.cpp>`__:
   ``reinitSpecialWorkspace2D``
 - `MaskWorkspaceTest.h <https://github.com/mantidproject/mantid/blob/main/Framework/DataObjects/test/MaskWorkspaceTest.h>`__:
