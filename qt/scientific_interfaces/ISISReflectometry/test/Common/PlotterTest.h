@@ -7,14 +7,19 @@
 #pragma once
 
 #include "../../../ISISReflectometry/GUI/Common/Plotter.h"
+#include "../../../ISISReflectometry/GUI/Plotting/model/PlottingModel.h"
 #include "MantidAPI/AlgorithmManager.h"
+#include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/FrameworkManager.h"
+#include "MantidAPI/MatrixWorkspace.h"
+#include "MantidAPI/Run.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidPythonInterface/core/GlobalInterpreterLock.h"
 #include "MantidPythonInterface/core/WrapPython.h"
 #include "MantidQtWidgets/Common/Python/Object.h"
 #include <QWidget>
 #include <boost/python/extract.hpp>
+#include <boost/python/import.hpp>
 #include <cxxtest/TestSuite.h>
 #include <map>
 #include <utility>
@@ -28,7 +33,42 @@ public:
 
   PlotterTest() { Mantid::API::FrameworkManager::Instance(); }
 
-  void tearDown() override { closeAllFigures(); }
+  void setUp() override {
+    Mantid::PythonInterface::GlobalInterpreterLock lock;
+    boost::python::import("mantid.api").attr("FrameworkManager").attr("Instance")();
+  }
+
+  void tearDown() override {
+    closeAllFigures();
+    Mantid::API::AnalysisDataService::Instance().clear();
+  }
+
+  void testAlignmentPlotEventWorkspace() {
+    using namespace MantidQt::CustomInterfaces::ISISReflectometry;
+    closeAllFigures();
+    prepareEventPlotWorkspaces();
+    auto model = PlottingModel{};
+    auto const outputs = model.workspacesForPlotting({{"IvsQ_31832_1", {"31832"}, 1, {}}},
+                                                     PlotOutputSelection{PlotOutputType::Alignment});
+    TS_ASSERT_EQUALS(outputs.size(), 1);
+    TS_ASSERT_THROWS_NOTHING(
+        Plotter{}.plot({outputs, alignmentPlotOptions(AlignmentXAxis::DetectorId, PlotLayout::Individual)}));
+    TS_ASSERT_EQUALS(figureCount(), 1);
+  }
+
+  void testDetectorMapPlotEventWorkspace() {
+    using namespace MantidQt::CustomInterfaces::ISISReflectometry;
+    closeAllFigures();
+    prepareEventPlotWorkspaces();
+    auto model = PlottingModel{};
+    auto const outputs = model.workspacesForPlotting({{"IvsQ_31832_1", {"31832"}, 1, {}}},
+                                                     PlotOutputSelection{PlotOutputType::DetectorMap});
+    TS_ASSERT_EQUALS(outputs.size(), 1);
+    TS_ASSERT_THROWS_NOTHING(
+        Plotter{}.plot({outputs, detectorMapPlotOptions(DetectorMapXAxis::TimeOfFlight, DetectorMapYAxis::DetectorId,
+                                                        PlotLayout::Individual)}));
+    TS_ASSERT_EQUALS(figureCount(), 1);
+  }
 
   void testReflectometryPlot() {
     // Just test that it doesn't segfault when plotting as nothing is returned
@@ -354,6 +394,22 @@ public:
   }
 
 private:
+  void prepareEventPlotWorkspaces() {
+    auto load = Mantid::API::AlgorithmManager::Instance().createUnmanaged("LoadEventNexus");
+    load->initialize();
+    load->setPropertyValue("Filename", "POLREF00031832.nxs");
+    load->setPropertyValue("OutputWorkspace", "TOF_processed");
+    load->setProperty("LoadMonitors", true);
+    load->execute();
+
+    createWorkspace("IvsQ_31832_1", "MomentumTransfer");
+    auto &ads = Mantid::API::AnalysisDataService::Instance();
+    auto const input = ads.retrieveWS<Mantid::API::MatrixWorkspace>("TOF_processed_1");
+    auto const output = ads.retrieveWS<Mantid::API::MatrixWorkspace>("IvsQ_31832_1");
+    input->mutableRun().addProperty("reflectometry_processed_tof_id", input->getName());
+    output->mutableRun().addProperty("reflectometry_processed_tof_id", input->getName());
+  }
+
   void createWorkspace(std::string const &name, std::string const &xUnit = "TOF") {
     auto alg = Mantid::API::AlgorithmManager::Instance().createUnmanaged("CreateSampleWorkspace");
     alg->initialize();
