@@ -261,15 +261,16 @@ void LoadEventAsWorkspace2D::exec() {
   std::optional<Kernel::TimeROI> pauseROI;
   const bool includeRunPauses = getProperty("IncludeRunPauses");
   if (!includeRunPauses && WS->run().hasProperty("pause")) {
-    const auto *pauseLog = dynamic_cast<const Kernel::ITimeSeriesProperty *>(WS->run().getLogData("pause"));
-    if (pauseLog && WS->run().getLogData("pause")->size() > 1) {
+    const Kernel::Property *pauseProperty = WS->run().getLogData("pause");
+    const auto *pauseLog = dynamic_cast<const Kernel::ITimeSeriesProperty *>(pauseProperty);
+    if (pauseLog && pauseProperty->size() > 1) {
       // keep pause == 0 with the "Left" boundary, as LoadEventNexus does. The upper bound of an ROI is exclusive, so
       // it is extended by one nanosecond to keep a pulse recorded exactly at the end of the run. The ROI is clipped
       // to the run, because the log can have entries outside of it.
       const Kernel::TimeInterval runInterval(runstart, endtime + int64_t(1));
       const Kernel::TimeROI runBounds(runInterval.start(), runInterval.stop());
       pauseROI = pauseLog->makeFilterByValue(0., 0., true, runInterval, 0., false, &runBounds);
-      if (pauseROI->useNone() || pauseROI->useAll())
+      if (pauseROI->useNone())
         throw std::runtime_error("The whole run is paused, so no events are kept. "
                                  "Set IncludeRunPauses=True to keep the events recorded during the pause.");
       g_log.notice("Excluding the intervals in which the run was paused");
@@ -292,7 +293,7 @@ void LoadEventAsWorkspace2D::exec() {
       if (filter_time_stop <= runstart || filter_time_start >= endtime)
         throw std::runtime_error("The selected time window lies outside the run, so no events are kept.");
       runROI->update_intersection(*pauseROI);
-      if (runROI->useNone() || runROI->useAll())
+      if (runROI->useNone())
         throw std::runtime_error("The selected time window contains only paused time, so no events are kept. "
                                  "Set IncludeRunPauses=True to keep the events recorded during the pause.");
     } else {
