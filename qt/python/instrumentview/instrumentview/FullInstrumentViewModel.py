@@ -55,6 +55,15 @@ class FullInstrumentViewModel:
     # different target, because converting to the unit it already has is a no-op.
     _PROBE_TARGET = "TOF"
     _PROBE_FALLBACK = "Wavelength"
+    _ELASTIC = "Elastic"
+    _DIRECT = "Direct"
+    _INDIRECT = "Indirect"
+    # Units whose values fall as time of flight rises, so ConvertUnits reverses the x data when
+    # converting between one of these and a unit that rises with it, see _match_workspace_unit
+    _UNITS_FALLING_WITH_TOF = frozenset(("q", "momentumtransfer", "qsquared", "momentum", "energy", "energy_inwavenumber"))
+    # Energy transfer is Ei - Ef. Ef falls as time of flight rises in direct geometry, so energy
+    # transfer rises, while Ei falls in indirect geometry, so energy transfer falls with it.
+    _ENERGY_TRANSFER_UNITS = frozenset(("deltae", "deltae_inwavenumber", "deltae_infrequency"))
     # How many times more bins than the spectrum with the most a summed line plot can have,
     # see _rebin_params_for_summing
     _MAX_SUMMED_BINS_FACTOR = 10
@@ -88,6 +97,7 @@ class FullInstrumentViewModel:
         x_unit = self._workspace.getAxis(0).getUnit()
         self._workspace_x_unit = x_unit.unitID()
         self._workspace_x_unit_display = f"{str(x_unit.caption())} ({x_unit.symbol().ascii()})"
+        self._emode = self._energy_mode_of(self._workspace)
         self._selected_peaks_workspaces = []
         self._instrument_view_peaks_ws_name = f"instrument_view_peaks_{self._workspace.name()}"
 
@@ -185,9 +195,33 @@ class FullInstrumentViewModel:
         """Whether peaks can be added to this workspace and then seen, see can_show_peaks.
 
         AddPeak converts the clicked position to time of flight, which needs units that can be
-        converted.
+        converted, and does so elastically, so not for inelastic data.
         """
-        return self.can_convert_units and self.can_show_peaks
+        return not self.is_inelastic and self.can_convert_units and self.can_show_peaks
+
+    @property
+    def emode(self) -> str:
+        """The energy mode units are converted in: Elastic, Direct or Indirect."""
+        return self._emode
+
+    @property
+    def is_inelastic(self) -> bool:
+        return self._emode != self._ELASTIC
+
+    @classmethod
+    def _energy_mode_of(cls, workspace) -> str:
+        """The energy mode of the workspace, from its deltaE-mode log or instrument parameter.
+
+        Elastic if neither says otherwise, or the mode cannot be read.
+        """
+        try:
+            emode = str(workspace.getEMode())
+        except RuntimeError, ValueError, AttributeError:
+            return cls._ELASTIC
+        for mode in (cls._DIRECT, cls._INDIRECT):
+            if emode.casefold() == mode.casefold():
+                return mode
+        return cls._ELASTIC
 
     @property
     def workspace_base_unit(self) -> str:
@@ -394,20 +428,21 @@ class FullInstrumentViewModel:
         if not self.has_unit:
             return False
 
-        valid_indices = self._workspace_indices[self._is_valid & ~self._is_masked_in_ws]
-        if len(valid_indices) == 0:
-            # Every detector is masked, so there is no spectrum whose conversion can be checked
+        probe_index = self._probe_workspace_index()
+        if probe_index is None:
+            # Every detector is masked, or in indirect geometry none has a fixed energy, so there is
+            # no spectrum whose conversion can be checked
             return False
 
         target = self._PROBE_TARGET if self._workspace_x_unit != self._PROBE_TARGET else self._PROBE_FALLBACK
         try:
             probe = ExtractSpectra(
                 InputWorkspace=self._workspace,
-                WorkspaceIndexList=[int(valid_indices[0])],
+                WorkspaceIndexList=[probe_index],
                 EnableLogging=False,
                 StoreInADS=False,
             )
-            converted = ConvertUnits(InputWorkspace=probe, Target=target, EMode="Elastic", EnableLogging=False, StoreInADS=False)
+            converted = ConvertUnits(InputWorkspace=probe, Target=target, EMode=self._emode, EnableLogging=False, StoreInADS=False)
         except (RuntimeError, ValueError) as e:
             logger.warning(f"Cannot convert the units of {self._workspace.name()}, unit selection disabled: {e}")
             return False
@@ -416,6 +451,27 @@ class FullInstrumentViewModel:
         # it masked means the conversion succeeded but produced nothing worth showing.
         return not converted.spectrumInfo().isMasked(0)
 
+    def _probe_workspace_index(self) -> Optional[int]:
+        """The workspace index of a spectrum whose conversion shows whether this workspace converts.
+
+        In indirect geometry, ConvertUnits masks the spectra of detectors with no fixed energy,
+        e.g. diffraction detectors, instead of failing, so one of those would make it look as if
+        nothing converts.
+        """
+        valid = self._is_valid & ~self._is_masked_in_ws
+        if self._emode != self._INDIRECT:
+            valid_indices = self._workspace_indices[valid]
+            return int(valid_indices[0]) if len(valid_indices) > 0 else None
+
+        for detector_id, workspace_index in zip(self._detector_ids[valid], self._workspace_indices[valid]):
+            try:
+                self._workspace.getEFixed(int(detector_id))
+            except RuntimeError, ValueError, IndexError:
+                continue
+            return int(workspace_index)
+        logger.warning(f"No detector of {self._workspace.name()} has a fixed energy, so its units cannot be converted indirectly.")
+        return None
+
     def _convert_units(self, workspace, unit) -> Optional[MatrixWorkspace]:
         """Convert workspace to unit, or None if that turns out not to be possible.
 
@@ -423,7 +479,7 @@ class FullInstrumentViewModel:
         can never escape into a Qt slot, where it would take the window down with it.
         """
         try:
-            return ConvertUnits(InputWorkspace=workspace, Target=unit, EMode="Elastic", EnableLogging=False, StoreInADS=False)
+            return ConvertUnits(InputWorkspace=workspace, Target=unit, EMode=self._emode, EnableLogging=False, StoreInADS=False)
         except (RuntimeError, ValueError) as e:
             logger.warning(f"Could not convert {self._workspace.name()} to {unit}, showing {self.workspace_base_unit} instead: {e}")
             self._units_failed_to_convert.add(unit)
@@ -887,18 +943,21 @@ class FullInstrumentViewModel:
         data_x_from = ws_from.x(int(idx))[:]
         data_x_to = ws_to.x(int(idx))[:]
 
-        # ConvertUnits does not output one-to-one dataX for momentum transfer
-        # Need to use inverse of dataX to get correct one-to-one match of dataX
-        unit_from = ws_from.getAxis(0).getUnit().name().casefold()
-        unit_to = ws_to.getAxis(0).getUnit().name().casefold()
-
-        if unit_from == "q" or unit_from == "momentumtransfer":
+        # ConvertUnits always outputs ascending dataX, so for units whose values fall as time of
+        # flight rises, e.g. momentum transfer, the dataX are reversed to get a one-to-one match
+        if self._falls_with_tof(ws_from.getAxis(0).getUnit().name()):
             data_x_from = data_x_from[::-1]
 
-        if unit_to == "q" or unit_to == "momentumtransfer":
+        if self._falls_with_tof(ws_to.getAxis(0).getUnit().name()):
             data_x_to = data_x_to[::-1]
 
         return data_x_to[np.argmin(np.abs(data_x_from - x_from))]
+
+    def _falls_with_tof(self, unit: str) -> bool:
+        unit = unit.casefold()
+        if unit in self._ENERGY_TRANSFER_UNITS:
+            return self._emode == self._INDIRECT
+        return unit in self._UNITS_FALLING_WITH_TOF
 
     def _get_peaks_workspace_for_adding_new_peak(self, selected_peaks_workspaces: list[str]) -> PeaksWorkspace:
         # If exactly one Peaks workspace in selected, add the peak to that workspace, otherwise

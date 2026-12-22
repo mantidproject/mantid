@@ -3,7 +3,17 @@
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 # SPDX - License - Identifier: GPL - 3.0 +
 from instrumentview.Globals import CurrentTab
-from mantid.simpleapi import CreateSampleWorkspace, CreatePeaksWorkspace, AddPeak, DeleteWorkspace, SetGoniometer, SetSample
+from mantid.simpleapi import (
+    AddSampleLog,
+    CreateSampleWorkspace,
+    CreatePeaksWorkspace,
+    AddPeak,
+    ConvertUnits,
+    DeleteWorkspace,
+    SetGoniometer,
+    SetInstrumentParameter,
+    SetSample,
+)
 from mantid.dataobjects import PeaksWorkspace
 from instrumentview.FullInstrumentViewModel import FullInstrumentViewModel
 from instrumentview.Projections.ProjectionType import ProjectionType
@@ -1445,6 +1455,57 @@ class TestFullInstrumentViewModel(unittest.TestCase):
         # With reversal of ws_from [1,2,3,4,5]: 4.7 closest to 5.0 at reversed index 4 -> ws_to[4]=500.0
         self.assertEqual(model._match_workspace_unit(ws_from, 0, 4.7, ws_to), 500.0)
 
+    def _match_energy_transfer_with_emode(self, emode: str) -> float:
+        model, _ = self._setup_model([1])
+        model._emode = emode
+        ws_from = MagicMock()
+        ws_to = MagicMock()
+        ws_from.x.return_value = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+        ws_to.x.return_value = np.array([100.0, 200.0, 300.0, 400.0, 500.0])
+        ws_from.getAxis.return_value.getUnit.return_value.name.return_value = "DeltaE"
+        ws_to.getAxis.return_value.getUnit.return_value.name.return_value = "TOF"
+        return model._match_workspace_unit(ws_from, 0, 4.7, ws_to)
+
+    def test_match_workspace_unit_reverses_energy_transfer_in_indirect_geometry(self):
+        """Ei, and so energy transfer, falls as time of flight rises in indirect geometry."""
+        self.assertEqual(self._match_energy_transfer_with_emode("Indirect"), 100.0)
+
+    def test_match_workspace_unit_does_not_reverse_energy_transfer_in_direct_geometry(self):
+        """Ef falls as time of flight rises in direct geometry, so energy transfer rises with it."""
+        self.assertEqual(self._match_energy_transfer_with_emode("Direct"), 500.0)
+
+    def test_energy_mode_of_a_workspace_without_one_is_elastic(self):
+        model, _ = self._setup_model([1, 2, 3])
+        self.assertEqual("Elastic", model.emode)
+        self.assertFalse(model.is_inelastic)
+
+    @mock.patch("instrumentview.FullInstrumentViewModel.ConvertUnits")
+    @mock.patch("instrumentview.FullInstrumentViewModel.ExtractSpectra")
+    @mock.patch("instrumentview.FullInstrumentViewModel.WorkspaceUnitValidator")
+    def test_probe_converts_in_the_energy_mode_of_the_workspace(self, mock_validator, _mock_extract_spectra, mock_convert_units):
+        mock_validator.return_value.isValid.return_value = ""
+        mock_convert_units.return_value.spectrumInfo.return_value.isMasked.return_value = False
+        model = self._setup_model_needing_probe(base_unit="DeltaE")
+        model._emode = "Direct"
+
+        self.assertTrue(model.can_convert_units)
+        self.assertEqual("Direct", mock_convert_units.call_args.kwargs["EMode"])
+
+    @mock.patch("instrumentview.FullInstrumentViewModel.ConvertUnits")
+    @mock.patch("instrumentview.FullInstrumentViewModel.ExtractSpectra")
+    @mock.patch("instrumentview.FullInstrumentViewModel.WorkspaceUnitValidator")
+    def test_cannot_convert_units_indirectly_when_no_detector_has_a_fixed_energy(
+        self, mock_validator, mock_extract_spectra, mock_convert_units
+    ):
+        mock_validator.return_value.isValid.return_value = ""
+        model = self._setup_model_needing_probe(base_unit="DeltaE")
+        model._emode = "Indirect"
+        model._workspace.getEFixed.side_effect = RuntimeError("no Efixed")
+
+        self.assertFalse(model.can_convert_units)
+        mock_extract_spectra.assert_not_called()
+        mock_convert_units.assert_not_called()
+
     def test_component_tree_no_matching_detector_ids(self):
         """If no detector_table_indices match, all values become True."""
         component_indices = np.array([1, 2])  # detectorIDs selected: 200, 300 (not in _detector_ids)
@@ -1821,7 +1882,7 @@ class TestFullInstrumentViewModelUnitConversion(unittest.TestCase):
         self.assertFalse(self._setup_model_with_unit("Label").can_add_peaks)
 
     def test_units_that_cannot_be_converted(self):
-        # DeltaE only converts in an inelastic mode, and the instrument view converts elastically
+        # DeltaE only converts in an inelastic mode, and this workspace has no energy mode, so is elastic
         for unit_id in ("Empty", "Label", "DeltaE"):
             with self.subTest(unit=unit_id):
                 model = self._setup_model_with_unit(unit_id)
@@ -1869,6 +1930,105 @@ class TestFullInstrumentViewModelUnitConversion(unittest.TestCase):
         model.extract_spectra_for_line_plot("Wavelength", True, np.array([0, 1]))
 
         self.assertEqual(full_wavelength_limits, model.lineplot_limits)
+
+
+class TestFullInstrumentViewModelInelasticUnitConversion(unittest.TestCase):
+    """Unit conversion of inelastic data, which ConvertUnits only does in the right energy mode."""
+
+    _EFIXED = 5.0
+
+    def setUp(self):
+        self._tof_ws = CreateSampleWorkspace(
+            OutputWorkspace="TestFullInstrumentViewModelInelastic_tof",
+            XUnit="TOF",
+            XMin=5000,
+            XMax=15000,
+            BinWidth=100,
+            NumBanks=2,
+            BankPixelWidth=2,
+            EnableLogging=False,
+        )
+        self.addCleanup(DeleteWorkspace, self._tof_ws)
+
+    def _model_for(self, workspace) -> FullInstrumentViewModel:
+        model = FullInstrumentViewModel(workspace)
+        model.setup()
+        return model
+
+    def _convert_to_energy_transfer(self, emode: str):
+        ws = ConvertUnits(
+            InputWorkspace=self._tof_ws,
+            Target="DeltaE",
+            EMode=emode,
+            EFixed=self._EFIXED if emode == "Direct" else None,
+            OutputWorkspace=f"TestFullInstrumentViewModelInelastic_{emode}",
+            EnableLogging=False,
+        )
+        self.addCleanup(DeleteWorkspace, ws)
+        return ws
+
+    def _assert_converts_to_tof_and_back(self, model: FullInstrumentViewModel):
+        self.assertTrue(model.can_convert_units)
+        model.set_integration_units("TOF")
+        self.assertEqual("TOF", model.get_integration_units())
+        self.assertEqual(set(), model.units_failed_to_convert)
+        model.set_integration_units("Wavelength")
+        self.assertEqual("Wavelength", model.get_integration_units())
+        self.assertEqual(set(), model.units_failed_to_convert)
+
+    def test_energy_transfer_converts_in_direct_geometry(self):
+        model = self._model_for(self._convert_to_energy_transfer("Direct"))
+
+        self.assertEqual("Direct", model.emode)
+        self._assert_converts_to_tof_and_back(model)
+
+    def test_energy_transfer_converts_in_indirect_geometry(self):
+        SetInstrumentParameter(Workspace=self._tof_ws, ParameterName="Efixed", ParameterType="Number", Value=str(self._EFIXED))
+        model = self._model_for(self._convert_to_energy_transfer("Indirect"))
+
+        self.assertEqual("Indirect", model.emode)
+        self._assert_converts_to_tof_and_back(model)
+
+    def test_tof_converts_to_energy_transfer_with_the_energy_mode_in_the_logs(self):
+        AddSampleLog(Workspace=self._tof_ws, LogName="deltaE-mode", LogText="Direct")
+        AddSampleLog(Workspace=self._tof_ws, LogName="Ei", LogText=str(self._EFIXED), LogType="Number")
+        model = self._model_for(self._tof_ws)
+
+        self.assertTrue(model.can_convert_units)
+        model.set_integration_units("DeltaE")
+        self.assertEqual("DeltaE", model.get_integration_units())
+        self.assertEqual(set(), model.units_failed_to_convert)
+
+    def test_cannot_convert_in_direct_geometry_without_an_incident_energy(self):
+        AddSampleLog(Workspace=self._tof_ws, LogName="deltaE-mode", LogText="Direct")
+        self.assertFalse(self._model_for(self._tof_ws).can_convert_units)
+
+    def test_probe_skips_detectors_without_a_fixed_energy_in_indirect_geometry(self):
+        """e.g. the diffraction detectors on an indirect geometry spectrometer."""
+        SetInstrumentParameter(
+            Workspace=self._tof_ws, ParameterName="Efixed", ParameterType="Number", Value=str(self._EFIXED), ComponentName="bank2"
+        )
+        AddSampleLog(Workspace=self._tof_ws, LogName="deltaE-mode", LogText="Indirect")
+        model = self._model_for(self._tof_ws)
+
+        probe_index = model._probe_workspace_index()
+        detector_id = self._tof_ws.getSpectrum(probe_index).getDetectorIDs()[0]
+        self.assertEqual(self._EFIXED, self._tof_ws.getEFixed(int(detector_id)))
+        # The first spectrum, in bank1, would have been probed otherwise
+        self.assertNotEqual(0, probe_index)
+        with self.assertRaises(RuntimeError):
+            self._tof_ws.getEFixed(int(self._tof_ws.getSpectrum(0).getDetectorIDs()[0]))
+        self.assertTrue(model.can_convert_units)
+
+    def test_cannot_add_peaks_to_inelastic_data(self):
+        """AddPeak converts the clicked position to time of flight elastically."""
+        AddSampleLog(Workspace=self._tof_ws, LogName="deltaE-mode", LogText="Direct")
+        AddSampleLog(Workspace=self._tof_ws, LogName="Ei", LogText=str(self._EFIXED), LogType="Number")
+        model = self._model_for(self._tof_ws)
+
+        self.assertTrue(model.can_convert_units)
+        self.assertTrue(model.can_show_peaks)
+        self.assertFalse(model.can_add_peaks)
 
 
 if __name__ == "__main__":
