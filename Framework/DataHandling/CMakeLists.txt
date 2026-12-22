@@ -19,6 +19,7 @@ set(SRC_FILES
     src/DetermineChunking.cpp
     src/DownloadFile.cpp
     src/DownloadInstrument.cpp
+    src/EventFill.cpp
     src/EventWorkspaceCollection.cpp
     src/ExtractMonitorWorkspace.cpp
     src/ExtractPolarizationEfficiencies.cpp
@@ -242,6 +243,7 @@ set(INC_FILES
     inc/MantidDataHandling/DetermineChunking.h
     inc/MantidDataHandling/DownloadFile.h
     inc/MantidDataHandling/DownloadInstrument.h
+    inc/MantidDataHandling/EventFill.h
     inc/MantidDataHandling/EventWorkspaceCollection.h
     inc/MantidDataHandling/ExtractMonitorWorkspace.h
     inc/MantidDataHandling/ExtractPolarizationEfficiencies.h

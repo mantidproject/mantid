@@ -7,18 +7,22 @@
 #include "MantidDataHandling/LoadBankFromDiskTask.h"
 #include "MantidDataHandling/BankPulseTimes.h"
 #include "MantidDataHandling/DefaultEventLoader.h"
+#include "MantidDataHandling/EventFill.h"
 #include "MantidDataHandling/LoadEventNexus.h"
 #include "MantidDataHandling/ProcessBankCompressed.h"
 #include "MantidDataHandling/ProcessBankData.h"
+#include "MantidDataHandling/PulseIndexer.h"
 #include "MantidKernel/ParallelMinMax.h"
 #include "MantidKernel/Timer.h"
 #include "MantidKernel/Unit.h"
 #include "MantidKernel/VectorHelper.h"
+#include "MantidNexus/H5Util.h"
 #include "MantidNexus/NexusException.h"
 #include "MantidNexus/NexusFile.h"
 #include "MantidNexus/NexusIOHelper.h"
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace {
@@ -27,6 +31,7 @@ const std::string MICROSEC("microseconds");
 } // namespace
 
 namespace Mantid::DataHandling {
+using namespace EventFill;
 
 /** Constructor
  *
@@ -36,23 +41,20 @@ namespace Mantid::DataHandling {
  * @param numEvents :: The number of events in the bank.
  * @param oldNeXusFileNames :: Identify if file is of old variety.
  * @param prog :: an optional Progress object
- * @param ioMutex :: a mutex shared for all Disk I-O tasks
  * @param scheduler :: the ThreadScheduler that runs this task.
  * @param framePeriodNumbers :: Period numbers corresponding to each frame
  */
 LoadBankFromDiskTask::LoadBankFromDiskTask(DefaultEventLoader &loader, std::string entry_name, std::string entry_type,
                                            const std::size_t numEvents, const bool oldNeXusFileNames,
-                                           API::Progress *prog, std::shared_ptr<std::mutex> ioMutex,
-                                           Kernel::ThreadScheduler &scheduler, std::vector<int> framePeriodNumbers)
+                                           API::Progress *prog, Kernel::ThreadScheduler &scheduler,
+                                           std::vector<int> framePeriodNumbers)
     : m_loader(loader), entry_name(std::move(entry_name)), entry_type(std::move(entry_type)), prog(prog),
-      scheduler(scheduler), m_loadError(false), m_have_weight(false),
+      scheduler(scheduler), m_loadError(false),
+      // some field names changed over time
+      m_detIdFieldName(oldNeXusFileNames ? "event_pixel_id" : "event_id"),
+      m_timeOfFlightFieldName(oldNeXusFileNames ? "event_time_of_flight" : "event_time_offset"), m_have_weight(false),
       m_framePeriodNumbers(std::move(framePeriodNumbers)) {
-  setMutex(ioMutex);
   m_cost = static_cast<double>(numEvents);
-
-  // some field names changed over time
-  m_timeOfFlightFieldName = oldNeXusFileNames ? "event_time_of_flight" : "event_time_offset";
-  m_detIdFieldName = oldNeXusFileNames ? "event_pixel_id" : "event_id";
 
   // detector id range
   m_min_id = std::numeric_limits<uint32_t>::max();
@@ -86,18 +88,33 @@ void LoadBankFromDiskTask::loadPulseTimes(Nexus::File &file) {
     thispulseTimes = static_cast<size_t>(file.getInfo().dims[0]);
   file.closeData();
 
-  // Now, we look through existing ones to see if it is already loaded
-  // thisBankPulseTimes = NULL;
-  for (auto &bankPulseTime : m_loader.m_bankPulseTimes) {
-    if (bankPulseTime->equals(thispulseTimes, thisStartTime)) {
-      thisBankPulseTimes = bankPulseTime;
+  // Now, we look through existing ones to see if it is already loaded. Other bank tasks search and add to the list
+  // at the same time, so it is only touched under its mutex.
+  const auto findLoaded = [this, thispulseTimes, &thisStartTime]() {
+    const auto &loaded = m_loader.m_bankPulseTimes;
+    const auto found = std::find_if(loaded.cbegin(), loaded.cend(), [&](const auto &bankPulseTime) {
+      return bankPulseTime->equals(thispulseTimes, thisStartTime);
+    });
+    return found == loaded.cend() ? nullptr : *found;
+  };
+  {
+    std::lock_guard<std::mutex> lock(m_loader.m_bankPulseTimesMutex);
+    if (auto loaded = findLoaded()) {
+      thisBankPulseTimes = std::move(loaded);
       return;
     }
   }
 
-  // Not found? Need to load and add it
-  thisBankPulseTimes = std::make_shared<BankPulseTimes>(file, m_framePeriodNumbers);
-  m_loader.m_bankPulseTimes.emplace_back(thisBankPulseTimes);
+  // Not found? Need to load and add it. Load outside the lock so other banks can read at the same time, then use
+  // whichever copy is in the list, in case another bank added the same pulse times meanwhile.
+  auto pulseTimes = std::make_shared<BankPulseTimes>(file, m_framePeriodNumbers);
+  std::lock_guard<std::mutex> lock(m_loader.m_bankPulseTimesMutex);
+  if (auto loaded = findLoaded()) {
+    thisBankPulseTimes = std::move(loaded);
+  } else {
+    m_loader.m_bankPulseTimes.emplace_back(pulseTimes);
+    thisBankPulseTimes = std::move(pulseTimes);
+  }
 }
 
 /** Load the event_index field
@@ -178,8 +195,8 @@ std::unique_ptr<std::vector<uint32_t>> LoadBankFromDiskTask::loadEventId(Nexus::
     m_loadError = true;
   }
 
-  // Now we allocate the required arrays
-  auto event_id = std::make_unique<std::vector<uint32_t>>(dim0);
+  // Now we allocate the required arrays, sized for only the events being loaded
+  auto event_id = std::make_unique<std::vector<uint32_t>>(m_loadError ? 0 : m_loadSize[0]);
 
   if (!m_loadError) {
     Nexus::IOHelper::readNexusSlab<uint32_t, Nexus::IOHelper::Narrowing::Prevent>(*event_id, file, m_detIdFieldName,
@@ -234,8 +251,8 @@ std::unique_ptr<std::vector<float>> LoadBankFromDiskTask::loadTof(Nexus::File &f
     m_loadError = true;
   }
 
-  // Allocate the array
-  auto event_time_of_flight = std::make_unique<std::vector<float>>(tof_dim0);
+  // Allocate the array, sized for only the events being loaded
+  auto event_time_of_flight = std::make_unique<std::vector<float>>(m_loadError ? 0 : m_loadSize[0]);
 
   // Mantid assumes event_time_offset to be float.
   // Nexus only requires event_time_offset to be a NXNumber.
@@ -322,8 +339,14 @@ void LoadBankFromDiskTask::run() {
   std::shared_ptr<std::vector<float>> event_weight;
   std::shared_ptr<std::vector<uint64_t>> event_index;
 
-  // Open the file
-  Nexus::File file(m_loader.alg->m_filename);
+  // Without a thread-safe HDF5 library, only one bank reads at a time. The lock is declared before the file so it is
+  // released after the file's destructor makes its last HDF5 call.
+  std::unique_lock<std::mutex> hdf5Lock(m_loader.m_hdf5Mutex, std::defer_lock);
+  if (!Nexus::H5Util::isThreadSafe())
+    hdf5Lock.lock();
+
+  // Copy the algorithm's open file: shares the HDF5 handle so the descriptor is not rebuilt
+  Nexus::File file(*m_loader.alg->m_file);
   try {
     // Navigate into the file
     file.openGroup(m_loader.alg->m_top_entry_name, "NXentry");
@@ -448,17 +471,43 @@ void LoadBankFromDiskTask::run() {
   }
 
   // schedule the job to generate the event lists
-  auto mid_id = m_max_id;
-  if (m_loader.splitProcessing && m_max_id > (m_min_id + (bank_size / 4)))
-    // only split if told to and the section to load is at least 1/4 the size
-    // of the whole bank
-    mid_id = (m_max_id + m_min_id) / 2;
+  const bool useCompressed =
+      (m_loader.alg->compressEvents) && (!event_weight) && (m_loader.alg->compressTolerance != 0);
+
+  // Unweighted events from one period that are not compressed are written straight into lists sized to fit, in this
+  // task. This needs the pre-count, and falls back to the processing tasks when it does not apply.
+  const bool canFillInPlace = m_loader.precount && !m_have_weight && !m_loader.alg->compressEvents &&
+                              m_loader.m_ws.nPeriods() == 1 && event_index;
+  if (canFillInPlace &&
+      fillInPlace(*event_id, *event_time_of_flight, static_cast<size_t>(m_loadStart[0]), event_index,
+                  numFillRanges(static_cast<size_t>(m_loadSize[0]), static_cast<size_t>(m_max_id - m_min_id) + 1))) {
+    // the processing tasks this replaces would have reported 3 steps each
+    prog->reportIncrement(m_loader.splitProcessing ? 6 : 3, entry_name + ": filled events");
+    thisBankPulseTimes.reset();
+    return;
+  }
+  if (m_loader.alg->getCancel())
+    return;
+  // only split if told to and the section to load is at least 1/4 the size
+  // of the whole bank
+  const bool splitBank = m_loader.splitProcessing && m_max_id > (m_min_id + (bank_size / 4));
+
+  // count the events on each detector ID once, in parallel. This chooses where to split the bank and lets the
+  // processing tasks reserve memory without each scanning all the events again.
+  std::shared_ptr<std::vector<size_t> const> eventsPerDetId;
+  if (splitBank || (m_loader.precount && !useCompressed)) {
+    eventsPerDetId = std::make_shared<std::vector<size_t> const>(
+        countEventsPerDetId(*event_id, static_cast<size_t>(m_loadSize[0]), m_min_id, m_max_id));
+  }
+
+  // split where each half has about the same number of events, so both processing tasks finish together
+  const auto mid_id = splitBank ? balancedMidId(*eventsPerDetId, m_min_id) : m_max_id;
 
   // No error? Launch a new task to process that data.
   const auto numEvents = static_cast<size_t>(m_loadSize[0]);
   const auto startAt = static_cast<size_t>(m_loadStart[0]);
 
-  if ((m_loader.alg->compressEvents) && (!event_weight) && (m_loader.alg->compressTolerance != 0)) {
+  if (useCompressed) {
     // this method is for unweighted events that the user wants compressed on load
 
     // TODO should this be created elsewhere?
@@ -482,19 +531,11 @@ void LoadBankFromDiskTask::run() {
     }
 
     // Join back up the tof limits to the global ones
-    // This is not thread safe, so only one thread at a time runs this.
-    {
-      std::lock_guard<std::mutex> _lock(m_loader.alg->m_tofMutex);
-      if (tof_min_fixed < m_loader.alg->shortest_tof) {
-        m_loader.alg->shortest_tof = tof_min_fixed;
-      }
-      if (tof_max_fixed > m_loader.alg->longest_tof) {
-        m_loader.alg->longest_tof = tof_max_fixed;
-      }
-      // TODO
-      // m_loader.alg->bad_tofs += badTofs;
-      // m_loader.alg->discarded_events += my_discarded_events;
-    }
+    // TODO count the bad times-of-flight and discarded events too
+    TofStats tofStats;
+    tofStats.shortestTof = tof_min_fixed;
+    tofStats.longestTof = tof_max_fixed;
+    m_loader.addTofStats(tofStats);
 
     // delta >= 0 is linear, < 0 is log
     double delta = m_loader.alg->compressTolerance;
@@ -519,12 +560,12 @@ void LoadBankFromDiskTask::run() {
     // create all events using traditional method
     std::shared_ptr<Task> newTask1 = std::make_shared<ProcessBankData>(
         m_loader, entry_name, prog, event_id, event_time_of_flight, numEvents, startAt, event_index, thisBankPulseTimes,
-        m_have_weight, event_weight, m_min_id, mid_id);
+        m_have_weight, event_weight, m_min_id, mid_id, eventsPerDetId, m_min_id);
     scheduler.push(newTask1);
     if (m_loader.splitProcessing && (mid_id < m_max_id)) {
       std::shared_ptr<Task> newTask2 = std::make_shared<ProcessBankData>(
           m_loader, entry_name, prog, event_id, event_time_of_flight, numEvents, startAt, event_index,
-          thisBankPulseTimes, m_have_weight, event_weight, (mid_id + 1), m_max_id);
+          thisBankPulseTimes, m_have_weight, event_weight, (mid_id + 1), m_max_id, eventsPerDetId, m_min_id);
       scheduler.push(newTask2);
     }
   }
@@ -534,6 +575,65 @@ void LoadBankFromDiskTask::run() {
     m_loader.alg->getLogger().debug() << "Time to LoadBankFromDisk " << entry_name << " " << timer << "\n";
 #endif
   thisBankPulseTimes.reset();
+}
+
+/** Write the bank's events in [m_min_id, m_max_id] straight into their event lists, in numRanges contiguous ranges of
+ * events filled in parallel.
+ *
+ * A counting pass first finds how many of each range's events go to each list, applying the same pulse and
+ * time-of-flight filters as the fill. Each list is then grown once to fit, and each range writes from its own start in
+ * every list, right after the earlier ranges' events. The lists therefore get their events in the same order as
+ * appending them one at a time would give, with no gaps.
+ *
+ * This does nothing, and returns false, when two detector IDs with events share one list, as each detector ID gets its
+ * own write position, or when the algorithm is cancelled.
+ *
+ * @param ids :: the detector IDs, where element 0 is event firstEvent of the bank
+ * @param tofs :: the times-of-flight in microseconds, matching ids
+ * @param firstEvent :: the bank's index of element 0 of the arrays
+ * @param event_index :: the bank's event_index
+ * @param numRanges :: how many ranges of events to fill in parallel
+ * @return true if the events were written
+ */
+bool LoadBankFromDiskTask::fillInPlace(std::vector<uint32_t> const &ids, std::vector<float> const &tofs,
+                                       const size_t firstEvent,
+                                       const std::shared_ptr<std::vector<uint64_t>> &event_index,
+                                       const size_t numRanges) {
+  const auto &lists = m_loader.eventVectors[0];
+  const uint32_t minId = m_min_id;
+  const uint32_t maxId = m_max_id;
+  const auto width = static_cast<size_t>(maxId - minId) + 1;
+  const auto tofFilter = m_loader.tofFilter();
+  const auto isKept = [&](const uint32_t id, const double tof) {
+    return id >= minId && id <= maxId && tofFilter.keeps(tof);
+  };
+  const auto &pulseTimes = *thisBankPulseTimes;
+
+  const PulseIndexer indexer(event_index, firstEvent, ids.size(), entry_name, m_loader.pulseIndicesToLoad(pulseTimes));
+  const PulseRanges ranges(indexer, numRanges);
+  const auto rangeCounts = countEventsPerRange(ranges, pulseTimes, ids, tofs, isKept, lists, minId, width);
+  std::vector<size_t> totals(width, 0);
+  for (const auto &counts : rangeCounts)
+    std::transform(totals.cbegin(), totals.cend(), counts.cbegin(), totals.begin(), std::plus<size_t>());
+  // each detector ID gets its own write positions, which would collide in a shared list
+  if (listsAreShared(lists, minId, totals) || m_loader.alg->getCancel())
+    return false;
+
+  auto rangeCursors = growLists(lists, minId, totals, rangeCounts);
+  m_loader.addTofStats(fillRanges(ranges, pulseTimes, ids, tofs, isKept, minId, rangeCursors));
+
+  // set the sort order of the lists written, as ProcessBankData does
+  const auto sortOrder = pulseTimes.arePulseTimesIncreasing() ? DataObjects::PULSETIME_SORT : DataObjects::UNSORTED;
+  auto &outputWS = m_loader.m_ws;
+  const size_t numEventLists = outputWS.getNumberHistograms();
+  for (size_t i = 0; i < width; ++i) {
+    if (totals[i] == 0)
+      continue;
+    const auto wi = m_loader.workspaceIndexOf(static_cast<detid_t>(minId + i));
+    if (wi < numEventLists)
+      outputWS.getSpectrum(wi).setSortOrder(sortOrder);
+  }
+  return true;
 }
 
 /**

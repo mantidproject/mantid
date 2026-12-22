@@ -40,6 +40,9 @@ MANTID_NEXUS_DLL H5::FileAccPropList defaultFileAcc();
 /** Determine if a given file can be opened with HDF5 using the CORRECT file access level (H5F_CLOSE_STRONG)*/
 MANTID_NEXUS_DLL bool isHdf5(std::string const &filename);
 
+/** Whether the HDF5 library was built thread-safe, so that several threads may call it at once */
+MANTID_NEXUS_DLL bool isThreadSafe();
+
 /// Create a 1D data-space to hold data of length.
 MANTID_NEXUS_DLL H5::DataSpace getDataSpace(const size_t length);
 

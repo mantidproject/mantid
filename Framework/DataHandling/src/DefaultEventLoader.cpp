@@ -6,10 +6,15 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidDataHandling/DefaultEventLoader.h"
 #include "MantidAPI/Progress.h"
+#include "MantidDataHandling/BankPulseTimes.h"
 #include "MantidDataHandling/LoadBankFromDiskTask.h"
 #include "MantidDataHandling/LoadEventNexus.h"
 #include "MantidKernel/ThreadPool.h"
-#include "MantidKernel/ThreadSchedulerMutexes.h"
+#include "MantidKernel/ThreadScheduler.h"
+#include "MantidKernel/TimeROI.h"
+#include "MantidNexus/H5Util.h"
+
+#include <algorithm>
 
 using namespace Mantid::Kernel;
 
@@ -24,26 +29,30 @@ void DefaultEventLoader::load(LoadEventNexus *alg, EventWorkspaceCollection &ws,
 
   auto bankRange = loader.setupChunking(bankNames, bankNumEvents);
 
+  if (!Nexus::H5Util::isThreadSafe())
+    alg->getLogger().information("The HDF5 library is not thread-safe, so banks are read one at a time\n");
+
   // Make the thread pool
-  auto scheduler = new ThreadSchedulerMutexes;
+  auto scheduler = new ThreadSchedulerLargestCost;
   ThreadPool pool(scheduler);
-  auto diskIOMutex = std::make_shared<std::mutex>();
 
   // set up progress bar for the rest of the (multi-threaded) process
-  size_t numProg = bankNames.size() * (1 + 3); // 1 = disktask, 3 = proc task
+  // only the non-empty banks in this chunk's range get tasks, so only count those
+  const auto numBanksToLoad = static_cast<size_t>(std::count_if(bankNumEvents.cbegin() + bankRange.first,
+                                                                bankNumEvents.cbegin() + bankRange.second,
+                                                                [](const auto numEvents) { return numEvents > 0; }));
+  size_t numProg = numBanksToLoad * (1 + 3); // 1 = disktask, 3 = proc task
   if (loader.splitProcessing)
-    numProg += bankNames.size() * 3; // 3 = second proc task
+    numProg += numBanksToLoad * 3; // 3 = second proc task
   auto prog = std::make_unique<API::Progress>(loader.alg, 0.3, 1.0, numProg);
 
   for (size_t i = bankRange.first; i < bankRange.second; i++) {
     if (bankNumEvents[i] > 0)
       pool.schedule(std::make_shared<LoadBankFromDiskTask>(loader, bankNames[i], classType, bankNumEvents[i],
-                                                           oldNeXusFileNames, prog.get(), diskIOMutex, *scheduler,
-                                                           periodLog));
+                                                           oldNeXusFileNames, prog.get(), *scheduler, periodLog));
   }
   // Start and end all threads
   pool.joinAll();
-  diskIOMutex.reset();
 }
 
 DefaultEventLoader::DefaultEventLoader(LoadEventNexus *alg, EventWorkspaceCollection &ws, bool haveWeights,
@@ -144,6 +153,39 @@ std::pair<size_t, size_t> DefaultEventLoader::setupChunking(std::vector<std::str
     }
   }
   return {bank0, bankn};
+}
+
+/** The pulses to load from a bank, after the time and bad pulse filters
+ * @param pulseTimes :: the bank's pulse times
+ * @return the indices of the pulses to load, as the PulseIndexer takes them; empty to load them all
+ */
+std::vector<size_t> DefaultEventLoader::pulseIndicesToLoad(const BankPulseTimes &pulseTimes) const {
+  std::vector<size_t> pulseROI;
+  if (alg->m_is_time_filtered)
+    pulseROI = pulseTimes.getPulseIndices(alg->filter_time_start, alg->filter_time_stop);
+  if (alg->filter_bad_pulses)
+    pulseROI = Kernel::ROI::calculate_intersection(
+        pulseROI, pulseTimes.getPulseIndices(alg->bad_pulses_timeroi->toTimeIntervals()));
+  return pulseROI;
+}
+
+TofFilter DefaultEventLoader::tofFilter() const {
+  return TofFilter(alg->filter_tof_range, alg->filter_tof_min, alg->filter_tof_max);
+}
+
+void DefaultEventLoader::addTofStats(const TofStats &stats) const {
+  std::lock_guard<std::mutex> lock(alg->m_tofMutex);
+  alg->shortest_tof = std::min(alg->shortest_tof, stats.shortestTof);
+  alg->longest_tof = std::max(alg->longest_tof, stats.longestTof);
+  alg->bad_tofs += stats.badTofs;
+  alg->discarded_events += stats.discardedEvents;
+}
+
+size_t DefaultEventLoader::workspaceIndexOf(const detid_t id) const {
+  const detid_t offsetId = id + pixelID_to_wi_offset;
+  if (offsetId < 0 || static_cast<size_t>(offsetId) >= pixelID_to_wi_vector.size())
+    return std::numeric_limits<size_t>::max();
+  return pixelID_to_wi_vector[static_cast<size_t>(offsetId)];
 }
 
 } // namespace Mantid::DataHandling
