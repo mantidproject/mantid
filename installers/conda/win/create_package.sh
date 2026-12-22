@@ -79,6 +79,10 @@ echo "Creating conda env from ${LOCKFILE}"
 "$CONDA_EXE" create --prefix $CONDA_ENV_PATH --copy -f $LOCKFILE --yes
 echo "Conda env created"
 
+# Pull mantid version from the conda environment, used when naming the .exe at the end.
+MANTID_VERSION=$("$CONDA_EXE" run --prefix $CONDA_ENV_PATH mantidworkbench --version)
+echo "Mantid version = $MANTID_VERSION"
+
 echo "Copying root packages of env files (Python, DLLs, Lib, Scripts, ucrt, and msvc files) to package/bin"
 mkdir $COPY_DIR/bin
 mv $CONDA_ENV_PATH/DLLs $COPY_DIR/bin/
@@ -197,8 +201,6 @@ LICENSE_PATH="$SCRIPT_DRIVE_LETTER:${LICENSE_PATH:2}"
 echo Generating uninstaller helper files
 python $THIS_SCRIPT_DIR/create_uninstall_lists.py --package_dir=$COPY_DIR --output_dir=$THIS_SCRIPT_DIR
 
-# Pull mantid version out of the lock file.
-MANTID_VERSION=$(grep -A 10 'name: mantidworkbench$' $LOCKFILE | grep 'version:' | head -1 | sed 's/.*version: *//')
 # Add version info to the package name
 VERSION_NAME="$PACKAGE_NAME"-"$MANTID_VERSION".exe
 # Give NSIS full path to the output package name so that it drops it in the current working directory.

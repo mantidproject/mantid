@@ -217,12 +217,12 @@ mkdir -p "$bundle_contents"/{Resources,MacOS}
 bundle_conda_prefix="$bundle_contents"/Resources
 
 echo "Creating conda environment in '$bundle_conda_prefix'"
-CONDA_SUBDIR="$platform" "$CONDA_EXE" create --prefix "$bundle_conda_prefix" --copy \
-  -f $lockfile --yes
+CONDA_SUBDIR="$platform" "$CONDA_EXE" create --prefix "$bundle_conda_prefix" --copy -f $lockfile --yes
 echo
 
-# Pull mantid version out of the lock file.
-mantid_version=$(grep -A 10 'name: mantidworkbench$' $LOCKFILE | grep 'version:' | head -1 | sed 's/.*version: *//')
+# Pull mantid version from the conda environment, used when naming the .dmg at the end.
+mantid_version=$("$CONDA_EXE" run --prefix "$bundle_conda_prefix" mantidworkbench --version)
+echo "Mantid version = $mantid_version"
 
 # Trim and fixup bundle
 trim_conda "$bundle_conda_prefix"
