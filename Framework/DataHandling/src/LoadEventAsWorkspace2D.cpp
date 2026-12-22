@@ -351,6 +351,9 @@ void LoadEventAsWorkspace2D::exec() {
         // the value of event_index[i] points to the index of event_ids. In short, event_ids[event_index[i]] is the
         // detector id from the i-th pulse. See NXevent_data description for more details.
         for (const auto &pulse : pulseIndexer) {
+          // skip the events of the pulses recorded while the run was paused
+          if (pauseROI && !pauseROI->valueAtTime(bankPulseTimes->pulseTime(pulse.pulseIndex)))
+            continue;
           for (size_t i = pulse.eventIndexStart; i < pulse.eventIndexStop; i++) {
             // for (size_t i = 0; i < event_ids.size(); i++) {
             if (tof_filtering) {

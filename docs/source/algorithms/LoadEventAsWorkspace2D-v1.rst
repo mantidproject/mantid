@@ -17,6 +17,13 @@ An example usage is instead of running :ref:`LoadEventNexus <algm-LoadEventNexus
 
 The X-axis is set based on the either the provided parameters ``XCenter`` and ``XWidth`` of the mean of the log values defined by ``XCenterLog`` and ``XWidthLog``. The X-axis bin will be centered on ``XCenter`` with a width of ``XCenter*XWidth``.
 
+Paused runs
+###########
+
+By default, the intervals in which the ``pause`` log is 1 are excluded, as :ref:`LoadEventNexus <algm-LoadEventNexus>` does. The events recorded during a pause are not counted, and the ``duration``, the proton charge and the time-series sample logs refer only to the time in which the run was not paused. The ``pause`` log is used only if it has more than one entry. If the time window given by ``FilterByTimeStart`` and ``FilterByTimeStop`` is used, only the time of the window that is not paused is kept. The algorithm fails if the whole run is paused, or if the time window contains only paused time.
+
+Set ``IncludeRunPauses`` to ``True`` to keep the events recorded during a pause and the values stored in the file. :ref:`LoadEventNexus <algm-LoadEventNexus>` has no such property; there, setting the configuration key ``loadeventnexus.keeppausedevents`` has the same effect as ``IncludeRunPauses=True``.
+
 
 Usage
 -----

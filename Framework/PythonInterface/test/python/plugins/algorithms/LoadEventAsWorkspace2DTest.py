@@ -16,8 +16,10 @@ from mantid.api import FileFinder, FrameworkManager
 from mantid.simpleapi import LoadEventAsWorkspace2D, LoadEventNexus
 
 BASE_FILE = "CG3_13118.nxs.h5"
-BANKS = ("bank1_events", "bank2_events")
+# bank2_events is not used: its 91 detector IDs are outside the instrument, so neither loader counts them
+BANKS = ("bank1_events",)
 PICOCOULOMB_TO_MICROAMP_HOUR = 1.0e-6 / 3600.0
+TOTAL_EVENTS = 6052  # events of the banks BANKS in CG3_13118.nxs.h5
 
 
 class PausedRun:
@@ -29,7 +31,8 @@ class PausedRun:
 
     def __init__(self, directory, name, paused_pulse_ranges, pause_values=None):
         """
-        :param paused_pulse_ranges: list of [first, last) pulse index ranges in which the run is paused
+        :param paused_pulse_ranges: list of [first, last) pulse index ranges in which the run is paused. If last is None,
+            the run is still paused at its end
         :param pause_values: values of the `pause` log, to override the ones derived from the ranges
         """
         self.path = os.path.join(directory, name)
@@ -48,8 +51,11 @@ class PausedRun:
 
         times, values = [0.0], [0]
         for first, last in paused_pulse_ranges:
-            times += [self.boundary(first), self.boundary(last)]
-            values += [1, 0]
+            times.append(self.boundary(first))
+            values.append(1)
+            if last is not None:
+                times.append(self.boundary(last))
+                values.append(0)
         if pause_values is not None:
             times, values = [0.0, self.boundary(100)][: len(pause_values)], pause_values
         self.pause_times, self.pause_values = np.array(times), np.array(values, dtype="int32")
@@ -79,10 +85,29 @@ class PausedRun:
 
     def kept_pulses(self):
         """Number of pulses outside of the paused ranges"""
-        return self.number_of_pulses - sum(last - first for first, last in self.paused_pulse_ranges)
+        return self.number_of_pulses - sum(self._end(last) - first for first, last in self.paused_pulse_ranges)
 
     def paused_time(self):
-        return sum(self.boundary(last) - self.boundary(first) for first, last in self.paused_pulse_ranges)
+        return sum(self._end_time(last) - self.boundary(first) for first, last in self.paused_pulse_ranges)
+
+    def _end(self, last):
+        return self.number_of_pulses if last is None else last
+
+    def _end_time(self, last):
+        return self.run_length if last is None else self.boundary(last)
+
+    def event_count(self, first=0, last=None, exclude_paused=True):
+        """Number of events of the banks BANKS in the pulses [first, last), without those in the paused pulses"""
+        selected = np.zeros(self.number_of_pulses, dtype=bool)
+        selected[first : self._end(last)] = True
+        if exclude_paused:
+            for paused_first, paused_last in self.paused_pulse_ranges:
+                selected[paused_first : self._end(paused_last)] = False
+        total = 0
+        for bank in BANKS:
+            per_pulse = np.diff(np.append(self.event_index[bank], self.number_of_events[bank]))
+            total += int(per_pulse[selected].sum())
+        return total
 
 
 class LoadEventAsWorkspace2DTest(unittest.TestCase):
@@ -100,6 +125,10 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         return LoadEventAsWorkspace2D(Filename=run.path, OutputWorkspace="out", **self.LOAD_ARGS, **kwargs)
 
     @staticmethod
+    def _counts(workspace):
+        return int(workspace.extractY().sum())
+
+    @staticmethod
     def _duration(workspace):
         return workspace.run().getProperty("duration").value
 
@@ -111,6 +140,25 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         self.assertFalse(roi.useAll())
         self.assertAlmostEqual(roi.durationInSeconds(), expected, delta=1e-6)
         self.assertEqual(roi.numberOfRegions(), 3)
+
+    def test_counts(self):
+        expected = self.run.event_count()
+        self.assertLess(expected, TOTAL_EVENTS)  # the paused pulses contain events
+        self.assertEqual(self._counts(self._load()), expected)
+
+    def test_counts_with_time_window(self):
+        # the window overlaps the first pause; its bounds are midway between pulses 50000 and 99999
+        out = self._load(FilterByTimeStart=self.run.boundary(50000), FilterByTimeStop=self.run.boundary(100000))
+        expected = self.run.event_count(50000, 100000)
+        self.assertLess(expected, self.run.event_count(50000, 100000, exclude_paused=False))
+        self.assertEqual(self._counts(out), expected)
+
+    def test_run_paused_at_the_end(self):
+        run = PausedRun(self._directory, "paused_at_end.nxs.h5", [(300000, None)])
+        out = self._load(run)
+        self.assertLess(run.event_count(), run.event_count(exclude_paused=False))
+        self.assertEqual(self._counts(out), run.event_count())
+        self.assertAlmostEqual(self._duration(out), run.run_length - run.paused_time(), delta=1e-6)
 
     def test_duration_with_time_window(self):
         # the window starts in the middle of the first pause and ends after it
@@ -138,14 +186,17 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         run = PausedRun(self._directory, "one_entry.nxs.h5", [], pause_values=[1])
         out = self._load(run)
         self.assertTrue(out.run().getTimeROI().useAll())
+        self.assertEqual(self._counts(out), TOTAL_EVENTS)
 
     def test_no_pause_log(self):
         out = LoadEventAsWorkspace2D(Filename=FileFinder.getFullPath(BASE_FILE), OutputWorkspace="out", **self.LOAD_ARGS)
         self.assertTrue(out.run().getTimeROI().useAll())
+        self.assertEqual(self._counts(out), TOTAL_EVENTS)
 
     def test_include_run_pauses(self):
         out = self._load(IncludeRunPauses=True)
         self.assertTrue(out.run().getTimeROI().useAll())
+        self.assertEqual(self._counts(out), TOTAL_EVENTS)
         self.assertEqual(out.run().getLogData("pause").size(), len(self.run.pause_values))
 
     def test_include_run_pauses_window_inside_pause(self):
@@ -168,7 +219,7 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         # the boundary pulses can shift the sum by one pulse
         self.assertAlmostEqual(out.run().getProtonCharge(), expected, delta=self.run.charge_per_pulse * PICOCOULOMB_TO_MICROAMP_HOUR)
 
-    def test_parity_metadata_with_load_event_nexus(self):
+    def test_parity_with_load_event_nexus(self):
         out = self._load()
         reference = LoadEventNexus(Filename=self.run.path, OutputWorkspace="reference")
         self.assertAlmostEqual(self._duration(out), self._duration(reference), delta=1e-6)
@@ -179,6 +230,7 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         self.assertEqual(out.run().getLogData("pause").size(), reference.run().getLogData("pause").size())
         one_pulse = self.run.charge_per_pulse * PICOCOULOMB_TO_MICROAMP_HOUR
         self.assertAlmostEqual(out.run().getProtonCharge(), reference.run().getProtonCharge(), delta=one_pulse)
+        self.assertEqual(self._counts(out), int(reference.getNumberEvents()))
         # the two empty-result cases are not compared with LoadEventNexus: it returns a workspace with no events
         # and a duration of -1, whereas LoadEventAsWorkspace2D raises an error
 
