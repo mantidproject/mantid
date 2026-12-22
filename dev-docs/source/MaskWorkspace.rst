@@ -469,6 +469,8 @@ Code that reads Y values directly does not agree on what counts as masked:
 
 - ``isMasked`` and ``isMaskedIndex``: any non-zero value
 - ``MaskDetectors``: greater than 0.5
+- ``SaveMask``: greater than 0.1
+- ``ExtractUnmaskedSpectra``: 1 or more
 - ``MaskWorkspaceToCalFile`` and some SANS scripts (``_yield_masked_det_ids``): exactly 1, so a value of 2 is treated as **not** masked
 
 Write only 0 or 1, and test with ``isMaskedIndex`` or ``getMaskedDetectors`` rather than comparing with 1.
@@ -567,7 +569,7 @@ No technical reason was found for these, in the code or its history. Each should
      - Proposed standard
    * - ``isMasked`` reads Y values and flags; ``getMaskedDetectors`` reads only Y values
      - All ``MaskWorkspace`` methods read only Y values
-   * - Masked means non-zero, more than 0.5, or exactly 1
+   * - Masked means non-zero, more than 0.1, more than 0.5, at least 1, or exactly 1, depending on the reader
      - Non-zero is masked, tested in one function. Only 0 and 1 are ever written, so ``AND`` gives 1.
    * - An unknown detector ID is "not masked" when read, but an error when written
      - An error in both cases, with ``containsDetID`` to check first
@@ -580,7 +582,7 @@ No technical reason was found for these, in the code or its history. Each should
    * - ``MaskDetectors`` reads flags instead of Y values for a ``PeaksWorkspace``
      - Y values for every target
    * - ``MaskDetectors`` infers what to read from the workspace type and size
-     - The caller chooses: mask values, detector flags, or zero counts
+     - ``MaskDetectors`` asks the workspace for its mask, whatever its type. Zero counts are used only if the caller requests it.
    * - ``IdentifyNoisyDetectors`` returns 0 for a noisy detector in an ordinary workspace
      - A ``MaskWorkspace``, with 1 for masked
 
@@ -589,21 +591,101 @@ The proposed design
 
 **Each kind of workspace has one store.** A data workspace uses its detector flags. A ``MaskWorkspace`` uses its Y values, and its own detector flags are never read or set.
 
-**One conversion connects them.** ``MaskWorkspace`` gains a method that returns its mask as an array of flags, in the detector index order of a given ``DetectorInfo``.
-It would handle grouping, monitors and detectors missing from the mask in one place. ``ExtractMask`` remains the conversion in the other direction.
+**There is one way to ask.** Code that uses a mask asks ``isMasked``, and never needs to know which store holds the answer. The next section describes this interface.
 
-**Algorithms convert once, at the start.** They then use the array, which is as fast as reading flags today. They do not read Y values or call ``isMasked(id)`` in a loop.
+**Algorithms ask for the mask once, at the start.** They get an array of flags in detector index order, which is as fast to read as detector flags are today.
 
 Each context keeps what it needs:
 
 - **Transfer:** ``MaskDetectors`` keeps matching by workspace index, but first checks that the spectra match, and uses detector IDs if they do not.
-- **Calibration:** the algorithm works on the array, then writes the result to the Y values of the mask and the flags of the output data.
+- **Calibration:** the algorithm works on its own copy of the array, then writes the result to the Y values of the mask and the flags of the output data.
 - **Diagnostics:** results stay one per spectrum, in Y values. The map is built only if something asks for it, so there is no added cost.
 - **Files:** the reader and writer convert the meaning of 1 at the point of reading and writing, and write every detector in a group.
 - **Peaks:** the array is copied to the flags of the ``PeaksWorkspace``.
 - **Instrument view:** pending edits stay in a ``MaskWorkspace``, and the array is recalculated after each edit rather than looked up for each detector.
 
-An alternative is to use only detector flags everywhere, as suggested when the ``combine`` methods were added (commit ``3fca2df079e``).
+One question, one answer
+########################
+
+The conventions multiplied because the public interface allows it. Code that wants to know whether a detector is masked can currently choose between:
+
+- ``isMasked``, ``isMaskedIndex``, ``getMaskedDetectors`` and ``getValue`` on the mask
+- the Y values, through ``y(i)``
+- the mask's own ``detectorInfo().isMasked`` and ``spectrumInfo().isMasked``
+
+These can disagree, and nothing tells the caller which is right. The effect is visible in the code that uses masks:
+
+- At least five algorithms and several scripts read Y values directly, each with its own test for "masked".
+- Two SANS helpers compare Y values with 1, with the comment "For some reason Detector.isMasked() does not work for MaskingWorkspaces".
+  The author asked the obvious question, got the wrong store, and had to rely on an implementation detail instead.
+- In Python, ``MaskWorkspace`` has no ``setMasked``, so scripts must write Y values with ``setValue``.
+
+Better documentation cannot fix this. If two sources can be read, some code will read the wrong one.
+How a mask is stored should be private, so that it can change without affecting the code that uses it.
+
+**Proposed interface.** Every workspace answers the same question in the same way, whether it is a mask or masked data:
+
+.. code-block:: c++
+
+    // Proposed. These names do not exist yet.
+    class DetectorMask {
+    public:
+      bool isMasked(DetectorIndex index) const;           // for loops, as fast as a detector flag
+      bool isMasked(DetectorID id) const;                 // throws if the ID is unknown
+      bool isMasked(const SpectrumDefinition &def) const; // true if all detectors are masked
+      std::vector<detid_t> maskedDetectorIDs() const;
+    };
+
+    // Data workspaces fill this from detector flags, and MaskWorkspace from its Y values.
+    DetectorMask MatrixWorkspace::detectorMask() const;
+
+An algorithm then has no choice to make, and no need to check the type of the workspace:
+
+.. code-block:: c++
+
+    const auto mask = maskSource->detectorMask();
+    for (size_t i = 0; i < detectorInfo.size(); ++i)
+      if (!mask.isMasked(DetectorIndex(i)))
+        process(i);
+
+Details that matter:
+
+- ``DetectorIndex`` and ``DetectorID`` are separate types, not plain integers, so that passing the wrong one does not compile.
+- ``DetectorMask`` is a read-only snapshot. Algorithms should use it and discard it. If it were stored on a workspace it would become a third source of truth.
+- A mask without an instrument has no detector indices, so only the methods that use detector IDs work on it.
+- Masks are changed only through ``setMasked``, which should also be available in Python.
+- Zero counts are not a mask. Code that wants to treat them as one creates a mask from them explicitly.
+
+**What becomes private or is removed:**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Public today
+     - Replaced by
+   * - ``getValue``, ``setValue`` and direct use of Y values, to read or change a mask
+     - ``isMasked``, ``setMasked``
+   * - ``buildDetectorIDMapping``, ``isDetectorIDMappingEmpty``
+     - Nothing. The class manages its own map.
+   * - ``combineToDetectorMasks``, ``combineFromDetectorMasks``
+     - One function that applies a mask to data, and ``ExtractMask`` for the reverse
+   * - ``isConsistentWithDetectorMasks``
+     - Nothing. With one store there is nothing to compare.
+   * - The mask's own detector flags
+     - Nothing. They are not used.
+
+**The limit of this approach.** ``MaskWorkspace`` inherits publicly from ``MatrixWorkspace``, so ``y(i)`` and ``detectorInfo()`` cannot be fully hidden while that is true.
+There are two ways to deal with this:
+
+- *Keep the inheritance.* Move all existing code to ``detectorMask()``, and rely on review to prevent new direct reads.
+  Plotting, saving and workspace arithmetic keep working. This is the practical first step.
+- *Remove the inheritance.* ``MaskWorkspace`` holds its values privately and produces an ordinary workspace only when one is needed for display or saving.
+  This gives a real guarantee, but affects every algorithm that accepts a mask as a ``MatrixWorkspace``.
+
+The first is a step towards the second. Once no code reads the stores directly, the inheritance can be removed with much less risk.
+
+An alternative to the whole proposal is to use only detector flags everywhere, as suggested when the ``combine`` methods were added (commit ``3fca2df079e``).
 This proposal agrees that algorithms should work with flags. It keeps Y values as the stored form of a mask because grouped results and masks without an instrument cannot be stored as flags.
 
 Order of work
@@ -613,13 +695,14 @@ Most steps can be done separately. The first two fix wrong results without chang
 
 1. Build the detector ID map when needed. This fixes the diagnostics masks. Calling ``buildDetectorIDMapping()`` in ``generateEmptyMask`` is a smaller first step.
 2. Fix the silent failures in ``SaveDiffCal``, ``MaskWorkspaceToCalFile`` and ``MaskDetectors`` on a ``PeaksWorkspace``, and make ``AND`` give 1.
-3. Add the conversion method, and move algorithms to it one at a time.
+3. Add ``detectorMask()``, and ``setMasked`` in Python. Move algorithms and scripts to them one at a time, removing their own tests of Y values and flags.
 4. Check that spectra match before matching by workspace index.
-5. Add an explicit choice of source to ``MaskDetectors``. Keep the current behavior as the default at first, with a warning when zero counts are used.
-6. Stop ``MaskWorkspace`` reading and setting its own flags.
+5. Add an explicit option to ``MaskDetectors`` for treating zero counts as masked. Keep the current behavior at first, with a warning when it happens without the option.
+6. Stop ``MaskWorkspace`` reading and setting its own flags, and remove the methods that expose the two stores.
+7. Decide whether ``MaskWorkspace`` should still inherit from ``MatrixWorkspace``.
 
-Steps 4 to 6 can change results that users rely on, so they need release notes and system tests for the affected techniques.
-Step 6 should come last, because the calibration algorithms and the instrument view depend on the current behavior.
+Steps 4 to 7 can change results that users rely on, so they need release notes and system tests for the affected techniques.
+Step 6 must follow step 3, because the calibration algorithms and the instrument view depend on the current behavior.
 
 Code references
 ---------------
@@ -644,7 +727,7 @@ Code references
   masks whose detector flags are set
 - `MaskWorkspaceToCalFile.py <https://github.com/mantidproject/mantid/blob/main/Framework/PythonInterface/plugins/algorithms/MaskWorkspaceToCalFile.py>`__
   and `SANS utils.py <https://github.com/mantidproject/mantid/blob/main/scripts/SANS/sans/common/utils.py>`__:
-  comparisons with exactly 1
+  comparisons with exactly 1. See also `calculate_transmission_helper.py <https://github.com/mantidproject/mantid/blob/main/scripts/SANS/sans/algorithm_detail/calculate_transmission_helper.py>`__.
 - `ExtractMask.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/ExtractMask.cpp>`__
 - `GetDetectorOffsets.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/GetDetectorOffsets.cpp>`__:
   ``validateInputs``, and synchronising the two stores in ``exec``
