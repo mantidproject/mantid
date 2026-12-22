@@ -27,6 +27,8 @@
 
 #include <cfloat>
 #include <numeric>
+#include <sstream>
+#include <stdexcept>
 #include <utility>
 
 using namespace Mantid::API;
@@ -508,6 +510,13 @@ bool NormaliseToMonitor::setIntegrationProps(const bool isSingleCountWorkspace) 
   if ((isEmpty(m_integrationMax) || m_integrationMax > m_monitor->x(0).back()) && !isSingleCountWorkspace) {
     g_log.warning() << "Integration range maximum set to workspace max: " << m_integrationMax << '\n';
     m_integrationMax = m_monitor->x(0).back();
+  }
+  // Moving one end of a range that lies wholly outside the monitor leaves the ends crossed
+  if (!isSingleCountWorkspace && m_integrationMin > m_integrationMax) {
+    std::ostringstream message;
+    message << "The integration range does not overlap the X range of the monitor, which is " << m_monitor->x(0).front()
+            << " to " << m_monitor->x(0).back() << ". Check IntegrationRangeMin and IntegrationRangeMax.";
+    throw std::invalid_argument(message.str());
   }
 
   // Return indicating that these properties should be used
