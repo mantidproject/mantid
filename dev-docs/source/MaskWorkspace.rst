@@ -14,13 +14,15 @@ It is separate from the data it describes, so one mask can be applied to many wo
 
 No single piece of code defines what a mask means. ``MaskWorkspace`` stores values, but each algorithm decides for itself which values to read and how to match them to detectors.
 The same mask can therefore give different results in different places.
+The intended meaning is written down in :ref:`the user documentation <maskdetectors_def_of_mask>`: 1 is masked, 0 is not. This page is about where the code departs from it.
 
-The rest of this page has three main parts:
+The rest of this page has four main parts:
 
 - `What a mask means in each context`_ describes how each part of Mantid uses masks. Read it if you pass a mask from one part to another.
 - `Working with masks`_ is the recommended way to create, read, change and apply a mask. Start here.
 - `Pitfalls`_ lists the places where the implementation behaves in ways you may not expect.
   Read it before writing C++ or Python that inspects a mask directly.
+- `Towards a single design`_ proposes how to unify the conventions, and which differences are worth keeping.
 
 File and function names are given throughout so that each statement can be checked against the code. See `Code references`_ for links.
 
@@ -148,8 +150,60 @@ A ``MaskWorkspace`` carries no record of which convention it follows. You have t
      - Detector flags only
      - An ordinary mask has no effect
 
-Problems mostly occur where a mask crosses from one row to another.
-For example, a diagnostics mask works in ``MaskDetectors``, which reads Y values, but loses detectors in ``SaveCalFile``, which looks them up by ID.
+Where masks go wrong
+####################
+
+Within one context, masks behave consistently. Problems occur at the boundaries, where a mask made under one convention is read under another.
+Most of these failures are **silent**: the algorithm finishes and the result is wrong.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 28 12
+
+   * - Mask from
+     - Used by
+     - Result
+     - Silent?
+   * - Diagnostics
+     - ``ExtractMask``, ``SaveCalFile``, or any ``isMasked(id)``
+     - Masked detectors are lost
+     - **Yes**
+   * - Diagnostics
+     - ``GetDetectorOffsets``
+     - Rejected
+     - No
+   * - Calibration
+     - Code that unmasks a detector, or ``InvertMask``
+     - ``isMasked`` still returns true
+     - **Yes**
+   * - A partly masked group
+     - ``ExtractMask``
+     - The whole group becomes masked
+     - **Yes**
+   * - A grouped workspace
+     - ``SaveDiffCal``
+     - All but the first detector in each group are saved as usable
+     - **Yes**
+   * - A grouped workspace
+     - ``GetDetectorOffsets``, ``PDCalibration``
+     - Rejected
+     - No
+   * - Any mask with clear flags
+     - ``MaskDetectors`` on a ``PeaksWorkspace``
+     - Nothing is masked
+     - **Yes**
+   * - Any mask
+     - ``MaskDetectors`` on data with the same number of spectra in a different order
+     - The wrong detectors are masked
+     - **Yes**
+   * - ``BinaryOperateMasks`` with ``AND``
+     - ``MaskWorkspaceToCalFile``
+     - Masked detectors are saved as usable
+     - **Yes**
+   * - Mask values in an ordinary ``Workspace2D``
+     - ``MaskDetectors``
+     - Ignored, or applied inverted
+     - **Yes**
 
 Before you pass a mask to a different context, check:
 
@@ -435,6 +489,137 @@ This suits data workspaces, where algorithms loop over detectors by index.
 It can therefore be plotted, shown in the instrument view, saved, and passed between algorithms like any other workspace.
 The cost is that it also inherits everything else a workspace has, including the second set of mask flags.
 :py:obj:`mantid.dataobjects.GroupingWorkspace` uses the same ``SpecialWorkspace2D`` design, but its values are group numbers, so it does not have two competing answers.
+
+Towards a single design
+-----------------------
+
+.. note:: This section is a proposal. It does not describe how Mantid works today.
+
+The context tables above show many conventions, but they are not all mistakes. Some exist for speed or because the data requires it.
+The aim should be to keep those, and to replace the rest with one standard.
+
+Differences worth keeping
+#########################
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Difference
+     - Reason
+   * - Data workspaces use detector flags
+     - Flags are the fastest to read (see below), and most algorithms loop over detectors or spectra by index.
+   * - Masks are workspaces with Y values
+     - They can be plotted, edited, saved and combined, and can exist without an instrument, as in ``LoadDiffCal``. Flags need a ``DetectorInfo``.
+   * - One value per spectrum
+     - A diagnostic test on grouped data gives one result per group. There is no result for each detector.
+   * - Matching by workspace index
+     - It avoids a lookup for every detector. This is safe when both workspaces have the same spectra in the same order.
+   * - Calibration sets the flags of its output
+     - Some algorithms read only the flags, so the output data must carry them.
+   * - Zero counts treated as masked
+     - It lets a workspace that has already been masked be used as the mask for one with a different grouping.
+       It has real users, for example a solid angle workspace applied to raw data
+       (`#40855 <https://github.com/mantidproject/mantid/pull/40855>`__).
+   * - Calibration files use 1 for "keep"
+     - Existing files must stay readable. Only the reader and writer should know about it.
+
+The cost of each kind of read supports the first and fourth rows.
+These are times to check every detector once, for 1,048,576 detectors with one detector per spectrum and 5% of them masked:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 70 30
+
+   * - Operation
+     - Time (ms)
+   * - Detector flags, by detector index
+     - 3
+   * - ``SpectrumInfo::isMasked``, by workspace index
+     - 25
+   * - Y values, by workspace index
+     - 35
+   * - Convert all Y values to one array of flags
+     - 38
+   * - Compare the detector IDs of every spectrum in two workspaces
+     - 55
+   * - ``MaskWorkspace::isMasked(id)`` for every detector ID
+     - 320
+   * - Build ``detID_to_WI``
+     - 300
+
+*Single-threaded, median of 5, on one Linux workstation with the 18 December 2026 nightly build. Use them for comparison only.*
+
+Two things follow. Converting a whole mask to flags costs about the same as reading its Y values once, and about an eighth of checking each detector with ``isMasked``.
+Algorithms do not need to choose between the convenience of a mask workspace and the speed of flags.
+Checking that two workspaces really have matching spectra is also cheap enough to do every time.
+
+Differences with no clear benefit
+#################################
+
+No technical reason was found for these, in the code or its history. Each should have one standard:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 55
+
+   * - Today
+     - Proposed standard
+   * - ``isMasked`` reads Y values and flags; ``getMaskedDetectors`` reads only Y values
+     - All ``MaskWorkspace`` methods read only Y values
+   * - Masked means non-zero, more than 0.5, or exactly 1
+     - Non-zero is masked, tested in one function. Only 0 and 1 are ever written, so ``AND`` gives 1.
+   * - An unknown detector ID is "not masked" when read, but an error when written
+     - An error in both cases, with ``containsDetID`` to check first
+   * - The detector ID map may be empty or stale
+     - The class builds it when first needed and discards it when the spectra change. Callers never manage it.
+   * - A partly masked group is masked in ``ExtractMask`` but not in ``SpectrumInfo::isMasked``
+     - ``isMasked`` always means "all". ``ExtractMask`` warns when it widens a mask.
+   * - ``getNumberMasked`` counts spectra or detectors, depending on the mask
+     - Two methods, one for each
+   * - ``MaskDetectors`` reads flags instead of Y values for a ``PeaksWorkspace``
+     - Y values for every target
+   * - ``MaskDetectors`` infers what to read from the workspace type and size
+     - The caller chooses: mask values, detector flags, or zero counts
+   * - ``IdentifyNoisyDetectors`` returns 0 for a noisy detector in an ordinary workspace
+     - A ``MaskWorkspace``, with 1 for masked
+
+The proposed design
+###################
+
+**Each kind of workspace has one store.** A data workspace uses its detector flags. A ``MaskWorkspace`` uses its Y values, and its own detector flags are never read or set.
+
+**One conversion connects them.** ``MaskWorkspace`` gains a method that returns its mask as an array of flags, in the detector index order of a given ``DetectorInfo``.
+It would handle grouping, monitors and detectors missing from the mask in one place. ``ExtractMask`` remains the conversion in the other direction.
+
+**Algorithms convert once, at the start.** They then use the array, which is as fast as reading flags today. They do not read Y values or call ``isMasked(id)`` in a loop.
+
+Each context keeps what it needs:
+
+- **Transfer:** ``MaskDetectors`` keeps matching by workspace index, but first checks that the spectra match, and uses detector IDs if they do not.
+- **Calibration:** the algorithm works on the array, then writes the result to the Y values of the mask and the flags of the output data.
+- **Diagnostics:** results stay one per spectrum, in Y values. The map is built only if something asks for it, so there is no added cost.
+- **Files:** the reader and writer convert the meaning of 1 at the point of reading and writing, and write every detector in a group.
+- **Peaks:** the array is copied to the flags of the ``PeaksWorkspace``.
+- **Instrument view:** pending edits stay in a ``MaskWorkspace``, and the array is recalculated after each edit rather than looked up for each detector.
+
+An alternative is to use only detector flags everywhere, as suggested when the ``combine`` methods were added (commit ``3fca2df079e``).
+This proposal agrees that algorithms should work with flags. It keeps Y values as the stored form of a mask because grouped results and masks without an instrument cannot be stored as flags.
+
+Order of work
+#############
+
+Most steps can be done separately. The first two fix wrong results without changing correct ones:
+
+1. Build the detector ID map when needed. This fixes the diagnostics masks. Calling ``buildDetectorIDMapping()`` in ``generateEmptyMask`` is a smaller first step.
+2. Fix the silent failures in ``SaveDiffCal``, ``MaskWorkspaceToCalFile`` and ``MaskDetectors`` on a ``PeaksWorkspace``, and make ``AND`` give 1.
+3. Add the conversion method, and move algorithms to it one at a time.
+4. Check that spectra match before matching by workspace index.
+5. Add an explicit choice of source to ``MaskDetectors``. Keep the current behavior as the default at first, with a warning when zero counts are used.
+6. Stop ``MaskWorkspace`` reading and setting its own flags.
+
+Steps 4 to 6 can change results that users rely on, so they need release notes and system tests for the affected techniques.
+Step 6 should come last, because the calibration algorithms and the instrument view depend on the current behavior.
 
 Code references
 ---------------
