@@ -113,8 +113,12 @@ class FullInstrumentViewModel:
         self._is_monitor = detector_info_table.columnArray("Monitor")
         self._is_valid = (self._is_monitor != "yes") & (self._workspace_indices != -1)
         self._component_idxs = np.arange(len(self._detector_ids))
-        # TODO: Add masked column to detector table
-        self._is_masked_in_ws = np.array([self._workspace.detectorInfo().isMasked(i) for i, _ in enumerate(self._detector_ids)])
+        # TODO: Alternative is to add masked column to detector table
+        detector_info = self._workspace.detectorInfo()
+        if detector_info.hasMaskedDetectors():
+            self._is_masked_in_ws = np.array([detector_info.isMasked(i) for i, _ in enumerate(self._detector_ids)])
+        else:
+            self._is_masked_in_ws = np.zeros(len(self._detector_ids), dtype=bool)
 
         # For computing current mask, detached from the permanent mask in ws
         self._is_masked = self._is_masked_in_ws

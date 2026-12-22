@@ -1,0 +1,1 @@
+- The new :ref:`Instrument View <InstrumentViewer>` now opens faster on instruments with many detectors, by about a second for TOPAZ, as it reads which detectors are masked more quickly.
