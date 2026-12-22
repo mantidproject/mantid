@@ -62,7 +62,7 @@ public:
   /// What detectors are contained in the group?
   std::vector<IDetector_const_sptr> getDetectors() const;
 
-  /** @name ParameterMap access */
+  /** @name Parameter access */
   //@{
   // 06/05/2010 MG: Templated virtual functions cannot be defined so we have to
   // resort to
@@ -156,7 +156,7 @@ public:
       grouped instrument but it is something TO DO:      */
   IComponent const *getBaseComponent() const override { return const_cast<const DetectorGroup *>(this); }
 
-  const ParameterMap &parameterMap() const override;
+  const BeamlineRef &beamline() const override;
   size_t index() const override;
   virtual size_t registerContents(class ComponentVisitor &visitor) const override;
 

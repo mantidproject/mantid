@@ -27,10 +27,8 @@ CompAssembly::CompAssembly() : Component(), m_children(), m_cachedBoundingBox(nu
 
 /** Constructor for a parametrized CompAssembly
  * @param base: the base (un-parametrized) IComponent
- * @param map: pointer to the ParameterMap
+ * @param beamline: the beamline the component is a view of
  * */
-CompAssembly::CompAssembly(const IComponent *base, const ParameterMap *map)
-    : Component(base, map), m_children(), m_cachedBoundingBox(nullptr) {}
 CompAssembly::CompAssembly(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
     : Component(base, beamline), m_children(), m_cachedBoundingBox(nullptr) {}
 
@@ -108,7 +106,7 @@ IComponent *CompAssembly::clone() const { return new CompAssembly(*this); }
  * This becomes the new parent of comp.
  */
 int CompAssembly::add(IComponent *comp) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("CompAssembly::add() called for a parametrized CompAssembly.");
 
   if (comp) {
@@ -127,7 +125,7 @@ int CompAssembly::add(IComponent *comp) {
  *  This becomes the parent of the cloned component
  */
 int CompAssembly::addCopy(IComponent *comp) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("CompAssembly::addCopy() called for a parametrized CompAssembly.");
 
   if (comp) {
@@ -148,7 +146,7 @@ int CompAssembly::addCopy(IComponent *comp) {
  *  This becomes the parent of the cloned component
  */
 int CompAssembly::addCopy(IComponent *comp, const std::string &n) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("CompAssembly::addCopy() called for a parametrized CompAssembly.");
 
   if (comp) {
@@ -166,7 +164,7 @@ int CompAssembly::addCopy(IComponent *comp, const std::string &n) {
  *  @throws std::runtime_error if the component is not a child of this assembly
  */
 int CompAssembly::remove(IComponent *comp) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("CompAssembly::remove() called for a parameterized CompAssembly.");
 
   // Look for the passed in component in the list of children
@@ -186,7 +184,7 @@ int CompAssembly::remove(IComponent *comp) {
  * @return m_children.size()
  */
 int CompAssembly::nelements() const {
-  if (m_map) {
+  if (m_beamline) {
     auto compAss = dynamic_cast<const CompAssembly *>(m_base);
     if (!compAss) {
       throw std::logic_error("Failed to cast base component to CompAssembly");
@@ -207,7 +205,7 @@ int CompAssembly::nelements() const {
  * @throw std::runtime_error if i is not in range
  */
 std::shared_ptr<IComponent> CompAssembly::getChild(const int i) const {
-  if (m_map) {
+  if (m_beamline) {
     // Get the child of the base (unparametrized) assembly
     auto child_base = dynamic_cast<const CompAssembly *>(m_base);
     if (!child_base) {
@@ -362,22 +360,8 @@ std::shared_ptr<const IComponent> CompAssembly::getComponentByName(const std::st
  * @param assemblyBox :: [Out] The resulting bounding box is stored here.
  */
 void CompAssembly::getBoundingBox(BoundingBox &assemblyBox) const {
-  if (m_map) {
-
-    if (hasComponentInfo()) {
-      assemblyBox = m_map->componentInfo().boundingBox(index(), &assemblyBox);
-      return;
-    }
-
-    // Loop over the children and define a box large enough for all of them
-    assemblyBox = BoundingBox(); // this makes assembly box always axis alighned
-    int nchildren = nelements();
-    for (int i = 0; i < nchildren; ++i) {
-      IComponent_sptr comp = this->operator[](i);
-      BoundingBox compBox;
-      comp->getBoundingBox(compBox);
-      assemblyBox.grow(compBox);
-    }
+  if (m_beamline) {
+    assemblyBox = m_beamline->componentInfo->boundingBox(index(), &assemblyBox);
   }
 
   else {
