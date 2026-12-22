@@ -79,6 +79,19 @@ To create a new test environment with packages from the local build:
    mamba activate local-package-test
    workbench
 
+To test the local build with ``pixi``:
+
+.. code:: sh
+
+   mkdir local-package-test
+   cd local-package-test
+
+   pixi init
+   pixi workspace channel prepend "file://$PWD/../conda-bld"
+   pixi add mantidworkbench
+   pixi run workbench
+
+
 .. _changing-a-dependency-pin:
 
 Changing a Dependency Pin
