@@ -22,7 +22,7 @@ The rest of this page has four main parts:
 - `Working with masks`_ is the recommended way to create, read, change and apply a mask. Start here.
 - `Pitfalls`_ lists the places where the implementation behaves in ways you may not expect.
   Read it before writing C++ or Python that inspects a mask directly.
-- `Towards a single design`_ proposes how to unify the conventions, and which differences are worth keeping.
+- `Towards a single design`_ gives advice for future designs: how to unify the conventions, and which differences are worth keeping.
 
 File and function names are given throughout so that each statement can be checked against the code. See `Code references`_ for links.
 
@@ -495,7 +495,10 @@ The cost is that it also inherits everything else a workspace has, including the
 Towards a single design
 -----------------------
 
-.. note:: This section is a proposal. It does not describe how Mantid works today.
+.. note:: This section is advice for future designs, not a plan for current Mantid.
+    ``MaskWorkspace`` is used too widely, and is tied too closely to ``MatrixWorkspace``, for all of it to be practical here.
+    `What is practical in current Mantid`_ lists the parts that are.
+    The rest is for a replacement for ``MaskWorkspace``, or for any new type that has to carry a mask.
 
 The context tables above show many conventions, but they are not all mistakes. Some exist for speed or because the data requires it.
 The aim should be to keep those, and to replace the rest with one standard.
@@ -675,34 +678,56 @@ Details that matter:
    * - The mask's own detector flags
      - Nothing. They are not used.
 
-**The limit of this approach.** ``MaskWorkspace`` inherits publicly from ``MatrixWorkspace``, so ``y(i)`` and ``detectorInfo()`` cannot be fully hidden while that is true.
-There are two ways to deal with this:
+Enforcing it
+############
 
-- *Keep the inheritance.* Move all existing code to ``detectorMask()``, and rely on review to prevent new direct reads.
-  Plotting, saving and workspace arithmetic keep working. This is the practical first step.
-- *Remove the inheritance.* ``MaskWorkspace`` holds its values privately and produces an ordinary workspace only when one is needed for display or saving.
-  This gives a real guarantee, but affects every algorithm that accepts a mask as a ``MatrixWorkspace``.
+``MaskWorkspace`` inherits publicly from ``MatrixWorkspace``, so ``y(i)`` and ``detectorInfo()`` remain available on every mask. There are three ways to deal with this.
 
-The first is a step towards the second. Once no code reads the stores directly, the inheritance can be removed with much less risk.
+**Block the methods on MaskWorkspace.** ``MaskWorkspace`` could redeclare the methods that expose its storage, so that calling them throws an exception or, better, does not compile (``= delete``).
+This is a small change and catches mistakes in code that holds a ``MaskWorkspace``. It has two limits:
 
-An alternative to the whole proposal is to use only detector flags everywhere, as suggested when the ``combine`` methods were added (commit ``3fca2df079e``).
+- ``y``, ``mutableY``, ``detectorInfo`` and ``spectrumInfo`` are not virtual. The block is skipped when the same mask is used through a ``MatrixWorkspace`` pointer or reference, which is how many algorithms hold it.
+- Making them virtual would close that gap, but would add a virtual call to some of the most frequently used methods in Mantid.
+  It would also break code that has good reason to read Y values from any workspace, such as plotting, the data table, saving and arithmetic.
+  In Python the methods are looked up on the actual type, so blocking ``y`` there would break plotting in the same way.
+
+Blocking is therefore most useful for methods that generic code does not need on a mask: ``getValue``, ``setValue``, and changing the mask's own detector flags.
+``SpecialWorkspace2D`` declares ``getValue`` and ``setValue``, so blocking them on ``MaskWorkspace`` does not affect ``GroupingWorkspace`` or ``OffsetsWorkspace``.
+Existing callers must move to ``isMasked`` and ``setMasked`` first.
+
+**Remove the inheritance.** This gives a real guarantee, but changing the base type affects every algorithm, script and interface that accepts a mask as a ``MatrixWorkspace``.
+The cost is unlikely to be justified in current Mantid.
+
+**Start with a separate type.** In a new design, a mask should not be a kind of data workspace.
+It should hold its values privately, answer ``isMasked``, and produce an ordinary workspace only when one is needed for display or saving.
+Then there is nothing to block, because the wrong question cannot be asked.
+
+Another option is to use only detector flags everywhere, as suggested when the ``combine`` methods were added (commit ``3fca2df079e``).
 This proposal agrees that algorithms should work with flags. It keeps Y values as the stored form of a mask because grouped results and masks without an instrument cannot be stored as flags.
 
-Order of work
-#############
+What is practical in current Mantid
+###################################
 
-Most steps can be done separately. The first two fix wrong results without changing correct ones:
+These changes do not need a new design. The first two fix wrong results without changing correct ones:
 
 1. Build the detector ID map when needed. This fixes the diagnostics masks. Calling ``buildDetectorIDMapping()`` in ``generateEmptyMask`` is a smaller first step.
 2. Fix the silent failures in ``SaveDiffCal``, ``MaskWorkspaceToCalFile`` and ``MaskDetectors`` on a ``PeaksWorkspace``, and make ``AND`` give 1.
-3. Add ``detectorMask()``, and ``setMasked`` in Python. Move algorithms and scripts to them one at a time, removing their own tests of Y values and flags.
-4. Check that spectra match before matching by workspace index.
-5. Add an explicit option to ``MaskDetectors`` for treating zero counts as masked. Keep the current behavior at first, with a warning when it happens without the option.
-6. Stop ``MaskWorkspace`` reading and setting its own flags, and remove the methods that expose the two stores.
-7. Decide whether ``MaskWorkspace`` should still inherit from ``MatrixWorkspace``.
+3. Add ``setMasked`` and ``containsDetID`` to ``MaskWorkspace`` in Python, so that scripts do not have to use Y values.
+4. Check that spectra match before matching by workspace index. This can change results, so it needs a release note and system tests.
+5. Move code that reads Y values or flags directly to ``getMaskedDetectors`` or ``isMaskedIndex``, then block the methods it no longer needs.
 
-Steps 4 to 7 can change results that users rely on, so they need release notes and system tests for the affected techniques.
-Step 6 must follow step 3, because the calibration algorithms and the instrument view depend on the current behavior.
+The remaining ideas are best kept for a new design: one store for each type, ``detectorMask()`` on every workspace, separate types for IDs and indices, and a mask that is not a ``MatrixWorkspace``.
+
+Advice for a new design
+#######################
+
+- **Store a mask in one place.** If a copy is needed for speed, make it a temporary snapshot.
+- **Keep the storage private.** Offer ``isMasked``, not the values behind it.
+- **Do not inherit an interface that contradicts your own.** Most of the problems on this page come from a mask also being a data workspace.
+- **Define each term once:** which value means masked, what happens for an unknown detector, and whether a group is masked by "any" or "all".
+- **Convert at the edges.** File formats and other conventions are translated when reading and writing, not in between.
+- **Fail loudly.** A mask that cannot answer a question should raise an error, not return "not masked".
+- **Provide a fast path for loops.** If the correct method is slow, people will go around it.
 
 Code references
 ---------------
