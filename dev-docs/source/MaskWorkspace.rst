@@ -684,14 +684,15 @@ Enforcing it
 ``MaskWorkspace`` inherits publicly from ``MatrixWorkspace``, so ``y(i)`` and ``detectorInfo()`` remain available on every mask. There are three ways to deal with this.
 
 **Block the methods on MaskWorkspace.** ``MaskWorkspace`` could redeclare the methods that expose its storage, so that calling them throws an exception or, better, does not compile (``= delete``).
-This is a small change and catches mistakes in code that holds a ``MaskWorkspace``. It has two limits:
+This is a small change and catches mistakes in code that holds a ``MaskWorkspace``.
 
-- ``y``, ``mutableY``, ``detectorInfo`` and ``spectrumInfo`` are not virtual. The block is skipped when the same mask is used through a ``MatrixWorkspace`` pointer or reference, which is how many algorithms hold it.
-- Making them virtual would close that gap, but would add a virtual call to some of the most frequently used methods in Mantid.
-  It would also break code that has good reason to read Y values from any workspace, such as plotting, the data table, saving and arithmetic.
-  In Python the methods are looked up on the actual type, so blocking ``y`` there would break plotting in the same way.
+The block is skipped when a mask is used through a ``MatrixWorkspace`` pointer or reference, because ``y``, ``mutableY``, ``detectorInfo`` and ``spectrumInfo`` are not virtual.
+That is acceptable. Code that needs to know what is masked should hold the mask as a ``MaskWorkspace``, and treating it as a plain ``MatrixWorkspace`` is a code smell to fix in that code.
+It is not worth making these methods virtual to guard against it.
+Generic code, such as plotting, saving and arithmetic, is different: it handles any workspace, does not interpret the mask, and should keep working.
+For the same reason ``y`` should not be blocked in Python, where methods are looked up on the actual type and plotting relies on it.
 
-Blocking is therefore most useful for methods that generic code does not need on a mask: ``getValue``, ``setValue``, and changing the mask's own detector flags.
+The best methods to block first are those that generic code does not need on a mask: ``getValue``, ``setValue``, and changing the mask's own detector flags.
 ``SpecialWorkspace2D`` declares ``getValue`` and ``setValue``, so blocking them on ``MaskWorkspace`` does not affect ``GroupingWorkspace`` or ``OffsetsWorkspace``.
 Existing callers must move to ``isMasked`` and ``setMasked`` first.
 
