@@ -29,14 +29,19 @@ class PausedRun:
     so the pulses kept by the pause filter are unambiguous.
     """
 
-    def __init__(self, directory, name, paused_pulse_ranges, pause_values=None):
+    def __init__(self, directory, name, paused_pulse_ranges, pause_values=None, event_in_last_pulse=False):
         """
         :param paused_pulse_ranges: list of [first, last) pulse index ranges in which the run is paused. If last is None,
             the run is still paused at its end
         :param pause_values: values of the `pause` log, to override the ones derived from the ranges
+        :param event_in_last_pulse: move the last event of the first bank to the last pulse, which is at the end of the run
         """
         self.path = os.path.join(directory, name)
         shutil.copyfile(FileFinder.getFullPath(BASE_FILE), self.path)
+        if event_in_last_pulse:
+            with h5py.File(self.path, "r+") as h5:
+                group = h5["entry"][BANKS[0]]
+                group["event_index"][-1] = group["event_id"].shape[0] - 1
         with h5py.File(self.path, "r") as h5:
             entry = h5["entry"]
             self.start_time = entry["start_time"][0].decode()
@@ -153,6 +158,14 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         self.assertLess(expected, self.run.event_count(50000, 100000, exclude_paused=False))
         self.assertEqual(self._counts(out), expected)
 
+    def test_event_in_the_last_pulse(self):
+        # the last pulse is at the end of the run, which is not paused: its event must be counted
+        run = PausedRun(self._directory, "last_pulse.nxs.h5", [(60000, 90000)], event_in_last_pulse=True)
+        last_pulse = run.number_of_pulses - 1
+        self.assertEqual(run.event_count(last_pulse), 1)
+        self.assertEqual(self._counts(self._load(run)), run.event_count())
+        self.assertEqual(self._counts(self._load(run, IncludeRunPauses=True)), TOTAL_EVENTS)
+
     def test_run_paused_at_the_end(self):
         run = PausedRun(self._directory, "paused_at_end.nxs.h5", [(300000, None)])
         out = self._load(run)
@@ -225,8 +238,10 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
         self.assertAlmostEqual(self._duration(out), self._duration(reference), delta=1e-6)
         roi, roi_reference = out.run().getTimeROI(), reference.run().getTimeROI()
         self.assertEqual(roi.numberOfRegions(), roi_reference.numberOfRegions())
+        # the upper bound of the last interval is one nanosecond later, to include a pulse at the end of the run
         for interval, interval_reference in zip(roi.toTimeIntervals(), roi_reference.toTimeIntervals()):
-            self.assertEqual(interval, interval_reference)
+            for time, time_reference in zip(interval, interval_reference):
+                self.assertAlmostEqual(time.totalNanoseconds(), time_reference.totalNanoseconds(), delta=1)
         self.assertEqual(out.run().getLogData("pause").size(), reference.run().getLogData("pause").size())
         one_pulse = self.run.charge_per_pulse * PICOCOULOMB_TO_MICROAMP_HOUR
         self.assertAlmostEqual(out.run().getProtonCharge(), reference.run().getProtonCharge(), delta=one_pulse)
