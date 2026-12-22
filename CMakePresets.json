@@ -13,8 +13,7 @@
       "binaryDir": "${sourceDir}/build",
       "generator": "Ninja",
       "cacheVariables": {
-        "CMAKE_PREFIX_PATH": "$env{CONDA_PREFIX}",
-        "CMAKE_CXX_SCAN_FOR_MODULES": "OFF"
+        "CMAKE_PREFIX_PATH": "$env{CONDA_PREFIX}"
       }
     },
     {

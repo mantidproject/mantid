@@ -2,6 +2,10 @@
 add_subdirectory(dependencies)
 add_subdirectory(ReleaseNotes)
 
+set(CLANG_TIDY_TESTS clang_tidy/tests/test_clang_tidy.py)
+check_tests_valid(${CMAKE_CURRENT_SOURCE_DIR} ${CLANG_TIDY_TESTS})
+pyunittest_add_test(${CMAKE_CURRENT_SOURCE_DIR} tools.clang_tidy ${CLANG_TIDY_TESTS})
+
 set(PYTHON_TYPING_TESTS python_typing/tests/test_generate_simpleapi_stubs.py
                         python_typing/tests/test_simpleapi_analyzers.py
 )
