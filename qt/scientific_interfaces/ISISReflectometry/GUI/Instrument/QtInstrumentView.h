@@ -62,6 +62,10 @@ public:
   void setDetectorCorrectionType(std::string const &value) override;
 
   std::string getCalibrationFilePath() const override;
+  std::string getBaseSpectrumMask() const override;
+  void setBaseSpectrumMask(std::string const &value) override;
+  void showBaseSpectrumMaskValid() override;
+  void showBaseSpectrumMaskInvalid() override;
   void setCalibrationFilePath(std::string const &value) override;
   std::string getSpecularPixel() const override;
   void setSpecularPixel(std::optional<double> value) override;
