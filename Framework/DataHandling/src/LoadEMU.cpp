@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <utility>
 
@@ -791,9 +792,13 @@ template <typename FD> void LoadEMU<FD>::exec(const std::string &hdfFile, const 
   auto minTOF = eventAssigner.tofMin();
   auto maxTOF = eventAssigner.tofMax();
   if (m_calibrateDoppler) {
-    calibrateDopplerPhase(eventCounts, eventVectors);
-    if (saveAsTOF) {
-      dopplerTimeToTOF(eventVectors, minTOF, maxTOF);
+    if (m_dopplerRun != 0) {
+      calibrateDopplerPhase(eventCounts, eventVectors);
+      if (saveAsTOF) {
+        dopplerTimeToTOF(eventVectors, minTOF, maxTOF);
+      }
+    } else {
+      Base::g_log.warning("DopplerRun is zero, cannot calibrate phase!");
     }
   }
   AddSinglePointTimeSeriesProperty<double>(logManager, m_startRun, "DopplerPhase", m_dopplerPhase);
@@ -886,12 +891,20 @@ template <typename FD> void LoadEMU<FD>::loadDopplerParameters(API::LogManager &
   AddSinglePointTimeSeriesProperty<double>(logm, m_startRun, "DopplerFrequency", m_dopplerFreq);
 
   m_dopplerPhase = Base::getProperty(OverrideDopplerPhaseStr);
-  m_calibrateDoppler = Base::getProperty(CalibrateDopplerPhaseStr) && Base::isEmpty(m_dopplerPhase);
+  m_calibrateDoppler = Base::getProperty(CalibrateDopplerPhaseStr);
   if (Base::isEmpty(m_dopplerPhase)) {
     // sinusoidal motion crossing a threshold with a delay
     double doppThreshold = instr->getNumberParameter("DopplerReferenceThreshold")[0];
     double doppDelay = instr->getNumberParameter("DopplerReferenceDelay")[0];
-    m_dopplerPhase = 180.0 - asin(0.001 * doppThreshold / m_dopplerAmpl) * 180.0 / M_PI + doppDelay * m_dopplerFreq;
+    // if there is no solution then use the default phase of 194.8
+    double sinArg = 0.001 * doppThreshold / m_dopplerAmpl;
+    if (std::abs(sinArg) <= 1.0) {
+      m_dopplerPhase = 180.0 - asin(sinArg) * 180.0 / M_PI + doppDelay * m_dopplerFreq;
+    } else {
+      m_dopplerPhase = 194.8;
+      Base::g_log.warning(std::format("Cannot set nominal doppler phase for amplitude {:.3f}, using {:.1f}",
+                                      m_dopplerAmpl, m_dopplerPhase));
+    }
   }
 
   // problem adding 'bool' to log
@@ -932,8 +945,13 @@ void LoadEMU<FD>::calibrateDopplerPhase(const std::vector<size_t> &eventCounts,
     for (size_t i = startID; i < endID; i++) {
       for (auto const &x : *eventVectors[i]) {
         std::tie(pulse, tof) = convTOF.analysedTOF(i, x.tof());
-        auto tof1 = 1e-6 * tof - m_detectorL2[i] / v2;
-        nVel[ix++] = l1 / tof1;
+        // if tof is a valid value then convert to velocity, otherwise use v2
+        if (std::isfinite(tof)) {
+          auto tof1 = 1e-6 * tof - m_detectorL2[i] / v2;
+          nVel[ix++] = l1 / tof1;
+        } else {
+          nVel[ix++] = v2;
+        }
       }
     }
 
@@ -947,16 +965,21 @@ void LoadEMU<FD>::calibrateDopplerPhase(const std::vector<size_t> &eventCounts,
     for (size_t i = 0; i < numEvents; i++) {
       auto v = nVel[i];
       auto j = static_cast<size_t>(std::floor((v - vmin) / delta));
-      histogram[j]++;
-      if (histogram[j] > maxHist)
-        maxHist = histogram[j];
-      nMap[i] = j;
+      if (j <= NHIST) {
+        histogram[j]++;
+        if (histogram[j] > maxHist)
+          maxHist = histogram[j];
+        nMap[i] = j;
+      } else {
+        nMap[i] = NHIST + 1;
+      }
     }
 
     // determine the points above the 25% threshold
     auto minLevel = static_cast<int>(maxHist / 4);
     for (size_t i = 0; i < numEvents; i++) {
-      nCnd[i] = (histogram[nMap[i]] >= minLevel ? true : false);
+      auto index = nMap[i];
+      nCnd[i] = (index <= NHIST && histogram[index] >= minLevel ? true : false);
     }
 
     // calculate the standard deviation for the points above the threshold
@@ -1235,7 +1258,7 @@ void LoadEMUHdf::exec() {
     auto eventDir = GetNeXusValue<std::string>(entry, "instrument/detector/daq_dirname", "./", 0);
     auto dataset = GetNeXusValue<int32_t>(entry, "instrument/detector/dataset_number", 0, m_datasetIndex);
     if (dataset < 0) {
-      g_log.warning("Negative dataset index recorded in HDF, reset to zero!");
+      Base::g_log.warning("Negative dataset index recorded in HDF, reset to zero!");
       dataset = 0;
     }
 
