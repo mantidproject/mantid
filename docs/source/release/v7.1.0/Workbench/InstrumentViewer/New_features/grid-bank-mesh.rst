@@ -1,0 +1,1 @@
+- The new :ref:`Instrument View <InstrumentViewer>` now draws instruments made of rectangular banks of pixels, such as TOPAZ, MANDI and SNAP, several times faster in ``Approximated Shapes (Fast)`` mode when not in the ``Side by Side`` projection. Each bank is drawn as one surface with a cell per pixel.
