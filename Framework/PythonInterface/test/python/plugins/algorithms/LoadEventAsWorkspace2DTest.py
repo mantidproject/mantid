@@ -1,0 +1,187 @@
+# Mantid Repository : https://github.com/mantidproject/mantid
+#
+# Copyright &copy; 2026 ISIS Rutherford Appleton Laboratory UKRI,
+#   NScD Oak Ridge National Laboratory, European Spallation Source,
+#   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
+# SPDX - License - Identifier: GPL - 3.0 +
+import os
+import shutil
+import tempfile
+import unittest
+
+import h5py
+import numpy as np
+
+from mantid.api import FileFinder, FrameworkManager
+from mantid.simpleapi import LoadEventAsWorkspace2D, LoadEventNexus
+
+BASE_FILE = "CG3_13118.nxs.h5"
+BANKS = ("bank1_events", "bank2_events")
+PICOCOULOMB_TO_MICROAMP_HOUR = 1.0e-6 / 3600.0
+
+
+class PausedRun:
+    """A copy of CG3_13118.nxs.h5 with a `pause` and a `proton_charge` log added to entry/DASlogs.
+
+    Every boundary of the pause log is placed midway between two pulses, given by the index of the pulse that follows it,
+    so the pulses kept by the pause filter are unambiguous.
+    """
+
+    def __init__(self, directory, name, paused_pulse_ranges, pause_values=None):
+        """
+        :param paused_pulse_ranges: list of [first, last) pulse index ranges in which the run is paused
+        :param pause_values: values of the `pause` log, to override the ones derived from the ranges
+        """
+        self.path = os.path.join(directory, name)
+        shutil.copyfile(FileFinder.getFullPath(BASE_FILE), self.path)
+        with h5py.File(self.path, "r") as h5:
+            entry = h5["entry"]
+            self.start_time = entry["start_time"][0].decode()
+            self.pulse_times = entry[BANKS[0]]["event_time_zero"][:]
+            self.event_index = {bank: entry[bank]["event_index"][:] for bank in BANKS}
+            self.number_of_events = {bank: entry[bank]["event_id"].shape[0] for bank in BANKS}
+            total_charge = float(entry["proton_charge"][0])
+        self.number_of_pulses = len(self.pulse_times)
+        self.charge_per_pulse = total_charge / self.number_of_pulses  # in picoCoulomb
+        self.run_length = float(self.pulse_times[-1])  # the last pulse coincides with the end of the run
+        self.paused_pulse_ranges = paused_pulse_ranges
+
+        times, values = [0.0], [0]
+        for first, last in paused_pulse_ranges:
+            times += [self.boundary(first), self.boundary(last)]
+            values += [1, 0]
+        if pause_values is not None:
+            times, values = [0.0, self.boundary(100)][: len(pause_values)], pause_values
+        self.pause_times, self.pause_values = np.array(times), np.array(values, dtype="int32")
+        self._add_logs()
+
+    def boundary(self, pulse_index):
+        """Time, in seconds from the start of the run, midway between pulse `pulse_index - 1` and `pulse_index`"""
+        return 0.5 * float(self.pulse_times[pulse_index - 1] + self.pulse_times[pulse_index])
+
+    def _add_log(self, logs, name, times, values, units):
+        log = logs.create_group(name)
+        log.attrs["NX_class"] = "NXlog"
+        time = log.create_dataset("time", data=times)
+        time.attrs["start"] = self.start_time
+        time.attrs["units"] = "second"
+        value = log.create_dataset("value", data=values)
+        if units:
+            value.attrs["units"] = units
+
+    def _add_logs(self):
+        with h5py.File(self.path, "r+") as h5:
+            logs = h5["entry"].create_group("DASlogs")
+            logs.attrs["NX_class"] = "NXcollection"
+            self._add_log(logs, "pause", self.pause_times, self.pause_values, "")
+            charge = np.full(self.number_of_pulses, self.charge_per_pulse)
+            self._add_log(logs, "proton_charge", self.pulse_times, charge, "picoCoulomb")
+
+    def kept_pulses(self):
+        """Number of pulses outside of the paused ranges"""
+        return self.number_of_pulses - sum(last - first for first, last in self.paused_pulse_ranges)
+
+    def paused_time(self):
+        return sum(self.boundary(last) - self.boundary(first) for first, last in self.paused_pulse_ranges)
+
+
+class LoadEventAsWorkspace2DTest(unittest.TestCase):
+    LOAD_ARGS = dict(XCenter=6.0, XWidth=0.13235)
+
+    def setUp(self):
+        FrameworkManager.clearData()
+        self._directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self._directory, ignore_errors=True)
+        # two pauses, in the middle of the run, each lasting about 500 s
+        self.run = PausedRun(self._directory, "paused.nxs.h5", [(60000, 90000), (200000, 230000)])
+
+    def _load(self, run=None, **kwargs):
+        run = run or self.run
+        return LoadEventAsWorkspace2D(Filename=run.path, OutputWorkspace="out", **self.LOAD_ARGS, **kwargs)
+
+    @staticmethod
+    def _duration(workspace):
+        return workspace.run().getProperty("duration").value
+
+    def test_duration_and_time_roi(self):
+        expected = self.run.run_length - self.run.paused_time()
+        out = self._load()
+        self.assertAlmostEqual(self._duration(out), expected, delta=1e-6)
+        roi = out.run().getTimeROI()
+        self.assertFalse(roi.useAll())
+        self.assertAlmostEqual(roi.durationInSeconds(), expected, delta=1e-6)
+        self.assertEqual(roi.numberOfRegions(), 3)
+
+    def test_duration_with_time_window(self):
+        # the window starts in the middle of the first pause and ends after it
+        start = self.run.boundary(60000) + 100.0
+        stop = self.run.boundary(90000) + 200.0
+        out = self._load(FilterByTimeStart=start, FilterByTimeStop=stop)
+        overlap = self.run.boundary(90000) - start
+        self.assertAlmostEqual(self._duration(out), (stop - start) - overlap, delta=1e-6)
+
+    def test_window_inside_pause_raises(self):
+        # both bounds in the middle third of the first pause
+        first, last = self.run.boundary(60000), self.run.boundary(90000)
+        width = last - first
+        with self.assertRaisesRegex(RuntimeError, "IncludeRunPauses") as context:
+            self._load(FilterByTimeStart=first + width / 3, FilterByTimeStop=first + 2 * width / 3)
+        self.assertIn("time window", str(context.exception))
+
+    def test_whole_run_paused_raises(self):
+        run = PausedRun(self._directory, "all_paused.nxs.h5", [], pause_values=[1, 1])
+        with self.assertRaisesRegex(RuntimeError, "IncludeRunPauses") as context:
+            self._load(run)
+        self.assertIn("whole run is paused", str(context.exception))
+
+    def test_single_entry_pause_log(self):
+        run = PausedRun(self._directory, "one_entry.nxs.h5", [], pause_values=[1])
+        out = self._load(run)
+        self.assertTrue(out.run().getTimeROI().useAll())
+
+    def test_no_pause_log(self):
+        out = LoadEventAsWorkspace2D(Filename=FileFinder.getFullPath(BASE_FILE), OutputWorkspace="out", **self.LOAD_ARGS)
+        self.assertTrue(out.run().getTimeROI().useAll())
+
+    def test_include_run_pauses(self):
+        out = self._load(IncludeRunPauses=True)
+        self.assertTrue(out.run().getTimeROI().useAll())
+        self.assertEqual(out.run().getLogData("pause").size(), len(self.run.pause_values))
+
+    def test_include_run_pauses_window_inside_pause(self):
+        first, last = self.run.boundary(60000), self.run.boundary(90000)
+        width = last - first
+        start, stop = first + width / 3, first + 2 * width / 3
+        out = self._load(IncludeRunPauses=True, FilterByTimeStart=start, FilterByTimeStop=stop)
+        self.assertAlmostEqual(self._duration(out), stop - start, delta=1e-6)
+        intervals = out.run().getTimeROI().toTimeIntervals()
+        self.assertEqual(len(intervals), 1)
+        self.assertAlmostEqual(intervals[0][1].totalNanoseconds() - intervals[0][0].totalNanoseconds(), (stop - start) * 1e9, delta=1e3)
+        # the logs are trimmed to the window: one proton_charge entry per pulse in the window (a third of the
+        # 30000 paused pulses) plus the entries at the boundaries, and only the boundary entries of the pause log
+        self.assertAlmostEqual(out.run().getLogData("proton_charge").size(), (90000 - 60000) // 3, delta=3)
+        self.assertLessEqual(out.run().getLogData("pause").size(), 2)
+
+    def test_proton_charge(self):
+        out = self._load()
+        expected = self.run.kept_pulses() * self.run.charge_per_pulse * PICOCOULOMB_TO_MICROAMP_HOUR
+        # the boundary pulses can shift the sum by one pulse
+        self.assertAlmostEqual(out.run().getProtonCharge(), expected, delta=self.run.charge_per_pulse * PICOCOULOMB_TO_MICROAMP_HOUR)
+
+    def test_parity_metadata_with_load_event_nexus(self):
+        out = self._load()
+        reference = LoadEventNexus(Filename=self.run.path, OutputWorkspace="reference")
+        self.assertAlmostEqual(self._duration(out), self._duration(reference), delta=1e-6)
+        roi, roi_reference = out.run().getTimeROI(), reference.run().getTimeROI()
+        self.assertEqual(roi.numberOfRegions(), roi_reference.numberOfRegions())
+        for interval, interval_reference in zip(roi.toTimeIntervals(), roi_reference.toTimeIntervals()):
+            self.assertEqual(interval, interval_reference)
+        self.assertEqual(out.run().getLogData("pause").size(), reference.run().getLogData("pause").size())
+        one_pulse = self.run.charge_per_pulse * PICOCOULOMB_TO_MICROAMP_HOUR
+        self.assertAlmostEqual(out.run().getProtonCharge(), reference.run().getProtonCharge(), delta=one_pulse)
+        # the two empty-result cases are not compared with LoadEventNexus: it returns a workspace with no events
+        # and a duration of -1, whereas LoadEventAsWorkspace2D raises an error
+
+
+if __name__ == "__main__":
+    unittest.main()

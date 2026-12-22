@@ -16,12 +16,14 @@
 #include "MantidDataHandling/LoadEventNexusIndexSetup.h"
 #include "MantidDataHandling/PulseIndexer.h"
 #include "MantidDataObjects/Workspace2D.h"
+#include "MantidKernel/ITimeSeriesProperty.h"
 #include "MantidKernel/ListValidator.h"
 #include "MantidKernel/TimeROI.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidKernel/UnitFactory.h"
 #include "MantidNexus/NexusIOHelper.h"
 #include <functional>
+#include <optional>
 #include <regex>
 
 namespace Mantid {
@@ -104,6 +106,10 @@ void LoadEventAsWorkspace2D::init() {
   declareProperty("LoadNexusInstrumentXML", true,
                   "If true, load the instrument definition file (IDF) from the input NeXus file. "
                   "If false, Mantid will load the most appropriate IDF from the instrument repository.");
+  declareProperty("IncludeRunPauses", false,
+                  "If false (default), the intervals in which the 'pause' log is 1 are excluded from the counts, "
+                  "'duration', the proton charge and the logs. If true, nothing is filtered and the values in the "
+                  "file are kept. The filter applies only if the 'pause' log has more than one entry.");
 }
 
 std::map<std::string, std::string> LoadEventAsWorkspace2D::validateInputs() {
@@ -250,6 +256,37 @@ void LoadEventAsWorkspace2D::exec() {
     filter_time_stop = endtime;
   }
 
+  // intervals in which the run was not paused, only if the 'pause' log has more than one entry
+  std::optional<Kernel::TimeROI> pauseROI;
+  const bool includeRunPauses = getProperty("IncludeRunPauses");
+  if (!includeRunPauses && WS->run().hasProperty("pause")) {
+    const auto *pauseLog = dynamic_cast<const Kernel::ITimeSeriesProperty *>(WS->run().getLogData("pause"));
+    if (pauseLog && WS->run().getLogData("pause")->size() > 1) {
+      // keep pause == 0 with the "Left" boundary, as LoadEventNexus does
+      pauseROI = pauseLog->makeFilterByValue(0., 0., true, Kernel::TimeInterval(runstart, endtime), 0., false);
+      if (pauseROI->useNone() || pauseROI->useAll())
+        throw std::runtime_error("The whole run is paused, so no events are kept. "
+                                 "Set IncludeRunPauses=True to keep the events recorded during the pause.");
+      g_log.notice("Excluding the intervals in which the run was paused");
+    }
+  }
+
+  // run TimeROI: the unpaused intervals intersected with the [FilterByTimeStart, FilterByTimeStop] window
+  std::optional<Kernel::TimeROI> runROI;
+  const bool is_time_filtered = (filter_time_start_sec != EMPTY_DBL() || filter_time_stop_sec != EMPTY_DBL());
+  if (is_time_filtered)
+    runROI = Kernel::TimeROI(filter_time_start, filter_time_stop);
+  if (pauseROI) {
+    if (runROI) {
+      runROI->update_intersection(*pauseROI);
+      if (runROI->useNone() || runROI->useAll())
+        throw std::runtime_error("The selected time window contains only paused time, so no events are kept. "
+                                 "Set IncludeRunPauses=True to keep the events recorded during the pause.");
+    } else {
+      runROI = *pauseROI;
+    }
+  }
+
   // vector to stored to integrated counts by detector ID
   std::vector<uint32_t> Y(max_detid - min_detid + 1, 0);
 
@@ -335,11 +372,9 @@ void LoadEventAsWorkspace2D::exec() {
   h5file.closeGroup();
   h5file.close();
 
-  // filter the logs the same way FilterByTime does
-  const bool is_time_filtered = (filter_time_start_sec != EMPTY_DBL() || filter_time_stop_sec != EMPTY_DBL());
-  if (is_time_filtered) {
-    Kernel::TimeROI timeroi(filter_time_start, filter_time_stop);
-    outWS->mutableRun().setTimeROI(timeroi);
+  // apply the run TimeROI computed before the banks were read, and filter the logs the same way FilterByTime does
+  if (runROI) {
+    outWS->mutableRun().setTimeROI(*runROI);
     outWS->mutableRun().removeDataOutsideTimeROI();
   }
 
