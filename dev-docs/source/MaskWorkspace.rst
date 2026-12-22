@@ -49,6 +49,7 @@ To find the value for a :term:`detector ID <Detector ID>`, the workspace uses a 
 
 A mask built from an instrument has one spectrum per detector, and leaves out monitors by default.
 A mask built from another workspace copies that workspace's grouping, so one spectrum, and therefore one mask value, may cover several detectors.
+Every constructor starts with nothing masked. In particular, ``MaskWorkspace(workspace)`` does **not** copy the masking of ``workspace``; use :ref:`algm-ExtractMask` for that.
 
 The two places a mask can live
 ##############################
@@ -80,8 +81,22 @@ This is the source of most of the confusion around masking. Mantid stores maskin
 A ``MaskWorkspace`` has an instrument, so it has **both**: its Y values and its own set of detector flags.
 Nothing keeps the two in step.
 
-**Rule of thumb:** on a data workspace, use the detector flags. On a ``MaskWorkspace``, use the Y values and leave its detector flags unset.
-The standard algorithms mostly follow this convention, but the class does not enforce it.
+**Rule of thumb:** on a data workspace, use the detector flags. On a ``MaskWorkspace``, use the Y values.
+
+Do not assume that the detector flags of a ``MaskWorkspace`` are clear, because algorithms follow two different conventions:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Mask produced by
+     - Its own detector flags
+   * - ``ExtractMask``, ``LoadMask``, ``LoadDiffCal``
+     - Clear
+   * - ``GetDetectorOffsets``, ``PDCalibration``, ``LoadCalFile``
+     - Set to match the Y values
+
+This matters when you unmask something. See `isMasked reads both stores`_.
 
 Working with masks
 ------------------
@@ -188,6 +203,9 @@ Other methods and algorithms read only one of the two:
    * - ``MaskDetectors`` applying a mask to a data workspace
      - Yes
      - No
+   * - ``RemoveMaskedSpectra``, ``ExtractUnmaskedSpectra``, ``SaveMask``, ``BinaryOperateMasks``, ``InvertMask``
+     - Yes
+     - No
    * - ``MaskDetectors`` applying a mask to a ``PeaksWorkspace`` (``MaskDetectors::execPeaks``)
      - No
      - Yes
@@ -199,13 +217,19 @@ Consequences:
 
 - If a detector flag is set on the mask, ``isMasked`` can report a detector as masked while ``getMaskedDetectors`` omits it.
 - ``setMasked(id, false)`` changes only the Y value. If the flag is set, ``isMasked(id)`` stays true.
+  This happens with masks from ``GetDetectorOffsets``, ``PDCalibration`` and ``LoadCalFile``.
+- For the same reason, a detector whose flag is set still reads as masked after ``InvertMask``.
 - An ordinary mask, with Y values but no flags, has **no effect** on a ``PeaksWorkspace`` in ``MaskDetectors``.
+
+To get a mask that is safe to edit, run ``ExtractMask`` on it. The output has the combined masking in its Y values, and its flags are clear.
 
 In C++, these methods deal with the two stores explicitly:
 
 - ``combineToDetectorMasks`` adds the mask's values to a set of detector flags.
 - ``combineFromDetectorMasks`` adds a set of detector flags to the Y values.
-- ``isConsistentWithDetectorMasks`` checks whether they agree.
+- ``isConsistentWithDetectorMasks`` compares ``isMasked`` with a set of detector flags.
+  When called without an argument it uses the mask's own flags, which ``isMasked`` also reads.
+  It therefore detects a masked Y value with no flag, but **not** a flag with an unmasked Y value.
 
 The two ``combine`` methods only ever add masking; they never remove it.
 All three throw ``NotImplementedError`` if the mask does not have one spectrum per non-monitor detector.
@@ -231,6 +255,9 @@ Masks can be grouped
 - ``getNumberMasked`` counts a masked spectrum once, however many detectors it has.
   Use ``getMaskedDetectors().size()`` to count detectors.
 
+- Not all algorithms support one. ``SaveDiffCal`` writes the mask value for only the first detector ID in each spectrum
+  (``SaveDiffCal::writeIntFieldFromSVWS``), so the other detectors in a masked group are saved as usable.
+
 Use ``UngroupDetectors=True`` if you need a value per detector.
 
 MaskDetectors may match by workspace index
@@ -240,6 +267,15 @@ When the mask and the target have the same number of spectra, ``MaskDetectors`` 
 Otherwise it matches by detector ID (``MaskDetectors::handleMaskByMaskWorkspace``).
 If the spectra are in a different order in the two workspaces, matching by index masks the wrong detectors.
 Set ``ForceInstrumentMasking=True`` to always match by detector ID.
+
+``RemoveMaskedSpectra`` and ``ExtractUnmaskedSpectra`` always match by workspace index.
+
+Detector IDs and indices are easy to mix up
+###########################################
+
+Detector IDs, detector indices and workspace indices are all plain integers, so the compiler cannot catch a mistake.
+``isMasked`` takes a detector ID and ``isMaskedIndex`` takes a workspace index.
+Passing an index to ``isMasked`` usually returns false, because the ID is unknown, or silently answers for a different detector.
 
 The detector ID map can go stale
 ################################
@@ -256,7 +292,12 @@ Masked values are not always 1
 ##############################
 
 ``SpecialWorkspace2D::binaryAND`` adds the two values, so combining two masks with ``AND`` gives 2 where both are masked.
-``isMasked`` treats any non-zero value as masked, but ``MaskDetectors`` tests for a value greater than 0.5.
+Code that reads Y values directly does not agree on what counts as masked:
+
+- ``isMasked`` and ``isMaskedIndex``: any non-zero value
+- ``MaskDetectors``: greater than 0.5
+- ``MaskWorkspaceToCalFile`` and some SANS scripts (``_yield_masked_det_ids``): exactly 1, so a value of 2 is treated as **not** masked
+
 Write only 0 or 1, and test with ``isMasked`` or ``isMaskedIndex`` rather than comparing with 1.
 
 isMasked on a set means "all"
@@ -292,9 +333,17 @@ Code references
   ``isMasked`` and ``setMasked`` for a spectrum
 - `MaskDetectors.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/MaskDetectors.cpp>`__:
   ``exec``, ``execPeaks``, ``handleMaskByMaskWorkspace``
+- `SaveDiffCal.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/SaveDiffCal.cpp>`__:
+  ``writeIntFieldFromSVWS``
+- `LoadCalFile.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/LoadCalFile.cpp>`__
+  and `PDCalibration.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/PDCalibration.cpp>`__:
+  masks whose detector flags are set
+- `MaskWorkspaceToCalFile.py <https://github.com/mantidproject/mantid/blob/main/Framework/PythonInterface/plugins/algorithms/MaskWorkspaceToCalFile.py>`__
+  and `SANS utils.py <https://github.com/mantidproject/mantid/blob/main/scripts/SANS/sans/common/utils.py>`__:
+  comparisons with exactly 1
 - `ExtractMask.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/ExtractMask.cpp>`__
 - `GetDetectorOffsets.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/Algorithms/src/GetDetectorOffsets.cpp>`__:
-  ``validateInputs``
+  ``validateInputs``, and synchronising the two stores in ``exec``
 - `LoadNexusProcessed.cpp <https://github.com/mantidproject/mantid/blob/main/Framework/DataHandling/src/LoadNexusProcessed.cpp>`__:
   ``reinitSpecialWorkspace2D``
 - `MaskWorkspaceTest.h <https://github.com/mantidproject/mantid/blob/main/Framework/DataObjects/test/MaskWorkspaceTest.h>`__:
