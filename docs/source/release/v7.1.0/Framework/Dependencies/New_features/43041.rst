@@ -1,0 +1,4 @@
+- Updated NumPy from version 2.1 to version 2.5. See the release notes for `version 2.2 <https://numpy.org/doc/stable/release/2.2.0-notes.html>`__, `version 2.3 <https://numpy.org/doc/stable/release/2.3.0-notes.html>`__, `version 2.4 <https://numpy.org/doc/stable/release/2.4.0-notes.html>`__ and `version 2.5 <https://numpy.org/doc/stable/release/2.5.0-notes.html>`__.
+  Some scripts may need changes: for example, ``numpy.linalg.eig`` now always returns complex values. Use ``numpy.linalg.eigh`` for real symmetric matrices to get real values.
+- Updated SciPy from version 1.16 to version 1.18. See the release notes for `version 1.17 <https://docs.scipy.org/doc/scipy/release/1.17.0-notes.html>`__ and `version 1.18 <https://docs.scipy.org/doc/scipy/release/1.18.0-notes.html>`__.
+- Updated Matplotlib from version 3.10 to version 3.11. See the `version 3.11 release notes <https://matplotlib.org/stable/release/prev_whats_new/whats_new_3.11.0.html>`__.
