@@ -376,14 +376,7 @@ pipeline {
               // Create conda-lock file to enable reproducible mantidworkbench conda installs.
               // Use it to create the standalone packages.
               script {
-                // Determine which platforms to include in the lockfile.
-                def platforms = params.BUILD_PACKAGE == 'all' ?
-                    ['linux-64', 'win-64', 'osx-arm64'] :
-                    [params.BUILD_PACKAGE]
-                def platformOptions = platforms.collect {
-                    "--platform ${it}"
-                }.join(' ')
-                sh "${CISCRIPT_DIR}/create-conda-lockfile ${WORKSPACE} ${lockfile_options()} ${platformOptions}"
+                sh "${CISCRIPT_DIR}/create-conda-lockfile ${WORKSPACE} ${lockfile_options()} --platform ${PLATFORM}"
               }
 
               package_standalone("${PLATFORM}")
