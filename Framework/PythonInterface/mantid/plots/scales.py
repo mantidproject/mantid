@@ -22,7 +22,7 @@ class PowerScale(ScaleBase):
     # commands
     name = "power"
 
-    def __init__(self, _axis, **kwargs):
+    def __init__(self, _axis=None, **kwargs):
         """
         Any keyword arguments passed to ``set_xscale`` and
         ``set_yscale`` will be passed along to the scale's
@@ -139,6 +139,6 @@ class SquareScale(PowerScale):
     # Convenience type for square scaling
     name = "square"
 
-    def __init__(self, axis, **kwargs):
+    def __init__(self, _axis=None, **kwargs):
         kwargs["gamma"] = 2
-        super(SquareScale, self).__init__(axis, **kwargs)
+        super(SquareScale, self).__init__(_axis, **kwargs)

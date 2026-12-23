@@ -42,8 +42,8 @@ def _calculate_midtime_and_duration(start: np.datetime64, end: np.datetime64) ->
 
 
 class TimeDifference(PythonAlgorithm):
-    reference_time = np.datetime64("NaT")
-    reference_duration = np.timedelta64("NaT")
+    reference_time = np.datetime64("NaT", "ns")
+    reference_duration = np.timedelta64("NaT", "ns")
 
     def category(self):
         return "Utility"

@@ -15,6 +15,7 @@ endif()
 mtd_add_sip_module(
   MODULE_NAME _instrumentviewqt${MANTID_QT_VERSION}
   TARGET_NAME mantidqt_instrumentviewqt${MANTID_QT_VERSION}
+  HEADER_DEPS ${COMMON_SIP_DIR}/exceptions.sip
   SIP_SRC _instrumentview.sip.in
   PYQT_VERSION ${MANTID_QT_VERSION}
   LINK_LIBS Mantid::DataObjects ${common_link_libs} MantidQtWidgetsInstrumentViewQt${MANTID_QT_VERSION}

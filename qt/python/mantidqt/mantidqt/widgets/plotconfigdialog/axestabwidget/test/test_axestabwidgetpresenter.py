@@ -328,7 +328,8 @@ class AxesTabWidgetPresenterTest3D(AxesTabWidgetPresenterTstBase):
             "xlabel": self.x_label,
             "xscale": self.x_scale.capitalize(),
             "xautoscale": True,
-            "ylim": (9.85, 12.15),
+            # the y axis is log scaled; matplotlib >= 3.11 applies the 3D autoscale margins in log space
+            "ylim": (9.87, 12.16),
             "ylabel": self.y_label,
             "yscale": self.y_scale.capitalize(),
             "yautoscale": True,

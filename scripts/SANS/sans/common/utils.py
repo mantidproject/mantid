@@ -1498,7 +1498,7 @@ class CummulativeTimeSeriesPropertyAdder(object):
     def _shift_time_series(self, time_series):
         shifted_series = []
         for element in time_series:
-            shifted_series.append(element + self._total_time_shift_nano_seconds)
+            shifted_series.append(element + np.timedelta64(self._total_time_shift_nano_seconds, "ns"))
         return shifted_series
 
     def _get_raw_values(self, values):
