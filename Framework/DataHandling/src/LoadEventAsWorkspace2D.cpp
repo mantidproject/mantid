@@ -16,12 +16,14 @@
 #include "MantidDataHandling/LoadEventNexusIndexSetup.h"
 #include "MantidDataHandling/PulseIndexer.h"
 #include "MantidDataObjects/Workspace2D.h"
+#include "MantidKernel/ITimeSeriesProperty.h"
 #include "MantidKernel/ListValidator.h"
 #include "MantidKernel/TimeROI.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidKernel/UnitFactory.h"
 #include "MantidNexus/NexusIOHelper.h"
 #include <functional>
+#include <optional>
 #include <regex>
 
 namespace Mantid {
@@ -104,6 +106,11 @@ void LoadEventAsWorkspace2D::init() {
   declareProperty("LoadNexusInstrumentXML", true,
                   "If true, load the instrument definition file (IDF) from the input NeXus file. "
                   "If false, Mantid will load the most appropriate IDF from the instrument repository.");
+  declareProperty("IncludeRunPauses", false,
+                  "If false (default), the intervals in which the 'pause' log is not 0 are excluded from the counts, "
+                  "'duration', the proton charge and the logs. If true, nothing is filtered and the values in the "
+                  "file are kept. The filter applies only if the 'pause' log is loaded, so it must not be excluded by "
+                  "LogAllowList or LogBlockList, and only if the log has more than one entry.");
 }
 
 std::map<std::string, std::string> LoadEventAsWorkspace2D::validateInputs() {
@@ -250,6 +257,50 @@ void LoadEventAsWorkspace2D::exec() {
     filter_time_stop = endtime;
   }
 
+  // intervals in which the run was not paused, only if the 'pause' log has more than one entry
+  std::optional<Kernel::TimeROI> pauseROI;
+  const bool includeRunPauses = getProperty("IncludeRunPauses");
+  if (!includeRunPauses && WS->run().hasProperty("pause")) {
+    const Kernel::Property *pauseProperty = WS->run().getLogData("pause");
+    const auto *pauseLog = dynamic_cast<const Kernel::ITimeSeriesProperty *>(pauseProperty);
+    if (pauseLog && pauseProperty->size() > 1) {
+      // keep pause == 0 with the "Left" boundary, as LoadEventNexus does. The upper bound of an ROI is exclusive, so
+      // it is extended by one nanosecond to keep a pulse recorded exactly at the end of the run. The ROI is clipped
+      // to the run, because the log can have entries outside of it.
+      const Kernel::TimeInterval runInterval(runstart, endtime + int64_t(1));
+      const Kernel::TimeROI runBounds(runInterval.start(), runInterval.stop());
+      pauseROI = pauseLog->makeFilterByValue(0., 0., true, runInterval, 0., false, &runBounds);
+      if (pauseROI->useNone())
+        throw std::runtime_error("The whole run is paused, so no events are kept. "
+                                 "Set IncludeRunPauses=True to keep the events recorded during the pause.");
+      g_log.notice("Excluding the intervals in which the run was paused");
+    }
+  } else if (!includeRunPauses) {
+    const std::vector<std::string> allowList = getProperty("LogAllowList");
+    const std::vector<std::string> blockList = getProperty("LogBlockList");
+    if (!allowList.empty() || !blockList.empty())
+      g_log.warning("The 'pause' log is not loaded, so the paused intervals are not excluded. Check LogAllowList "
+                    "and LogBlockList.");
+  }
+
+  // run TimeROI: the unpaused intervals intersected with the [FilterByTimeStart, FilterByTimeStop] window
+  std::optional<Kernel::TimeROI> runROI;
+  const bool is_time_filtered = (filter_time_start_sec != EMPTY_DBL() || filter_time_stop_sec != EMPTY_DBL());
+  if (is_time_filtered)
+    runROI = Kernel::TimeROI(filter_time_start, filter_time_stop);
+  if (pauseROI) {
+    if (runROI) {
+      if (filter_time_stop <= runstart || filter_time_start >= endtime)
+        throw std::runtime_error("The selected time window lies outside the run, so no events are kept.");
+      runROI->update_intersection(*pauseROI);
+      if (runROI->useNone())
+        throw std::runtime_error("The selected time window contains only paused time, so no events are kept. "
+                                 "Set IncludeRunPauses=True to keep the events recorded during the pause.");
+    } else {
+      runROI = *pauseROI;
+    }
+  }
+
   // vector to stored to integrated counts by detector ID
   std::vector<uint32_t> Y(max_detid - min_detid + 1, 0);
 
@@ -314,6 +365,9 @@ void LoadEventAsWorkspace2D::exec() {
         // the value of event_index[i] points to the index of event_ids. In short, event_ids[event_index[i]] is the
         // detector id from the i-th pulse. See NXevent_data description for more details.
         for (const auto &pulse : pulseIndexer) {
+          // skip the events of the pulses recorded while the run was paused
+          if (pauseROI && !pauseROI->valueAtTime(bankPulseTimes->pulseTime(pulse.pulseIndex)))
+            continue;
           for (size_t i = pulse.eventIndexStart; i < pulse.eventIndexStop; i++) {
             // for (size_t i = 0; i < event_ids.size(); i++) {
             if (tof_filtering) {
@@ -335,12 +389,15 @@ void LoadEventAsWorkspace2D::exec() {
   h5file.closeGroup();
   h5file.close();
 
-  // filter the logs the same way FilterByTime does
-  const bool is_time_filtered = (filter_time_start_sec != EMPTY_DBL() || filter_time_stop_sec != EMPTY_DBL());
-  if (is_time_filtered) {
-    Kernel::TimeROI timeroi(filter_time_start, filter_time_stop);
-    outWS->mutableRun().setTimeROI(timeroi);
+  // apply the run TimeROI computed before the banks were read, and filter the logs the same way FilterByTime does
+  if (runROI) {
+    outWS->mutableRun().setTimeROI(*runROI);
     outWS->mutableRun().removeDataOutsideTimeROI();
+    // without the 'proton_charge' log the total proton charge cannot be recomputed for the selected time intervals
+    if (!outWS->run().hasProperty("proton_charge") && outWS->run().hasProperty("gd_prtn_chrg"))
+      g_log.warning(
+          "The 'proton_charge' log is not loaded, so the total proton charge 'gd_prtn_chrg' keeps the value of "
+          "the whole run. Check LogAllowList and LogBlockList.");
   }
 
   // determine x values

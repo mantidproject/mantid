@@ -91,6 +91,7 @@ set(TEST_PY_FILES
     LoadDNSLegacyTest.py
     LoadElementalAnalysisRunTest.py
     LoadEmptyVesuvioTest.py
+    LoadEventAsWorkspace2DTest.py
     LoadFullprofFileTest.py
     LoadGudrunOutputTest.py
     LoadLiveDataTest.py
