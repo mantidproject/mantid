@@ -7,6 +7,11 @@
 //-----------------------------------------------------------------------------
 // Includes
 //-----------------------------------------------------------------------------
+// These must be defined before any include: Converters/DateAndTime.h includes numpy/ndarraytypes.h, which for
+// numpy >= 2.5 declares the C-API pointer. Otherwise this file gets its own, never initialised, pointer.
+#define PY_ARRAY_UNIQUE_SYMBOL CORE_ARRAY_API
+#define NO_IMPORT_ARRAY
+
 #include "MantidPythonInterface/core/Converters/CloneToNDArray.h"
 #include "MantidPythonInterface/core/Converters/DateAndTime.h"
 #include "MantidPythonInterface/core/Converters/NDArrayTypeIndex.h"
@@ -16,8 +21,6 @@
 #include <boost/python/list.hpp>
 #include <string>
 
-#define PY_ARRAY_UNIQUE_SYMBOL CORE_ARRAY_API
-#define NO_IMPORT_ARRAY
 #include <numpy/arrayobject.h>
 
 namespace Mantid::PythonInterface::Converters {
