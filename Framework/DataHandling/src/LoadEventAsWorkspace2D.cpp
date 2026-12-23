@@ -393,6 +393,11 @@ void LoadEventAsWorkspace2D::exec() {
   if (runROI) {
     outWS->mutableRun().setTimeROI(*runROI);
     outWS->mutableRun().removeDataOutsideTimeROI();
+    // without the 'proton_charge' log the total proton charge cannot be recomputed for the selected time intervals
+    if (!outWS->run().hasProperty("proton_charge") && outWS->run().hasProperty("gd_prtn_chrg"))
+      g_log.warning(
+          "The 'proton_charge' log is not loaded, so the total proton charge 'gd_prtn_chrg' keeps the value of "
+          "the whole run. Check LogAllowList and LogBlockList.");
   }
 
   // determine x values

@@ -248,6 +248,15 @@ class LoadEventAsWorkspace2DTest(unittest.TestCase):
             self.assertEqual(self._counts(out), TOTAL_EVENTS)
             self.assertTrue(out.run().getTimeROI().useAll())
 
+    def test_proton_charge_without_the_proton_charge_log(self):
+        # the total proton charge cannot be recomputed, so it keeps the value of the whole run
+        # (the algorithm logs a warning)
+        whole_run_charge = self._load(IncludeRunPauses=True, LogBlockList=["proton_charge"]).run().getProtonCharge()
+        out = self._load(LogBlockList=["proton_charge"])
+        self.assertFalse(out.run().hasProperty("proton_charge"))
+        self.assertLess(self._counts(out), TOTAL_EVENTS)
+        self.assertEqual(out.run().getProtonCharge(), whole_run_charge)
+
     def test_include_run_pauses_window_inside_pause(self):
         first, last = self.run.boundary(60000), self.run.boundary(90000)
         width = last - first
