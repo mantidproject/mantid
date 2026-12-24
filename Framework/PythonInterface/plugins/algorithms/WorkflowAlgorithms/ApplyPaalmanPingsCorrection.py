@@ -5,7 +5,18 @@
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 # SPDX - License - Identifier: GPL - 3.0 +
 # pylint: disable=no-init,too-many-instance-attributes
-from mantid.simpleapi import AddSampleLog, ScaleX, Divide, Minus, Multiply, RenameWorkspace, ConvertUnits, CloneWorkspace, RebinToWorkspace
+from mantid.simpleapi import (
+    AddSampleLog,
+    ScaleX,
+    Divide,
+    Minus,
+    Multiply,
+    Plus,
+    RenameWorkspace,
+    ConvertUnits,
+    CloneWorkspace,
+    RebinToWorkspace,
+)
 from mantid.api import (
     PythonAlgorithm,
     AlgorithmFactory,
@@ -467,7 +478,7 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
         corr_sample = Divide(
             Minus(
                 sample_workspace,
-                Minus(Multiply(corr_can, acsce, StoreInADS=False), Multiply(corr_env, aesce, StoreInADS=False), StoreInADS=False),
+                Plus(Multiply(corr_can, acsce, StoreInADS=False), Multiply(corr_env, aesce, StoreInADS=False), StoreInADS=False),
                 StoreInADS=False,
             ),
             assce,

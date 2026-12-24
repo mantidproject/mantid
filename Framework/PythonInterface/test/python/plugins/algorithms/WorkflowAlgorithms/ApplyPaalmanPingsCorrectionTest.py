@@ -31,7 +31,7 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
         # Load the sample and can
         sample_ws = Load("irs26176_graphite002_red.nxs")
         can_ws = Load("irs26173_graphite002_red.nxs")
-        env_ws = Load("irs26174_graphite002_red.nxs")
+        env_ws = Load("irs26174_graphite002_red_group.nxs")
 
         # Convert sample and can to wavelength
         sample_ws = ConvertUnits(InputWorkspace=sample_ws, Target="Wavelength", EMode="Indirect", EFixed=1.845)
@@ -213,6 +213,13 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
     def test_group_raise(self):
         kwargs = {"SampleWorkspace": "fapi", "CorrectionsWorkspace": "fws_corrections", "OutputWorkspace": "wsfapicorr"}
         self.assertRaises(RuntimeError, ApplyPaalmanPingsCorrection, **kwargs)
+
+    def test_environment_correction(self):
+        corr = ApplyPaalmanPingsCorrection(
+            SampleWorkspace="sample_ws", CanWorkspace="can_ws", EnvironmentWorkspace="env_ws", CorrectionsWorkspace=self._corrections_ws
+        )
+        self._verify_workspace(corr, "sample_can_and_environment_corrections")
+        self.assertAlmostEqual(corr.extractY()[4][1000], 8.27219888)
 
 
 if __name__ == "__main__":
