@@ -31,13 +31,15 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
         # Load the sample and can
         sample_ws = Load("irs26176_graphite002_red.nxs")
         can_ws = Load("irs26173_graphite002_red.nxs")
+        env_ws = Load("irs26174_graphite002_red_group.nxs")
 
         # Convert sample and can to wavelength
         sample_ws = ConvertUnits(InputWorkspace=sample_ws, Target="Wavelength", EMode="Indirect", EFixed=1.845)
         can_ws = ConvertUnits(InputWorkspace=can_ws, Target="Wavelength", EMode="Indirect", EFixed=1.845)
+        env_ws = ConvertUnits(InputWorkspace=env_ws, Target="Wavelength", EMode="Indirect", EFixed=1.845)
 
         # Load the corrections workspace
-        Load("irs26176_graphite002_cyl_Abs.nxs", OutputWorkspace="corrections_ws")
+        Load("irs26176_graphite002_cyl_Abs_env.nxs", OutputWorkspace="corrections_ws")
         cls._corrections_ws = mtd["corrections_ws"]
 
         # Interpolate each of the correction factor workspaces
@@ -86,6 +88,8 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
         def is_factor(workspace, factor):
             if factor == "ass":
                 return factor in workspace.name() and "assc" not in workspace.name()
+            elif factor == "acc":
+                return factor in workspace.name() and "acce" not in workspace.name()
             else:
                 return factor in workspace.name()
 
@@ -192,7 +196,7 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
         }
         # The Minus algorithm will fail due to different bins in sample and
         # container.
-        self.assertRaises(RuntimeError, ApplyPaalmanPingsCorrection, **kwargs)
+        self.assertRaisesRegex(RuntimeError, "Left hand side smaller than right hand side", ApplyPaalmanPingsCorrection, **kwargs)
         DeleteWorkspace(sample_1)
         DeleteWorkspace(container_1)
 
@@ -208,7 +212,14 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
 
     def test_group_raise(self):
         kwargs = {"SampleWorkspace": "fapi", "CorrectionsWorkspace": "fws_corrections", "OutputWorkspace": "wsfapicorr"}
-        self.assertRaises(RuntimeError, ApplyPaalmanPingsCorrection, **kwargs)
+        self.assertRaisesRegex(RuntimeError, "Unable to process over groups", ApplyPaalmanPingsCorrection, **kwargs)
+
+    def test_environment_correction(self):
+        corr = ApplyPaalmanPingsCorrection(
+            SampleWorkspace="sample_ws", CanWorkspace="can_ws", EnvironmentWorkspace="env_ws", CorrectionsWorkspace=self._corrections_ws
+        )
+        self._verify_workspace(corr, "sample_can_and_environment_corrections")
+        self.assertAlmostEqual(corr.extractY()[4][1000], 8.27219888)
 
 
 if __name__ == "__main__":

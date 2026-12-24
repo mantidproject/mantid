@@ -5,7 +5,18 @@
 #   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 # SPDX - License - Identifier: GPL - 3.0 +
 # pylint: disable=no-init,too-many-instance-attributes
-from mantid.simpleapi import AddSampleLog, ScaleX, Divide, Minus, Multiply, RenameWorkspace, ConvertUnits, CloneWorkspace, RebinToWorkspace
+from mantid.simpleapi import (
+    AddSampleLog,
+    ScaleX,
+    Divide,
+    Minus,
+    Multiply,
+    Plus,
+    RenameWorkspace,
+    ConvertUnits,
+    CloneWorkspace,
+    RebinToWorkspace,
+)
 from mantid.api import (
     PythonAlgorithm,
     AlgorithmFactory,
@@ -30,11 +41,13 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
     _scale_can = False
     _output_ws_name = None
     _corrections = None
+    _use_environment = False
     _shift_can = False
     _shifted_container = None
     _can_shift_factor = 0.0
     _sample_ws_wavelength = None
     _rebin_container_ws = False
+    _rebin_environment_ws = False
     _factors = []
 
     def category(self):
@@ -63,10 +76,19 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
         self.declareProperty(name="CanShiftFactor", defaultValue=0.0, doc="Amount by which to shift the container data")
 
         self.declareProperty(
+            MatrixWorkspaceProperty("EnvironmentWorkspace", "", optional=PropertyMode.Optional, direction=Direction.Input),
+            doc="Input sample environment workspace",
+        )
+
+        self.declareProperty(
             MatrixWorkspaceProperty("OutputWorkspace", "", direction=Direction.Output), doc="The output corrections workspace."
         )
 
         self.declareProperty(name="RebinCanToSample", defaultValue=True, doc="Enable or disable RebinToWorkspace on CanWorkspace.")
+
+        self.declareProperty(
+            name="RebinEnvironmentToSample", defaultValue=True, doc="Enable or disable RebinToWorkspace on EnvironmentWorkspace."
+        )
 
     # pylint: disable=too-many-branches
     def PyExec(self):
@@ -75,6 +97,8 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
             logger.information("Not using corrections")
         if not self._use_can:
             logger.information("Not using container")
+        if not self._use_environment:
+            logger.information("Not using sample environment")
 
         prog_container = Progress(self, start=0.0, end=0.2, nreports=4)
         prog_container.report("Starting algorithm")
@@ -84,12 +108,20 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
         sample_ws_wavelength = self._convert_units_wavelength(self._sample_workspace)
 
         container_ws_wavelength = self._process_container_workspace(self._container_workspace, prog_container) if self._use_can else None
+        environment_ws_wavelength = self._convert_units_wavelength(self._environment_workspace) if self._use_environment else None
 
         prog_corr = Progress(self, start=0.2, end=0.6, nreports=2)
         if self._use_corrections:
             prog_corr.report("Preprocessing corrections")
 
-            if self._use_can:
+            if self._use_environment and self._use_can:
+                prog_corr.report("Correcting sample, container, and sample environment")
+                factor_workspaces = self._get_factor_workspaces()
+                output_workspace = self._correct_sample_can_environment(
+                    sample_ws_wavelength, container_ws_wavelength, environment_ws_wavelength, factor_workspaces
+                )
+                correction_type = "sample_can_and_environment_corrections"
+            elif self._use_can:
                 # Use container factors
                 prog_corr.report("Correcting sample and container")
                 factor_workspaces = self._get_factor_workspaces()
@@ -168,6 +200,11 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
             issues["CorrectionsWorkspace"] = error_msg
             issues["CanWorkspace"] = error_msg
 
+        if self._use_environment and (not self._use_can or not self._use_corrections):
+            issues["EnvironmentWorkspace"] = (
+                "Both a CanWorkspace and CorrectionsWorkspace must be provided in order to perform sample environment corrections."
+            )
+
         if self._use_corrections:
             if not isinstance(self._corrections_workspace, WorkspaceGroup):
                 issues["CorrectionsWorkspace"] = "The corrections workspace should be a workspace group."
@@ -187,14 +224,19 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
         if isinstance(self._sample_workspace, MatrixWorkspace):
             sample_unit_id = self._sample_workspace.getAxis(0).getUnit().unitID()
 
+            def check_unit(workspace: MatrixWorkspace, property: str):
+                if isinstance(workspace, MatrixWorkspace):
+                    unit_id = workspace.getAxis(0).getUnit().unitID()
+                    if unit_id != sample_unit_id:
+                        issues[property] = "X axis unit must match SampleWorkspace"
+                else:
+                    issues[property] = "Must be a MatrixWorkspace"
+
             # Check sample and container X axis units match
             if self._use_can:
-                if isinstance(self._container_workspace, MatrixWorkspace):
-                    can_unit_id = self._container_workspace.getAxis(0).getUnit().unitID()
-                    if can_unit_id != sample_unit_id:
-                        issues["CanWorkspace"] = "X axis unit must match SampleWorkspace"
-                else:
-                    issues["CanWorkspace"] = "Must be a MatrixWorkspace"
+                check_unit(self._container_workspace, "CanWorkspace")
+            if self._use_environment:
+                check_unit(self._environment_workspace, "EnvironmentWorkspace")
         else:
             issues["SampleWorkspace"] = "Must be a MatrixWorkspace"
 
@@ -220,7 +262,11 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
         self._can_shift_factor = self.getProperty("CanShiftFactor").value
         self._shift_can = self._can_shift_factor != 0.0
 
+        self._environment_workspace = self.getProperty("EnvironmentWorkspace").value
+        self._use_environment = bool(self._environment_workspace)
+
         self._rebin_container_ws = self.getProperty("RebinCanToSample").value
+        self._rebin_environment_ws = self.getProperty("RebinEnvironmentToSample").value
         self._hidden_ws_cache = {ws_name for ws_name in ads.getObjectNames() if ws_name.startswith("_")}
 
         if self._use_corrections:
@@ -233,6 +279,9 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
             if self._corrections_workspace.size() == 2:
                 self._factors = ["acc", "ass"]
                 self._corrections_approximation = self._two_factor_corrections_approximation
+            elif self._corrections_workspace.size() >= 6 and self._use_environment:
+                self._factors = ["aee", "aece", "acce", "acsce", "aesce", "assc"]
+                self._corrections_approximation = self._six_factor_corrections_approximation
             elif self._corrections_workspace.size() >= 3:
                 self._factors = ["acc", "assc", "acsc"]
                 self._corrections_approximation = self._three_factor_corrections_approximation
@@ -301,6 +350,11 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
             def predicate(workspace_name):
                 return factor_type in workspace_name and "assc" not in workspace_name
 
+        elif factor_type == "acc":
+
+            def predicate(workspace_name):
+                return factor_type in workspace_name and "acce" not in workspace_name
+
         else:
 
             def predicate(workspace_name):
@@ -311,7 +365,7 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
                 return workspace
         return None
 
-    def _get_factor_workspaces(self):
+    def _get_factor_workspaces(self) -> dict[str:MatrixWorkspace]:
         """
         :return:    A dictionary of the factors to the factor workspaces.
         """
@@ -367,6 +421,71 @@ class ApplyPaalmanPingsCorrection(PythonAlgorithm):
                 StoreInADS=False,
             )
         return self._corrections_approximation(sample_workspace, container_workspace, factor_workspaces_wavelength)
+
+    def _correct_sample_can_environment(
+        self,
+        sample_workspace: MatrixWorkspace,
+        container_workspace: MatrixWorkspace,
+        environment_workspace: MatrixWorkspace,
+        factor_workspaces: dict[str:MatrixWorkspace],
+    ) -> MatrixWorkspace:
+        """
+        Correct for sample, container, and sample environment.
+        """
+
+        logger.information("Correcting sample, container, and sample environment.")
+
+        factor_workspaces_wavelength = {
+            factor: self._convert_units_wavelength(workspace) for factor, workspace in factor_workspaces.items()
+        }
+        if self._rebin_container_ws:
+            container_workspace = RebinToWorkspace(
+                WorkspaceToRebin=container_workspace,
+                WorkspaceToMatch=factor_workspaces_wavelength["aee"],
+                OutputWorkspace="rebinned_can",
+                StoreInADS=False,
+            )
+        if self._rebin_environment_ws:
+            environment_workspace = RebinToWorkspace(
+                WorkspaceToRebin=environment_workspace,
+                WorkspaceToMatch=factor_workspaces_wavelength["aee"],
+                OutputWorkspace="rebinned_env",
+                StoreInADS=False,
+            )
+        return self._corrections_approximation(sample_workspace, container_workspace, environment_workspace, factor_workspaces_wavelength)
+
+    def _six_factor_corrections_approximation(
+        self,
+        sample_workspace: MatrixWorkspace,
+        container_workspace: MatrixWorkspace,
+        environment_workspace: MatrixWorkspace,
+        factor_workspaces: dict[str:MatrixWorkspace],
+    ) -> MatrixWorkspace:
+        aee = factor_workspaces["aee"]
+        aece = factor_workspaces["aece"]
+        acce = factor_workspaces["acce"]
+        acsce = factor_workspaces["acsce"]
+        aesce = factor_workspaces["aesce"]
+        # For backwards compatability, the factor A_{s,sc} workspace was not renamed to A_{s,sce}, but treat as such here.
+        assce = factor_workspaces["assc"]
+
+        # See the Sample Environment Corrections section of the PaalmanPingsMonteCarloAbsorption documentation for the equation used here.
+
+        corr_env = Divide(environment_workspace, aee, StoreInADS=False)
+
+        corr_can = Divide(Minus(container_workspace, Multiply(corr_env, aece, StoreInADS=False), StoreInADS=False), acce, StoreInADS=False)
+
+        corr_sample = Divide(
+            Minus(
+                sample_workspace,
+                Plus(Multiply(corr_can, acsce, StoreInADS=False), Multiply(corr_env, aesce, StoreInADS=False), StoreInADS=False),
+                StoreInADS=False,
+            ),
+            assce,
+            OutputWorkspace="__corr_sample",
+        )
+
+        return corr_sample
 
     def _three_factor_corrections_approximation(self, sample_workspace, container_workspace, factor_workspaces):
         acc = factor_workspaces["acc"]
