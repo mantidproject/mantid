@@ -1,0 +1,2 @@
+- :ref:`algm-ApplyPaalmanPingsCorrection` can now accept a separate sample environment run workspace and the additional attenuation
+  outputs produced by :ref:`algm-PaalmanPingsMonteCarloAbsorption` when ``CalculateEnvironmentCorrections`` is ``True``.
