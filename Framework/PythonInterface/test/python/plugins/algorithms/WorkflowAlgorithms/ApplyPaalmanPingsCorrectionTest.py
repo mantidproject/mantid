@@ -196,7 +196,7 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
         }
         # The Minus algorithm will fail due to different bins in sample and
         # container.
-        self.assertRaises(RuntimeError, ApplyPaalmanPingsCorrection, **kwargs)
+        self.assertRaisesRegex(RuntimeError, "Left hand side smaller than right hand side", ApplyPaalmanPingsCorrection, **kwargs)
         DeleteWorkspace(sample_1)
         DeleteWorkspace(container_1)
 
@@ -212,7 +212,7 @@ class ApplyPaalmanPingsCorrectionTest(unittest.TestCase):
 
     def test_group_raise(self):
         kwargs = {"SampleWorkspace": "fapi", "CorrectionsWorkspace": "fws_corrections", "OutputWorkspace": "wsfapicorr"}
-        self.assertRaises(RuntimeError, ApplyPaalmanPingsCorrection, **kwargs)
+        self.assertRaisesRegex(RuntimeError, "Unable to process over groups", ApplyPaalmanPingsCorrection, **kwargs)
 
     def test_environment_correction(self):
         corr = ApplyPaalmanPingsCorrection(
