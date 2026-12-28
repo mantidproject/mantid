@@ -48,10 +48,6 @@ StructuredDetector::StructuredDetector(const std::string &name, IComponent *refe
  * @param base: the base (un-parametrized) StructuredDetector
  * @param beamline: the beamline the component is a view of
  * */
-StructuredDetector::StructuredDetector(const StructuredDetector *base, std::shared_ptr<const BeamlineRef> beamline)
-    : CompAssembly(base, std::move(beamline)), IObjComponent(nullptr), m_base(base) {
-  init();
-}
 StructuredDetector::StructuredDetector(StructuredDetector const *base,
                                        std::shared_ptr<BeamlineRef const> const &beamline)
     : CompAssembly(base, beamline), IObjComponent(nullptr), m_base(base) {

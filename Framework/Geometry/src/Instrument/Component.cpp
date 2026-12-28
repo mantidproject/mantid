@@ -31,8 +31,8 @@ using Kernel::V3D;
  * @param base :: a Component that is the base (un-parametrized) component
  * @param beamline :: the beamline holding the component's state
  */
-Component::Component(const IComponent *base, std::shared_ptr<const BeamlineRef> beamline)
-    : m_parent(nullptr), m_base(dynamic_cast<const Component *>(base)), m_beamline(std::move(beamline)) {
+Component::Component(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
+    : m_parent(nullptr), m_base(dynamic_cast<Component const *>(base)), m_beamline(beamline) {
   if (!m_base) {
     throw std::invalid_argument("Component::Component() - Cannot construct a "
                                 "parameterized component from an invalid base component.");
@@ -41,17 +41,6 @@ Component::Component(const IComponent *base, std::shared_ptr<const BeamlineRef> 
     throw std::invalid_argument("Component::Component() - Cannot construct a "
                                 "parameterized component without a beamline.");
   }
-}
-
-Component::Component(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
-    : Component(base, static_cast<ParameterMap const *>(nullptr)) {
-  if (!beamline || !beamline->componentInfo) {
-    throw std::invalid_argument("Component::Component() - Cannot construct a "
-                                "parameterized component without a beamline.");
-  }
-  m_beamline = beamline;
-  m_beamlineMap = std::make_shared<ParameterMap const>(*beamline, *base);
-  m_map = m_beamlineMap.get();
 }
 
 /** Empty constructor

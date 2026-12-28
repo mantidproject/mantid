@@ -190,11 +190,8 @@ public:
 
   virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
   size_t index() const override;
-  /// The beamline a parametrized component is a view of
-  BeamlineRef const &beamline() const;
-
   /// The beamline a parametrized component is a view of. Throws std::logic_error if it is not parametrized.
-  const BeamlineRef &beamline() const;
+  BeamlineRef const &beamline() const;
 
 protected:
   /// Parent component in the tree

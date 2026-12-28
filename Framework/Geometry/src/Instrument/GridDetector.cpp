@@ -34,11 +34,6 @@ using Kernel::V3D;
  * @param base: the base (un-parametrized) GridDetector
  * @param beamline: the beamline the component is a view of
  * */
-GridDetector::GridDetector(const GridDetector *base, std::shared_ptr<const BeamlineRef> beamline)
-    : CompAssembly(base, std::move(beamline)), IObjComponent(nullptr), m_gridBase(base), m_minDetId(0), m_maxDetId(0) {
-  init();
-  setGeometryHandler(new GeometryHandler(this));
-}
 GridDetector::GridDetector(GridDetector const *base, std::shared_ptr<BeamlineRef const> const &beamline)
     : CompAssembly(base, beamline), IObjComponent(nullptr), m_gridBase(base), m_minDetId(0), m_maxDetId(0) {
   init();

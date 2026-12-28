@@ -49,10 +49,6 @@ using Kernel::V3D;
  * @param base: the base (un-parametrized) RectangularDetector
  * @param beamline: the beamline the component is a view of
  * */
-RectangularDetector::RectangularDetector(const RectangularDetector *base, std::shared_ptr<const BeamlineRef> beamline)
-    : GridDetector(base, std::move(beamline)) {
-  init();
-}
 RectangularDetector::RectangularDetector(RectangularDetector const *base,
                                          std::shared_ptr<BeamlineRef const> const &beamline)
     : GridDetector(base, beamline) {
