@@ -259,7 +259,8 @@ Instrument::Instrument(std::shared_ptr<Instrument const> const &instr,
  *  NOTE the copied instrument MUST be finalized first
  */
 Instrument::Instrument(const Instrument &instr)
-    : CompAssembly(instr), m_sourceCache(nullptr), m_sampleCache(nullptr), /* Should only be temporarily null */
+    : CompAssembly(instr), std::enable_shared_from_this<Instrument>(), m_sourceCache(nullptr),
+      m_sampleCache(nullptr), /* Should only be temporarily null */
       m_logfileCache(instr.m_logfileCache), m_logfileUnit(instr.m_logfileUnit), m_defaultView(instr.m_defaultView),
       m_defaultViewAxis(instr.m_defaultViewAxis), m_instr(), /* Should not be parameterized */
       m_ValidFrom(instr.m_ValidFrom), m_ValidTo(instr.m_ValidTo), m_referenceFrame(instr.m_referenceFrame) {
@@ -545,18 +546,7 @@ IComponent_const_sptr Instrument::getSource() const {
     return IComponent_const_sptr(m_sourceCache, NoDeleting());
   } else if (m_beamline) {
     auto sourceCache = static_cast<const Instrument *>(m_base)->m_sourceCache;
-    if (dynamic_cast<const ObjComponent *>(sourceCache))
-      return IComponent_const_sptr(new ObjComponent(sourceCache, m_beamline));
-    else if (dynamic_cast<const CompAssembly *>(sourceCache))
-      return IComponent_const_sptr(new CompAssembly(sourceCache, m_beamline));
-    else if (dynamic_cast<const Component *>(sourceCache))
-      return IComponent_const_sptr(new Component(sourceCache, m_beamline));
-    else {
-      g_log.error("In Instrument::getSource(). Source is not a recognised "
-                  "component type.");
-      g_log.error("Try to assume it is a Component.");
-      return IComponent_const_sptr(new ObjComponent(sourceCache, m_beamline));
-    }
+    return ParComponentFactory::create(IComponent_const_sptr(sourceCache, NoDeleting()), m_beamline);
   } else {
     return IComponent_const_sptr(m_sourceCache, NoDeleting());
   }
@@ -571,18 +561,7 @@ IComponent_const_sptr Instrument::getSample() const {
     return IComponent_const_sptr(m_sampleCache, NoDeleting());
   } else if (m_beamline) {
     auto sampleCache = static_cast<const Instrument *>(m_base)->m_sampleCache;
-    if (dynamic_cast<const ObjComponent *>(sampleCache))
-      return IComponent_const_sptr(new ObjComponent(sampleCache, m_beamline));
-    else if (dynamic_cast<const CompAssembly *>(sampleCache))
-      return IComponent_const_sptr(new CompAssembly(sampleCache, m_beamline));
-    else if (dynamic_cast<const Component *>(sampleCache))
-      return IComponent_const_sptr(new Component(sampleCache, m_beamline));
-    else {
-      g_log.error("In Instrument::getSamplePos(). SamplePos is not a "
-                  "recognised component type.");
-      g_log.error("Try to assume it is a Component.");
-      return IComponent_const_sptr(new ObjComponent(sampleCache, m_beamline));
-    }
+    return ParComponentFactory::create(IComponent_const_sptr(sampleCache, NoDeleting()), m_beamline);
   } else {
     return IComponent_const_sptr(m_sampleCache, NoDeleting());
   }
@@ -1576,6 +1555,7 @@ void Instrument::resetBeamlineCache() {
   std::lock_guard<std::mutex> const lock{m_beamlineMutex};
   m_componentInfo = nullptr;
   m_detectorInfo = nullptr;
+  m_legacyComponents.clear();
 }
 
 /// Returns the cached base beamline, building it if parseTreeAndCacheBeamline() has not, i.e. treats the tree as
@@ -1589,6 +1569,32 @@ Instrument::cachedBeamline() const {
   if (!m_componentInfo)
     std::tie(m_componentInfo, m_detectorInfo) = InstrumentVisitor::makeWrappers(*this);
   return {m_componentInfo, m_detectorInfo};
+}
+
+/** The component of this base instrument's tree at an index of its cached base beamline.
+ * @param index :: A component index of the beamline
+ * @throws std::out_of_range if no component of the tree has that index
+ */
+IComponent const *Instrument::legacyComponent(size_t const index) const {
+  // Caching the beamline gives every component of the tree its index
+  auto const componentInfo = cachedBeamline().first;
+  std::lock_guard<std::mutex> const lock{m_beamlineMutex};
+  if (m_legacyComponents.empty()) {
+    m_legacyComponents.assign(componentInfo->size(), nullptr);
+    m_legacyComponents[componentInfo->root()] = this;
+    std::vector<IComponent_const_sptr> components;
+    getChildren(components, true);
+    for (auto const &component : components) {
+      if (auto const componentIndex = component->index(); componentIndex < m_legacyComponents.size()) {
+        m_legacyComponents[componentIndex] = component.get();
+      }
+    }
+  }
+  if (index >= m_legacyComponents.size() || !m_legacyComponents[index]) {
+    throw std::out_of_range("Instrument::legacyComponent: no component of " + getName() + " has index " +
+                            std::to_string(index));
+  }
+  return m_legacyComponents[index];
 }
 
 namespace {
@@ -1647,6 +1653,8 @@ std::shared_ptr<BeamlineRef> Instrument::ownedBeamline(std::unique_ptr<Component
       std::make_shared<BeamlineRef>(makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo), metadata));
   beamline->writable = true;
   beamline->base = std::make_shared<BeamlineRef const>(BeamlineRef{baseComponentInfo, baseDetectorInfo, metadata});
+  // Null if this instrument is not owned by a shared_ptr
+  beamline->legacyInstrument = weak_from_this().lock();
   return beamline;
 }
 

@@ -6,8 +6,9 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
-#include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/GridDetectorPixel.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
@@ -95,11 +96,19 @@ IComponent_sptr ParComponentFactory::create(const std::shared_ptr<const ICompone
   const auto *oc = dynamic_cast<const ObjComponent *>(base.get());
   if (oc)
     return std::make_shared<ObjComponent>(oc, beamline);
-  // Must be a component
-  const auto *cc = dynamic_cast<const IComponent *>(base.get());
-  if (cc)
-    return std::make_shared<Component>(cc, beamline);
+  // Must be a generic component, which is a view
+  if (base)
+    return std::make_shared<ComponentView>(beamline, base->index());
 
   return IComponent_sptr();
+}
+
+std::shared_ptr<IComponent> makeComponentView(std::shared_ptr<const BeamlineRef> const &beamline, size_t const index) {
+  if (!beamline->legacyInstrument) {
+    return std::make_shared<ComponentView>(beamline, index);
+  }
+  auto const *const base = beamline->legacyInstrument->legacyComponent(index);
+  // Sharing ownership of the legacy tree, so that a legacy component made from it cannot outlive it
+  return ParComponentFactory::create(std::shared_ptr<const IComponent>(beamline->legacyInstrument, base), beamline);
 }
 } // namespace Mantid::Geometry

@@ -47,6 +47,7 @@ set(SRC_FILES
     src/Instrument/BeamlineBuilder.cpp
     src/Instrument/CompAssembly.cpp
     src/Instrument/Component.cpp
+    src/Instrument/ComponentView.cpp
     src/Instrument/ComponentHelper.cpp
     src/Instrument/ComponentInfo.cpp
     src/Instrument/ComponentInfoBankHelpers.cpp
@@ -195,6 +196,7 @@ set(INC_FILES
     inc/MantidGeometry/Instrument/BeamlineRef.h
     inc/MantidGeometry/Instrument/CompAssembly.h
     inc/MantidGeometry/Instrument/Component.h
+    inc/MantidGeometry/Instrument/ComponentView.h
     inc/MantidGeometry/Instrument/ComponentHelper.h
     inc/MantidGeometry/Instrument/ComponentInfo.h
     inc/MantidGeometry/Instrument/ComponentInfoBankHelpers.h
@@ -317,6 +319,7 @@ set(TEST_FILES
     ComponentInfoTest.h
     ComponentParserTest.h
     ComponentTest.h
+    ComponentViewTest.h
     CompositeBraggScattererTest.h
     CompositeImplicitFunctionTest.h
     ConeTest.h

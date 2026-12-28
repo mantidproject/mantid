@@ -2605,14 +2605,9 @@ void InstrumentDefinitionParser::setComponentLinks(const std::shared_ptr<const G
       }
 
       for (auto &ptr : sharedIComp) {
-        std::shared_ptr<const Geometry::Component> sharedComp =
-            std::dynamic_pointer_cast<const Geometry::Component>(ptr);
-        if (sharedComp) { // Not empty Component
-          if (sharedComp->isParametrized()) {
-            setLogfile(sharedComp->base(), curElem, logfileCache, requestedDate);
-          } else {
-            setLogfile(ptr.get(), curElem, logfileCache, requestedDate);
-          }
+        if (ptr) { // Not empty Component
+          // The base component: itself if it is not parametrized
+          setLogfile(ptr->getBaseComponent(), curElem, logfileCache, requestedDate);
         }
       }
     }

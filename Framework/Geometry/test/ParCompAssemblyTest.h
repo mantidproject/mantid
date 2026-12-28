@@ -109,9 +109,6 @@ public:
     det1copy = pbank[0];
     TS_ASSERT(det1copy);
     TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
-    // show that they are the same object
-    det1->setName("ChangedName");
-    TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
 
     auto &componentInfo = beamline->mutableComponentInfo();
     componentInfo.setPosition(det2->index(), V3D(1, 1, 1));
