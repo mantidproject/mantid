@@ -94,6 +94,33 @@ def _highlight_scatter_calls(proj_ax):
 class TestTexturePlotter_UpdatePlot(unittest.TestCase):
     @patch(file_path + ".plot_sample_only")
     @patch(file_path + ".ShowSampleModel")
+    def test_redraw_removes_existing_transmission_colorbar(self, mock_show_sample, mock_plot_sample):
+        from matplotlib.figure import Figure
+
+        model = _make_model()
+        plotter = _make_plotter(model)
+        plotter._draw_goniometers = MagicMock(return_value=[np.array([1.0, 0.0, 0.0])])
+        plotter._draw_sample_and_axes = MagicMock()
+        plotter._draw_beam_and_detectors = MagicMock()
+        plotter._project_goniometer_poles = MagicMock(return_value=np.array([[0.1, 0.2]]))
+        plotter._draw_pole_figure = MagicMock()
+        plotter._decorate_pole_figure = MagicMock()
+        model.workspaces.updated_mesh_ws.sample.return_value.getShape.return_value.getMesh.return_value = np.ones((2, 3, 3))
+
+        # a real figure with a colour bar, as left by a previous transmission-mode draw
+        fig = Figure()
+        proj_ax = fig.add_subplot()
+        scatt = proj_ax.scatter([0.0, 1.0], [0.0, 1.0], c=[0.2, 0.8])
+        plotter._transmission_cax = proj_ax.inset_axes(plotter._plot_properties.cbar_inset_location)
+        fig.colorbar(scatt, cax=plotter._transmission_cax)
+
+        plotter.update_plot([(1, 0, 0)], [1], [10.0], MagicMock(), MagicMock(), proj_ax, 0)
+
+        self.assertIsNone(plotter._transmission_cax)
+        self.assertEqual([proj_ax], fig.axes)
+
+    @patch(file_path + ".plot_sample_only")
+    @patch(file_path + ".ShowSampleModel")
     def test_orchestrates_helpers_in_order(self, mock_show_sample, mock_plot_sample):
         model = _make_model()
         # stub the internal helpers so we only verify orchestration

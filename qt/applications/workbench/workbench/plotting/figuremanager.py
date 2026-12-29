@@ -542,7 +542,7 @@ class FigureManagerWorkbench(FigureManagerBase, QObject):
                         ax.relim()
                     elif isinstance(ax, Axes3D):
                         if hasattr(ax, "original_data_surface"):
-                            ax.collections[0]._vec = copy.deepcopy(ax.original_data_surface)
+                            ax.collections[0]._faces = copy.deepcopy(ax.original_data_surface)
                         elif hasattr(ax, "original_data_wireframe"):
                             ax.collections[0].set_segments(copy.deepcopy(ax.original_data_wireframe))
                         else:

@@ -3,6 +3,7 @@ include(SipQtTargetFunctions)
 set(COMMON_INC_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../widgets/common/inc)
 set(COMMON_SIP_DIR ${CMAKE_CURRENT_LIST_DIR}/../sip)
 set(_header_depends
+    ${COMMON_SIP_DIR}/exceptions.sip
     ${COMMON_SIP_DIR}/vector.sip.h
     ${COMMON_SIP_DIR}/string.sip
     ${COMMON_SIP_DIR}/vector.sip

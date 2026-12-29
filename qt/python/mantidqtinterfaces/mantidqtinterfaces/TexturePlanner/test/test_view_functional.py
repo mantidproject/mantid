@@ -315,7 +315,7 @@ class _FunctionalTestBase(unittest.TestCase):
             if isinstance(c, Poly3DCollection) and np.allclose(c.get_facecolor()[0][:3], to_rgba("grey")[:3])
         ]
         self.assertEqual(len(polys), 1)
-        return np.asarray(polys[0]._vec)[:3].T
+        return polys[0]._faces.reshape(-1, 3)
 
     def _lab_q_tip_positions(self):
         # scatter tips of the diffraction-vector (Q) quiver bundle; the only Path3DCollection with
@@ -1510,7 +1510,7 @@ class TestOrientationCycling(_FunctionalTestBase):
 
     def test_cycling_index_applies_orientation_rotation_to_display(self):
         self._add_rotated_orientation(45.0)  # orientation 1: 45 deg CW about x
-        neutral_verts = self.model.workspaces.updated_mesh_ws.sample().getShape().getMesh().reshape(-1, 3)
+        neutral_verts = self.model.workspaces.updated_mesh_ws.sample().getShape().getMesh().copy().reshape(-1, 3)
 
         for spn_value, orientation_index in ((1, 0), (2, 1)):
             self.view.spnIndex.setValue(spn_value)

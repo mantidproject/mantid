@@ -296,6 +296,19 @@ class MantidAxesTest(unittest.TestCase):
         expected = [{"workspaces": name, "function": "plot_wireframe"}, {"workspaces": name, "function": "plot_surface"}]
         self.assertEqual(expected, ax.creation_args)
 
+    def test_3d_surface_data_outside_axis_limits_is_hidden_and_restored(self):
+        ax = plt.figure().add_subplot(111, projection="mantid3d")
+        x, y = np.meshgrid(np.arange(5.0), np.arange(5.0))
+        surface = ax.plot_surface(x, y, x + y)
+
+        ax.set_xlim3d(1, 3)
+        xs = surface._faces[..., 0]
+        self.assertTrue(np.isnan(xs).any())
+        self.assertTrue(np.all((xs[~np.isnan(xs)] >= 1) & (xs[~np.isnan(xs)] <= 3)))
+
+        ax.set_xlim3d(0, 4)
+        self.assertFalse(np.isnan(surface._faces).any())
+
     def test_fail(self):
         fig, ax = plt.subplots()
         self.assertRaises(Exception, ax.plot, self.ws2d_histo, "rs", specNum=1)
