@@ -13,6 +13,7 @@
 #include "MantidKernel/Timer.h"
 
 #include "tbb/parallel_for.h"
+#include <algorithm>
 #include <iostream>
 
 namespace Mantid {
@@ -206,7 +207,8 @@ void ProcessBankCompressed::addToEventLists() {
     EventCreationTask create_task(&(m_spectra_accum[period_index]), &m_loader.weightedNoTimeEventVectors[period_index],
                                   m_detid_min, &m_sorting);
     // grainsize selected to balance overhead of creating threads with how much work is done in a thread
-    const size_t grainsize = std::min<size_t>(20, num_dets / 20);
+    // it must be at least 1, which matters when there are fewer than 20 detectors
+    const size_t grainsize = std::clamp<size_t>(num_dets / 20, 1, 20);
     tbb::parallel_for(tbb::blocked_range<size_t>(0, num_dets, grainsize), create_task);
   }
 

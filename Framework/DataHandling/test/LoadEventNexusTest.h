@@ -24,6 +24,7 @@
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidNexusGeometry/Hdf5Version.h"
 
+#include <H5Cpp.h>
 #include <ctime>
 #include <cxxtest/TestSuite.h>
 #include <filesystem>
@@ -591,6 +592,39 @@ public:
 
     AnalysisDataService::Instance().remove("cncs_appended");
     AnalysisDataService::Instance().remove("cncs_filled");
+  }
+
+  void test_unsorted_event_index_throws() {
+    // An event_index that goes back to zero would load events twice. It must be an error, both when the events are
+    // written straight into the lists (Precount) and when they are appended.
+    const auto original = ConfigService::Instance().getFullPath("CNCS_7860_event.nxs", true, 0);
+    TS_ASSERT(!original.empty());
+    const auto unsorted = std::filesystem::temp_directory_path() / "LoadEventNexusTest_unsorted_event_index.nxs";
+    std::filesystem::copy_file(original, unsorted, std::filesystem::copy_options::overwrite_existing);
+    {
+      H5::H5File file(unsorted.string(), H5F_ACC_RDWR);
+      auto dataset = file.openDataSet("/entry/bank1_events/event_index");
+      std::vector<uint64_t> eventIndex(static_cast<size_t>(dataset.getSpace().getSimpleExtentNpoints()));
+      dataset.read(eventIndex.data(), H5::PredType::NATIVE_UINT64);
+      eventIndex[eventIndex.size() / 2] = 0;
+      dataset.write(eventIndex.data(), H5::PredType::NATIVE_UINT64);
+    }
+
+    for (const bool precount : {false, true}) {
+      LoadEventNexus ld;
+      ld.setChild(true);
+      ld.initialize();
+      ld.setRethrows(true);
+      ld.setPropertyValue("Filename", unsorted.string());
+      ld.setPropertyValue("OutputWorkspace", "dummy");
+      ld.setPropertyValue("BankName", "bank1");
+      ld.setProperty("Precount", precount);
+      ld.setProperty<bool>("LoadLogs", false);
+      TS_ASSERT_THROWS_EQUALS(ld.execute(), const std::runtime_error &e, std::string(e.what()),
+                              "Event index is not sorted");
+    }
+
+    std::filesystem::remove(unsorted);
   }
 
   void test_TOF_filtered_loading() {

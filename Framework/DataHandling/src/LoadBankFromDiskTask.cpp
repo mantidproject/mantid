@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <stdexcept>
 #include <utility>
 
 namespace {
@@ -594,11 +595,16 @@ void LoadBankFromDiskTask::run() {
  * @param event_index :: the bank's event_index
  * @param numRanges :: how many ranges of events to fill in parallel
  * @return true if the events were written
+ * @throw std::runtime_error if event_index is not sorted
  */
 bool LoadBankFromDiskTask::fillInPlace(std::vector<uint32_t> const &ids, std::vector<float> const &tofs,
                                        const size_t firstEvent,
                                        const std::shared_ptr<std::vector<uint64_t>> &event_index,
                                        const size_t numRanges) {
+  // PulseIndexer assumes that pulse indices are sorted, and can repeat events when they are not
+  if (!std::is_sorted(event_index->cbegin(), event_index->cend()))
+    throw std::runtime_error("Event index is not sorted");
+
   const auto &lists = m_loader.eventVectors[0];
   const uint32_t minId = m_min_id;
   const uint32_t maxId = m_max_id;
