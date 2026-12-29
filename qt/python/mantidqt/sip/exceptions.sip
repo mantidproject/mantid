@@ -39,12 +39,21 @@
 {
 %TypeHeaderCode
 #include <exception>
+#include <stdexcept>
 %End
 %RaiseCode
     const char *detail = sipExceptionRef.what();
 
+    // The order in which sip tries the handlers depends on its version: sip 6.17.5 tries this one
+    // first, and it matches every type above. Pick the Python type here so that the order is irrelevant.
+    PyObject *pyType = PyExc_Exception;
+    if (dynamic_cast<const std::invalid_argument *>(&sipExceptionRef))
+      pyType = PyExc_ValueError;
+    else if (dynamic_cast<const std::runtime_error *>(&sipExceptionRef))
+      pyType = PyExc_RuntimeError;
+
     SIP_BLOCK_THREADS
-    PyErr_SetString(PyExc_Exception, detail);
+    PyErr_SetString(pyType, detail);
     SIP_UNBLOCK_THREADS
 %End
 };

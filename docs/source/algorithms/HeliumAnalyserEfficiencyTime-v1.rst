@@ -56,7 +56,7 @@ Usage
          CreateWorkspace(DataX = x, DataY = y, OutputWorkspace = name, UnitX = 'Wavelength')
          run = mtd[name].getRun()
          start = np.datetime64(refTimeStamp)
-         run.setStartAndEndTime(DateAndTime(str(start+int(3600*delay))), DateAndTime(str(start+int(3600*(delay+1)))))
+         run.setStartAndEndTime(DateAndTime(str(start+np.timedelta64(int(3600*delay), "s"))), DateAndTime(str(start+np.timedelta64(int(3600*(delay+1)), "s"))))
          ConvertToHistogram(InputWorkspace = name, OutputWorkspace = name)
 
     timeStamp = "2025-07-01T07:00:00"

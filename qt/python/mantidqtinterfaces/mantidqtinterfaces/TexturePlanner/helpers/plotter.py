@@ -73,7 +73,9 @@ class TexturePlotter:
     def update_plot(
         self, vecs: List[np.ndarray], senses: List[float], angles: List[float], fig: Figure, lab_ax: Axes, proj_ax: Axes, current_index: int
     ) -> None:
-        # Easier to rebuild whole plot rather than updating individual artists
+        # Easier to rebuild whole plot rather than updating individual artists.
+        # The colour bar must go before clearing: removing it needs its scatter to still be on the axes
+        self._remove_transmission_colorbar()
         lab_ax.clear()
         proj_ax.clear()
 
@@ -228,17 +230,17 @@ class TexturePlotter:
         # plot the points at the end of the arrows
         lab_ax.scatter(tips[:, 0], tips[:, 1], tips[:, 2], color=tip_color, s=2)
 
+    def _remove_transmission_colorbar(self) -> None:
+        if self._transmission_cax is not None:
+            self._transmission_cax.remove()
+            self._transmission_cax = None
+
     def _project_goniometer_poles(self, R: Rotation, g_vecs: List[np.ndarray | int]) -> np.ndarray:
         g_pole = R.inv().apply(np.array(g_vecs)) @ self._model.effective_ax_transform
         cart_g_pole = get_alpha_beta_from_cart(g_pole.T)
         return ster_proj_xy(*cart_g_pole.T) if self._model.projection == "ster" else azim_proj_xy(*cart_g_pole.T)
 
     def _draw_pole_figure(self, proj_ax: Axes, g_pole_xy: np.ndarray, current_index: int) -> None:
-        # update the transmission colour bar
-        if self._transmission_cax is not None:
-            self._transmission_cax.remove()
-            self._transmission_cax = None
-
         # plot the goniometers onto the figure
         for i, gP in enumerate(g_pole_xy):
             pc = self.gon_colors[i]

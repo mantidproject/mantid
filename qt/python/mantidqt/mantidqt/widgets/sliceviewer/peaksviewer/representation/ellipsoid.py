@@ -267,6 +267,8 @@ def slice_ellipsoid_matrix(origin, zp, ellipMatrix, isort=None):
     MM = A / (0.25 * np.transpose(B) @ linalg.inv(A) @ B - (c - 1))
     try:
         eigvalues, eigvectors = linalg.eig(MM)
+        # MM is real symmetric so the eigensystem is real, but numpy >= 2.5 always returns complex
+        eigvalues, eigvectors = eigvalues.real, eigvectors.real
         if isort is None:
             isort = np.argsort(eigvalues)  # smallest eigenvalue corresponds to largest axis length
         eigvalues = eigvalues[isort]

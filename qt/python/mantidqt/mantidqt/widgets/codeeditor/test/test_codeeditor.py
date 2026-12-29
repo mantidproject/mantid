@@ -79,7 +79,7 @@ class CodeEditorTest(unittest.TestCase):
         except ValueError:
             pass
         except Exception as exc:
-            self.fail("Expected a Value error to be raised but found a " + exc.__name__)
+            self.fail("Expected a Value error to be raised but found a " + type(exc).__name__)
 
 
 if __name__ == "__main__":

@@ -493,7 +493,7 @@ def getLocalTimeShiftInSecond(utctime, localtimezone, currentlogger=None):
 
     # Return early if local time zone is UTC
     if localtimezone == "UTC":
-        return 0
+        return np.timedelta64(0, "s")
 
     # Find out difference in time zone
     from_zone = ZoneInfo("UTC")
