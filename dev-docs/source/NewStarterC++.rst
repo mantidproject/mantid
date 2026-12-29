@@ -37,7 +37,7 @@ Before starting the exercises, there are some setup steps:
 -  Make a directory called *builds* in the root of the *newstarter* repository. Git is setup to ignore this directory.
 -  Start the CMake Gui
 -  Point the source directory at *exercises-cpp/firstname_lastname* and build directory at *builds*
--  Click *Configure* and select *Unix Makefiles* on *Linux/OS X or Visual Studio 2019* and click *Finish*
+-  Click *Configure* and select *Unix Makefiles* on *Linux/OS X or Visual Studio 2022* and click *Finish*
 -  Assuming there are no errors click *Generate*
 
 Now you are ready to code the solution to the exercise in your chosen native build environment.

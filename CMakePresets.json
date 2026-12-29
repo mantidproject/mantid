@@ -177,21 +177,6 @@
       ]
     },
     {
-      "name": "win-vs-2019",
-      "description": "Default build options for a developer Windows build using Visual Studio 2019",
-      "vendor": {
-        "mantidproject.org/notes": "Builds with MSBuild, not Ninja as CI does. The Visual Studio generator chooses the compiler, so cl is not set."
-      },
-      "inherits": [
-        "windows-default"
-      ],
-      "generator": "Visual Studio 16 2019",
-      "cacheVariables": {
-        "CMAKE_C_COMPILER": null,
-        "CMAKE_CXX_COMPILER": null
-      }
-    },
-    {
       "name": "win-vs",
       "description": "Default build options for a developer Windows build using Visual Studio 2022",
       "vendor": {
