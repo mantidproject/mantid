@@ -1,5 +1,13 @@
-# this uses the action to merge special branches on push
-# https://github.com/marketplace/actions/merge-branch
+# Merge special branches into main on push using the GitHub API
+# https://docs.github.com/en/rest/branches/branches#merge-a-branch
+# The API always creates a merge commit, equivalent to `git merge --no-ff`. The branch workflow relies on this.
+# This merges the tip of the branch, rather than the commit that triggered the run, so re-running a failed job
+# also picks up anything pushed since.
+#
+# The merge commit is authored by the owner of AUTOMERGE_TOKEN. It should be a fine-grained personal
+# access token owned by mantid-builder, limited to this repository, with "Contents" and "Workflows"
+# read/write permissions. "Workflows" is needed to merge changes to files in .github/workflows.
+# The owner must also be allowed to bypass the required status checks on main.
 name: Merge protected branches
 
 on:
@@ -11,32 +19,16 @@ permissions:
   contents: read
 
 jobs:
-  merge-release-into-main:
+  merge-into-main:
     runs-on: ubuntu-latest
-    # run on release-next branch and do not run in forks
-    if: ${{ github.ref_name == 'release-next' && github.repository_owner == 'mantidproject' }}
+    # workflow_dispatch can be started from any branch, so check the name here too. Do not run in forks
+    if: ${{ contains(fromJSON('["ornl-next", "release-next"]'), github.ref_name) && github.repository_owner == 'mantidproject' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Merge release-next into main
-        uses: devmasx/merge-branch@854d3ac71ed1e9deb668e0074781b81fdd6e771f # v1.4.0
-        with:
-          type: now
-          target_branch: main
-          message: Merge release-next into main
-          github_token: ${{ secrets.AUTOMERGE_TOKEN }}
-
-  merge-ornl-into-main:
-    runs-on: ubuntu-latest
-    # run on ornl-next branche and do not run in forks
-    if: ${{ github.ref_name == 'ornl-next' && github.repository_owner == 'mantidproject' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Merge ornl-next into main
-        uses: devmasx/merge-branch@854d3ac71ed1e9deb668e0074781b81fdd6e771f # v1.4.0
-        with:
-          type: now
-          target_branch: main
-          message: Merge ornl-next into main
-          github_token: ${{ secrets.AUTOMERGE_TOKEN }}
+      - name: Merge ${{ github.ref_name }} into main
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/merges" \
+            -f base=main \
+            -f head="${GITHUB_REF_NAME}" \
+            -f commit_message="Merge ${GITHUB_REF_NAME} into main"

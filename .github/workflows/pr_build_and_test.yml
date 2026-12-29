@@ -75,6 +75,9 @@ jobs:
           fetch-depth: 100
           fetch-tags: true
           path: source
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-pixi
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
@@ -135,6 +138,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - name: Install pixi
         uses: ./.github/actions/setup-pixi
@@ -229,6 +236,9 @@ jobs:
           # Needed to fetch the tags for versioningit
           fetch-depth: 100
           fetch-tags: true
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - name: Install pixi
         uses: ./.github/actions/setup-pixi
@@ -285,8 +295,26 @@ jobs:
           # 2>&1 is required as compiler diagnostics are written to stderr, and the
           # warning check in the next step reads them back out of this log
           mkdir -p ${GITHUB_WORKSPACE}/build/test_logs/
+          # .ninja_log persists between runs; the copy lets "Summarise build steps" keep only this run's steps
+          cp ${GITHUB_WORKSPACE}/build/.ninja_log ${GITHUB_WORKSPACE}/build/test_logs/ninja_log.before 2>/dev/null \
+              || : > ${GITHUB_WORKSPACE}/build/test_logs/ninja_log.before
           pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET $ENABLE_DOCS $ENABLE_DEV_DOCS $ENABLE_BUILD_CODE $ENABLE_UNIT_TESTS $ENABLE_SYSTEM_TESTS $ENABLE_DOC_TESTS $EXTRA_CMAKE_FLAGS 2>&1 \
               | tee ${GITHUB_WORKSPACE}/build/test_logs/build_${{ matrix.os }}.log
+
+      # ninja_steps.log holds the .ninja_log lines added by this run (columns: start ms, end ms, mtime, output, hash)
+      # and is uploaded with the test_logs artifact. Steps run in parallel, so their times overlap.
+      - name: Summarise build steps
+        if: ${{ !cancelled() && needs.check-filters.outputs.code_changes == 'true' && hashFiles('build/.ninja_log') != '' }}
+        run: |
+          cd ${GITHUB_WORKSPACE}/build
+          grep -vxF -f test_logs/ninja_log.before .ninja_log > test_logs/ninja_steps.log || true
+          {
+            echo "### Slowest build steps (${{ matrix.os }})"
+            echo '```'
+            awk -F'\t' '!/^#/ { printf "%8.1f s  %s\n", ($2 - $1) / 1000, $4 }' test_logs/ninja_steps.log \
+              | sort -rn | awk 'NR <= 20'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show ccache statistics
         if: ${{ !cancelled() && needs.check-filters.outputs.code_changes == 'true' && hashFiles('build/test_logs/ccache_stats.log') != '' }}
@@ -454,6 +482,9 @@ jobs:
           # Needed to fetch the tags for versioningit
           fetch-depth: 100
           fetch-tags: true
+          # nothing in this job runs an authenticated git command - do not leave the job token
+          # in the git config of a checkout on a reused self-hosted runner
+          persist-credentials: false
 
       - name: Install pixi
         uses: ./.github/actions/setup-pixi

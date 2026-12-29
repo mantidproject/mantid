@@ -445,6 +445,15 @@ class TestFullInstrumentViewPresenter(unittest.TestCase):
         finally:
             presenter.handle_close()
 
+    @mock.patch("instrumentview.FullInstrumentViewPresenter.FullInstrumentViewPresenter.update_plotter")
+    def test_setup_draws_the_instrument_once(self, mock_update_plotter):
+        """Drawing a large instrument takes seconds, so opening the view must not draw it twice."""
+        presenter = self._create_test_presenter()
+        try:
+            mock_update_plotter.assert_called_once_with()
+        finally:
+            presenter.handle_close()
+
     @mock.patch("instrumentview.FullInstrumentViewPresenter.FullInstrumentViewPresenter._setup_component_tree")
     @mock.patch("instrumentview.FullInstrumentViewPresenter.AnalysisDataService")
     @mock.patch("instrumentview.FullInstrumentViewPresenter.FullInstrumentViewPresenter.update_plotter")

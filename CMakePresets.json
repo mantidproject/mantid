@@ -25,7 +25,8 @@
         "CMAKE_BUILD_TYPE": "Release",
         "ENABLE_PRECOMMIT": "OFF",
         "COLORED_COMPILER_OUTPUT": "OFF",
-        "SIMPLEAPI_STUBS_IN_ALL": "ON"
+        "SIMPLEAPI_STUBS_IN_ALL": "ON",
+        "DOCS_PLOTDIRECTIVE": "ON"
       }
     },
     {

@@ -146,6 +146,28 @@ class TestFullInstrumentViewModel(unittest.TestCase):
 
         np.testing.assert_allclose(np.ptp(mesh.reshape(-1, 3), axis=0), [0.005, 0.02, 0.04], atol=1e-6)
 
+    def _setup_model_with_masked_detectors(self, masked: list[bool]) -> tuple[FullInstrumentViewModel, MagicMock]:
+        detector_ids = list(range(1, len(masked) + 1))
+        mock_ws = self._create_mock_workspace(detector_ids)
+        mock_ws.detectorInfo().hasMaskedDetectors.return_value = any(masked)
+        mock_ws.detectorInfo().isMasked.side_effect = lambda i: masked[i]
+        self._setup_mocks(detector_ids, np.array([]), np.array([]), np.array([]))
+        model = FullInstrumentViewModel(mock_ws)
+        # The mocked counts cover every detector, so leave integration out of these tests
+        with mock.patch.object(FullInstrumentViewModel, "update_integration_range"):
+            model.setup()
+        return model, mock_ws
+
+    def test_mask_flags_are_read_from_the_workspace(self):
+        model, _ = self._setup_model_with_masked_detectors([False, True, False])
+        np.testing.assert_array_equal(model._is_masked_in_ws, [False, True, False])
+
+    def test_mask_flags_are_not_read_one_by_one_when_nothing_is_masked(self):
+        model, mock_ws = self._setup_model_with_masked_detectors([False, False, False])
+        np.testing.assert_array_equal(model._is_masked_in_ws, [False, False, False])
+        self.assertEqual(model._is_masked_in_ws.dtype, bool)
+        mock_ws.detectorInfo().isMasked.assert_not_called()
+
     def test_update_integration_range(self):
         model, mock_workspace = self._setup_model([1, 2, 3])
         integrated_spectra = [1, 20, 100]

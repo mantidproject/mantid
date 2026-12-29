@@ -12,11 +12,29 @@
 #include "MantidAlgorithms/FilterBadPulses.h"
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidDataObjects/WorkspaceCreation.h"
+#include "MantidKernel/TimeROI.h"
 #include <cxxtest/TestSuite.h>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace Mantid::API;
 using namespace Mantid::Algorithms;
 using namespace Mantid::DataObjects;
+
+/// Removes the named workspaces from the analysis data service when it goes out of scope, also if a test fails early
+struct RemoveFromADS {
+  explicit RemoveFromADS(std::vector<std::string> names) : m_names(std::move(names)) {}
+  ~RemoveFromADS() {
+    auto &ads = Mantid::API::AnalysisDataService::Instance();
+    for (const auto &name : m_names)
+      if (ads.doesExist(name))
+        ads.remove(name);
+  }
+
+private:
+  std::vector<std::string> m_names;
+};
 
 class FilterBadPulsesTest : public CxxTest::TestSuite {
 public:
@@ -32,11 +50,13 @@ public:
     TS_ASSERT(alg.isInitialized());
   }
 
-  void setUp_Event() {
+  void setUp_Event() { loadEvents(inputWS); }
+
+  void loadEvents(const std::string &name) {
     auto loader = AlgorithmManager::Instance().create("LoadEventNexus");
     loader->initialize();
     loader->setPropertyValue("Filename", "CNCS_7860_event.nxs");
-    loader->setPropertyValue("OutputWorkspace", inputWS);
+    loader->setPropertyValue("OutputWorkspace", name);
     loader->execute();
     TS_ASSERT(loader->isExecuted());
   }
@@ -87,6 +107,50 @@ public:
 
     AnalysisDataService::Instance().remove(inputWS);
     AnalysisDataService::Instance().remove(outputWS);
+  }
+
+  void test_inPlace_matches_copy() {
+    auto &ads = AnalysisDataService::Instance();
+    const std::string inPlaceName("filterBadPulsesInPlace"), copyInputName("filterBadPulsesCopyInput"),
+        copyOutputName("filterBadPulsesCopyOutput");
+    RemoveFromADS cleanup({inPlaceName, copyInputName, copyOutputName});
+    this->loadEvents(inPlaceName);
+    auto inPlaceInput = ads.retrieveWS<EventWorkspace>(inPlaceName);
+    // the copy run starts from a clone of the loaded workspace, so the file is read once
+    ads.addOrReplace(copyInputName, EventWorkspace_sptr(inPlaceInput->clone()));
+    const size_t startNumEvents = inPlaceInput->getNumberEvents();
+
+    FilterBadPulses inPlaceAlg;
+    inPlaceAlg.initialize();
+    inPlaceAlg.setPropertyValue("InputWorkspace", inPlaceName);
+    inPlaceAlg.setPropertyValue("OutputWorkspace", inPlaceName);
+    TS_ASSERT_THROWS_NOTHING(inPlaceAlg.execute());
+    TS_ASSERT(inPlaceAlg.isExecuted());
+    FilterBadPulses copyAlg;
+    copyAlg.initialize();
+    copyAlg.setPropertyValue("InputWorkspace", copyInputName);
+    copyAlg.setPropertyValue("OutputWorkspace", copyOutputName);
+    TS_ASSERT_THROWS_NOTHING(copyAlg.execute());
+    TS_ASSERT(copyAlg.isExecuted());
+
+    EventWorkspace_sptr inPlaceOutput, copyOutput;
+    TS_ASSERT_THROWS_NOTHING(inPlaceOutput = ads.retrieveWS<EventWorkspace>(inPlaceName));
+    TS_ASSERT_THROWS_NOTHING(copyOutput = ads.retrieveWS<EventWorkspace>(copyOutputName));
+    if (!inPlaceOutput || !copyOutput)
+      return;
+    // the events are filtered in the input workspace itself
+    TS_ASSERT_EQUALS(inPlaceOutput.get(), inPlaceInput.get());
+    TS_ASSERT_LESS_THAN(inPlaceOutput->getNumberEvents(), startNumEvents);
+    // the result is the same as the one written to a new workspace
+    TS_ASSERT_EQUALS(inPlaceOutput->getNumberEvents(), copyOutput->getNumberEvents());
+    TS_ASSERT(inPlaceOutput->run().getTimeROI() == copyOutput->run().getTimeROI());
+    TS_ASSERT_EQUALS(inPlaceOutput->run().getProtonCharge(), copyOutput->run().getProtonCharge());
+    const auto &inPlaceLogs = inPlaceOutput->run().getProperties();
+    TS_ASSERT_EQUALS(inPlaceLogs.size(), copyOutput->run().getProperties().size());
+    for (const auto *log : inPlaceLogs) {
+      TSM_ASSERT(log->name(), copyOutput->run().hasProperty(log->name()));
+      TSM_ASSERT_EQUALS(log->name(), log->value(), copyOutput->run().getProperty(log->name())->value());
+    }
   }
 
 private:

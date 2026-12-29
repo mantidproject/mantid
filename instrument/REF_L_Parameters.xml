@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<parameter-file instrument = "REF_L" valid-from="2014-10-10 00:00:02" valid-to="2100-01-31 23:59:59">
+<!-- Values with their own valid-from/valid-to are selected by the run start date. -->
+<parameter-file instrument = "REF_L" valid-from="2024-08-26 00:00:00" valid-to="2100-01-31 23:59:59">
 
   <component-link name = "REF_L">
 
@@ -17,12 +18,15 @@
     </parameter>
 
     <parameter name="sample-det-distance">
-      <value val="1.362"/>
+      <value val="1.355" valid-from="2024-08-26 00:00:00" valid-to="2024-12-31 23:59:59"/>
+      <value val="1.83" valid-from="2025-01-01 00:00:00" valid-to="2026-08-05 23:59:59"/>
+      <value val="1.86" valid-from="2026-08-06 00:00:00"/>
     </parameter>
 
     <!-- Effective distances used in the reduction, accounting for emission time -->
     <parameter name="source-det-distance">
-      <value val="15.282"/>
+      <value val="15.282" valid-from="2024-08-26 00:00:00" valid-to="2024-12-31 23:59:59"/>
+      <value val="15.75" valid-from="2025-01-01 00:00:00"/>
     </parameter>
 
     <!-- xi-reference is the distance in mm between Si and the sample position for xi = 0 -->
@@ -32,6 +36,25 @@
 
     <parameter name="s1-sample-distance">
       <value val="1.485"/>
+    </parameter>
+  </component-link>
+
+  <!-- Moderator position along the beam. The source to detector distance is 15.05 m
+       from 2024-08-26 to 2024-12-31 and 15.5 m from 2025-01-01. -->
+  <component-link name="moderator">
+    <parameter name="z">
+      <value val="-13.695" valid-from="2024-08-26 00:00:00" valid-to="2024-12-31 23:59:59"/>
+      <value val="-13.67" valid-from="2025-01-01 00:00:00" valid-to="2026-08-05 23:59:59"/>
+      <value val="-13.64" valid-from="2026-08-06 00:00:00"/>
+    </parameter>
+  </component-link>
+
+  <!-- Detector panel distance from the sample along the detector arm; equals sample-det-distance -->
+  <component-link name="detector1">
+    <parameter name="z">
+      <value val="1.355" valid-from="2024-08-26 00:00:00" valid-to="2024-12-31 23:59:59"/>
+      <value val="1.83" valid-from="2025-01-01 00:00:00" valid-to="2026-08-05 23:59:59"/>
+      <value val="1.86" valid-from="2026-08-06 00:00:00"/>
     </parameter>
   </component-link>
 

@@ -706,14 +706,7 @@ class ScratchFolder:
 
         if nxs_ws is None:
             nxs_ws = "_nxs_tmp"
-            full_opts = lopts.copy()
-            try:
-                del full_opts["SelectDetectorTubes"]
-            except KeyError:
-                pass
-            if "BinaryEventPath" in full_opts:
-                full_opts["BinaryEventPath"] = find_event_folder(run, event_dirs)[0]
-            loader(Filename=run, OutputWorkspace=nxs_ws, **full_opts)
+            load_unfiltered_run(run, loader, lopts, nxs_ws, event_dirs)
             SaveNexusProcessed(InputWorkspace=nxs_ws, Filename=fpath, CompressNexus=False)
 
         # filter the workspace for the selected tubes and pixels
@@ -722,6 +715,17 @@ class ScratchFolder:
         else:
             RenameWorkspace(InputWorkspace=nxs_ws, OutputWorkspace=output_ws)
         return True
+
+
+def load_unfiltered_run(run: str, loader: Algorithm, lopts: LoaderOptions, output_ws: str, event_dirs: List[str]) -> None:
+    full_opts = lopts.copy()
+    try:
+        del full_opts["SelectDetectorTubes"]
+    except KeyError:
+        pass
+    if "BinaryEventPath" in full_opts:
+        full_opts["BinaryEventPath"] = find_event_folder(run, event_dirs)[0]
+    loader(Filename=run, OutputWorkspace=output_ws, **full_opts)
 
 
 def load_merge(
@@ -786,9 +790,14 @@ def load_merge(
         if scratch:
             scratch.load_run_from_scratch(source, ds_index, loader, run_opts, tmp_ws, params, event_dirs, filter)
         else:
-            if "BinaryEventPath" in run_opts:
-                run_opts["BinaryEventPath"] = find_event_folder(source, event_dirs)[0]
-            loader(Filename=source, OutputWorkspace=tmp_ws, **run_opts)
+            # load the raw file and then filter to the target to ensure phase calibration can
+            # be applied to the raw data before filtering
+            raw_ws = "_raw_" + str(ix)
+            load_unfiltered_run(source, loader, run_opts, raw_ws, event_dirs)
+            if filter:
+                filter.filter_workspace(raw_ws, tmp_ws)
+            else:
+                RenameWorkspace(InputWorkspace=raw_ws, OutputWorkspace=tmp_ws)
         if check_file:
             try:
                 check_file(tmp_ws)

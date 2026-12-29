@@ -1,0 +1,1 @@
+- The SNAP instrument definition now places the West and East detector banks at -90 and 90 degrees when the ``det_arc1`` and ``det_arc2`` logs are missing, for example after :ref:`algm-LoadEmptyInstrument`. Previously the two banks sat on top of each other.

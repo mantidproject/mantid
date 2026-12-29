@@ -110,6 +110,9 @@ class DopplerSupport:
 
         if min_ix is not None and self._phase_option.lower() == "fixed":
             phase = table[min_ix, 3]
+        elif self._phase_option.lower() == "auto":
+            # it will be calibrated so just pass a dummy value
+            phase = 0
         else:
             phase = float(self._phase_option)
 

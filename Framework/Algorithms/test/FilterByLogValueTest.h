@@ -9,17 +9,39 @@
 #include <cxxtest/TestSuite.h>
 
 #include "MantidAPI/AlgorithmManager.h"
+#include "MantidAPI/AnalysisDataService.h"
+#include "MantidAPI/Run.h"
 #include "MantidAlgorithms/FilterByLogValue.h"
 #include "MantidDataObjects/EventWorkspace.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidKernel/DateAndTime.h"
+#include "MantidKernel/ITimeSeriesProperty.h"
+#include "MantidKernel/TimeROI.h"
 #include "MantidKernel/TimeSeriesProperty.h"
+
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace Mantid::Algorithms;
 using namespace Mantid::DataObjects;
 using namespace Mantid::Kernel;
 using namespace Mantid::API;
 using Mantid::Types::Core::DateAndTime;
+
+/// Removes the named workspaces from the analysis data service when it goes out of scope, also if a test fails early
+struct RemoveFromADS {
+  explicit RemoveFromADS(std::vector<std::string> names) : m_names(std::move(names)) {}
+  ~RemoveFromADS() {
+    auto &ads = Mantid::API::AnalysisDataService::Instance();
+    for (const auto &name : m_names)
+      if (ads.doesExist(name))
+        ads.remove(name);
+  }
+
+private:
+  std::vector<std::string> m_names;
+};
 
 class FilterByLogValueTest : public CxxTest::TestSuite {
 public:
@@ -293,6 +315,217 @@ public:
     do_test_fake("temp", 0, 0, 95, true, false /* not in place*/, true /*PulseFilter*/);
     // Filter on an entry with only one point
     do_test_fake("single_middle", 0, 0, 99, true, false /* not in place*/, true /*PulseFilter*/);
+  }
+
+  /// The workspace of createInputWS() with a time ROI of [10 s, 70 s] on its run
+  EventWorkspace_sptr createInputWSWithTimeROI() {
+    EventWorkspace_sptr ew = createInputWS();
+    const DateAndTime run_start("2010-01-01T00:00:00");
+    ew->mutableRun().setTimeROI(TimeROI(run_start + 10.0, run_start + 70.0));
+    return ew;
+  }
+
+  void filterByPulseFilter(const std::string &inputName, const std::string &outputName) {
+    FilterByLogValue alg;
+    alg.initialize();
+    alg.setPropertyValue("InputWorkspace", inputName);
+    alg.setPropertyValue("OutputWorkspace", outputName);
+    alg.setPropertyValue("LogName", "temp");
+    alg.setPropertyValue("TimeTolerance", "3e-3");
+    alg.setProperty("PulseFilter", true);
+    alg.execute();
+    TS_ASSERT(alg.isExecuted());
+  }
+
+  void test_inPlace_matches_copy_with_pulseFilter() {
+    auto &ads = AnalysisDataService::Instance();
+    RemoveFromADS cleanup({"fblv_in_place", "fblv_copy_input", "fblv_copy_output"});
+    EventWorkspace_sptr inPlaceInput = createInputWSWithTimeROI();
+    ads.addOrReplace("fblv_in_place", inPlaceInput);
+    ads.addOrReplace("fblv_copy_input", createInputWSWithTimeROI());
+
+    filterByPulseFilter("fblv_in_place", "fblv_in_place");
+    filterByPulseFilter("fblv_copy_input", "fblv_copy_output");
+
+    EventWorkspace_sptr inPlaceWS, copyWS;
+    TS_ASSERT_THROWS_NOTHING(inPlaceWS = ads.retrieveWS<EventWorkspace>("fblv_in_place"));
+    TS_ASSERT_THROWS_NOTHING(copyWS = ads.retrieveWS<EventWorkspace>("fblv_copy_output"));
+    if (!inPlaceWS || !copyWS)
+      return;
+    // the in-place output is the input workspace itself
+    TS_ASSERT_EQUALS(inPlaceWS.get(), inPlaceInput.get());
+    TS_ASSERT_EQUALS(inPlaceWS->getNumberEvents(), copyWS->getNumberEvents());
+    // The events are filtered with the time intervals of the filter, before the intersection with the input time ROI,
+    // so the events outside the input time ROI of [10 s, 70 s] are not removed.
+    TS_ASSERT_EQUALS(inPlaceWS->getNumberEvents(), 95 * 2 * inPlaceWS->getNumberHistograms());
+
+    // The time ROI is the intersection of the filter with the input ROI: 60 s minus the notches of the "temp" log.
+    // The notch at 10 s is cut by the start of the input ROI, so it removes only 3 ms; the other four remove 6 ms each.
+    TS_ASSERT(inPlaceWS->run().getTimeROI() == copyWS->run().getTimeROI());
+    TS_ASSERT_DELTA(inPlaceWS->run().getTimeROI().durationInSeconds(), 59.973, 1.e-6);
+
+    // The sample logs are the same, and are trimmed to the time ROI
+    const auto &inPlaceLogs = inPlaceWS->run().getProperties();
+    TS_ASSERT_EQUALS(inPlaceLogs.size(), copyWS->run().getProperties().size());
+    for (const auto *log : inPlaceLogs) {
+      TSM_ASSERT(log->name(), copyWS->run().hasProperty(log->name()));
+      const auto *copyLog = copyWS->run().getProperty(log->name());
+      TSM_ASSERT_EQUALS(log->name(), log->value(), copyLog->value());
+      const auto *series = dynamic_cast<const ITimeSeriesProperty *>(log);
+      const auto *copySeries = dynamic_cast<const ITimeSeriesProperty *>(copyLog);
+      TSM_ASSERT_EQUALS(log->name(), series == nullptr, copySeries == nullptr);
+      if (series && copySeries) {
+        TSM_ASSERT_EQUALS(log->name(), series->realSize(), copySeries->realSize());
+        TSM_ASSERT(log->name(), series->timesAsVector() == copySeries->timesAsVector());
+      }
+    }
+    // "press" has 17 entries from -10 s to 150 s before trimming
+    const auto *press = dynamic_cast<const ITimeSeriesProperty *>(inPlaceWS->run().getProperty("press"));
+    TS_ASSERT(press);
+    if (press)
+      TS_ASSERT_LESS_THAN(press->realSize(), 17);
+  }
+
+  /// Histograms read before filtering in place must not be returned from the cache after the events are removed
+  void test_inPlace_histograms_are_not_stale() {
+    auto &ads = AnalysisDataService::Instance();
+    RemoveFromADS cleanup({"fblv_stale_in_place", "fblv_stale_copy_input", "fblv_stale_copy_output"});
+    EventWorkspace_sptr inPlaceInput = createInputWSWithTimeROI();
+    ads.addOrReplace("fblv_stale_in_place", inPlaceInput);
+    ads.addOrReplace("fblv_stale_copy_input", createInputWSWithTimeROI());
+
+    // fill the histogram cache of every spectrum before the events are removed
+    const std::size_t numSpectra = inPlaceInput->getNumberHistograms();
+    std::vector<std::vector<double>> yBefore;
+    for (std::size_t i = 0; i < numSpectra; ++i)
+      yBefore.emplace_back(inPlaceInput->y(i).rawData());
+
+    filterByPulseFilter("fblv_stale_in_place", "fblv_stale_in_place");
+    filterByPulseFilter("fblv_stale_copy_input", "fblv_stale_copy_output");
+
+    EventWorkspace_sptr copyWS;
+    TS_ASSERT_THROWS_NOTHING(copyWS = ads.retrieveWS<EventWorkspace>("fblv_stale_copy_output"));
+    if (!copyWS)
+      return;
+    TS_ASSERT_EQUALS(inPlaceInput->getNumberEvents(), copyWS->getNumberEvents());
+    for (std::size_t i = 0; i < numSpectra; ++i) {
+      TSM_ASSERT_EQUALS(i, inPlaceInput->y(i).rawData(), copyWS->y(i).rawData());
+      TSM_ASSERT_EQUALS(i, inPlaceInput->e(i).rawData(), copyWS->e(i).rawData());
+    }
+    // the histograms read before the filtering are different from the filtered ones
+    TS_ASSERT_DIFFERS(yBefore[0], inPlaceInput->y(0).rawData());
+  }
+
+  /// Times of a time series log of the run, in seconds from the run start
+  template <typename T> std::vector<double> secondsFromRunStart(const Run &run, const std::string &name) {
+    const DateAndTime run_start("2010-01-01T00:00:00");
+    std::vector<double> seconds;
+    for (const auto &time : run.getTimeSeriesProperty<T>(name)->timesAsVector())
+      seconds.emplace_back(DateAndTime::secondsFromDuration(time - run_start));
+    return seconds;
+  }
+
+  /** Filter in place by the "pause" log with the same settings as LoadEventNexus::filterDuringPause, and check
+   * how the different kinds of sample logs are trimmed to the resulting time ROI of [0 s, 20 s) and [60 s, 80 s).
+   */
+  void test_inPlace_pause_filter_trims_logs() {
+    const DateAndTime run_start("2010-01-01T00:00:00");
+    EventWorkspace_sptr ew = WorkspaceCreationHelper::createEventWorkspace2();
+    auto &run = ew->mutableRun();
+
+    auto *pause = new TimeSeriesProperty<int>("pause");
+    pause->addValue(run_start, 0);
+    pause->addValue(run_start + 20.0, 1);
+    pause->addValue(run_start + 60.0, 0);
+    pause->addValue(run_start + 80.0, 1);
+    run.addProperty(pause);
+    // numeric time series with varying values
+    auto *temp = new TimeSeriesProperty<double>("temp");
+    for (double t = 5.0; t < 100.0; t += 10.0)
+      temp->addValue(run_start + t, t);
+    run.addProperty(temp);
+    // numeric time series with a constant value
+    auto *constant = new TimeSeriesProperty<double>("const_temp");
+    for (double t = 5.0; t < 100.0; t += 20.0)
+      constant->addValue(run_start + t, 7.0);
+    run.addProperty(constant);
+    // string time series with a single value
+    auto *status = new TimeSeriesProperty<std::string>("status");
+    status->addValue(run_start + 10.0, "running");
+    run.addProperty(status);
+    // proton_charge is constant but is not reduced to its first value
+    auto *pc = new TimeSeriesProperty<double>("proton_charge");
+    pc->setUnits("picoCoulomb");
+    for (double t = 0.0; t < 100.0; t += 1.0)
+      pc->addValue(run_start + t, 1.0);
+    run.addProperty(pc);
+    // logs that are not time series
+    run.addProperty("duration", 100.0, "seconds", true);
+    run.addProperty("sample_mass", 2.5, "g", true);
+    run.addProperty("run_title", std::string("pause test"), true);
+    WorkspaceCreationHelper::eventWorkspace_Finalize(ew);
+    const size_t numLogs = run.getProperties().size();
+
+    auto &ads = AnalysisDataService::Instance();
+    RemoveFromADS cleanup({"fblv_pause"});
+    ads.addOrReplace("fblv_pause", ew);
+    FilterByLogValue alg;
+    alg.initialize();
+    alg.setPropertyValue("InputWorkspace", "fblv_pause");
+    alg.setPropertyValue("OutputWorkspace", "fblv_pause");
+    alg.setPropertyValue("LogName", "pause");
+    alg.setProperty("MinimumValue", 0.0);
+    alg.setProperty("MaximumValue", 0.0);
+    alg.setPropertyValue("LogBoundary", "Left");
+    alg.execute();
+    TS_ASSERT(alg.isExecuted());
+
+    EventWorkspace_sptr outWS;
+    TS_ASSERT_THROWS_NOTHING(outWS = ads.retrieveWS<EventWorkspace>("fblv_pause"));
+    if (!outWS)
+      return;
+    TS_ASSERT_EQUALS(outWS.get(), ew.get());
+    // the pulses from 0 s to 19 s and from 60 s to 79 s are kept
+    TS_ASSERT_EQUALS(outWS->getNumberEvents(), 40 * 2 * outWS->getNumberHistograms());
+    const auto &outRun = outWS->run();
+    const auto intervals = outRun.getTimeROI().toTimeIntervals();
+    TS_ASSERT_EQUALS(intervals.size(), 2);
+    if (intervals.size() != 2)
+      return;
+    TS_ASSERT(intervals[0].start() == run_start);
+    TS_ASSERT(intervals[0].stop() == run_start + 20.0);
+    TS_ASSERT(intervals[1].start() == run_start + 60.0);
+    TS_ASSERT(intervals[1].stop() == run_start + 80.0);
+    TS_ASSERT_EQUALS(outRun.getProperties().size(), numLogs);
+
+    // The entries inside each interval are kept, plus the entries just before and after each interval
+    const std::vector<double> tempSeconds{5.0, 15.0, 25.0, 55.0, 65.0, 75.0, 85.0};
+    TS_ASSERT_EQUALS(secondsFromRunStart<double>(outRun, "temp"), tempSeconds);
+    TS_ASSERT_EQUALS(outRun.getTimeSeriesProperty<double>("temp")->valuesAsVector(), tempSeconds);
+    // every entry of the pause log is in or next to an interval
+    const std::vector<double> pauseSeconds{0.0, 20.0, 60.0, 80.0};
+    TS_ASSERT_EQUALS(secondsFromRunStart<int>(outRun, "pause"), pauseSeconds);
+    // a log with all values equal is reduced to its first value
+    TS_ASSERT_EQUALS(secondsFromRunStart<double>(outRun, "const_temp"), std::vector<double>{5.0});
+    TS_ASSERT_EQUALS(outRun.getTimeSeriesProperty<double>("const_temp")->valuesAsVector(), std::vector<double>{7.0});
+    // a log with a single value is unchanged
+    TS_ASSERT_EQUALS(secondsFromRunStart<std::string>(outRun, "status"), std::vector<double>{10.0});
+    TS_ASSERT_EQUALS(outRun.getTimeSeriesProperty<std::string>("status")->valuesAsVector(),
+                     std::vector<std::string>{"running"});
+    // proton_charge is trimmed like the other logs: 0 s to 21 s and 59 s to 81 s
+    std::vector<double> pcSeconds;
+    for (double t = 0.0; t <= 21.0; t += 1.0)
+      pcSeconds.emplace_back(t);
+    for (double t = 59.0; t <= 81.0; t += 1.0)
+      pcSeconds.emplace_back(t);
+    TS_ASSERT_EQUALS(secondsFromRunStart<double>(outRun, "proton_charge"), pcSeconds);
+    const double CURRENT_CONVERSION = 1.e-6 / 3600.;
+    TS_ASSERT_DELTA(outRun.getProtonCharge() / CURRENT_CONVERSION, 40.0, 1.e-9);
+    // "duration" is updated by Run::setTimeROI to the duration of the time ROI
+    TS_ASSERT_EQUALS(outRun.getPropertyAsSingleValue("duration"), 40.0);
+    // the other logs that are not time series are not changed
+    TS_ASSERT_EQUALS(outRun.getPropertyAsSingleValue("sample_mass"), 2.5);
+    TS_ASSERT_EQUALS(outRun.getProperty("run_title")->value(), "pause test");
   }
 
   std::size_t min_max_helper(bool useMin, bool useMax, double min, double max) {

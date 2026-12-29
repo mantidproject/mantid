@@ -126,7 +126,6 @@ class FullInstrumentViewPresenter:
             replace_callback=self.replace_workspace_callback,
             add_callback=self.add_workspace_callback,
         )
-        self.update_plotter(refresh_limits=False)
 
     def _populate_unit_combo_boxes(self, sliders_unit: Optional[str] = None, lineplot_unit: Optional[str] = None) -> None:
         """Fill both unit combo boxes for the current workspace, selecting the given units where

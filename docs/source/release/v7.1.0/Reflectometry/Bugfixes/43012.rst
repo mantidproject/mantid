@@ -1,0 +1,2 @@
+- ``REF_L`` runs from 26 August 2024 onward use moderator and detector distances chosen by run date. This includes the recalibrated sample-to-detector distance of 1.86 m from 6 August 2026. Reduced results for these runs can change slightly.
+- The ``REF_L`` instrument definition for runs from 26 August 2024 onward places the detector at the ``tthd`` angle.
