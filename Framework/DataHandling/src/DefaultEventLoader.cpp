@@ -37,7 +37,8 @@ void DefaultEventLoader::load(LoadEventNexus *alg, EventWorkspaceCollection &ws,
   ThreadPool pool(scheduler);
 
   // set up progress bar for the rest of the (multi-threaded) process
-  // only the non-empty banks in this chunk's range get tasks, so only count those
+  // only the non-empty banks in this chunk's range get tasks below, so only count those
+  // counting the empty ones too messes up the progress bar because it would be set with too many overall steps
   const auto numBanksToLoad = static_cast<size_t>(std::count_if(bankNumEvents.cbegin() + bankRange.first,
                                                                 bankNumEvents.cbegin() + bankRange.second,
                                                                 [](const auto numEvents) { return numEvents > 0; }));

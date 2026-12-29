@@ -55,7 +55,9 @@ public:
 
   size_t size() const { return m_rangeStart.size() - 1; }
 
-  /// Call func(arrayIndex, pulseTime) for each event in one range, in order
+  /** Call func(arrayIndex, pulseTime) for each event in one range, in order. The inner loop is only over the current
+   * pulse's own events, so each event is visited once and the time is linear in the range's events.
+   */
   template <typename Func> void forEachEvent(const size_t range, const BankPulseTimes &pulseTimes, Func &&func) const {
     for (size_t k = m_rangeStart[range]; k < m_rangeStart[range + 1]; ++k) {
       const auto &pulse = m_pulses[k];
@@ -74,6 +76,10 @@ private:
 using EventLists = std::vector<std::vector<Types::Event::TofEvent> *>;
 
 /** Count each range's events for each list, in parallel
+ *
+ * The ranges do not overlap, so each event is visited once: the total work is O(events + ranges * width), where the
+ * second term is zeroing the counts. When there is more than one range, numFillRanges keeps that term no larger than
+ * the number of events.
  * @param ranges :: the ranges of pulses to count
  * @param pulseTimes :: the bank's pulse times
  * @param ids :: the detector ID of each event
@@ -113,6 +119,8 @@ std::vector<std::vector<Types::Event::TofEvent *>> growLists(const EventLists &l
                                                              std::vector<std::vector<size_t>> const &rangeCounts);
 
 /** Write each range's events from its own start in every list, in parallel
+ *
+ * The ranges do not overlap, so each event is visited once and written in constant time: the total work is O(events).
  * @return the time-of-flight limits and counts of all the ranges
  */
 template <typename IsKept>
