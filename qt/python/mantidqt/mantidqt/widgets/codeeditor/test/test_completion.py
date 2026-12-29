@@ -103,7 +103,14 @@ class CodeCompletionTest(unittest.TestCase):
     def test_get_builtin_argspec_generates_argspec_for_numpy_builtin(self):
         argspec = get_builtin_argspec(np.zeros)
         self.assertIn("shape, dtype, order", ", ".join(argspec.args))
-        self.assertIn("float, 'C'", ", ".join(argspec.defaults))
+        # numpy >= 2.5 documents the dtype default as None rather than float
+        self.assertEqual("'C'", argspec.defaults[1])
+
+    def test_get_function_spec_includes_keyword_only_arguments(self):
+        def my_new_function(a, b=1, *, c, d=None):
+            pass
+
+        self.assertEqual("(a, [b], *, c, [d])", get_function_spec(my_new_function))
 
     def test_get_module_import_alias_finds_import_aliases(self):
         script = (

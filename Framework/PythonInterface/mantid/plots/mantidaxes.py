@@ -1416,14 +1416,15 @@ class MantidAxes3D(Axes3D):
 
             # if original_data_surface does not match current collections then we shouldn't add it back,
             # delete attribute and skip adding back.
-            if self.collections[0]._vec[axis_index_list[0]].size != self.original_data_surface[axis_index_list[0]].size:
+            # Poly3DCollection._faces holds the vertices with shape (num_faces, num_vertices, 3)
+            if self.collections[0]._faces.shape != self.original_data_surface.shape:
                 delattr(self, "original_data_surface")
             else:
                 for axis_index in axis_index_list:
-                    axis_data = self.original_data_surface[axis_index].copy()
+                    axis_data = self.original_data_surface[..., axis_index].copy()
                     axis_data[np.less(axis_data, min_vals[axis_index], where=~np.isnan(axis_data))] = np.nan
                     axis_data[np.greater(axis_data, max_vals[axis_index], where=~np.isnan(axis_data))] = np.nan
-                    self.collections[0]._vec[axis_index] = axis_data
+                    self.collections[0]._faces[..., axis_index] = axis_data
 
         if hasattr(self, "original_data_wireframe"):
             all_data = copy.deepcopy(self.original_data_wireframe)
@@ -1550,7 +1551,7 @@ class MantidAxes3D(Axes3D):
                 poly_c._A = safe_masked_invalid(poly_c._A)
 
         # Create a copy of the original data points because data are set to nan when the axis limits are changed.
-        self.original_data_surface = copy.deepcopy(poly_c._vec)
+        self.original_data_surface = copy.deepcopy(poly_c._faces)
 
         return poly_c
 

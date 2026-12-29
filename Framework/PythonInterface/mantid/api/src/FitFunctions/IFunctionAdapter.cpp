@@ -296,18 +296,20 @@ void IFunctionAdapter::evaluateFunction(double *out, const double *xValues, cons
       std::memcpy(static_cast<void *>(out), PyArray_DATA(nparray), nData * sizeof(npy_double));
       Py_DECREF(result);
     } else {
-      Py_DECREF(result);
+      // Build the message before releasing the array: the dtype is owned by it
       PyArray_Descr *dtype = PyArray_DESCR(nparray);
       std::string err("Unsupported numpy data type: '");
       err.append(dtype->typeobj->tp_name).append("'. Currently only numpy.float64 is supported.");
+      Py_DECREF(result);
       throw std::runtime_error(err);
     }
   } else {
     std::string err("Expected ");
     err.append(m_functionName)
         .append(" to return a numpy array, however an ")
-        .append(result->ob_type->tp_name)
+        .append(Py_TYPE(result)->tp_name)
         .append(" was returned.");
+    Py_DECREF(result);
     throw std::runtime_error(err);
   }
 }

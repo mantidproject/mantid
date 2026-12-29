@@ -4,14 +4,17 @@
 //   NScD Oak Ridge National Laboratory, European Spallation Source,
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
+// These must be defined before any include: Converters/DateAndTime.h includes numpy/ndarraytypes.h, which for
+// numpy >= 2.5 declares the C-API pointer. Otherwise this file gets its own, never initialised, pointer.
+#define PY_ARRAY_UNIQUE_SYMBOL CORE_ARRAY_API
+#define NO_IMPORT_ARRAY
+
 #include "MantidPythonInterface/core/Converters/DateAndTime.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include "MantidPythonInterface/core/Converters/NumpyFunctions.h"
 #include <boost/python.hpp>
 #include <memory>
 
-#define PY_ARRAY_UNIQUE_SYMBOL CORE_ARRAY_API
-#define NO_IMPORT_ARRAY
 #include <numpy/arrayobject.h>
 #include <numpy/arrayscalars.h>
 

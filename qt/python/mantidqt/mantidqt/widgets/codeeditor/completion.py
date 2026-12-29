@@ -117,6 +117,9 @@ def get_function_spec(func):
         if callable(func) and args[0] == "self":
             args = args[1:]
         defs = argspec[3]
+        kwonlyargs = getattr(argspec, "kwonlyargs", None)
+        if kwonlyargs:
+            return generate_call_tip_with_keyword_only(args, defs, kwonlyargs, argspec.kwonlydefaults or {})
     elif argspec[1] is not None:
         # Get from varargs/keywords
         arg_str = argspec[1].strip().lstrip("\b").replace(",", ", ")
@@ -166,6 +169,18 @@ def generate_call_tip(defs, args):
                 call_tip = args[index] + ", " + call_tip
         call_tip = "(" + call_tip.rstrip(", ") + ")"
     return call_tip
+
+
+def generate_call_tip_with_keyword_only(args, defs, kwonlyargs, kwonlydefaults):
+    """
+    Generate a call tip for a signature with keyword-only arguments, e.g. (a, [b], *, [c]).
+    Arguments with a default value are shown in square brackets.
+    """
+    n_required = len(args) - len(defs or ())
+    tokens = [arg if index < n_required else "[" + arg + "]" for index, arg in enumerate(args)]
+    tokens.append("*")
+    tokens.extend("[" + arg + "]" if arg in kwonlydefaults else arg for arg in kwonlyargs)
+    return "(" + ", ".join(tokens) + ")"
 
 
 def generate_call_tips(definitions, prepend_module_name=None):
