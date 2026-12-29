@@ -7,13 +7,20 @@
 #pragma once
 
 #include "MantidAPI/Algorithm.h"
+#include "MantidKernel/ConfigService.h"
 #include "MantidKernel/IPropertyManager.h"
 #include "MantidKernel/IPropertySettings.h"
+#include "MantidKernel/ListValidator.h"
 #include "MantidKernel/PropertyWithValue.h"
 #include "MantidQtWidgets/Common/AlgorithmPropertiesWidget.h"
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QMetaObject>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QStyle>
+#include <QWheelEvent>
 #include <QWidget>
 
 #include <cxxtest/TestSuite.h>
@@ -66,6 +73,27 @@ protected:
     // auto b = getProperty("B");
     // auto c = getProperty("C");
   }
+};
+
+/// An algorithm with enough option (combo box) properties that its dialog must scroll.
+class ManyOptionsTestAlgorithm final : public Algorithm {
+public:
+  static constexpr int N_PROPERTIES = 30;
+
+  const std::string name() const override { return "ManyOptionsTestAlgorithm"; }
+  int version() const override { return 1; }
+  const std::string summary() const override { return "Test algorithm with many option properties."; }
+
+protected:
+  void init() override {
+    const std::vector<std::string> options{"First", "Second", "Third"};
+    for (int i = 0; i < N_PROPERTIES; ++i) {
+      declareProperty("Option" + std::to_string(i), "First",
+                      std::make_shared<Mantid::Kernel::StringListValidator>(options), "An option property");
+    }
+  }
+
+  void exec() override {}
 };
 
 } // namespace API
@@ -663,7 +691,98 @@ public:
     }
   }
 
+  /// Tests for the "disable input scrolling" option.
+
+  void testWheelOverComboScrollsDialogWhenInputScrollingDisabled() {
+    ScopedConfigValue option(AlgorithmPropertiesWidget::DISABLE_INPUT_SCROLLING_KEY, "1");
+    auto widget = createScrollableManyOptionsWidget();
+    auto *scrollBar = widget->m_scroll->verticalScrollBar();
+    TS_ASSERT(scrollBar->maximum() > 0);
+    TS_ASSERT_EQUALS(scrollBar->value(), 0);
+
+    auto *combo = comboFor(*widget, "Option1");
+    TS_ASSERT_EQUALS(combo->currentIndex(), 0);
+
+    sendWheelDown(combo);
+
+    // The input keeps its value and the dialog scrolls instead.
+    TS_ASSERT_EQUALS(combo->currentIndex(), 0);
+    TS_ASSERT_EQUALS(widget->getAlgorithm()->getPropertyValue("Option1"), "First");
+    TS_ASSERT(scrollBar->value() > 0);
+  }
+
+  void testWheelOverComboChangesValueWhenInputScrollingEnabled() {
+    ScopedConfigValue option(AlgorithmPropertiesWidget::DISABLE_INPUT_SCROLLING_KEY, "0");
+    auto widget = createScrollableManyOptionsWidget();
+    auto *combo = comboFor(*widget, "Option1");
+    if (!combo->style()->styleHint(QStyle::SH_ComboBox_AllowWheelScrolling, nullptr, combo)) {
+      // Some styles (e.g. macOS) never let the wheel change a combo box, so there is nothing to test.
+      return;
+    }
+
+    sendWheelDown(combo);
+
+    // Previous behaviour is kept: the wheel changes the value.
+    TS_ASSERT_EQUALS(combo->currentIndex(), 1);
+  }
+
+  void testInputScrollingDisabledAppliesToRecreatedWidgets() {
+    ScopedConfigValue option(AlgorithmPropertiesWidget::DISABLE_INPUT_SCROLLING_KEY, "1");
+    auto widget = createScrollableManyOptionsWidget();
+
+    // Replacing the algorithm rebuilds every property widget.
+    IAlgorithm_sptr algorithm = std::make_shared<ManyOptionsTestAlgorithm>();
+    algorithm->initialize();
+    widget->setAlgorithm(algorithm);
+    QCoreApplication::processEvents();
+
+    auto *combo = comboFor(*widget, "Option2");
+    sendWheelDown(combo);
+    TS_ASSERT_EQUALS(combo->currentIndex(), 0);
+  }
+
 private:
+  /// Set a ConfigService value for the life of this object, then restore the previous value.
+  class ScopedConfigValue {
+  public:
+    ScopedConfigValue(std::string key, const std::string &value)
+        : m_key(std::move(key)), m_previous(ConfigService::Instance().getString(m_key)) {
+      ConfigService::Instance().setString(m_key, value);
+    }
+    ~ScopedConfigValue() { ConfigService::Instance().setString(m_key, m_previous); }
+    ScopedConfigValue(const ScopedConfigValue &) = delete;
+    ScopedConfigValue &operator=(const ScopedConfigValue &) = delete;
+
+  private:
+    std::string m_key;
+    std::string m_previous;
+  };
+
+  /// A shown properties widget, too short to fit all of its many combo boxes without scrolling.
+  std::unique_ptr<AlgorithmPropertiesWidget> createScrollableManyOptionsWidget() {
+    IAlgorithm_sptr algorithm = std::make_shared<ManyOptionsTestAlgorithm>();
+    algorithm->initialize();
+    auto widget = std::make_unique<AlgorithmPropertiesWidget>();
+    widget->setAlgorithm(algorithm);
+    widget->resize(400, 200);
+    widget->show();
+    QCoreApplication::processEvents();
+    return widget;
+  }
+
+  static QComboBox *comboFor(const AlgorithmPropertiesWidget &widget, const QString &propName) {
+    auto *combo = qobject_cast<QComboBox *>(widget.m_propWidgets.value(propName)->getMainWidget());
+    TS_ASSERT(combo);
+    return combo;
+  }
+
+  static void sendWheelDown(QWidget *target) {
+    const QPointF localPos(target->rect().center());
+    QWheelEvent event(localPos, target->mapToGlobal(localPos), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(target, &event);
+  }
+
   class TestableAlgorithmPropertiesWidget : public AlgorithmPropertiesWidget {
     // This class allows verification of `isWidgetEnabled` and `isWidgetVisible`.
     friend class AlgorithmPropertiesWidgetTest;

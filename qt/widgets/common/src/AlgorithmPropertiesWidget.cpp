@@ -11,15 +11,21 @@
 #include "MantidAPI/FrameworkManager.h"
 #include "MantidAPI/IAlgorithm.h"
 #include "MantidAPI/IWorkspaceProperty.h"
+#include "MantidKernel/ConfigService.h"
 #include "MantidKernel/IPropertySettings.h"
 #include "MantidKernel/Property.h"
 #include "MantidQtWidgets/Common/PropertyWidget.h"
 #include "MantidQtWidgets/Common/PropertyWidgetFactory.h"
 
+#include <QAbstractSlider>
+#include <QAbstractSpinBox>
+#include <QComboBox>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QScrollArea>
+#include <QScrollBar>
 
 #include <algorithm>
 #include <utility>
@@ -273,6 +279,37 @@ void AlgorithmPropertiesWidget::initLayout() {
     } //(end for each property)
 
   } // (there are properties)
+
+  installInputScrollingFilters();
+}
+
+//--------------------------------------------------------------------------------------
+/** Install this widget as an event filter on every input widget in the viewport
+ * whose value can be changed with the mouse wheel (combo boxes, spin boxes and sliders).
+ * Installing the same filter twice is harmless: Qt only keeps one copy.
+ */
+void AlgorithmPropertiesWidget::installInputScrollingFilters() {
+  for (auto *child : m_viewport->findChildren<QWidget *>()) {
+    const bool isSlider = qobject_cast<QAbstractSlider *>(child) && !qobject_cast<QScrollBar *>(child);
+    if (isSlider || qobject_cast<QComboBox *>(child) || qobject_cast<QAbstractSpinBox *>(child))
+      child->installEventFilter(this);
+  }
+}
+
+//--------------------------------------------------------------------------------------
+/** When the "disable input scrolling" option is on, stop mouse-wheel events from
+ * changing the value of an input widget and scroll the properties area instead.
+ * @param watched :: the input widget receiving the event
+ * @param event :: the event
+ * @return true if the event was handled here and must not reach the input widget
+ */
+bool AlgorithmPropertiesWidget::eventFilter(QObject *watched, QEvent *event) {
+  if (event->type() == QEvent::Wheel &&
+      ConfigService::Instance().getValue<bool>(DISABLE_INPUT_SCROLLING_KEY).value_or(false)) {
+    QCoreApplication::sendEvent(m_scroll->verticalScrollBar(), event);
+    return true;
+  }
+  return QWidget::eventFilter(watched, event);
 }
 
 //--------------------------------------------------------------------------------------
@@ -424,6 +461,8 @@ void AlgorithmPropertiesWidget::hideOrDisableProperties(const QString &changedPr
             // Whenever the value changes in the widget, this fires
             // propertyChanged()
             connect(widget, SIGNAL(valueChanged(const QString &)), this, SLOT(propertyChanged(const QString &)));
+
+            installInputScrollingFilters();
           }
         }
     }

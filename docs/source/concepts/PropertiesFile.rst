@@ -213,43 +213,46 @@ More details on logging can be found in the :ref:`developer docs <mantid-dev:Log
 Mantid Graphical User Interface Properties
 ******************************************
 
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-|Property                                            |Description                                         |Example value    |
-+====================================================+====================================================+=================+
-| ``Notifications.Enabled``                          |Should Mantid use System Notifications for          | ``On``, ``Off`` |
-|                                                    |important messages?                                 |                 |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``cluster.submission``                             |Enable cluster submission elements in GUIs          | ``On``, ``Off`` |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``MantidOptions.InstrumentView.UseOpenGL``         |Controls the use of OpenGL in rendering the         | ``On``, ``Off`` |
-|                                                    |"unwrapped" (flat) instrument views.                |                 |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``MantidOptions.InstrumentView.MesaBugWorkaround`` |Will reduce the size of the OpenGL display lists    | ``On``, ``Off`` |
-|                                                    |used when drawing the Instrument View. By doing     |                 |
-|                                                    |this we reduce the chance that we will hit a memory |                 |
-|                                                    |allocation bug in the Mesa graphics library. This   |                 |
-|                                                    |is only relevant if you using both Linux and a      |                 |
-|                                                    |broken version of Mesa.                             |                 |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``InstrumentView.MaintainAspectRatio``             |Value of the "Maintain Aspect Ratio" option in the  | ``Yes``, ``No`` |
-|                                                    |Instrument View                                     |                 |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``InstrumentView.DrawShapes``                      |Value of the "Draw Shapes" option in the Instrument | ``Yes``, ``No`` |
-|                                                    |View                                                |                 |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``InstrumentView.FlipBeam``                        |Value of the "Flip Beam" option in the Instrument   | ``Yes``, ``No`` |
-|                                                    |View                                                |                 |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``InstrumentView.Rotate180``                       |Value of the "Rotate 180" option in the Instrument  | ``Yes``, ``No`` |
-|                                                    |View                                                |                 |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``InstrumentView.UOffset``                         |Value of the "Rotate" option in the Instrument View,| ``0`` - ``360`` |
-|                                                    |in degrees                                          |                 |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``MantidOptions.InvisibleWorkspaces``              |Do not show 'invisible' workspaces                  | ``0``, ``1``    |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
-| ``PeakColumn.hklPrec``                             |Precision of hkl values shown in tables             | ``2``           |
-+----------------------------------------------------+----------------------------------------------------+-----------------+
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+|Property                                                |Description                                         |Example value    |
++========================================================+====================================================+=================+
+| ``Notifications.Enabled``                              |Should Mantid use System Notifications for          | ``On``, ``Off`` |
+|                                                        |important messages?                                 |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``cluster.submission``                                 |Enable cluster submission elements in GUIs          | ``On``, ``Off`` |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``MantidOptions.InstrumentView.UseOpenGL``             |Controls the use of OpenGL in rendering the         | ``On``, ``Off`` |
+|                                                        |"unwrapped" (flat) instrument views.                |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``MantidOptions.InstrumentView.MesaBugWorkaround``     |Will reduce the size of the OpenGL display lists    | ``On``, ``Off`` |
+|                                                        |used when drawing the Instrument View. By doing     |                 |
+|                                                        |this we reduce the chance that we will hit a memory |                 |
+|                                                        |allocation bug in the Mesa graphics library. This   |                 |
+|                                                        |is only relevant if you using both Linux and a      |                 |
+|                                                        |broken version of Mesa.                             |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``InstrumentView.MaintainAspectRatio``                 |Value of the "Maintain Aspect Ratio" option in the  | ``Yes``, ``No`` |
+|                                                        |Instrument View                                     |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``InstrumentView.DrawShapes``                          |Value of the "Draw Shapes" option in the Instrument | ``Yes``, ``No`` |
+|                                                        |View                                                |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``InstrumentView.FlipBeam``                            |Value of the "Flip Beam" option in the Instrument   | ``Yes``, ``No`` |
+|                                                        |View                                                |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``InstrumentView.Rotate180``                           |Value of the "Rotate 180" option in the Instrument  | ``Yes``, ``No`` |
+|                                                        |View                                                |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``InstrumentView.UOffset``                             |Value of the "Rotate" option in the Instrument View,| ``0`` - ``360`` |
+|                                                        |in degrees                                          |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``MantidOptions.InvisibleWorkspaces``                  |Do not show 'invisible' workspaces                  | ``0``, ``1``    |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``MantidOptions.AlgorithmDialog.DisableInputScrolling``|If ``1``, the mouse wheel scrolls algorithm dialogs | ``0``, ``1``    |
+|                                                        |instead of changing the input under the cursor      |                 |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
+| ``PeakColumn.hklPrec``                                 |Precision of hkl values shown in tables             | ``2``           |
++--------------------------------------------------------+----------------------------------------------------+-----------------+
 
 
 Network Properties

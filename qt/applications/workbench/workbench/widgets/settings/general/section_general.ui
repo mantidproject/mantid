@@ -446,6 +446,22 @@
             </widget>
             </item>
             <item>
+             <widget class="QCheckBox" name="disable_algorithm_input_scrolling">
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+              <property name="toolTip">
+               <string>When checked, the mouse wheel scrolls algorithm dialogs instead of changing the value of the drop-down list or number box under the cursor.</string>
+              </property>
+              <property name="text">
+               <string>Disable mouse-wheel scrolling of algorithm dialog inputs</string>
+              </property>
+             </widget>
+            </item>
+            <item>
              <layout class="QHBoxLayout" name="horizontalLayout_7">
               <item>
                <widget class="QLabel" name="main_font_label">

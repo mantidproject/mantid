@@ -1,0 +1,1 @@
+- Added a **Disable mouse-wheel scrolling of algorithm dialog inputs** option to the General tab of the :ref:`settings<WorkbenchSettings>`. When it is turned on, scrolling through a long algorithm dialog no longer changes a drop-down list or number box that happens to be under the mouse; the dialog scrolls instead. It is off by default.

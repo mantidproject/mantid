@@ -143,6 +143,9 @@ PeakColumn.hklPrec=2
 # Do not show 'invisible' workspaces
 MantidOptions.InvisibleWorkspaces=0
 
+# Set to 1 so that the mouse wheel scrolls algorithm dialogs instead of changing the input under the cursor
+MantidOptions.AlgorithmDialog.DisableInputScrolling=0
+
 # This flag controls the way the "unwrapped" instrument view is rendered.
 # Change to Off to disable OpenGL and use normal windows graphics.
 MantidOptions.InstrumentView.UseOpenGL = On

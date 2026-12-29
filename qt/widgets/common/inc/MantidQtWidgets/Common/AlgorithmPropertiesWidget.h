@@ -70,6 +70,9 @@ public:
   /// Scroll area containing the viewport
   QScrollArea *m_scroll;
 
+  /// ConfigService key: when set to 1, the mouse wheel scrolls the dialog rather than changing input values
+  static constexpr const char *DISABLE_INPUT_SCROLLING_KEY = "MantidOptions.AlgorithmDialog.DisableInputScrolling";
+
 public slots:
   /// Any property changed
   void propertyChanged(const QString &changedPropName);
@@ -86,7 +89,13 @@ protected:
 
   bool isWidgetVisible(const Mantid::Kernel::Property *prop) const;
 
+  /// Intercepts mouse-wheel events on input widgets when input scrolling is disabled
+  bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+  /// Install this widget as the wheel-event filter on each scrollable input widget in the viewport
+  void installInputScrollingFilters();
+
   /// Check if there is any input workspace in the properties list
   bool hasInputWS(const std::vector<Mantid::Kernel::Property *> &prop_list) const;
 

@@ -69,6 +69,8 @@ class MockGeneralSettingsModel:
         self.set_use_legacy_instrument_view = MagicMock()
         self.set_prompt_update_on_startup = MagicMock()
         self.get_prompt_update_on_startup = MagicMock()
+        self.get_disable_algorithm_input_scrolling = MagicMock(return_value="0")
+        self.set_disable_algorithm_input_scrolling = MagicMock()
 
 
 @start_qapplication
@@ -287,6 +289,7 @@ class GeneralSettingsTest(unittest.TestCase):
         self.mock_model.get_show_invisible_workspaces.return_value = "1"
         self.mock_model.get_completion_enabled.return_value = True
         self.mock_model.get_color_scheme.return_value = "Light"
+        self.mock_model.get_disable_algorithm_input_scrolling.return_value = "1"
 
         GeneralSettings(None, model=self.mock_model, view=mock_view)
 
@@ -313,6 +316,8 @@ class GeneralSettingsTest(unittest.TestCase):
         mock_view.show_invisible_workspaces.setChecked.assert_called_once_with(True)
         mock_view.completion_enabled.setChecked.assert_called_once_with(True)
         mock_view.color_scheme.setCurrentText.assert_called_with("Light")
+        self.mock_model.get_disable_algorithm_input_scrolling.assert_called_once()
+        mock_view.disable_algorithm_input_scrolling.setChecked.assert_called_once_with(True)
 
     @patch(NOTIFY_CHANGES_PATH)
     def test_action_project_recovery_enabled(self, mock_notify_changes: MagicMock):
@@ -410,6 +415,28 @@ class GeneralSettingsTest(unittest.TestCase):
         mock_font.toString.return_value = "Serif"
         presenter.action_font_selected(mock_font)
         self.mock_model.set_font.assert_called_once_with("Serif")
+        mock_notify_changes.assert_called_once()
+
+    def test_disable_algorithm_input_scrolling_signal_connected(self):
+        presenter = GeneralSettings(None, model=self.mock_model)
+
+        self.assert_connected_once(
+            presenter.get_view().disable_algorithm_input_scrolling, presenter.get_view().disable_algorithm_input_scrolling.stateChanged
+        )
+
+    @patch(NOTIFY_CHANGES_PATH)
+    def test_action_disable_algorithm_input_scrolling(self, mock_notify_changes: MagicMock):
+        presenter = GeneralSettings(None, model=self.mock_model)
+
+        presenter.action_disable_algorithm_input_scrolling(Qt.Checked)
+        self.mock_model.set_disable_algorithm_input_scrolling.assert_called_once_with("1")
+        mock_notify_changes.assert_called_once()
+
+        self.mock_model.set_disable_algorithm_input_scrolling.reset_mock()
+        mock_notify_changes.reset_mock()
+
+        presenter.action_disable_algorithm_input_scrolling(Qt.Unchecked)
+        self.mock_model.set_disable_algorithm_input_scrolling.assert_called_once_with("0")
         mock_notify_changes.assert_called_once()
 
     @patch(NOTIFY_CHANGES_PATH)

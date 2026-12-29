@@ -26,6 +26,7 @@ class GeneralProperties(Enum):
     USE_NOTIFICATIONS = "Notifications.Enabled"
     COLOR_SCHEME = COLOR_SCHEME_SETTING
     PROMPT_UPDATE_ON_STARTUP = "CheckMantidVersion.NotifyUpdateOnStartup"
+    DISABLE_ALGORITHM_INPUT_SCROLLING = "MantidOptions.AlgorithmDialog.DisableInputScrolling"
 
 
 class GeneralUserConfigProperties(Enum):
@@ -102,6 +103,9 @@ class GeneralSettingsModel(ConfigSettingsChangesModel):
 
     def get_show_invisible_workspaces(self) -> str:
         return self.get_saved_value(GeneralProperties.SHOW_INVISIBLE_WORKSPACES.value)
+
+    def get_disable_algorithm_input_scrolling(self) -> str:
+        return self.get_saved_value(GeneralProperties.DISABLE_ALGORITHM_INPUT_SCROLLING.value)
 
     def get_project_recovery_number_of_checkpoints(self) -> str:
         return self.get_saved_value(GeneralProperties.PR_NUMBER_OF_CHECKPOINTS.value)
@@ -200,6 +204,9 @@ class GeneralSettingsModel(ConfigSettingsChangesModel):
 
     def set_show_invisible_workspaces(self, value: str) -> None:
         self.add_change(GeneralProperties.SHOW_INVISIBLE_WORKSPACES.value, value)
+
+    def set_disable_algorithm_input_scrolling(self, value: str) -> None:
+        self.add_change(GeneralProperties.DISABLE_ALGORITHM_INPUT_SCROLLING.value, value)
 
     def set_use_opengl(self, value: str) -> None:
         self.add_change(GeneralProperties.OPENGL.value, value)
