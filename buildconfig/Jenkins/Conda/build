@@ -66,6 +66,11 @@ cmake --preset=${CMAKE_PRESET} \
 # Run the actual builds for the code, unit tests, and system tests.
 cd $WORKSPACE/build
 
+# The build tree is reused, so remove outputs no longer built, e.g. a deleted plugin that would still load from bin/
+if [ -f build.ninja ]; then
+    ninja -t cleandead
+fi
+
 # Remove this following switch to ninja. Currently only used on Windows.
 BUILD_OPTIONS=""
 if [ ! -f build.ninja ]; then

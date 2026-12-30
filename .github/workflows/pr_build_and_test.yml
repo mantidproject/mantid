@@ -239,14 +239,8 @@ jobs:
           # nothing in this job runs an authenticated git command - do not leave the job token
           # in the git config of a checkout on a reused self-hosted runner
           persist-credentials: false
-          # the next step cleans instead, keeping the pixi environment
+          # clean-builder cleans the tree instead, keeping the pixi environment and build tree for an incremental build
           clean: false
-
-      # The same clean the checkout would do (git clean -ffdx), which also removes build/, except that the pixi
-      # environment is kept: pixi install --frozen brings it back in line with pixi.lock. With -x, git ignores
-      # .gitignore but still applies -e patterns.
-      - name: Clean checkout, keeping the pixi environment
-        run: git clean -ffdx -e /.pixi/
 
       - name: Install pixi
         uses: ./.github/actions/setup-pixi
