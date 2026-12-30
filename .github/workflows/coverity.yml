@@ -74,7 +74,7 @@ jobs:
       - name: Configure cmake
         run: |
           cd ${GITHUB_WORKSPACE}
-          pixi run --frozen cmake --preset=${CMAKE_PRESET} -DMPI_BUILD=ON ${GITHUB_WORKSPACE}
+          pixi run --frozen cmake --preset=${CMAKE_PRESET} ${GITHUB_WORKSPACE}
 
       - name: Build code
         run: |

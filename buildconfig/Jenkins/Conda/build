@@ -40,11 +40,6 @@ if [[ ${JOB_NAME} == *pull_requests* ]]; then
     EXTRA_CMAKE_FLAGS+=" -DPR_JOB=True"
 fi
 
-# MPI library is needed for some system tests and doc tests, so we always want it avalaible on Linux
-if [[ $OSTYPE == "linux"* ]]; then
-    EXTRA_CMAKE_FLAGS+=" -DMPI_BUILD=ON"
-fi
-
 # CMake refuses to configure a build directory with a different generator from the one that created it. When the
 # preset's generator changes (e.g. Visual Studio to Ninja), clear the build directory so the switch happens without a
 # manual clean on every runner. test_logs is kept because the workflow is writing the build log into it.
