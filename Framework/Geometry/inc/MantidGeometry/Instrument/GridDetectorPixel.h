@@ -8,7 +8,6 @@
 
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument/Detector.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/V3D.h"
 
 namespace Mantid {
@@ -54,7 +53,6 @@ private:
 
 protected:
   /// Constructor for parametrized version
-  GridDetectorPixel(const GridDetectorPixel *base, const ParameterMap *map);
   GridDetectorPixel(GridDetectorPixel const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 };
 

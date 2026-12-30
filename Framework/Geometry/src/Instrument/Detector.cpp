@@ -9,7 +9,6 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidKernel/Logger.h"
 
@@ -23,9 +22,8 @@ using Kernel::V3D;
 
 /** Constructor for a parametrized Detector
  * @param base: the base (un-parametrized) IComponent
- * @param map: pointer to the ParameterMap
+ * @param beamline: the beamline the component is a view of
  * */
-Detector::Detector(const Detector *base, const ParameterMap *map) : ObjComponent(base, map), m_id(base->m_id) {}
 Detector::Detector(Detector const *base, std::shared_ptr<BeamlineRef const> const &beamline)
     : ObjComponent(base, beamline), m_id(base->m_id) {}
 
@@ -51,7 +49,7 @@ Detector::Detector(const std::string &name, int id, const std::shared_ptr<IObjec
  *  @returns the detector id
  */
 detid_t Detector::getID() const {
-  if (m_map) {
+  if (m_beamline) {
     const auto *d = dynamic_cast<const Detector *>(m_base);
     if (d) {
       return d->getID();
@@ -124,19 +122,11 @@ det_topology Detector::getTopology(V3D &center) const {
   return rect;
 }
 
-/// Helper for legacy access mode. Returns a reference to the ParameterMap.
-const ParameterMap &Detector::parameterMap() const { return *m_map; }
+/// Helper for legacy access mode. Returns the beamline this detector is a view of.
+const BeamlineRef &Detector::beamline() const { return Component::beamline(); }
 
 size_t Detector::registerContents(ComponentVisitor &componentVisitor) const {
   return componentVisitor.registerDetector(*this);
-}
-
-bool Detector::hasDetectorInfo() const {
-  const IComponent *root = m_base;
-  while (auto parent = root->getBareParent())
-    root = parent;
-  auto instrument = dynamic_cast<const Instrument *>(root);
-  return m_map->hasDetectorInfo(instrument);
 }
 
 } // namespace Mantid::Geometry

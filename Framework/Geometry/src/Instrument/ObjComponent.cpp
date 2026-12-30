@@ -23,9 +23,8 @@ using Kernel::V3D;
 
 /** Constructor for a parametrized ObjComponent
  * @param base: the base (un-parametrized) IComponent
- * @param map: pointer to the ParameterMap
+ * @param beamline: the beamline the component is a view of
  * */
-ObjComponent::ObjComponent(const IComponent *base, const ParameterMap *map) : Component(base, map), m_shape() {}
 ObjComponent::ObjComponent(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
     : Component(base, beamline), m_shape() {}
 
@@ -48,7 +47,7 @@ ObjComponent::ObjComponent(const std::string &name, std::shared_ptr<const IObjec
 /** Return the shape of the component
  */
 const IObject_const_sptr ObjComponent::shape() const {
-  if (m_map) {
+  if (m_beamline) {
     auto base = dynamic_cast<const ObjComponent *>(m_base);
     if (!base) {
       throw std::logic_error("Failed to cast base component to ObjComponent");
@@ -60,7 +59,7 @@ const IObject_const_sptr ObjComponent::shape() const {
 
 /// Set a new shape on the component
 void ObjComponent::setShape(std::shared_ptr<const IObject> newShape) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("ObjComponent::setShape - Cannot change the shape "
                              "of a parameterized object");
   else
@@ -145,10 +144,8 @@ int ObjComponent::interceptSurface(Track &track) const {
  * been set
  */
 double ObjComponent::solidAngle(const Geometry::SolidAngleParams &params) const {
-  if (m_map) {
-    if (hasComponentInfo()) {
-      return m_map->componentInfo().solidAngle(index(), params);
-    }
+  if (m_beamline) {
+    return m_beamline->componentInfo->solidAngle(index(), params);
   }
   // If the form of this component is not defined, throw NullPointerException
   if (!shape())
@@ -181,11 +178,9 @@ double ObjComponent::solidAngle(const Geometry::SolidAngleParams &params) const 
  * the absoluteBB
  */
 void ObjComponent::getBoundingBox(BoundingBox &absoluteBB) const {
-  if (m_map) {
-    if (hasComponentInfo()) {
-      absoluteBB = m_map->componentInfo().boundingBox(index(), &absoluteBB);
-      return;
-    }
+  if (m_beamline) {
+    absoluteBB = m_beamline->componentInfo->boundingBox(index(), &absoluteBB);
+    return;
   }
   // Start with the box in the shape's coordinates
   const IObject_const_sptr s = shape();
