@@ -56,7 +56,7 @@ public:
      coordinate system */
   det_topology getTopology(Kernel::V3D &center) const override;
 
-  const ParameterMap &parameterMap() const override;
+  const BeamlineRef &beamline() const override;
 
   virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
 
@@ -66,7 +66,6 @@ private:
 
 protected:
   /// Constructor for parametrized version
-  Detector(const Detector *base, const ParameterMap *map);
   Detector(Detector const *base, std::shared_ptr<BeamlineRef const> const &beamline);
   bool hasDetectorInfo() const;
 };

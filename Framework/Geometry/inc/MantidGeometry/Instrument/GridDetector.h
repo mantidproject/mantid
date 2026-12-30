@@ -41,7 +41,6 @@ public:
   GridDetector(const std::string &name, IComponent *reference = nullptr);
 
   //! Parametrized constructor
-  GridDetector(const GridDetector *base, const ParameterMap *map);
   GridDetector(GridDetector const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 
   /// Matches name to Structured Detector
@@ -160,7 +159,9 @@ private:
   void validateInput() const;
   /// Pointer to the base GridDetector, for parametrized instruments
   const GridDetector *m_gridBase;
-  bool isParametrized() const override { return m_map && m_gridBase; }
+  bool isParametrized() const override { return m_beamline && m_gridBase; }
+  /// The value of a scale parameter of a parametrized panel, or 1 if it has none
+  double scaleParameter(std::string const &name) const;
   /// Private copy assignment operator
   GridDetector &operator=(const ICompAssembly &);
 

@@ -31,9 +31,8 @@ using Kernel::V3D;
 
 /** Constructor for a parametrized ObjComponent
  * @param base: the base (un-parametrized) IComponent
- * @param map: pointer to the ParameterMap
+ * @param beamline: the beamline the component is a view of
  */
-ObjCompAssembly::ObjCompAssembly(const IComponent *base, const ParameterMap *map) : ObjComponent(base, map) {}
 ObjCompAssembly::ObjCompAssembly(IComponent const *base, std::shared_ptr<BeamlineRef const> const &beamline)
     : ObjComponent(base, beamline) {}
 
@@ -105,7 +104,7 @@ IComponent *ObjCompAssembly::clone() const { return new ObjCompAssembly(*this); 
  * This becomes the new parent of comp.
  */
 int ObjCompAssembly::add(IComponent *comp) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("ObjCompAssembly::add() called on a Parametrized object.");
 
   if (comp) {
@@ -129,7 +128,7 @@ int ObjCompAssembly::add(IComponent *comp) {
  *  This becomes the parent of the cloned component
  */
 int ObjCompAssembly::addCopy(IComponent *comp) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("ObjCompAssembly::addCopy() called on a Parametrized object.");
 
   if (comp) {
@@ -155,7 +154,7 @@ int ObjCompAssembly::addCopy(IComponent *comp) {
  *  This becomes the parent of the cloned component
  */
 int ObjCompAssembly::addCopy(IComponent *comp, const std::string &n) {
-  if (m_map)
+  if (m_beamline)
     throw std::runtime_error("ObjCompAssembly::addCopy() called on a Parametrized object.");
 
   if (comp) {
@@ -176,7 +175,7 @@ int ObjCompAssembly::addCopy(IComponent *comp, const std::string &n) {
  * @return group.size()
  */
 int ObjCompAssembly::nelements() const {
-  if (m_map) {
+  if (m_beamline) {
     auto objCompAss = dynamic_cast<const ObjCompAssembly *>(m_base);
     if (!objCompAss) {
       throw std::logic_error("Failed to cast base component to ObjCompAssembly");
@@ -200,7 +199,7 @@ std::shared_ptr<IComponent> ObjCompAssembly::operator[](int i) const {
     throw std::runtime_error("ObjCompAssembly::operator[] range not valid");
   }
 
-  if (m_map) {
+  if (m_beamline) {
     auto child_base = dynamic_cast<const ObjCompAssembly *>(m_base);
     if (!child_base) {
       throw std::logic_error("Failed to cast base component to ObjCompAssembly");

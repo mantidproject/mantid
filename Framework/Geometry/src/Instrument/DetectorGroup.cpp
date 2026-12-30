@@ -425,8 +425,8 @@ std::string DetectorGroup::getFullName() const {
 const Kernel::Material DetectorGroup::material() const { return Kernel::Material(); }
 
 /// Helper for legacy access mode. Always throws for DetectorGroup.
-const ParameterMap &DetectorGroup::parameterMap() const {
-  throw std::runtime_error("A DetectorGroup cannot have a ParameterMap");
+const BeamlineRef &DetectorGroup::beamline() const {
+  throw std::runtime_error("A DetectorGroup cannot have a beamline");
 }
 
 /// Helper for legacy access mode. Always throws for DetectorGroup.

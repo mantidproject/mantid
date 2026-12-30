@@ -16,10 +16,8 @@ namespace Mantid::Geometry {
 
 /** Constructor for a parametrized Detector
  * @param base: the base (un-parametrized) IComponent
- * @param map: pointer to the ParameterMap
+ * @param beamline: the beamline the component is a view of
  * */
-GridDetectorPixel::GridDetectorPixel(const GridDetectorPixel *base, const ParameterMap *map)
-    : Detector(base, map), m_panel(base->m_panel), m_col(base->m_col), m_row(base->m_row), m_layer(base->m_layer) {}
 GridDetectorPixel::GridDetectorPixel(GridDetectorPixel const *base, std::shared_ptr<BeamlineRef const> const &beamline)
     : Detector(base, beamline), m_panel(base->m_panel), m_col(base->m_col), m_row(base->m_row), m_layer(base->m_layer) {
 }
@@ -51,25 +49,13 @@ GridDetectorPixel::GridDetectorPixel(const std::string &name, int id, const std:
  * @return position relative to the 0,0 point of the parent panel
  */
 Kernel::V3D GridDetectorPixel::getRelativePos() const {
-  if (m_map && hasDetectorInfo())
+  if (m_beamline)
     return Detector::getRelativePos();
 
   // Calculate the x,y position
   double x = m_panel->xstart() + double(m_col) * m_panel->xstep();
   double y = m_panel->ystart() + double(m_row) * m_panel->ystep();
   double z = m_panel->zstart() + double(m_layer) * m_panel->zstep();
-  // The parent m_panel is always the unparametrized version,
-  // so the xstep() etc. returned are the UNSCALED one.
-  if (m_map) {
-    // Apply the scaling factors
-    if (auto scalex = m_map->get(m_panel, "scalex"))
-      x *= scalex->value<double>();
-    if (auto scaley = m_map->get(m_panel, "scaley"))
-      y *= scaley->value<double>();
-    // Apply the scaling factors
-    if (auto scalez = m_map->get(m_panel, "scalez"))
-      z *= scalez->value<double>();
-  }
   return V3D(x, y, z);
 }
 
