@@ -46,4 +46,7 @@ runs:
         #
         # WARN: the cache now grows without bound; clear it on the runner hosts occasionally.
         cache: ${{ runner.environment == 'self-hosted' && 'false' || '' }}
+        # Only write cache on pushes to main in main repo
+        # A pull request starts from main's entry and normally doesn't change dependencies
+        cache-write: ${{ github.repository == 'mantidproject/mantid' && github.event_name == 'push' && github.ref_name == 'main' }}
         post-cleanup: ${{ runner.environment == 'self-hosted' && 'false' || '' }}

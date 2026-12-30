@@ -114,6 +114,8 @@ jobs:
           name: conda_packages
           if-no-files-found: error
           path: ${{ github.workspace }}/conda-bld/**/*.conda
+          # Only for trying out a PR's build by hand
+          retention-days: 7
 
       - name: Upload conda environment logs
         if: ${{ needs.check-filters.outputs.code_changes == 'true' }}
