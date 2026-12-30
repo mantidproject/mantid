@@ -21,7 +21,6 @@ class Points;
 namespace Geometry {
 class ComponentInfo;
 class IObject;
-class ParameterMap;
 } // namespace Geometry
 
 namespace Algorithms {
@@ -95,8 +94,6 @@ private:
   API::MatrixWorkspace_const_sptr m_inputWS;
   /// The output workspace, maybe the same as the input one
   API::MatrixWorkspace_sptr m_outputWS;
-  /// Map that stores additional properties for detectors
-  const Geometry::ParameterMap *m_paraMap;
   /// A lookup of previously seen shape objects used to save calculation time as
   /// most detectors have the same shape
   std::map<const Geometry::IObject *, std::pair<double, Kernel::V3D>> m_shapeCache;

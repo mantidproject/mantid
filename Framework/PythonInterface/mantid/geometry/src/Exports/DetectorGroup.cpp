@@ -5,8 +5,8 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/DetectorGroup.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include <boost/python/class.hpp>
 
@@ -39,7 +39,7 @@ bool isMaskedDeprecated(DetectorGroup const &self) {
     throw boost::python::error_already_set();
   bool masked = true;
   for (auto const &det : self.getDetectors()) {
-    auto const &detInfo = det->parameterMap().detectorInfo();
+    auto const &detInfo = *det->beamline().detectorInfo;
     masked &= detInfo.isMasked(det->index());
   }
   return masked;
@@ -52,7 +52,7 @@ bool isMonitorDeprecated(DetectorGroup const &self) {
     throw boost::python::error_already_set();
   auto const &dets = self.getDetectors();
   return std::all_of(dets.cbegin(), dets.cend(),
-                     [](auto const &det) { return det->parameterMap().detectorInfo().isMonitor(det->index()); });
+                     [](auto const &det) { return det->beamline().detectorInfo->isMonitor(det->index()); });
 }
 
 std::vector<Mantid::detid_t> getDetectorIDsDeprecated(DetectorGroup const &self) {

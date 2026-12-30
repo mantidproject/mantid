@@ -16,7 +16,11 @@
 #include <gmock/gmock.h>
 
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
+#include "MantidGeometry/Instrument/ParameterFactory.h"
+#include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidKernel/Interpolation.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include "MantidSINQ/PoldiUtilities/PoldiConversions.h"
@@ -141,14 +145,16 @@ public:
   }
 };
 
-/// A map attached to the given instrument, with a WavelengthDistribution on one of its components
-class PoldiValidFakeParameterMap : public ParameterMap {
-public:
-  PoldiValidFakeParameterMap(const Instrument *instrument, const IComponent *component) : ParameterMap() {
-    setInstrument(instrument);
-    add("fitting", component, "WavelengthDistribution", FitParameter());
+/// A beamline of the given instrument, with a WavelengthDistribution on one of its components if withSpectrum
+inline std::shared_ptr<const BeamlineRef> makeFakePoldiBeamline(const Instrument &instrument,
+                                                                const IComponent &component, bool const withSpectrum) {
+  auto beamline = instrument.makeOwnedBeamline();
+  if (withSpectrum) {
+    beamline->mutableComponentInfo().sharedParameterInfo()->add(
+        component.index(), ParameterFactory::create("fitting", "WavelengthDistribution"));
   }
-};
+  return beamline;
+}
 
 /// An instrument holding only a PoldiFakeSourceComponent
 inline std::shared_ptr<Instrument> makeFakePoldiSourceInstrument() {
@@ -156,11 +162,6 @@ inline std::shared_ptr<Instrument> makeFakePoldiSourceInstrument() {
   instrument->add(new PoldiFakeSourceComponent);
   return instrument;
 }
-
-class PoldiInvalidFakeParameterMap : public ParameterMap {
-public:
-  PoldiInvalidFakeParameterMap() : ParameterMap() {}
-};
 
 class ConfiguredSpectrum : public PoldiSourceSpectrum {
 public:

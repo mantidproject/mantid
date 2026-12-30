@@ -43,7 +43,7 @@ public:
   StructuredDetector(const std::string &name, IComponent *reference = nullptr);
 
   //! Parametrized constructor
-  StructuredDetector(const StructuredDetector *base, const ParameterMap *map);
+  StructuredDetector(StructuredDetector const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 
   /// Create all the detector pixels of this rectangular detector.
   void initialize(size_t xPixels, size_t yPixels, std::vector<double> &&x, std::vector<double> &&y, bool isZBeam,

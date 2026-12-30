@@ -474,7 +474,7 @@ V3D SaveIsawPeaks::findPixelPos(const std::string &bankName, int col, int row) {
 
     auto grandchildren = componentInfo.children(children[col0]);
     // NOTE: query ComponentInfo rather than dereferencing componentID(). The latter yields the *base* component,
-    //       whose getPos() ignores the ParameterMap and so reports uncalibrated IDF geometry.
+    //       whose getPos() ignores the workspace's calibrated beamline and so reports uncalibrated IDF geometry.
     return componentInfo.position(grandchildren[row - 1]);
   }
 }
@@ -506,7 +506,8 @@ void SaveIsawPeaks::sizeBanks(const std::string &bankName, int &NCOLS, int &NROW
     NROWS = static_cast<int>(grandchildren.size());
     NCOLS = static_cast<int>(children.size());
     // NOTE: measure via ComponentInfo::position(), not by dereferencing componentID(). The latter yields the *base*
-    //       component, whose getDistance() ignores the ParameterMap and so reports uncalibrated IDF geometry.
+    //       component, whose getDistance() ignores the workspace's calibrated beamline and so reports uncalibrated IDF
+    //       geometry.
     xsize = componentInfo.position(children[0]).distance(componentInfo.position(children[NCOLS - 1]));
     ysize = componentInfo.position(grandchildren[0]).distance(componentInfo.position(grandchildren[NROWS - 1]));
   }

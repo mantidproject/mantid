@@ -219,7 +219,7 @@ public:
    *
    * Guards the distance lookup extracted from exec into slantPathLength. On CORELLI the panel is the
    * "sixteenpack" child of bankNN, reached via ComponentInfo::componentID(). Dereferencing that ID yields
-   * the *base* component, whose getDistance() does not consult the ParameterMap, so the correction used
+   * the *base* component, whose getDistance() does not consult the instrument parameters, so the correction used
    * the nominal distance from the instrument definition.
    *
    * Note the perturbation and why the assertion is on the returned quantity rather than on a written .hkl

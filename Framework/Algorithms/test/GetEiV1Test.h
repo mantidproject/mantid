@@ -11,7 +11,7 @@
 #include "MantidAPI/FrameworkManager.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/UnitFactory.h"
 #include <cmath>
@@ -70,8 +70,10 @@ public:
   void testParametersOnWorkspace() {
     MatrixWorkspace_sptr testWS = createTestWorkspaceWithMonitors();
 
-    testWS->instrumentParameters().addString(testWS->getInstrument()->getChild(0).get(), "ei-mon1-spec", "1");
-    testWS->instrumentParameters().addString(testWS->getInstrument()->getChild(0).get(), "ei-mon2-spec", "2");
+    auto &componentInfo = testWS->mutableComponentInfo();
+    auto const firstComponent = componentInfo.children(componentInfo.root()).front();
+    componentInfo.addString(firstComponent, "ei-mon1-spec", "1");
+    componentInfo.addString(firstComponent, "ei-mon2-spec", "2");
     Property *incident_energy_guess = new PropertyWithValue<double>("EnergyRequest", 15.0, Direction::Input);
     testWS->mutableRun().addProperty(incident_energy_guess, true);
     // This algorithm needs a name attached to the workspace

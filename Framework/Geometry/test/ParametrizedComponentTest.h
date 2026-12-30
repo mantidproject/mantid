@@ -8,10 +8,11 @@
 
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidKernel/Exception.h"
 #include "MantidKernel/Quat.h"
 #include "MantidKernel/V3D.h"
@@ -37,44 +38,61 @@ public:
   static void destroySuite(ParametrizedComponentTest *suite) { delete suite; }
 
   ParametrizedComponentTest()
-      : m_parentComp(nullptr), m_childOneComp(nullptr), m_childTwoComp(nullptr), m_paramMap(), m_strName("StringParam"),
+      : m_parentComp(nullptr), m_childOneComp(nullptr), m_childTwoComp(nullptr), m_beamline(), m_strName("StringParam"),
         m_strValue("test-string"), m_dblName("DblParam"), m_dblValue(10.0), m_posName("PosParam"), m_posValue(1, 1, 1),
         m_quatName("QuatParam"), m_quatValue(2, 3, 4, 5) {}
 
   void testEmptyConstructor() {
-    Component q;
-
-    ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    // A parametrized component is a view of a beamline, so the component sits in an instrument, which owns it
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const q = new Component;
+    instrument->add(q);
+    auto const beamline = instrument->makeOwnedBeamline();
+    Component pq(q, beamline);
 
     TS_ASSERT_EQUALS(pq.getName(), "");
-    TS_ASSERT(!pq.getParent());
+    // The instrument at the origin is the parent
+    TS_ASSERT(pq.getParent());
+    TS_ASSERT_EQUALS(pq.getParent()->getName(), "Instrument");
     TS_ASSERT_EQUALS(pq.getRelativePos(), V3D(0, 0, 0));
     TS_ASSERT_EQUALS(pq.getRelativeRot(), Quat(1, 0, 0, 0));
-    // as there is no parent GetPos should equal getRelativePos
+    // as the parent is at 0,0,0 GetPos should equal getRelativePos
     TS_ASSERT_EQUALS(pq.getRelativePos(), pq.getPos());
   }
 
   void testIsParametrized() {
-    Component q;
-    ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const q = new Component;
+    instrument->add(q);
+    auto const beamline = instrument->makeOwnedBeamline();
+    Component pq(q, beamline);
 
-    TS_ASSERT(!q.isParametrized());
+    TS_ASSERT(!q->isParametrized());
     TS_ASSERT(pq.isParametrized());
   }
 
+  void testConstructorThrowsWithoutBeamline() {
+    Component q;
+    TS_ASSERT_THROWS(Component(&q, std::shared_ptr<BeamlineRef const>()), const std::invalid_argument &);
+    TS_ASSERT_THROWS(Component(&q, std::make_shared<BeamlineRef>()), const std::invalid_argument &);
+  }
+
   void testNameLocationOrientationParentValueConstructor() {
-    Component parent("Parent", V3D(1, 1, 1));
+    // The parent is an assembly in an instrument, so that the child is in its beamline
+    auto const instrument = std::make_shared<Instrument>("Instrument");
+    auto *const parent = new CompAssembly("Parent");
+    parent->setPos(V3D(1, 1, 1));
+    instrument->add(parent);
     // name and parent
-    Component q("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), &parent);
-    ParameterMap_const_sptr pmap(new ParameterMap());
-    Component pq(&q, pmap.get());
+    auto *const q = new Component("Child", V3D(5, 6, 7), Quat(1, 1, 1, 1), parent);
+    parent->add(q);
+    auto const beamline = instrument->makeOwnedBeamline();
+    Component pq(q, beamline);
 
     TS_ASSERT_EQUALS(pq.getName(), "Child");
     // check the parent
     TS_ASSERT(pq.getParent());
-    TS_ASSERT_EQUALS(pq.getParent()->getName(), parent.getName());
+    TS_ASSERT_EQUALS(pq.getParent()->getName(), parent->getName());
 
     TS_ASSERT_EQUALS(pq.getRelativePos(), V3D(5, 6, 7));
     TS_ASSERT_EQUALS(pq.getPos(), V3D(6, 7, 8));
@@ -91,13 +109,13 @@ public:
 
     std::string typeName;
     TS_ASSERT_THROWS_NOTHING(typeName = paramComp->getParameterType(m_strName));
-    TS_ASSERT_EQUALS(ParameterMap::pString(), typeName);
+    TS_ASSERT_EQUALS(ParameterInfo::pString(), typeName);
     TS_ASSERT_THROWS_NOTHING(typeName = paramComp->getParameterType(m_dblName));
-    TS_ASSERT_EQUALS(ParameterMap::pDouble(), typeName);
+    TS_ASSERT_EQUALS(ParameterInfo::pDouble(), typeName);
     TS_ASSERT_THROWS_NOTHING(typeName = paramComp->getParameterType(m_posName));
-    TS_ASSERT_EQUALS(ParameterMap::pV3D(), typeName);
+    TS_ASSERT_EQUALS(ParameterInfo::pV3D(), typeName);
     TS_ASSERT_THROWS_NOTHING(typeName = paramComp->getParameterType(m_quatName));
-    TS_ASSERT_EQUALS(ParameterMap::pQuat(), typeName);
+    TS_ASSERT_EQUALS(ParameterInfo::pQuat(), typeName);
 
     delete paramComp;
     cleanUpComponent();
@@ -105,7 +123,7 @@ public:
 
   void testThatNonRecursiveGetParameterOnlySearchesCurrentComponent() {
     createParameterizedTree();
-    Component *grandchild = new Component(m_childTwoComp, m_paramMap.get());
+    Component *grandchild = new Component(m_childTwoComp, m_beamline);
 
     TS_ASSERT_EQUALS(grandchild->getStringParameter(m_strName, false).size(), 0);
     TS_ASSERT_EQUALS(grandchild->getNumberParameter(m_dblName, false).size(), 0);
@@ -135,9 +153,9 @@ public:
 
   void testThatRecursiveParameterSearchReturnsNamesOfAllParentParameters() {
     createParameterizedTree();
-    Component *parent = new Component(m_parentComp, m_paramMap.get());
-    Component *child = new Component(m_childOneComp, m_paramMap.get());
-    Component *grandchild = new Component(m_childTwoComp, m_paramMap.get());
+    Component *parent = new Component(m_parentComp, m_beamline);
+    Component *child = new Component(m_childOneComp, m_beamline);
+    Component *grandchild = new Component(m_childTwoComp, m_beamline);
 
     // Parent
     auto paramNames = parent->getParameterNames();
@@ -163,12 +181,12 @@ public:
 
   void testThatNonRecursiveParameterSearchReturnsOnlyComponentParameters() {
     createParameterizedTree();
-    Component *child = new Component(m_childOneComp, m_paramMap.get());
+    Component *child = new Component(m_childOneComp, m_beamline);
     auto paramNames = child->getParameterNames(false);
     TS_ASSERT_EQUALS(paramNames.size(), 1);
     TS_ASSERT_DIFFERS(paramNames.find(m_strName + "_child1"), paramNames.end());
 
-    Component *grandchild = new Component(m_childTwoComp, m_paramMap.get());
+    Component *grandchild = new Component(m_childTwoComp, m_beamline);
     paramNames = grandchild->getParameterNames(false);
     TS_ASSERT_EQUALS(paramNames.size(), 1);
     TS_ASSERT_DIFFERS(paramNames.find(m_strName + "_child2"), paramNames.end());
@@ -180,8 +198,8 @@ public:
 
   void testThatParComponentHasDefinedParameter() {
     createParameterizedTree();
-    Component *child = new Component(m_childOneComp, m_paramMap.get());
-    Component *grandchild = new Component(m_childTwoComp, m_paramMap.get());
+    Component *child = new Component(m_childOneComp, m_beamline);
+    Component *grandchild = new Component(m_childTwoComp, m_beamline);
 
     TS_ASSERT_EQUALS(child->hasParameter(m_strName + "_child1"), true);
     TS_ASSERT_EQUALS(grandchild->hasParameter(m_strName + "_child2"), true);
@@ -205,11 +223,10 @@ private:
 
   Component *createSingleParameterizedComponent() {
     createParameterizedTree();
-    ParameterMap_const_sptr const_pmap = std::dynamic_pointer_cast<const ParameterMap>(m_paramMap);
-    return new Component(m_parentComp, const_pmap.get());
+    return new Component(m_parentComp, m_beamline);
   }
 
-  /// An instrument holding Parent -> Child1 -> Child2, with a map attached to it. The parameters are written by
+  /// An instrument holding Parent -> Child1 -> Child2, and a beamline made for it. The parameters are written by
   /// component index: on Parent the four base parameters, and on each child one string parameter of its own.
   void createParameterizedTree() {
     m_instrument = std::make_shared<Instrument>("Instrument");
@@ -222,9 +239,8 @@ private:
     m_parentComp = parent;
     m_childOneComp = childOne;
 
-    m_paramMap = std::make_shared<ParameterMap>();
-    m_paramMap->setInstrument(m_instrument.get());
-    auto &componentInfo = m_paramMap->mutableComponentInfo();
+    m_beamline = m_instrument->makeOwnedBeamline();
+    auto &componentInfo = m_beamline->mutableComponentInfo();
     auto const parentIndex = m_parentComp->index();
     componentInfo.addString(parentIndex, m_strName, m_strValue);
     componentInfo.addDouble(parentIndex, m_dblName, m_dblValue);
@@ -236,7 +252,7 @@ private:
 
   /// The components are owned by the instrument
   void cleanUpComponent() {
-    m_paramMap.reset();
+    m_beamline.reset();
     m_instrument.reset();
     m_parentComp = nullptr;
     m_childOneComp = nullptr;
@@ -245,7 +261,7 @@ private:
 
   std::shared_ptr<Instrument> m_instrument;
   Component *m_parentComp, *m_childOneComp, *m_childTwoComp;
-  ParameterMap_sptr m_paramMap;
+  std::shared_ptr<BeamlineRef> m_beamline;
 
   const std::string m_strName;
   const std::string m_strValue;

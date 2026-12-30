@@ -106,11 +106,12 @@ private:
 
   /// Generate a Table workspace to store the calibration results
   Mantid::API::ITableWorkspace_sptr generateCalibrationTable(std::shared_ptr<Geometry::Instrument> &instrument,
-                                                             const Geometry::ParameterMap &pmap);
+                                                             const Geometry::ComponentInfo &componentInfo);
 
   /// Save to xml file for Mantid to load by manual crafting
   void saveXmlFile(const std::string &FileName, const boost::container::flat_set<std::string> &AllBankNames,
-                   std::shared_ptr<Geometry::Instrument> &instrument, const Geometry::ParameterMap &pmap);
+                   std::shared_ptr<Geometry::Instrument> &instrument, const Geometry::ComponentInfo &componentInfo,
+                   const Geometry::InstrumentMetadata &metadata);
 
   /// Save to ISAW type det calibration output for backward compatiblity
   void saveIsawDetCal(const std::string &filename, boost::container::flat_set<std::string> &AllBankName,
@@ -126,10 +127,10 @@ private:
   void profileT0(Mantid::API::IPeaksWorkspace_sptr &pws, Mantid::API::IPeaksWorkspace_sptr pws_original);
   void profileL1T0(Mantid::API::IPeaksWorkspace_sptr &pws, Mantid::API::IPeaksWorkspace_sptr pws_original);
 
-  /// Retrieve "scalex" and "scaley" from a workspace's parameter map if the component is rectangular detector
+  /// Retrieve "scalex" and "scaley" from a workspace's parameters if the component is rectangular detector
   std::pair<double, double> getRectangularDetectorScaleFactors(std::shared_ptr<Geometry::Instrument> &instrument,
                                                                const std::string &bankname,
-                                                               const Geometry::ParameterMap &pmap);
+                                                               const Geometry::ComponentInfo &componentInfo);
 
   /// unique vars for a given instance of calibration
   double m_a = 0.0, m_b = 0.0, m_c = 0.0, m_alpha = 0.0, m_beta = 0.0, m_gamma = 0.0, m_T0 = 0.0;

@@ -8,7 +8,6 @@
 
 #include "MantidGeometry/IComponent.h"
 #include "MantidGeometry/Instrument/Detector.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/V3D.h"
 
 namespace Mantid {
@@ -36,8 +35,8 @@ public:
                     const GridDetector *panel, size_t col, size_t row, size_t layer);
 
   /// Create a cloned instance with a parameter map applied
-  GridDetectorPixel *cloneParameterized(const ParameterMap *map) const override {
-    return new GridDetectorPixel(this, map);
+  GridDetectorPixel *cloneParameterized(std::shared_ptr<BeamlineRef const> const &beamline) const override {
+    return new GridDetectorPixel(this, beamline);
   }
 
   Kernel::V3D getRelativePos() const override;
@@ -54,7 +53,7 @@ private:
 
 protected:
   /// Constructor for parametrized version
-  GridDetectorPixel(const GridDetectorPixel *base, const ParameterMap *map);
+  GridDetectorPixel(GridDetectorPixel const *base, std::shared_ptr<BeamlineRef const> const &beamline);
 };
 
 } // namespace Geometry

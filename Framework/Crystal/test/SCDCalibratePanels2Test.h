@@ -24,7 +24,7 @@
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Crystal/CrystalStructure.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/Logger.h"
 #include "MantidKernel/Strings.h"
 #include "MantidKernel/Unit.h"
@@ -336,9 +336,10 @@ public:
     // Check
     TS_ASSERT(ipws);
     auto input = std::dynamic_pointer_cast<ExperimentInfo>(pws);
-    Mantid::Geometry::ParameterMap &pmap = input->instrumentParameters();
-    auto checkscalex = pmap.getDouble(compname, std::string("scalex"));
-    auto checkscaley = pmap.getDouble(compname, std::string("scaley"));
+    auto const &componentInfo = input->componentInfo();
+    auto const bankIndex = componentInfo.indexOfAny(compname);
+    auto const checkscalex = componentInfo.getNumberParameter(bankIndex, "scalex", false);
+    auto const checkscaley = componentInfo.getNumberParameter(bankIndex, "scaley", false);
 
     TS_ASSERT_DELTA(scalex, checkscalex[0], 0.00000001);
     TS_ASSERT_DELTA(scaley, checkscaley[0], 0.00000001);

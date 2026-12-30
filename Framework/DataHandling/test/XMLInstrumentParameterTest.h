@@ -14,7 +14,6 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/XMLInstrumentParameter.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/TimeROI.h"
@@ -28,10 +27,10 @@ using namespace Mantid::Geometry;
 
 class XMLInstrumentParameterTest : public CxxTest::TestSuite {
 public:
-  // LoadRaw2 uses XMLInstrumentParameter to populate its parameter map. Hence
+  // LoadRaw2 uses XMLInstrumentParameter to populate its instrument parameters. Hence
   // the test here simply
   // checks that this is done ok
-  void testParameterMap() {
+  void testLoadedParameters() {
     LoadRaw3 loader;
     loader.initialize();
     loader.setPropertyValue("Filename", "CSP79590.raw");
@@ -48,30 +47,31 @@ public:
     TS_ASSERT_THROWS_NOTHING(output2 = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>("CRISPdata_2"));
     TS_ASSERT_EQUALS(output2->getNumberHistograms(), 4)
 
-    // get the parameter map for the period 1 CRISP data
-    const auto &paramMap = output1->constInstrumentParameters();
+    // get the parameters for the period 1 CRISP data
+    auto const &componentInfo = output1->componentInfo();
 
-    // check that parameter have been read into the instrument parameter map
+    // check that parameter have been read into the instrument parameters
     const auto &detectorInfo = output1->detectorInfo();
     const auto pos1 = detectorInfo.position(2); // ID 3 -> index 2
-    std::vector<V3D> ret1 = paramMap.getV3D("point-detector", "pos");
+    std::vector<V3D> const ret1 =
+        componentInfo.getPositionParameter(componentInfo.indexOfAny("point-detector"), "pos", false);
     // point-detector is a single detector, its position is stored in
-    // DetectorInfo, parameter has been purged from the map
+    // DetectorInfo, parameter has been purged from the parameters
     TS_ASSERT_EQUALS(static_cast<int>(ret1.size()), 0);
     TS_ASSERT_DELTA(pos1.Z(), 12.113, 0.0001);
     TS_ASSERT_DELTA(pos1.X(), 0.0, 0.0001);
     TS_ASSERT_DELTA(pos1.Y(), 0.0162, 0.0001);
     // linear-detector is composite, i.e., not a detector and thus not stored in
     // DetectorInfo but in ComponentInfo
-    const auto &componentInfo = output1->componentInfo();
-    const auto &linearDetector = output1->getInstrument()->getComponentByName("linear-detector")->getComponentID();
-    const auto pos2 = componentInfo.position(linearDetector->index());
-    std::vector<V3D> ret2 = paramMap.getV3D("linear-detector", "pos");
+    auto const linearDetector = componentInfo.indexOfAny("linear-detector");
+    const auto pos2 = componentInfo.position(linearDetector);
+    std::vector<V3D> const ret2 = componentInfo.getPositionParameter(linearDetector, "pos", false);
     TS_ASSERT_EQUALS(static_cast<int>(ret2.size()), 0);
     TS_ASSERT_DELTA(pos2.Y(), 0.0, 0.0001);
     TS_ASSERT_DELTA(pos2.X(), 0.0, 0.0001);
     TS_ASSERT_DELTA(pos2.Z(), 0.1499, 0.0001);
-    std::vector<double> ret3 = paramMap.getDouble("slit1", "vertical gap");
+    std::vector<double> const ret3 =
+        componentInfo.getNumberParameter(componentInfo.indexOfAny("slit1"), "vertical gap", false);
     TS_ASSERT_EQUALS(static_cast<int>(ret3.size()), 1);
     TS_ASSERT_DELTA(ret3[0], 0.5005, 0.0001);
   }

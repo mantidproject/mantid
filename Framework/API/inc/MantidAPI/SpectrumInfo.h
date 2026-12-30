@@ -26,7 +26,6 @@ class SpectrumInfo;
 namespace Geometry {
 class BoundingBox;
 class DetectorInfo;
-class ParameterMap;
 } // namespace Geometry
 namespace API {
 class ExperimentInfo;

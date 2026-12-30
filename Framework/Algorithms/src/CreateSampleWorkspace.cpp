@@ -17,7 +17,7 @@
 #include "MantidDataObjects/WorkspaceCreation.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -318,15 +318,16 @@ void CreateSampleWorkspace::addChopperParameters(API::MatrixWorkspace_sptr &ws) 
   auto chopper = testInst->getComponentByName("chopper-position");
 
   // add chopper parameters
-  auto &paramMap = ws->instrumentParameters();
+  auto &compInfo = ws->mutableComponentInfo();
+  auto const chopperIndex = chopper->index();
   const std::string description("The initial rotation phase of the disk used to calculate the time"
                                 " for neutrons arriving at the chopper according to the formula time = "
                                 "delay + initial_phase/Speed");
-  paramMap.add<double>("double", chopper.get(), "initial_phase", -3000., &description);
-  paramMap.add<std::string>("string", chopper.get(), "ChopperDelayLog", "fermi_delay");
-  paramMap.add<std::string>("string", chopper.get(), "ChopperSpeedLog", "fermi_speed");
-  paramMap.add<std::string>("string", chopper.get(), "FilterBaseLog", "is_running");
-  paramMap.add<bool>("bool", chopper.get(), "filter_with_derivative", false);
+  compInfo.addDouble(chopperIndex, "initial_phase", -3000., &description);
+  compInfo.addString(chopperIndex, "ChopperDelayLog", "fermi_delay");
+  compInfo.addString(chopperIndex, "ChopperSpeedLog", "fermi_speed");
+  compInfo.addString(chopperIndex, "FilterBaseLog", "is_running");
+  compInfo.addBool(chopperIndex, "filter_with_derivative", false);
 }
 
 /** Create histogram workspace

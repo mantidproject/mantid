@@ -10,7 +10,7 @@
 #include "MantidAlgorithms/GetAllEi.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include <cxxtest/TestSuite.h>
@@ -29,15 +29,16 @@ DataObjects::Workspace2D_sptr createTestingWS(bool noLogs = false) {
   auto chopper = pInstrument->getComponentByName("chopper-position");
 
   // add chopper parameters
-  auto &paramMap = ws->instrumentParameters();
+  auto &componentInfo = ws->mutableComponentInfo();
+  auto const chopperIndex = chopper->index();
   const std::string description("The initial rotation phase of the disk used to calculate the time"
                                 " for neutrons arriving at the chopper according to the formula time = "
                                 "delay + initial_phase/Speed");
-  paramMap.add<double>("double", chopper.get(), "initial_phase", inital_chop_phase, &description);
-  paramMap.add<std::string>("string", chopper.get(), "ChopperDelayLog", "fermi_delay");
-  paramMap.add<std::string>("string", chopper.get(), "ChopperSpeedLog", "fermi_speed");
-  paramMap.add<std::string>("string", chopper.get(), "FilterBaseLog", "is_running");
-  paramMap.add<bool>("bool", chopper.get(), "filter_with_derivative", false);
+  componentInfo.addDouble(chopperIndex, "initial_phase", inital_chop_phase, &description);
+  componentInfo.addString(chopperIndex, "ChopperDelayLog", "fermi_delay");
+  componentInfo.addString(chopperIndex, "ChopperSpeedLog", "fermi_speed");
+  componentInfo.addString(chopperIndex, "FilterBaseLog", "is_running");
+  componentInfo.addBool(chopperIndex, "filter_with_derivative", false);
 
   // test instrument parameters (obtained from workspace):
   auto moderatorPosition = pInstrument->getSource()->getPos();

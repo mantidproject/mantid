@@ -22,7 +22,6 @@
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Objects/IObject.h"
 #include "MantidHistogramData/LinearGenerator.h"
 #include "MantidKernel/ConfigService.h"
@@ -843,17 +842,15 @@ private:
     // Get back the saved workspace
     MatrixWorkspace_sptr output = loader.getProperty("Workspace");
 
-    std::shared_ptr<const Instrument> i = output->getInstrument();
+    auto const &componentInfo = output->componentInfo();
 
     // test if a dummy parameter has been read in
-    std::shared_ptr<const IComponent> comp = i->getComponentByName("bank_90degnew");
-    TS_ASSERT_EQUALS(comp->getName(), "bank_90degnew");
-
-    const auto &paramMap = output->constInstrumentParameters();
+    auto const comp = componentInfo.indexOfAny("bank_90degnew");
+    TS_ASSERT_EQUALS(componentInfo.name(comp), "bank_90degnew");
 
     // It's "X0" in parameter file
     // unit_testing/HRPD_Parameters_Test4.xml
-    Parameter_sptr param = paramMap.getRecursive(&(*comp), par, "fitting");
+    auto const param = componentInfo.parameter(comp, par, "fitting", true);
     TS_ASSERT(param);
     if (param != nullptr) {
       const FitParameter &fitParam4 = param->value<FitParameter>();

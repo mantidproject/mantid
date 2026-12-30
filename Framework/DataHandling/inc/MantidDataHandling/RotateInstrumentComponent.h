@@ -16,8 +16,8 @@ namespace DataHandling {
 /** @class RotateInstrumentComponent RotateInstrumentComponent.h
 DataHandling/RotateInstrumentComponent.h
 
-Rotates an instrument component to a new orientation by setting corresponding
-parameter ("rot") in ParameterMap.
+Rotates an instrument component to a new orientation in the workspace's
+ComponentInfo.
 
 Required Properties:
 <UL>

@@ -20,8 +20,8 @@
 #include "MantidDataObjects/PeaksWorkspace.h"
 #include "MantidDataObjects/Workspace2D.h"
 #include "MantidGeometry/Crystal/OrientedLattice.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidKernel/BoundedValidator.h"
 #include "MantidKernel/EnabledWhenProperty.h"
@@ -416,12 +416,12 @@ void SCDCalibratePanels2::exec() {
   // STEP_4: generate a table workspace to save the calibration results
   g_log.notice() << "-- Generate calibration table\n";
   Instrument_sptr instCalibrated = std::const_pointer_cast<Geometry::Instrument>(m_pws->getInstrument());
-  const Geometry::ParameterMap &pmap = m_pws->instrumentParameters();
-  ITableWorkspace_sptr tablews = generateCalibrationTable(instCalibrated, pmap);
+  const auto &componentInfo = m_pws->componentInfo();
+  ITableWorkspace_sptr tablews = generateCalibrationTable(instCalibrated, componentInfo);
 
   // STEP_5: Write to disk if required
   if (!XmlFilename.empty()) {
-    saveXmlFile(XmlFilename, m_BankNames, instCalibrated, pmap);
+    saveXmlFile(XmlFilename, m_BankNames, instCalibrated, componentInfo, m_pws->instrumentMetadata());
   }
 
   if (!DetCalFilename.empty()) {
@@ -645,7 +645,7 @@ void SCDCalibratePanels2::optimizeBanks(IPeaksWorkspace_sptr pws, const IPeaksWo
     std::shared_ptr<const Geometry::RectangularDetector> rectDet =
         std::dynamic_pointer_cast<const Geometry::RectangularDetector>(comp);
 
-    std::pair<double, double> scales = getRectangularDetectorScaleFactors(inst, bankname, pws->instrumentParameters());
+    std::pair<double, double> scales = getRectangularDetectorScaleFactors(inst, bankname, pws->componentInfo());
 
     std::ostringstream scaleconstraints;
     std::ostringstream scaleties;
@@ -1138,11 +1138,11 @@ void SCDCalibratePanels2::adjustComponent(double dx, double dy, double dz, doubl
  * @brief Generate a tableworkspace to store the calibration results
  *
  * @param instrument  :: calibrated instrument
- * @package pmap :: parameter map from workspace
+ * @param componentInfo :: ComponentInfo of the workspace
  * @return DataObjects::TableWorkspace_sptr
  */
 ITableWorkspace_sptr SCDCalibratePanels2::generateCalibrationTable(std::shared_ptr<Geometry::Instrument> &instrument,
-                                                                   const Geometry::ParameterMap &pmap) {
+                                                                   const Geometry::ComponentInfo &componentInfo) {
   g_log.notice() << "Generate a TableWorkspace to store calibration results.\n";
 
   // Create table workspace
@@ -1176,7 +1176,7 @@ ITableWorkspace_sptr SCDCalibratePanels2::generateCalibrationTable(std::shared_p
     relRot.getAngleAxis(deg, xAxis, yAxis, zAxis);
 
     // Detector scaling
-    std::pair<double, double> scales = getRectangularDetectorScaleFactors(instrument, bankName, pmap);
+    std::pair<double, double> scales = getRectangularDetectorScaleFactors(instrument, bankName, componentInfo);
 
     // Append a new row
     Mantid::API::TableRow bankRow = itablews->appendRow();
@@ -1204,12 +1204,15 @@ ITableWorkspace_sptr SCDCalibratePanels2::generateCalibrationTable(std::shared_p
  * @param instrument   The instrument with the new values for the banks
  * in Groups
  *
- * @param pmap :: parameter map from workspace
+ * @param componentInfo :: ComponentInfo of the workspace
+ * @param metadata :: metadata of the workspace's instrument
  *
  */
 void SCDCalibratePanels2::saveXmlFile(const std::string &FileName,
                                       const boost::container::flat_set<std::string> &AllBankNames,
-                                      std::shared_ptr<Instrument> &instrument, const Geometry::ParameterMap &pmap) {
+                                      std::shared_ptr<Instrument> &instrument,
+                                      const Geometry::ComponentInfo &componentInfo,
+                                      const Geometry::InstrumentMetadata &metadata) {
   g_log.notice() << "Generating xml tree \n";
 
   using boost::property_tree::ptree;
@@ -1218,7 +1221,7 @@ void SCDCalibratePanels2::saveXmlFile(const std::string &FileName,
 
   // configure root node
   parafile.put("<xmlattr>.instrument", instrument->getName());
-  parafile.put("<xmlattr>.valid-from", pmap.instrumentMetadata().validFromDate().toISO8601String());
+  parafile.put("<xmlattr>.valid-from", metadata.validFromDate().toISO8601String());
 
   // get L1 info for source
   ptree src;
@@ -1294,7 +1297,7 @@ void SCDCalibratePanels2::saveXmlFile(const std::string &FileName,
     Quat relRot = bank->getRelativeRot();
     std::vector<double> relRotAngles = relRot.getEulerAngles("XYZ");
     V3D pos1 = bank->getRelativePos();
-    std::pair<double, double> scales = getRectangularDetectorScaleFactors(instrument, bankName, pmap);
+    std::pair<double, double> scales = getRectangularDetectorScaleFactors(instrument, bankName, componentInfo);
 
     // prepare node
     ptree bank_root;
@@ -1783,21 +1786,21 @@ void SCDCalibratePanels2::profileL1T0(Mantid::API::IPeaksWorkspace_sptr &pws,
 }
 
 /**
- * @brief Retrieve "scalex" and "scaley" from a workspace's parameter map if the component is rectangular detector
+ * @brief Retrieve "scalex" and "scaley" from a workspace's parameters if the component is rectangular detector
  *
  * The default cases for the return value includes
  * 1. the bank is not a rectagular detector OR
- * 2. the component does not have "scalex" and "scaley" in parameter map
+ * 2. the component does not have "scalex" and "scaley" parameters
  *
  * @param instrument :: Instrument geometry
  * @param bankname :: bank name (component name)
- * @param pmap :: parameter map from the same workspace where instrument is belonged to
+ * @param componentInfo :: ComponentInfo of the same workspace the instrument belongs to
  * @return :: pair as scalex and scaley. Default is (1., 1.)
  */
 std::pair<double, double>
 SCDCalibratePanels2::getRectangularDetectorScaleFactors(std::shared_ptr<Geometry::Instrument> &instrument,
                                                         const std::string &bankname,
-                                                        const Geometry::ParameterMap &pmap) {
+                                                        const Geometry::ComponentInfo &componentInfo) {
 
   std::pair<double, double> scales{1.0, 1.0};
 
@@ -1808,8 +1811,8 @@ SCDCalibratePanels2::getRectangularDetectorScaleFactors(std::shared_ptr<Geometry
 
   if (rectDet) {
     // retrieve the (scalex, scaley) stored in the workspace for this bank/component
-    auto scalexparams = pmap.getDouble(rectDet->getName(), "scalex");
-    auto scaleyparams = pmap.getDouble(rectDet->getName(), "scaley");
+    auto const scalexparams = componentInfo.getNumberParameter(rectDet->index(), "scalex", false);
+    auto const scaleyparams = componentInfo.getNumberParameter(rectDet->index(), "scaley", false);
     if (!scalexparams.empty())
       scales.first = scalexparams[0];
     if (!scaleyparams.empty())

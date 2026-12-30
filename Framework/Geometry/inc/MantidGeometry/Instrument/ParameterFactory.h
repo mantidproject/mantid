@@ -29,7 +29,7 @@ namespace Geometry {
 class Parameter;
 
 /** The ParameterFactory class creates parameters for the instrument
-   ParameterMap.
+   parameter store, ParameterInfo.
 
     @author Roman Tolchenov, Tessella plc
     @date 19/05/2009

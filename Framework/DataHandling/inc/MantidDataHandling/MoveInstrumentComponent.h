@@ -16,8 +16,8 @@ namespace DataHandling {
 /** @class MoveInstrumentComponent MoveInstrumentComponent.h
 DataHandling/MoveInstrumentComponent.h
 
-Moves an instrument component to a new position by setting corresponding
-parameter in ParameterMap.
+Moves an instrument component to a new position in the workspace's
+ComponentInfo.
 
 Required Properties:
 <UL>

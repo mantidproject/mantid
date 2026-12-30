@@ -16,7 +16,6 @@
 #include "MantidGeometry/Instrument/ComponentHelper.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/DateAndTime.h"
 #include "MantidKernel/ListValidator.h"
@@ -279,7 +278,6 @@ void LoadILLDiffraction::initMovingWorkspace(const NXDouble &scan) {
   getInstrumentFilePath(m_instName);
   LoadHelper::loadEmptyInstrument(instrumentWorkspace, m_instName);
   const auto &instrument = instrumentWorkspace->getInstrument();
-  auto &params = instrumentWorkspace->instrumentParameters();
 
   const auto &referenceComponentPosition = getReferenceComponentPosition(instrumentWorkspace);
 
@@ -304,7 +302,7 @@ void LoadILLDiffraction::initMovingWorkspace(const NXDouble &scan) {
     pixel->getBoundingBox(bb);
     m_pixelHeight = bb.yMax() - bb.yMin();
 
-    const auto tubeAnglesStr = params.getString("D2B", "tube_angles");
+    const auto tubeAnglesStr = compInfo.getStringParameter(compInfo.root(), "tube_angles", false);
     if (!tubeAnglesStr.empty() && doAlign) {
       std::vector<std::string> tubeAngles;
       boost::split(tubeAngles, tubeAnglesStr[0], boost::is_any_of(","));
@@ -325,7 +323,7 @@ void LoadILLDiffraction::initMovingWorkspace(const NXDouble &scan) {
       }
     }
 
-    const auto tubeCentersStr = params.getString("D2B", "tube_centers");
+    const auto tubeCentersStr = compInfo.getStringParameter(compInfo.root(), "tube_centers", false);
     if (!tubeCentersStr.empty() && doAlign) {
       std::vector<std::string> tubeCenters;
       double maxYOffset = 0.;

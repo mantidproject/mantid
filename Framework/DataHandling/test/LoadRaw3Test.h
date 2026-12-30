@@ -17,7 +17,6 @@
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/ConfigService.h"
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidKernel/Unit.h"
@@ -504,8 +503,8 @@ public:
     const auto &detectorInfo = output2D->detectorInfo();
     TS_ASSERT_EQUALS(detectorInfo.detid(detectorInfo.indexOf(60)), 60);
 
-    const auto &pmap = output2D->constInstrumentParameters();
-    TS_ASSERT_EQUALS(static_cast<int>(pmap.size()), 161);
+    auto const &componentInfo = output2D->componentInfo();
+    TS_ASSERT_EQUALS(static_cast<int>(componentInfo.sharedParameterInfo()->size()), 161);
     AnalysisDataService::Instance().remove("parameterIDF");
   }
 

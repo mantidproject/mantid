@@ -572,7 +572,7 @@ double AnvredCorrection::slantPathLength(const Instrument_const_sptr &inst, cons
     }
   }
   // NOTE: take the position from ComponentInfo. Dereferencing componentID() would yield the *base* component,
-  //       whose getDistance() ignores the ParameterMap and so reports uncalibrated IDF geometry.
+  //       whose getDistance() ignores the workspace's calibrated beamline and so reports uncalibrated IDF geometry.
   const double cosA = componentInfo.position(detIndex).distance(componentInfo.samplePosition()) / L2;
   return depth / cosA;
 }

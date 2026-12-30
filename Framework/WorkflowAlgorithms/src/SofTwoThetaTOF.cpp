@@ -11,7 +11,7 @@
 #include "MantidAPI/InstrumentValidator.h"
 #include "MantidAPI/WorkspaceUnitValidator.h"
 #include "MantidGeometry/Instrument.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidKernel/BoundedValidator.h"
 #include "MantidKernel/CompositeValidator.h"
 #include "MantidKernel/Strings.h"
@@ -151,8 +151,8 @@ double SofTwoThetaTOF::clarifyAngleStep(API::MatrixWorkspace const &ws) {
     if (!instrument) {
       throw std::invalid_argument("Missing " + Prop::ANGLE_STEP);
     }
-    auto const &paramMap = ws.constInstrumentParameters();
-    auto const paramValues = paramMap.getDouble(ws.getInstrumentName(), "natural-angle-step");
+    auto const &componentInfo = ws.componentInfo();
+    auto const paramValues = componentInfo.getNumberParameter(componentInfo.root(), "natural-angle-step", false);
     if (paramValues.empty()) {
       throw std::invalid_argument("Missing " + Prop::ANGLE_STEP +
                                   " or 'natural-angle-step' not defined in "

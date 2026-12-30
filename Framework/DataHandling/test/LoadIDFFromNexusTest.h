@@ -20,7 +20,6 @@
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
-#include "MantidGeometry/Instrument/ParameterMap.h"
 #include "MantidKernel/Exception.h"
 using namespace Mantid::API;
 using namespace Mantid::Kernel;
@@ -157,9 +156,8 @@ public:
     TS_ASSERT_THROWS_NOTHING(output = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>(wsName));
 
     // We now check the parameter that is different in the embedded parameters
-    const auto &paramMap = output->constInstrumentParameters();
-    std::shared_ptr<const Instrument> i = output->getInstrument();
-    TS_ASSERT_EQUALS(paramMap.getString(i.get(), "low-angle-detector-name"), "LAB");
+    auto const &componentInfo = output->componentInfo();
+    TS_ASSERT_EQUALS(componentInfo.getParameterAsString(componentInfo.root(), "low-angle-detector-name", false), "LAB");
     // If this gives "main-detector-bank" instead of "LAB",
     // then the embedded parameters have not, been read and the parameter file
     // has been used instead.
@@ -196,9 +194,9 @@ public:
     TS_ASSERT_THROWS_NOTHING(output = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>(wsName));
 
     // We now check a parameter
-    const auto &paramMap = output->constInstrumentParameters();
-    std::shared_ptr<const Instrument> i = output->getInstrument();
-    TS_ASSERT_EQUALS(paramMap.getString(i.get(), "low-angle-detector-name"), "main-detector-bank");
+    auto const &componentInfo = output->componentInfo();
+    TS_ASSERT_EQUALS(componentInfo.getParameterAsString(componentInfo.root(), "low-angle-detector-name", false),
+                     "main-detector-bank");
   }
 
   void test_parameter_correction_file_append() {
@@ -271,15 +269,16 @@ public:
     TS_ASSERT_THROWS_NOTHING(output = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>(wsName));
 
     // We now check a parameter that has been changed by this
-    const auto &paramMap = output->constInstrumentParameters();
-    std::shared_ptr<const Instrument> i = output->getInstrument();
-    TS_ASSERT_EQUALS(paramMap.getString(i.get(), "high-angle-detector-name"), "HAB App");
+    auto const &componentInfo = output->componentInfo();
+    TS_ASSERT_EQUALS(componentInfo.getParameterAsString(componentInfo.root(), "high-angle-detector-name", false),
+                     "HAB App");
     // If this gives "main-detector-bank" instead of "HAB",
     // then the parementer file specified by the correction file has not been
     // read and acted upon.
 
     // Also check a parameter from the embedded IDF to test the append
-    TS_ASSERT_EQUALS(paramMap.getString(i.get(), "low-angle-detector-name"), "main-detector-bank");
+    TS_ASSERT_EQUALS(componentInfo.getParameterAsString(componentInfo.root(), "low-angle-detector-name", false),
+                     "main-detector-bank");
   }
 
   void xtest_parameter_correction_file_replace() { // Disabled till fix of issue
@@ -353,16 +352,16 @@ public:
     TS_ASSERT_THROWS_NOTHING(output = AnalysisDataService::Instance().retrieveWS<MatrixWorkspace>(wsName));
 
     // We now check a parameter that has been changed by this
-    const auto &paramMap = output->constInstrumentParameters();
-    std::shared_ptr<const Instrument> i = output->getInstrument();
-    TS_ASSERT_EQUALS(paramMap.getString(i.get(), "high-angle-detector-name"), "HAB Rep");
+    auto const &componentInfo = output->componentInfo();
+    TS_ASSERT_EQUALS(componentInfo.getParameterAsString(componentInfo.root(), "high-angle-detector-name", false),
+                     "HAB Rep");
     // If this gives "main-detector-bank" instead of "HAB",
     // then the parementer file specified by the correction file has not been
     // read and acted upon.
 
     // Also check a parameter from the embedded IDF to test the append, which is
     // false
-    TS_ASSERT_EQUALS(paramMap.getString(i.get(), "low-angle-detector-name"), "");
+    TS_ASSERT_EQUALS(componentInfo.getParameterAsString(componentInfo.root(), "low-angle-detector-name", false), "");
   }
 
   void test_get_parameter_correction_file() {
