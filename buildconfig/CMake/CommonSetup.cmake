@@ -165,9 +165,9 @@ elseif(${CMAKE_CXX_COMPILER_ID} MATCHES "Clang")
 endif()
 
 # ######################################################################################################################
-# Configure clang-tidy if the tool is found
+# Make compile_commands.json usable by clang tools such as clang-tidy
 # ######################################################################################################################
-include(ClangTidy)
+include(CompileCommands)
 
 # ######################################################################################################################
 # Setup cppcheck
