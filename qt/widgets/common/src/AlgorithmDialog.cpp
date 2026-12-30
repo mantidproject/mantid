@@ -14,6 +14,7 @@
 #include "MantidQtWidgets/Common/AlgorithmInputHistory.h"
 #include "MantidQtWidgets/Common/FilePropertyWidget.h"
 #include "MantidQtWidgets/Common/HelpWindow.h"
+#include "MantidQtWidgets/Common/InputScrollingGuard.h"
 #include "MantidQtWidgets/Common/MantidWidget.h"
 #include "MantidQtWidgets/Common/PropertyWidget.h"
 
@@ -52,6 +53,8 @@ AlgorithmDialog::AlgorithmDialog(QWidget *parent)
       m_inputws_opts(), m_outputws_fields(), m_wsbtn_tracker(), m_keepOpenCheckBox(nullptr), m_okButton(nullptr),
       m_exitButton(nullptr), m_observers(), m_btnTimer(), m_statusTracked(false) {
   m_btnTimer.setSingleShot(true);
+  // Owned by the dialog: optionally stops the mouse wheel changing input values, including inputs created later
+  new InputScrollingGuard(this);
 }
 
 /**

@@ -94,6 +94,7 @@ class GeneralSettings(SettingsPresenterBase):
         self._view.main_font.clicked.connect(self.action_main_font_button_clicked)
         self._view.completion_enabled.stateChanged.connect(self.action_completion_enabled_modified)
         self._view.use_legacy_instrument_view.stateChanged.connect(self.action_use_legacy_instrument_view_modified)
+        self._view.disable_algorithm_input_scrolling.stateChanged.connect(self.action_disable_algorithm_input_scrolling)
         self._view.color_scheme.currentTextChanged.connect(self.action_color_scheme_changed)
         filter_out_mousewheel_events_from_combo_or_spin_box(self._view.window_behaviour)
         filter_out_mousewheel_events_from_combo_or_spin_box(self._view.color_scheme)
@@ -131,6 +132,10 @@ class GeneralSettings(SettingsPresenterBase):
 
     def action_color_scheme_changed(self, text):
         self._model.set_color_scheme(text)
+        self.notify_changes()
+
+    def action_disable_algorithm_input_scrolling(self, state):
+        self._model.set_disable_algorithm_input_scrolling("1" if checkbox_state_to_bool(state) else "0")
         self.notify_changes()
 
     def action_use_legacy_instrument_view_modified(self, state):
@@ -202,6 +207,7 @@ class GeneralSettings(SettingsPresenterBase):
         completion_enabled = self._model.get_completion_enabled()
         color_scheme = self._model.get_color_scheme()
         use_legacy_instrument_view = self._model.get_use_legacy_instrument_view()
+        disable_algorithm_input_scrolling = self._model.get_disable_algorithm_input_scrolling().lower() in ["true", "1", "on"]
         prompt_update_on_startup = self._model.get_prompt_update_on_startup().lower() in ["true", "1", "on"]
 
         self._view.project_recovery_enabled.setChecked(pr_enabled)
@@ -217,6 +223,7 @@ class GeneralSettings(SettingsPresenterBase):
         self._view.color_scheme.setCurrentText(color_scheme)
         self._view.color_scheme.blockSignals(False)
         self._view.use_legacy_instrument_view.setChecked(use_legacy_instrument_view)
+        self._view.disable_algorithm_input_scrolling.setChecked(disable_algorithm_input_scrolling)
         self._view.prompt_update_on_startup.setChecked(prompt_update_on_startup)
 
     def action_project_recovery_enabled(self, state):

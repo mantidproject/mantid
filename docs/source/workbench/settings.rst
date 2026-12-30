@@ -28,6 +28,8 @@ General
   and projects and error notifications.
 - Project Recovery: These settings enable project recovery in case of a crash (recommended).
 - Editor: This setting toggles auto-completion in the script editor.
+- Disable mouse-wheel scrolling of algorithm dialog inputs: When checked, turning the mouse wheel over a drop-down
+  list or number box in an algorithm dialog scrolls the dialog instead of changing that input's value.
 - Main Font: Edit the font type and size used for all of Workbench, except for the script editor and messages box.
 - Theme: Choose light or dark colours for all of Workbench, including the script editor and plots.
   System follows your computer's light or dark mode. Most of Workbench switches to a new theme straight away. Plots and

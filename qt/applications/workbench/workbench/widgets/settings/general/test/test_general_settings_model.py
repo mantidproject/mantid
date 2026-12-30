@@ -204,6 +204,15 @@ class GeneralSettingsModelTest(BaseSettingsModelTest):
         )
 
     @patch(GET_SAVED_VALUE_PATCH_PATH)
+    def test_get_disable_algorithm_input_scrolling(self, get_saved_value_mock: MagicMock):
+        self._assert_getter_with_different_values(
+            get_saved_value_mock,
+            self.model.get_disable_algorithm_input_scrolling,
+            ["0", "1"],
+            call(GeneralProperties.DISABLE_ALGORITHM_INPUT_SCROLLING.value),
+        )
+
+    @patch(GET_SAVED_VALUE_PATCH_PATH)
     def test_get_project_recovery_number_of_checkpoints(self, get_saved_value_mock: MagicMock):
         self._assert_getter_with_different_values(
             get_saved_value_mock,
@@ -412,6 +421,15 @@ class GeneralSettingsModelTest(BaseSettingsModelTest):
     def test_set_show_invisible_workspaces(self, add_change_mock: MagicMock):
         self._assert_setter_with_different_values(
             add_change_mock, self.model.set_show_invisible_workspaces, ["0", "1"], GeneralProperties.SHOW_INVISIBLE_WORKSPACES.value
+        )
+
+    @patch(ADD_CHANGE_PATCH_PATH)
+    def test_set_disable_algorithm_input_scrolling(self, add_change_mock: MagicMock):
+        self._assert_setter_with_different_values(
+            add_change_mock,
+            self.model.set_disable_algorithm_input_scrolling,
+            ["0", "1"],
+            GeneralProperties.DISABLE_ALGORITHM_INPUT_SCROLLING.value,
         )
 
     @patch(ADD_CHANGE_PATCH_PATH)
