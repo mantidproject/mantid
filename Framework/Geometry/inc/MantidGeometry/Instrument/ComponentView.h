@@ -52,7 +52,7 @@ public:
   IComponent *clone() const override;
 
   //! The ComponentID of the component of the beamline's legacy tree at this index, as a parametrized legacy component
-  //! gives its base's. Throws if the beamline has no legacy tree.
+  //! gives its base's. A view of a beamline without a legacy tree is its own.
   ComponentID getComponentID() const override;
 
   size_t index() const override;
@@ -60,7 +60,8 @@ public:
   //! Structure is fixed by the beamline: throws
   void setParent(IComponent *) override;
 
-  //! The component of the beamline's legacy tree at this index. Throws if the beamline has no legacy tree.
+  //! The component of the beamline's legacy tree at this index. A view of a beamline without a legacy tree, such as
+  //! the view a legacy tree made from a beamline holds, is its own base.
   IComponent const *getBaseComponent() const override;
   //! Null, as for a parametrized legacy component: getParent() gives the parent
   IComponent const *getBareParent() const override;

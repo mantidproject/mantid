@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
@@ -17,6 +18,7 @@
 #include <string>
 
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalComponent;
 using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
@@ -92,9 +94,9 @@ public:
     // The bank sits in an instrument, which owns it, so that the beamline can be made
     auto const instrument = std::make_shared<Instrument>("Instrument");
     CompAssembly &bank = *new CompAssembly("BankName", instrument.get());
-    Component *det1 = new Component("Det1Name");
-    Component *det2 = new Component("Det2Name");
-    Component *det3 = new Component("Det3Name");
+    Component *det1 = createMinimalComponent("Det1Name").release();
+    Component *det2 = createMinimalComponent("Det2Name").release();
+    Component *det3 = createMinimalComponent("Det3Name").release();
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
     bank.add(det1);

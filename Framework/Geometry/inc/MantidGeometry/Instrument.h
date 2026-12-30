@@ -281,8 +281,7 @@ private:
   std::shared_ptr<const InstrumentMetadata> makeMetadata() const;
   std::pair<std::shared_ptr<const ComponentInfo>, std::shared_ptr<const DetectorInfo>> cachedBeamline() const;
   void resetBeamlineCache();
-  static std::unique_ptr<Instrument> treeFromBeamline(ComponentInfo const &componentInfo,
-                                                      DetectorInfo const &detectorInfo);
+  static std::unique_ptr<Instrument> treeFromBeamline(std::shared_ptr<BeamlineRef const> const &beamline);
 
   /// @brief Tuple which holds detector-IDs and pointers to detector components, and monitor flags.
   /// This is the type of the elements in the detector cache vector.

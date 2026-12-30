@@ -8,6 +8,7 @@
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
@@ -17,14 +18,17 @@
 #include "MantidKernel/DateAndTime.h"
 #include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidKernel/Exception.h"
+#include <algorithm>
 #include <cxxtest/BenchmarkUtil.h>
 #include <cxxtest/TestSuite.h>
+#include <iterator>
 #include <memory>
 #include <ranges>
 
 using namespace Mantid;
 using namespace Mantid::Kernel;
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalComponent;
 
 class InstrumentTest : public CxxTest::TestSuite {
 public:
@@ -39,7 +43,7 @@ public:
     source->setPos(0.0, 0.0, -10.0);
     instrument.add(source);
     instrument.markAsSource(source);
-    Component *sample = new Component("sample");
+    Component *sample = createMinimalComponent("sample").release();
     instrument.add(sample);
     instrument.markAsSamplePos(sample);
     det = new Detector("det1", 1, nullptr);
@@ -149,13 +153,13 @@ public:
   void testSamplePos() {
     Instrument i;
     TS_ASSERT(!i.getSample());
-    Component *s = new Component("");
+    Component *s = createMinimalComponent("").release();
     // Cannot have an unnamed source
     TS_ASSERT_THROWS(i.markAsSamplePos(s), const Exception::InstrumentDefinitionError &);
     s->setName("sample");
     TS_ASSERT_THROWS_NOTHING(i.markAsSamplePos(s));
     TS_ASSERT_EQUALS(i.getSample().get(), s);
-    Component *ss = new Component("sample2");
+    Component *ss = createMinimalComponent("sample2").release();
     // Trying to add sample a second time does nothing
     TS_ASSERT_THROWS_NOTHING(i.markAsSamplePos(ss));
     TS_ASSERT_EQUALS(i.getSample().get(), s);
@@ -393,10 +397,10 @@ public:
 
     TS_ASSERT_EQUALS(instrFull->containsRectDetectors(), Instrument::ContainsState::Full);
 
-    Instrument_sptr instrPartial = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
-
+    auto builder = ComponentCreationHelper::rectangularInstrumentBuilder(5, 3);
     // Add some non-rectangular component
-    instrPartial->add(new Component("Component"));
+    builder.addComponent(rootNode, "Component");
+    Instrument_sptr instrPartial = ComponentCreationHelper::instrumentFrom(builder);
 
     TS_ASSERT_EQUALS(instrPartial->containsRectDetectors(), Instrument::ContainsState::Partial);
 
@@ -406,26 +410,15 @@ public:
   }
 
   void testContainsRectDetectorsRecursive() {
-    Instrument_sptr instrRect = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
+    auto builder = rectangularInstrumentBuilderWithNestedBanks();
 
-    CompAssembly *newAssembly1 = new CompAssembly("Assembly 1");
-    CompAssembly *newAssembly2 = new CompAssembly("Assembly 2");
+    TS_ASSERT_EQUALS(ComponentCreationHelper::instrumentFrom(builder)->containsRectDetectors(),
+                     Instrument::ContainsState::Full);
 
-    RectangularDetector *rectDet1 = new RectangularDetector("Rect Detector 1");
-    RectangularDetector *rectDet2 = new RectangularDetector("Rect Detector 2");
+    builder.addComponent(rootNode, "Component");
 
-    newAssembly2->add(rectDet2);
-
-    newAssembly1->add(rectDet1);
-    newAssembly1->add(newAssembly2);
-
-    instrRect->add(newAssembly1);
-
-    TS_ASSERT_EQUALS(instrRect->containsRectDetectors(), Instrument::ContainsState::Full);
-
-    instrRect->add(new Component("Component"));
-
-    TS_ASSERT_EQUALS(instrRect->containsRectDetectors(), Instrument::ContainsState::Partial);
+    TS_ASSERT_EQUALS(ComponentCreationHelper::instrumentFrom(builder)->containsRectDetectors(),
+                     Instrument::ContainsState::Partial);
   }
 
   void testContainsRectDetectorsIgnoresSlits() {
@@ -473,10 +466,11 @@ public:
         std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(4))};
     TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
 
-    // Add some non-rectangular component
-    instr->add(new Component("Component"));
-
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
+    // With some non-rectangular component added
+    auto builder = ComponentCreationHelper::rectangularInstrumentBuilder(5, 3);
+    builder.addComponent(rootNode, "Component");
+    TS_ASSERT_EQUALS(namesOf(ComponentCreationHelper::instrumentFrom(builder)->findRectDetectors()),
+                     namesOf(expectedDetectors));
 
     Instrument_sptr instrNone = ComponentCreationHelper::createTestInstrumentCylindrical(5);
 
@@ -485,36 +479,19 @@ public:
   }
 
   void testFindRectDetectorsRecursive() {
-    Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
+    auto builder = rectangularInstrumentBuilderWithNestedBanks();
+    Instrument_sptr instr = ComponentCreationHelper::instrumentFrom(builder);
 
-    auto rectDet1 = new RectangularDetector("Rect Detector 1");
-    auto rectDet2 = new RectangularDetector("Rect Detector 2");
-
-    CompAssembly *newAssembly1 = new CompAssembly("Assembly 1");
-    CompAssembly *newAssembly2 = new CompAssembly("Assembly 2");
-
-    newAssembly2->add(rectDet2);
-
-    newAssembly1->add(rectDet1);
-    newAssembly1->add(newAssembly2);
-
-    instr->add(newAssembly1);
-
-    std::vector<RectangularDetector_const_sptr> expectedDetectors{
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(0)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(1)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(2)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(3)),
-        std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(4)),
-        std::dynamic_pointer_cast<const RectangularDetector>(newAssembly1->getChild(0)),
-        std::dynamic_pointer_cast<const RectangularDetector>(newAssembly2->getChild(0))};
+    std::vector<std::string> const expectedNames{"bank1", "bank2",           "bank3",          "bank4",
+                                                 "bank5", "Rect Detector 1", "Rect Detector 2"};
     TS_ASSERT_EQUALS(instr->findRectDetectors().size(), 7);
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
+    TS_ASSERT_EQUALS(namesOf(instr->findRectDetectors()), expectedNames);
 
-    instr->add(new Component("Component"));
+    builder.addComponent(rootNode, "Component");
+    instr = ComponentCreationHelper::instrumentFrom(builder);
 
     TS_ASSERT_EQUALS(instr->findRectDetectors().size(), 7);
-    TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);
+    TS_ASSERT_EQUALS(namesOf(instr->findRectDetectors()), expectedNames);
   }
 
   void testFindRectDetectorsIgnoresSlits() { checkFindRectDetectorsIgnoresIrrelevantComponents({"slit1", "slitA"}); }
@@ -854,6 +831,26 @@ public:
   }
 
 private:
+  /// The root of the instrument ComponentCreationHelper::rectangularInstrumentBuilder describes
+  static constexpr BeamlineBuilder::Node rootNode = 0;
+
+  /// The test rectangular instrument, plus an assembly holding a rectangular bank and an assembly holding another
+  static BeamlineBuilder rectangularInstrumentBuilderWithNestedBanks() {
+    auto builder = ComponentCreationHelper::rectangularInstrumentBuilder(5, 3);
+    auto const assembly1 = builder.addAssembly(rootNode, "Assembly 1");
+    ComponentCreationHelper::addRectangularBank(builder, assembly1, 1000, 3, 0.008, "Rect Detector 1", V3D(), Quat());
+    auto const assembly2 = builder.addAssembly(assembly1, "Assembly 2");
+    ComponentCreationHelper::addRectangularBank(builder, assembly2, 2000, 3, 0.008, "Rect Detector 2", V3D(), Quat());
+    return builder;
+  }
+
+  /// The names of the banks, in order: each build of a builder makes new objects, so banks are compared by name
+  static std::vector<std::string> namesOf(std::vector<RectangularDetector_const_sptr> const &banks) {
+    std::vector<std::string> names;
+    std::transform(banks.cbegin(), banks.cend(), std::back_inserter(names),
+                   [](auto const &bank) { return bank->getName(); });
+    return names;
+  }
   /// The value of the named legacy parameter of a component. Fails the test if there is no such parameter.
   template <typename T>
   static T legacyValue(std::vector<ParameterInfo::Entry> const &entries, size_t const index, const std::string &name) {

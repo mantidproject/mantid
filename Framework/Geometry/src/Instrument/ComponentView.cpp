@@ -58,9 +58,9 @@ void ComponentView::setParent(IComponent *) {
 }
 
 IComponent const *ComponentView::getBaseComponent() const {
+  // A view of a beamline without a legacy tree is its own base, as a view in the tree made from the beamline is
   if (!m_beamline->legacyInstrument) {
-    throw Kernel::Exception::NotImplementedError("Component::getBaseComponent: the beamline of " + getName() +
-                                                 " has no legacy tree");
+    return this;
   }
   return m_beamline->legacyInstrument->legacyComponent(m_index);
 }

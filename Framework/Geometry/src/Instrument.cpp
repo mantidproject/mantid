@@ -10,6 +10,7 @@
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ComponentInfoBankHelpers.h"
+#include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/GridDetectorPixel.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
@@ -163,9 +164,11 @@ bool samePlacement(IComponent const &component, ComponentInfo const &componentIn
 }
 
 /// Adds the legacy components for the children of the component at `index` to `parent`, and so on down the tree.
-/// Banks make their own pixels.
-void addTreeChildren(ICompAssembly &parent, ComponentInfo const &componentInfo, DetectorInfo const &detectorInfo,
-                     Shapes const &shapes, size_t const index) {
+/// Banks make their own pixels. A generic component without a shape is a view of the beamline.
+void addTreeChildren(ICompAssembly &parent, std::shared_ptr<BeamlineRef const> const &beamline, Shapes const &shapes,
+                     size_t const index) {
+  auto const &componentInfo = *beamline->componentInfo;
+  auto const &detectorInfo = *beamline->detectorInfo;
   for (auto const child : componentInfo.children(index)) {
     auto const &name = componentInfo.name(child);
     IComponent *component = nullptr;
@@ -201,7 +204,9 @@ void addTreeChildren(ICompAssembly &parent, ComponentInfo const &componentInfo, 
       case Beamline::ComponentType::Generic:
         // Only a component made without a shape holds noShape()
         if (shapes[child] == ComponentInfo::noShape()) {
-          component = new Component(name);
+          // Already placed by the beamline it is a view of
+          parent.add(new ComponentView(beamline, child));
+          continue;
         } else {
           component = new ObjComponent(name, shapes[child]);
         }
@@ -218,7 +223,7 @@ void addTreeChildren(ICompAssembly &parent, ComponentInfo const &componentInfo, 
     setSideBySideViewPosition(*component, componentInfo, child);
     parent.add(component);
     if (assembly) {
-      addTreeChildren(*assembly, componentInfo, detectorInfo, shapes, child);
+      addTreeChildren(*assembly, beamline, shapes, child);
     } else if (gridBank) {
       initializeGridBank(*gridBank, componentInfo, shapes, child);
       setBankSideBySideViewPositions(*gridBank, componentInfo, child);
@@ -1711,7 +1716,10 @@ Instrument::makeWrappers(std::shared_ptr<ParameterInfo> parameterInfo, const Com
  * tree has no place for
  */
 std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline) {
-  auto instrument = treeFromBeamline(*beamline.componentInfo, *beamline.detectorInfo);
+  // What the views in the tree look into: the beamline, which is not writable, as a base beamline is not
+  auto const base = std::make_shared<BeamlineRef const>(
+      BeamlineRef{beamline.componentInfo, beamline.detectorInfo, beamline.metadata});
+  auto instrument = treeFromBeamline(base);
   if (auto const &metadata = beamline.metadata) {
     instrument->setValidFromDate(metadata->validFromDate());
     instrument->setValidToDate(metadata->validToDate());
@@ -1722,11 +1730,20 @@ std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline
     instrument->getLogfileUnit() = metadata->logfileUnits();
     if (metadata->hasPhysicalInstrument()) {
       // As the legacy parser's copy of the instrument had them
-      auto physical = treeFromBeamline(metadata->physicalComponentInfo(), metadata->physicalDetectorInfo());
+      auto const physicalBeamline = std::make_shared<BeamlineRef const>(
+          BeamlineRef{std::shared_ptr<const ComponentInfo>(metadata, &metadata->physicalComponentInfo()),
+                      std::shared_ptr<const DetectorInfo>(metadata, &metadata->physicalDetectorInfo()), nullptr});
+      auto physical = treeFromBeamline(physicalBeamline);
       physical->setValidFromDate(metadata->validFromDate());
       physical->setValidToDate(metadata->validToDate());
       physical->setDefaultView(metadata->defaultView());
       physical->setDefaultViewAxis(metadata->defaultAxis());
+      {
+        // The cached beamline is the one the views in the tree look into
+        std::lock_guard<std::mutex> const physicalLock{physical->m_beamlineMutex};
+        physical->m_componentInfo = physicalBeamline->componentInfo;
+        physical->m_detectorInfo = physicalBeamline->detectorInfo;
+      }
       instrument->setPhysicalInstrument(std::move(physical));
     }
   }
@@ -1738,8 +1755,9 @@ std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline
 }
 
 /// The legacy tree for a ComponentInfo and DetectorInfo, with each component holding its index.
-std::unique_ptr<Instrument> Instrument::treeFromBeamline(ComponentInfo const &componentInfo,
-                                                         DetectorInfo const &detectorInfo) {
+std::unique_ptr<Instrument> Instrument::treeFromBeamline(std::shared_ptr<BeamlineRef const> const &beamline) {
+  auto const &componentInfo = *beamline->componentInfo;
+  auto const &detectorInfo = *beamline->detectorInfo;
   if (componentInfo.sharedParameterInfo() && !componentInfo.sharedParameterInfo()->empty()) {
     throw std::invalid_argument("Instrument::fromBeamline: a legacy instrument holds only logfile parameters");
   }
@@ -1758,7 +1776,7 @@ std::unique_ptr<Instrument> Instrument::treeFromBeamline(ComponentInfo const &co
   instrument->setRot(componentInfo.rotation(root));
   setSideBySideViewPosition(*instrument, componentInfo, root);
   instrument->setReferenceFrame(std::make_shared<ReferenceFrame>(*componentInfo.referenceFrame()));
-  addTreeChildren(*instrument, componentInfo, detectorInfo, *componentInfo.m_shapes, root);
+  addTreeChildren(*instrument, beamline, *componentInfo.m_shapes, root);
 
   // Pair the tree with the beamline: record each component's index and mark the detectors. The banks made their own
   // pixels, so this also checks that those match the beamline.

@@ -22,13 +22,12 @@
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/Detector.h"
+#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/DetectorGroup.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
-#include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -51,6 +50,17 @@ using Mantid::Kernel::V2D;
 using Mantid::Kernel::V3D;
 
 namespace ComponentCreationHelper {
+
+IComponent *MinimalComponent::clone() const { return new MinimalComponent(*this); }
+
+size_t MinimalComponent::registerContents(ComponentVisitor &componentVisitor) const {
+  return componentVisitor.registerGenericComponent(*this);
+}
+
+std::unique_ptr<Component> createMinimalComponent(std::string const &name, V3D const &position, Quat const &rotation,
+                                                  IComponent *parent) {
+  return std::make_unique<MinimalComponent>(name, position, rotation, parent);
+}
 //----------------------------------------------------------------------------------------------
 
 /**
@@ -75,13 +85,6 @@ std::string cappedCylinderXML(double radius, double height, const Mantid::Kernel
 std::shared_ptr<CSGObject> createCappedCylinder(double radius, double height, const V3D &baseCentre, const V3D &axis,
                                                 const std::string &id) {
   return ShapeFactory().createShape(cappedCylinderXML(radius, height, baseCentre, axis, id));
-}
-
-void addSourceToInstrument(Instrument_sptr &instrument, const V3D &sourcePos, const std::string &name) {
-  ObjComponent *source = new ObjComponent(name, IObject_sptr(new CSGObject), instrument.get());
-  source->setPos(sourcePos);
-  instrument->add(source);
-  instrument->markAsSource(source);
 }
 
 void addSourceToInstrument(BeamlineBuilder &builder, BeamlineBuilder::Node const parent, const V3D &sourcePos,
@@ -114,13 +117,6 @@ std::string hollowCylinderXML(double innerRadius, double outerRadius, double hei
 std::shared_ptr<CSGObject> createHollowCylinder(double innerRadius, double outerRadius, double height,
                                                 const V3D &baseCentre, const V3D &axis, const std::string &id) {
   return ShapeFactory().createShape(hollowCylinderXML(innerRadius, outerRadius, height, baseCentre, axis, id));
-}
-
-void addSampleToInstrument(Instrument_sptr &instrument, const V3D &samplePos) {
-  Component *sample = new Component("sample", instrument.get());
-  instrument->setPos(samplePos);
-  instrument->add(sample);
-  instrument->markAsSamplePos(sample);
 }
 
 void addSampleToInstrument(BeamlineBuilder &builder, BeamlineBuilder::Node const root, const V3D &samplePos) {
@@ -364,12 +360,10 @@ MSVC_DIAG_ON(4996)
 GNU_DIAG_ON("deprecated-declarations")
 // end allow DetectorGroup
 
+Instrument_sptr instrumentFrom(BeamlineBuilder const &builder) { return Instrument::fromBeamline(builder.build()); }
+
 namespace {
 using Node = BeamlineBuilder::Node;
-
-/// The instrument a builder describes, made as a legacy tree over the built arrays. The tree must not be edited
-/// afterwards: its arrays are already cached.
-Instrument_sptr instrumentFrom(BeamlineBuilder const &builder) { return Instrument::fromBeamline(builder.build()); }
 
 /// A source as addSourceToInstrument adds one: a shapeless ObjComponent.
 void addSource(BeamlineBuilder &builder, Node const root, V3D const &position, std::string const &name = "moderator") {
@@ -563,33 +557,6 @@ Mantid::Geometry::Instrument_sptr createCylInstrumentWithDetInGivenPositions(con
 
 //----------------------------------------------------------------------------------------------
 
-/// Adds a rectangular bank to a legacy tree, for tests that build one by hand.
-void addRectangularBank(Instrument &testInstrument, int idStart, int pixels, double pixelSpacing,
-                        const std::string &bankName, const V3D &bankPos, const Quat &bankRot) {
-
-  const double cylRadius(pixelSpacing / 2);
-  const double cylHeight(0.0002);
-  // One object
-  auto pixelShape = ComponentCreationHelper::createCappedCylinder(cylRadius, cylHeight, V3D(0.0, -cylHeight / 2.0, 0.0),
-                                                                  V3D(0., 1.0, 0.), "pixel-shape");
-
-  auto *bank = new RectangularDetector(bankName);
-  bank->initialize(pixelShape, pixels, 0.0, pixelSpacing, pixels, 0.0, pixelSpacing, idStart, true, pixels);
-
-  // Mark them all as detectors
-  for (int x = 0; x < pixels; x++)
-    for (int y = 0; y < pixels; y++) {
-      std::shared_ptr<Detector> detector = bank->getAtXY(x, y);
-      if (detector)
-        // Mark it as a detector (add to the instrument cache)
-        testInstrument.markAsDetector(detector.get());
-    }
-
-  testInstrument.add(bank);
-  bank->setPos(bankPos);
-  bank->setRot(bankRot);
-}
-
 /// Adds a rectangular bank of capped-cylinder pixels to an instrument being built.
 void addRectangularBank(BeamlineBuilder &builder, BeamlineBuilder::Node const parent, int idStart, int pixels,
                         double pixelSpacing, const std::string &bankName, const V3D &bankPos, const Quat &bankRot) {
@@ -597,10 +564,9 @@ void addRectangularBank(BeamlineBuilder &builder, BeamlineBuilder::Node const pa
                              rectangularPixelShape(pixelSpacing));
 }
 
-namespace {
-/// The instrument createTestInstrumentRectangular makes, still to be built.
-BeamlineBuilder rectangularBuilder(int num_banks, int pixels, double pixelSpacing, double bankDistanceFromSample,
-                                   bool addMonitor, const std::string &instrumentName) {
+BeamlineBuilder rectangularInstrumentBuilder(int num_banks, int pixels, double pixelSpacing,
+                                             double bankDistanceFromSample, bool addMonitor,
+                                             const std::string &instrumentName) {
   BeamlineBuilder builder;
   auto const root = builder.addAssembly(BeamlineBuilder::noParent, instrumentName);
   for (int banknum = 1; banknum <= num_banks; banknum++) {
@@ -618,7 +584,6 @@ BeamlineBuilder rectangularBuilder(int num_banks, int pixels, double pixelSpacin
   addSample(builder, root);
   return builder;
 }
-} // namespace
 
 //----------------------------------------------------------------------------------------------
 /**
@@ -639,13 +604,13 @@ BeamlineBuilder rectangularBuilder(int num_banks, int pixels, double pixelSpacin
 Instrument_sptr createTestInstrumentRectangular(int num_banks, int pixels, double pixelSpacing,
                                                 double bankDistanceFromSample, bool addMonitor,
                                                 const std::string &instrumentName) {
-  return instrumentFrom(
-      rectangularBuilder(num_banks, pixels, pixelSpacing, bankDistanceFromSample, addMonitor, instrumentName));
+  return instrumentFrom(rectangularInstrumentBuilder(num_banks, pixels, pixelSpacing, bankDistanceFromSample,
+                                                     addMonitor, instrumentName));
 }
 
 Instrument_sptr createTestInstrumentRectangularWithExtendedDetectorSpace(int num_banks, int pixels,
                                                                          std::shared_ptr<const IObject> extendedSpace) {
-  auto builder = rectangularBuilder(num_banks, pixels, 0.008, 5.0, false, "basic_rect");
+  auto builder = rectangularInstrumentBuilder(num_banks, pixels, 0.008, 5.0, false, "basic_rect");
   builder.addObjComponent(0 /*the root*/, "extended-detector-space", V3D(0.0, 0.0, 0.0), Quat(),
                           std::move(extendedSpace));
   return instrumentFrom(builder);

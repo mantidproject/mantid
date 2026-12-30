@@ -11,7 +11,6 @@
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
-#include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/Detector.h"
@@ -21,6 +20,7 @@
 #include <cxxtest/TestSuite.h>
 
 using namespace Mantid::Geometry;
+using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
 class ParComponentFactoryTest : public CxxTest::TestSuite {
@@ -71,36 +71,44 @@ public:
     TS_ASSERT(!std::dynamic_pointer_cast<ComponentView const>(component));
   }
 
-  void test_a_view_answers_as_its_legacy_counterpart() {
+  void test_a_tree_made_from_a_beamline_holds_a_view_of_a_generic_component() {
+    auto const instrument = makeInstrument();
+    auto const *const base = genericOf(*instrument);
+
+    auto const *const view = dynamic_cast<ComponentView const *>(base);
+    TS_ASSERT(view);
+    TS_ASSERT(!base->isParametrized());
+    // It is the base component, and so its own
+    TS_ASSERT_EQUALS(base->getComponentID(), base);
+    TS_ASSERT_EQUALS(base->getBaseComponent(), base);
+    TS_ASSERT_EQUALS(base->getPos(), V3D(1, 0, 1));
+    TS_ASSERT_EQUALS(instrument->legacyComponent(base->index()), base);
+  }
+
+  void test_a_view_answers_as_its_base_component() {
     auto const instrument = makeInstrument();
     auto const beamline = instrument->makeOwnedBeamline();
     auto const *const base = genericOf(*instrument);
     auto const view =
         ParComponentFactory::create(std::shared_ptr<IComponent const>(base, Mantid::NoDeleting()), beamline);
-    Component const legacy(base, beamline);
 
-    TS_ASSERT_EQUALS(view->getComponentID(), legacy.getComponentID());
-    TS_ASSERT_EQUALS(view->getBaseComponent(), legacy.getBaseComponent());
-    TS_ASSERT_EQUALS(view->getBareParent(), legacy.getBareParent());
-    TS_ASSERT_EQUALS(view->isParametrized(), legacy.isParametrized());
-    TS_ASSERT_EQUALS(view->getFullName(), legacy.getFullName());
-    TS_ASSERT_EQUALS(view->getPos(), legacy.getPos());
+    TS_ASSERT_EQUALS(view->getComponentID(), base->getComponentID());
+    TS_ASSERT_EQUALS(view->getBaseComponent(), base);
+    TS_ASSERT_EQUALS(view->getBareParent(), base->getBareParent());
+    TS_ASSERT(view->isParametrized());
+    TS_ASSERT_EQUALS(view->getFullName(), base->getFullName());
+    TS_ASSERT_EQUALS(view->getPos(), base->getPos());
 
-    // The parent is the same kind of object either way: here a parametrized CompAssembly, then the Instrument
+    // The parent is a parametrized CompAssembly of the base tree's bank, then the Instrument
     auto const viewParent = view->getParent();
-    auto const legacyParent = legacy.getParent();
     TS_ASSERT(std::dynamic_pointer_cast<CompAssembly const>(viewParent));
-    TS_ASSERT(std::dynamic_pointer_cast<CompAssembly const>(legacyParent));
-    TS_ASSERT_EQUALS(viewParent->getComponentID(), legacyParent->getComponentID());
+    TS_ASSERT_EQUALS(viewParent->getComponentID(), instrument->getComponentByName("bank")->getComponentID());
     TS_ASSERT(viewParent->isParametrized());
 
     auto const viewAncestors = view->getAncestors();
-    auto const legacyAncestors = legacy.getAncestors();
-    TS_ASSERT_EQUALS(viewAncestors.size(), legacyAncestors.size());
-    for (size_t i = 0; i < std::min(viewAncestors.size(), legacyAncestors.size()); ++i) {
-      TS_ASSERT_EQUALS(viewAncestors[i]->getComponentID(), legacyAncestors[i]->getComponentID());
-    }
+    TS_ASSERT_EQUALS(viewAncestors.size(), 2);
     TS_ASSERT(std::dynamic_pointer_cast<Instrument const>(viewAncestors.back()));
+    TS_ASSERT_EQUALS(viewAncestors.back()->getComponentID(), instrument->getComponentID());
   }
 
   void test_makeComponentView_gives_each_component_of_the_beamline() {
@@ -132,8 +140,9 @@ public:
 
     TS_ASSERT(std::dynamic_pointer_cast<ComponentView const>(component));
     TS_ASSERT_EQUALS(component->getName(), "sample");
-    // There is no legacy component to identify it by
-    TS_ASSERT_THROWS(component->getComponentID(), const Mantid::Kernel::Exception::NotImplementedError &);
+    // There is no legacy component to identify it by, so it is its own
+    TS_ASSERT_EQUALS(component->getComponentID(), component.get());
+    TS_ASSERT_EQUALS(component->getBaseComponent(), component.get());
   }
 
   void test_a_parametrized_instrument_gives_a_view_of_a_generic_sample() {
@@ -150,21 +159,12 @@ public:
 private:
   /// An instrument with a bank holding a generic component, a generic sample and a source with a shape
   static std::shared_ptr<Instrument> makeInstrument() {
-    auto instrument = std::make_shared<Instrument>("instrument");
-    auto *const source = new ObjComponent("source");
-    source->setPos(0, 0, -10);
-    instrument->add(source);
-    instrument->markAsSource(source);
-    auto *const sample = new Component("sample");
-    instrument->add(sample);
-    instrument->markAsSamplePos(sample);
-    auto *const bank = new CompAssembly("bank");
-    bank->setPos(1, 0, 0);
-    instrument->add(bank);
-    auto *const generic = new Component("generic");
-    generic->setPos(0, 0, 1);
-    bank->add(generic);
-    return instrument;
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    builder.setSource(builder.addObjComponent(root, "source", V3D(0, 0, -10), Quat(), nullptr));
+    builder.setSample(builder.addComponent(root, "sample"));
+    builder.addComponent(builder.addAssembly(root, "bank", V3D(1, 0, 0)), "generic", V3D(0, 0, 1));
+    return ComponentCreationHelper::instrumentFrom(builder);
   }
 
   /// The generic component in the bank of makeInstrument()

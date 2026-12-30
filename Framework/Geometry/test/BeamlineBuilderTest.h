@@ -38,6 +38,7 @@ using Mantid::Kernel::Quat;
 using Mantid::Kernel::V2D;
 using Mantid::Kernel::V3D;
 using Node = BeamlineBuilder::Node;
+using ComponentCreationHelper::createMinimalComponent;
 
 namespace {
 /// Positions, rotations and side-by-side view positions that make the composition non-trivial.
@@ -63,7 +64,7 @@ Instrument_sptr makeLegacyInstrument(Placement const &placement) {
   source->setPos(placement.sourcePos);
   instrument->add(source);
   instrument->markAsSource(source);
-  auto *const sample = new Component("sample");
+  auto *const sample = createMinimalComponent("sample").release();
   instrument->add(sample);
   instrument->markAsSamplePos(sample);
   auto *const monitor = new Detector("monitor", 1, ComponentCreationHelper::createSphere(0.01), nullptr);

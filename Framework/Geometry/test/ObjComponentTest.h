@@ -29,6 +29,7 @@
 
 using namespace Mantid::Kernel;
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalComponent;
 
 class ObjComponentTest : public CxxTest::TestSuite {
 public:
@@ -51,8 +52,8 @@ public:
   }
 
   void testNameParentConstructor() {
-    Component parent("Parent");
-    ObjComponent objComp("objComp1", &parent);
+    auto const parent = createMinimalComponent("Parent");
+    ObjComponent objComp("objComp1", parent.get());
     TS_ASSERT_EQUALS(objComp.getName(), "objComp1");
     TS_ASSERT(objComp.getParent());
   }
@@ -88,8 +89,8 @@ public:
     // Check that a point is not inside, that would be if no rotation
     TS_ASSERT(!ocyl.isValid(V3D(11, 0, 0)));
     // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ocyl.setParent(&parent);
+    auto const parent = createMinimalComponent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    ocyl.setParent(parent.get());
 
     // Check centre point
     TS_ASSERT(ocyl.isValid(V3D(0, 10, -10)));
@@ -132,8 +133,8 @@ public:
     TS_ASSERT(ocyl.isOnSide(V3D(10, -3.2, 0)));
     TS_ASSERT(!ocyl.isOnSide(V3D(0, 0, 0)));
     // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ocyl.setParent(&parent);
+    auto const parent = createMinimalComponent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    ocyl.setParent(parent.get());
     TS_ASSERT(ocyl.isOnSide(V3D(0.5, 10, -10)));
     TS_ASSERT(ocyl.isOnSide(V3D(0, 9, -10.5)));
     TS_ASSERT(ocyl.isOnSide(V3D(0, 11.2, -10)));
@@ -178,8 +179,8 @@ public:
     TS_ASSERT_EQUALS(it->entryPoint, V3D(9.5, 0, 0));
     TS_ASSERT_EQUALS(it->exitPoint, V3D(10.5, 0, 0));
     // Now add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ocyl.setParent(&parent);
+    auto const parent = createMinimalComponent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    ocyl.setParent(parent.get());
     // Check original track misses
     TS_ASSERT_EQUALS(ocyl.interceptSurface(track), 0);
     // Create a new test track going from the origin down the line z = -y
@@ -212,8 +213,8 @@ public:
     TS_ASSERT_DELTA(A.solidAngle(V3D(10, -1, 0.5)), 2 * M_PI, satol);
 
     // Add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    A.setParent(&parent);
+    auto const parent = createMinimalComponent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    A.setParent(parent.get());
 
     // See testSolidAngleCappedCylinder in ObjectTest - these tests are a subset
     // of them
@@ -248,8 +249,8 @@ public:
     TS_ASSERT_DELTA(boundingBox.zMin(), -0.5, 1e-5);
 
     // Add a parent with a rotation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    A.setParent(&parent);
+    auto const parent = createMinimalComponent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    A.setParent(parent.get());
     // note that input values are ignored in this case as cached results used.
     A.getBoundingBox(boundingBox);
     // consistent with the solid angle results
@@ -294,8 +295,8 @@ public:
     TS_ASSERT_DELTA(point.Y(), 0.0, 1e-6);
     TS_ASSERT_DELTA(point.Z(), 0.0, 1e-6);
     // Add a parent with a rotation/translation of its own;
-    Component parent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    A.setParent(&parent);
+    auto const parent = createMinimalComponent("parent", V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
+    A.setParent(parent.get());
     TS_ASSERT_EQUALS(A.getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 0.0, 1e-6);
     TS_ASSERT_DELTA(point.Y(), 10.0, 1e-6);
@@ -311,7 +312,7 @@ public:
     TS_ASSERT_DELTA(point.Z(), 0.0, 1e-6);
     // Add a parent with a rotation/translation of its own;
     // Component parent("parent",V3D(0,10,0),Quat(90.0,V3D(0,1,0)));
-    D.setParent(&parent);
+    D.setParent(parent.get());
     TS_ASSERT_EQUALS(D.getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 0, 1e-6);
     TS_ASSERT_DELTA(point.Y(), 11., 1e-6);
