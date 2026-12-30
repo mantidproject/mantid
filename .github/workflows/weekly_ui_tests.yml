@@ -68,7 +68,6 @@ jobs:
 
     env:
       CMAKE_PRESET: ${{ matrix.cmake_preset }}
-      EXTRA_CMAKE_FLAGS: "-DENABLE_PRECOMMIT=OFF"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,7 +112,7 @@ jobs:
           # DOCS DEV_DOCS BUILD_CODE UNIT_TESTS SYSTEM_TESTS DOC_TESTS
           # UNIT_TESTS and SYSTEM_TESTS are true only to build the AllTests, StandardTestData and
           # SystemTestData targets, which is what the UI tests need. Neither suite is run below.
-          pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET false false true true true false $EXTRA_CMAKE_FLAGS
+          pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET false false true true true false
           echo "::remove-matcher owner=gcc-problem-matcher::"
 
       - name: Run automated UI tests
