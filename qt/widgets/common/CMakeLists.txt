@@ -53,6 +53,7 @@ set(SRC_FILES
     src/ImageInfoWidget.cpp
     src/ImageInfoWidgetMini.cpp
     src/InputController.cpp
+    src/InputScrollingGuard.cpp
     src/InstrumentSelector.cpp
     src/InterfaceManager.cpp
     src/LineEditWithClear.cpp
@@ -300,6 +301,7 @@ set(QT${MANTID_QT_VERSION}_INC_FILES
     inc/MantidQtWidgets/Common/ImageInfoModelMD.h
     inc/MantidQtWidgets/Common/ImageInfoPresenter.h
     inc/MantidQtWidgets/Common/IndexTypes.h
+    inc/MantidQtWidgets/Common/InputScrollingGuard.h
     inc/MantidQtWidgets/Common/InterfaceManager.h
     inc/MantidQtWidgets/Common/LogValueFinder.h
     inc/MantidQtWidgets/Common/MantidDesktopServices.h
@@ -504,6 +506,7 @@ set(INC_FILES
     inc/MantidQtWidgets/Common/ImageInfoModelMatrixWS.h
     inc/MantidQtWidgets/Common/ImageInfoModelMD.h
     inc/MantidQtWidgets/Common/ImageInfoPresenter.h
+    inc/MantidQtWidgets/Common/InputScrollingGuard.h
     inc/MantidQtWidgets/Common/InterfaceManager.h
     inc/MantidQtWidgets/Common/IProjectSerialisable.h
     inc/MantidQtWidgets/Common/LogValueFinder.h
@@ -733,6 +736,7 @@ set(QT${MANTID_QT_VERSION}_TEST_FILES
     test/ImageInfoModelMatrixWSTest.h
     test/ImageInfoModelMDTest.h
     test/ImageInfoPresenterTest.h
+    test/InputScrollingGuardTest.h
     test/InterfaceManagerTest.h
     test/LogValueFinderTest.h
     test/ManageUserDirectoriesTest.h
