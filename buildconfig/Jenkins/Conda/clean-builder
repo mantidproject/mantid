@@ -52,15 +52,16 @@ if [[ $CLEAN_BUILD  == true ]]; then
 else
     # keep build/ only if the build script's ninja -t cleandead can remove its stale outputs
     [[ -f $BUILD_DIR/.ninja_log ]] || rm -fr $BUILD_DIR
-    git_clean_excludes_extra="--exclude=build --exclude=miniforge --exclude=.pixi"
+    # the type stubs are generated into the source tree; Ninja regenerates them when their inputs change
+    git_clean_excludes_extra="--exclude=build --exclude=miniforge --exclude=.pixi --exclude=*simpleapi*.pyi"
 fi
 # -d is recurse into directories
 # -x ignores what is listed in the .gitignore
 git clean -d -x --force --exclude=".Xauthority-*" $git_clean_excludes_extra
 
-# Delete old files from incremental builds (stale outputs in bin/ are removed by ninja -t cleandead)
+# Delete old files from incremental builds (stale outputs in bin/ and ExternalData/ are removed by ninja -t cleandead)
 if [ -d $BUILD_DIR ]; then
-    rm -rf ${BUILD_DIR:?}/ExternalData ${BUILD_DIR}/Testing
+    rm -rf ${BUILD_DIR:?}/Testing
     find $WORKSPACE \( -iname 'TEST-*.xml' -o -name 'Test.xml' \) -delete
 fi
 
