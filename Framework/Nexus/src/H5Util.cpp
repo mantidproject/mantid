@@ -140,6 +140,15 @@ bool isHdf5(std::string const &filename) {
   }
 }
 
+bool isThreadSafe() {
+  // the HDF5 library cannot change while Mantid runs, so ask it once
+  static const bool threadSafe = [] {
+    hbool_t isThreadSafe = false;
+    return H5is_library_threadsafe(&isThreadSafe) >= 0 && isThreadSafe;
+  }();
+  return threadSafe;
+}
+
 DataSpace getDataSpace(const size_t length) {
   hsize_t dims[] = {length};
   return DataSpace(1, dims);

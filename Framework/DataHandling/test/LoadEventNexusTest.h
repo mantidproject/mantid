@@ -24,6 +24,7 @@
 #include "MantidKernel/TimeSeriesProperty.h"
 #include "MantidNexusGeometry/Hdf5Version.h"
 
+#include <H5Cpp.h>
 #include <ctime>
 #include <cxxtest/TestSuite.h>
 #include <filesystem>
@@ -551,6 +552,79 @@ public:
     TS_ASSERT_EQUALS(WS->getNumberEvents(), WS2->getNumberEvents());
     // Memory used should be lower (or the same at worst)
     TS_ASSERT_LESS_THAN_EQUALS(WS2->getMemorySize(), WS->getMemorySize());
+  }
+
+  void test_precount_gives_the_same_events_in_the_same_order() {
+    // With Precount, unweighted events are written straight into lists sized to fit. They must match the events that
+    // appending one at a time gives, in the same order, including with the time-of-flight and time filters.
+    EventWorkspace_sptr appended;
+    EventWorkspace_sptr filled;
+    for (const bool precount : {false, true}) {
+      const std::string wsName = precount ? "cncs_filled" : "cncs_appended";
+      LoadEventNexus ld;
+      ld.initialize();
+      ld.setRethrows(true);
+      ld.setPropertyValue("Filename", "CNCS_7860_event.nxs");
+      ld.setPropertyValue("OutputWorkspace", wsName);
+      ld.setProperty("Precount", precount);
+      ld.setProperty("FilterByTofMin", 45000.);
+      ld.setProperty("FilterByTofMax", 55000.);
+      ld.setProperty("FilterByTimeStart", 10.);
+      ld.setProperty("FilterByTimeStop", 200.);
+      ld.setProperty<bool>("LoadLogs", false);
+      ld.execute();
+      TS_ASSERT(ld.isExecuted());
+      (precount ? filled : appended) = AnalysisDataService::Instance().retrieveWS<EventWorkspace>(wsName);
+    }
+
+    TS_ASSERT_EQUALS(filled->getNumberHistograms(), appended->getNumberHistograms());
+    TS_ASSERT_EQUALS(filled->getNumberEvents(), appended->getNumberEvents());
+    TS_ASSERT_LESS_THAN(0, filled->getNumberEvents());
+    TS_ASSERT_LESS_THAN(filled->getNumberEvents(), 112266); // the filters removed some events
+    size_t spectraDiffering = 0;
+    for (size_t i = 0; i < filled->getNumberHistograms(); ++i) {
+      const auto &filledList = filled->getSpectrum(i);
+      const auto &appendedList = appended->getSpectrum(i);
+      if (filledList.getEvents() != appendedList.getEvents() || filledList.getSortType() != appendedList.getSortType())
+        ++spectraDiffering;
+    }
+    TS_ASSERT_EQUALS(spectraDiffering, 0);
+
+    AnalysisDataService::Instance().remove("cncs_appended");
+    AnalysisDataService::Instance().remove("cncs_filled");
+  }
+
+  void test_unsorted_event_index_throws() {
+    // An event_index that goes back to zero would load events twice. It must be an error, both when the events are
+    // written straight into the lists (Precount) and when they are appended.
+    const auto original = ConfigService::Instance().getFullPath("CNCS_7860_event.nxs", true, 0);
+    TS_ASSERT(!original.empty());
+    const auto unsorted = std::filesystem::temp_directory_path() / "LoadEventNexusTest_unsorted_event_index.nxs";
+    std::filesystem::copy_file(original, unsorted, std::filesystem::copy_options::overwrite_existing);
+    {
+      H5::H5File file(unsorted.string(), H5F_ACC_RDWR);
+      auto dataset = file.openDataSet("/entry/bank1_events/event_index");
+      std::vector<uint64_t> eventIndex(static_cast<size_t>(dataset.getSpace().getSimpleExtentNpoints()));
+      dataset.read(eventIndex.data(), H5::PredType::NATIVE_UINT64);
+      eventIndex[eventIndex.size() / 2] = 0;
+      dataset.write(eventIndex.data(), H5::PredType::NATIVE_UINT64);
+    }
+
+    for (const bool precount : {false, true}) {
+      LoadEventNexus ld;
+      ld.setChild(true);
+      ld.initialize();
+      ld.setRethrows(true);
+      ld.setPropertyValue("Filename", unsorted.string());
+      ld.setPropertyValue("OutputWorkspace", "dummy");
+      ld.setPropertyValue("BankName", "bank1");
+      ld.setProperty("Precount", precount);
+      ld.setProperty<bool>("LoadLogs", false);
+      TS_ASSERT_THROWS_EQUALS(ld.execute(), const std::runtime_error &e, std::string(e.what()),
+                              "Event index is not sorted");
+    }
+
+    std::filesystem::remove(unsorted);
   }
 
   void test_TOF_filtered_loading() {

@@ -12,6 +12,8 @@
 #include "MantidDataHandling/PulseIndexer.h"
 #include "MantidKernel/Timer.h"
 
+#include <sstream>
+
 using namespace Mantid::DataObjects;
 
 namespace Mantid::DataHandling {
@@ -22,12 +24,12 @@ ProcessBankData::ProcessBankData(DefaultEventLoader &m_loader, const std::string
                                  size_t startAt, std::shared_ptr<std::vector<uint64_t>> const &tevent_index,
                                  std::shared_ptr<BankPulseTimes> const &thisBankPulseTimes, bool have_weight,
                                  std::shared_ptr<std::vector<float>> const &tevent_weight, detid_t min_event_id,
-                                 detid_t max_event_id)
-    : Task(), m_loader(m_loader), entry_name(std::move(entry_name)),
-      pixelID_to_wi_vector(m_loader.pixelID_to_wi_vector), pixelID_to_wi_offset(m_loader.pixelID_to_wi_offset),
-      prog(prog), event_detid(event_id), event_time_of_flight(tevent_time_of_flight), numEvents(numEvents),
-      startAt(startAt), event_index(tevent_index), thisBankPulseTimes(thisBankPulseTimes), have_weight(have_weight),
-      event_weight(tevent_weight), m_min_detid(min_event_id), m_max_detid(max_event_id) {
+                                 detid_t max_event_id, std::shared_ptr<std::vector<size_t> const> eventsPerDetId,
+                                 detid_t firstDetIdCounted)
+    : Task(), m_loader(m_loader), entry_name(std::move(entry_name)), prog(prog), event_detid(event_id),
+      event_time_of_flight(tevent_time_of_flight), numEvents(numEvents), startAt(startAt), event_index(tevent_index),
+      thisBankPulseTimes(thisBankPulseTimes), have_weight(have_weight), event_weight(tevent_weight),
+      m_min_detid(min_event_id), m_max_detid(max_event_id), m_eventsPerDetId(std::move(eventsPerDetId)) {
   // Cost is approximately proportional to the number of events to process.
   m_cost = static_cast<double>(numEvents);
 
@@ -36,32 +38,28 @@ ProcessBankData::ProcessBankData(DefaultEventLoader &m_loader, const std::string
     msg << "max detid (" << m_max_detid << ") < min (" << m_min_detid << ")";
     throw std::runtime_error(msg.str());
   }
+  if (m_eventsPerDetId)
+    m_counts = std::span<const size_t>(*m_eventsPerDetId)
+                   .subspan(static_cast<size_t>(m_min_detid - firstDetIdCounted),
+                            static_cast<size_t>(m_max_detid - m_min_detid) + 1);
 }
 
 /*
  * Pre-counting the events per pixel ID allows for allocating the proper amount of memory in each output event vector
  */
 void ProcessBankData::preCountAndReserveMem() {
-  // ---- Pre-counting events per pixel ID ----
-  std::vector<size_t> counts(m_max_detid - m_min_detid + 1, 0);
-  for (size_t i = 0; i < numEvents; i++) {
-    const auto thisId = static_cast<detid_t>((*event_detid)[i]);
-    if (!(thisId < m_min_detid || thisId > m_max_detid)) // or allows for skipping out early
-      counts[thisId - m_min_detid]++;
-  }
-
   // Now we pre-allocate (reserve) the vectors of events in each pixel counted
   auto &outputWS = m_loader.m_ws;
   const auto *alg = m_loader.alg;
   const size_t numEventLists = outputWS.getNumberHistograms();
   for (detid_t pixID = m_min_detid; pixID <= m_max_detid; ++pixID) {
     const auto pixelIndex = pixID - m_min_detid; // index from zero
-    if (counts[pixelIndex] > 0) {
+    if (m_counts[pixelIndex] > 0) {
       const size_t wi = getWorkspaceIndexFromPixelID(pixID);
       // Find the workspace index corresponding to that pixel ID
       // Allocate it
       if (wi < numEventLists) {
-        outputWS.reserveEventListAt(wi, counts[pixelIndex]);
+        outputWS.reserveEventListAt(wi, m_counts[pixelIndex]);
       }
       if ((wi % 20 == 0) && alg->getCancel())
         return; // User cancellation
@@ -76,16 +74,13 @@ void ProcessBankData::run() {
   // timer for performance
   Mantid::Kernel::Timer timer;
 
-  // Local tof limits
-  double my_shortest_tof = static_cast<double>(std::numeric_limits<uint32_t>::max()) * 0.1;
-  double my_longest_tof = 0.;
-  // A count of "bad" TOFs that were too high
-  size_t badTofs = 0;
-  size_t my_discarded_events(0);
+  // Local tof limits and counts
+  TofStats tofStats;
 
   prog->report(entry_name + ": precount");
   // ---- Pre-counting events per pixel ID ----
-  if (m_loader.precount) {
+  // LoadBankFromDiskTask passes the counts whenever precount is on
+  if (m_loader.precount && !m_counts.empty()) {
     this->preCountAndReserveMem();
     if (m_loader.alg->getCancel())
       return; // User cancellation
@@ -106,22 +101,11 @@ void ProcessBankData::run() {
   // Which detector IDs were touched?
   std::vector<bool> usedDetIds(m_max_detid - m_min_detid + 1, false);
 
-  const double TOF_MIN = alg->filter_tof_min;
-  const double TOF_MAX = alg->filter_tof_max;
-  const bool NO_TOF_FILTERING = !(alg->filter_tof_range);
+  const auto tofFilter = m_loader.tofFilter();
 
   // set up wall-clock filtering if it was requested
-  std::vector<size_t> pulseROI;
-  if (alg->m_is_time_filtered) {
-    pulseROI = thisBankPulseTimes->getPulseIndices(alg->filter_time_start, alg->filter_time_stop);
-  }
-
-  if (alg->filter_bad_pulses) {
-    pulseROI = Mantid::Kernel::ROI::calculate_intersection(
-        pulseROI, thisBankPulseTimes->getPulseIndices(alg->bad_pulses_timeroi->toTimeIntervals()));
-  }
-
-  const PulseIndexer pulseIndexer(event_index, startAt, numEvents, entry_name, pulseROI);
+  const PulseIndexer pulseIndexer(event_index, startAt, numEvents, entry_name,
+                                  m_loader.pulseIndicesToLoad(*thisBankPulseTimes));
 
   // loop over all pulses
   for (const auto &pulseIter : pulseIndexer) {
@@ -138,8 +122,7 @@ void ProcessBankData::run() {
       if (detId >= m_min_detid && detId <= m_max_detid) {
         // Create the tofevent
         const auto tof = static_cast<double>((*event_time_of_flight)[eventIndex]);
-        // this is fancy for check if value is in range
-        if ((NO_TOF_FILTERING) || ((tof - TOF_MIN) * (tof - TOF_MAX) <= 0.)) {
+        if (tofFilter.keeps(tof)) {
           // Handle simulated data if present
           if (have_weight) {
             auto *eventVector = m_loader.weightedEventVectors[periodIndex][detId];
@@ -149,7 +132,7 @@ void ProcessBankData::run() {
               const double errorSq = weight * weight;
               eventVector->emplace_back(tof, pulsetime, weight, errorSq);
             } else {
-              ++my_discarded_events;
+              ++tofStats.discardedEvents;
             }
           } else {
             // We have cached the vector of events for this detector ID
@@ -158,22 +141,12 @@ void ProcessBankData::run() {
             if (eventVector) {
               eventVector->emplace_back(std::move(tof), pulsetime);
             } else {
-              ++my_discarded_events;
+              ++tofStats.discardedEvents;
             }
           }
 
-          // Skip any events that are the cause of bad DAS data (e.g. a negative
-          // number in uint32 -> 2.4 billion * 100 nanosec = 2.4e8 microsec)
-          if (tof < 2e8) {
-            // tof limits from things observed here
-            if (tof > my_longest_tof) {
-              my_longest_tof = tof;
-            }
-            if (tof < my_shortest_tof) {
-              my_shortest_tof = tof;
-            }
-          } else
-            badTofs++;
+          // tof limits from things observed here
+          tofStats.add(tof);
 
           // Track all the touched wi
           const auto detidIndex = detId - m_min_detid;
@@ -216,18 +189,7 @@ void ProcessBankData::run() {
                            << "monotonically increasing pulse times\n";
 
   // Join back up the tof limits to the global ones
-  // This is not thread safe, so only one thread at a time runs this.
-  {
-    std::lock_guard<std::mutex> _lock(alg->m_tofMutex);
-    if (my_shortest_tof < alg->shortest_tof) {
-      alg->shortest_tof = my_shortest_tof;
-    }
-    if (my_longest_tof > alg->longest_tof) {
-      alg->longest_tof = my_longest_tof;
-    }
-    alg->bad_tofs += badTofs;
-    alg->discarded_events += my_discarded_events;
-  }
+  m_loader.addTofStats(tofStats);
 
 #ifndef _WIN32
   if (alg->getLogger().isDebug())
@@ -249,13 +211,13 @@ void ProcessBankData::run() {
  */
 size_t ProcessBankData::getWorkspaceIndexFromPixelID(const detid_t pixID) {
   // Check that the vector index is not out of range
-  const detid_t offset_pixID = pixID + pixelID_to_wi_offset;
-  if (offset_pixID < 0 || offset_pixID >= static_cast<int32_t>(pixelID_to_wi_vector.size())) {
+  const detid_t offset_pixID = pixID + m_loader.pixelID_to_wi_offset;
+  if (offset_pixID < 0 || offset_pixID >= static_cast<int32_t>(m_loader.pixelID_to_wi_vector.size())) {
     std::stringstream msg;
-    msg << "Error finding workspace index; pixelID " << pixID << " with offset " << pixelID_to_wi_offset
-        << " is out of range (length=" << pixelID_to_wi_vector.size() << ")";
+    msg << "Error finding workspace index; pixelID " << pixID << " with offset " << m_loader.pixelID_to_wi_offset
+        << " is out of range (length=" << m_loader.pixelID_to_wi_vector.size() << ")";
     throw std::runtime_error(msg.str());
   }
-  return pixelID_to_wi_vector[offset_pixID];
+  return m_loader.pixelID_to_wi_vector[offset_pixID];
 }
 } // namespace Mantid::DataHandling
