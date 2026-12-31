@@ -22,8 +22,8 @@ namespace API {
  */
 
 // Reference Docs
-// Concepts: TODO
-// API: TODO
+// Concepts: https://developer.mantidproject.org/MaskWorkspace.html
+// API: https://docs.mantidproject.org/api/python/mantid/dataobjects/MaskWorkspace.html
 
 class MANTID_API_DLL IMaskWorkspace {
 public:

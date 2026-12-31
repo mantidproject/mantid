@@ -16,6 +16,7 @@ Guides
 
    DeveloperAccounts
    GettingStarted/GettingStarted
+   Glossary
    Packaging
    Architecture
    InstrumentGeometry
@@ -319,6 +320,7 @@ Component Overviews
    LoadAlgorithmHook
    LiveListenerMigration
    Logging
+   MaskWorkspace
    MatplotlibInCpp
    MultiThreadingInMantid
    PythonVSCppAlgorithms
