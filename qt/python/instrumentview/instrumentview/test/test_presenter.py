@@ -372,6 +372,18 @@ class TestFullInstrumentViewPresenter(unittest.TestCase):
         units = self._presenter.available_unit_options()
         self.assertEqual(self._presenter._UNIT_OPTIONS + ["Energy"], units)
 
+    @mock.patch.object(FullInstrumentViewModel, "is_inelastic", new_callable=mock.PropertyMock)
+    @mock.patch.object(FullInstrumentViewModel, "can_convert_units", new_callable=mock.PropertyMock)
+    def test_available_units_for_inelastic_data(self, mock_can_convert_units, mock_is_inelastic):
+        """d-spacing and momentum transfer are elastic quantities, while energy transfer is offered."""
+        mock_can_convert_units.return_value = True
+        mock_is_inelastic.return_value = True
+        units = self._presenter.available_unit_options()
+        self.assertEqual(self._presenter._INELASTIC_UNIT_OPTIONS, units)
+        self.assertIn("DeltaE", units)
+        self.assertNotIn("dSpacing", units)
+        self.assertNotIn("MomentumTransfer", units)
+
     @mock.patch.object(FullInstrumentViewModel, "can_convert_units", new_callable=mock.PropertyMock)
     def test_unit_combo_boxes_disabled_when_units_cannot_be_converted(self, mock_can_convert_units):
         mock_can_convert_units.return_value = False
