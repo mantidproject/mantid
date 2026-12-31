@@ -44,7 +44,7 @@ class SANS2DMultiPeriodAddFiles(systemtesting.MantidSystemTest):
         # one period of a multi-period Nexus file
         AssignSample("5512-add.nxs", period=7)
 
-        WavRangeReduction(2, 4, DefaultTrans)
+        WavRangeReduction(wav_start=2, wav_end=4, full_trans_wav=DefaultTrans)
         paths = [
             os.path.join(config["defaultsave.directory"], "SANS2D00005512-add.nxs"),
             os.path.join(config["defaultsave.directory"], "SANS2D00005512.log"),

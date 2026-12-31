@@ -41,7 +41,7 @@ class SANSLOQTransFitWorkspace2D(systemtesting.MantidSystemTest):
         TransmissionCan("54434.raw", "54433.raw")
         TransFit("LOG", 3.0, 8.0)
         # run the reduction
-        WavRangeReduction(3, 4, False, "_suff")
+        WavRangeReduction(wav_start=3, wav_end=4, full_trans_wav=False, name_suffix="_suff")
 
     def setup(self):
         LOQ()

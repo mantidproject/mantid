@@ -42,7 +42,7 @@ class LARMORMultiPeriodAddEventFilesTest(systemtesting.MantidSystemTest):
         AddRuns(("13065", "13065"), "LARMOR", "nxs", lowMem=True)
 
         AssignSample("13065-add.nxs")
-        WavRangeReduction(2, 4, DefaultTrans)
+        WavRangeReduction(wav_start=2, wav_end=4, full_trans_wav=DefaultTrans)
 
         # Clean up
         for element in AnalysisDataService.getObjectNames():

@@ -29,7 +29,7 @@ SANS data from ISIS can be analysed using :ref:`Python <introduction_to_python>`
     TransmissionCan('LOQ74020.nxs', 'LOQ74014.nxs')
 
     #Performs reduction and saves data to path using SaveRKH and SaveNexus algorithms
-    WavRangeReduction(2.2, 10, saveAlgs={'SaveRKH': 'txt','SaveNexus': 'nxs'})
+    WavRangeReduction(wav_start=2.2, wav_end=10, saveAlgs={'SaveRKH': 'txt','SaveNexus': 'nxs'})
 
 The commands are available once the ISISCommandInterface module has been imported, using the following line:
 
@@ -207,13 +207,14 @@ WavRangeReduction
 
     WavRangeReduction(wav_start=None, wav_end=None, full_trans_wav=None, name_suffix=None,
                       combineDet=None, saveAlgs=None, save_as_zero_error_free=False, output_name=None,
-                      output_mode=OutputMode.PUBLISH_TO_ADS, use_reduction_mode_as_suffix=False, output_diagnostic_names=False)
+                      output_mode=OutputMode.PUBLISH_TO_ADS, use_reduction_mode_as_suffix=False,
+                      save_can=False, output_diagnostic_names=False)
 
 Assuming the mask file contains the correct analysis details one can proceed to calculate :math:`I(Q)` using the
 ``WavRangeReduction()`` function, which can be executed with no arguments.
 The return value of ``WavRangeReduction()`` is the name of the final reduced workspace.
 This function calls many algorithms ending with a call to :ref:`algm-Q1D` or :ref:`algm-Qxy`.
-Several optional parameters can control different aspects of the reduction
+Several optional keyword parameters can control different aspects of the reduction
 
 - ``wav_start``: the first wavelength to be in the output data.
 - ``wav_end``: the last wavelength in the output data.
@@ -234,6 +235,7 @@ Several optional parameters can control different aspects of the reduction
   with ``from sans.common.enums import OutputMode``.
   If this parameter is omitted, the default behaviour will be to publish the output to the ADS and save it in a file if there is a ``saveAlgs``.
 - ``use_reduction_mode_as_suffix``: If ``True``, appends second suffix to output name based on reduction mode.
+- ``save_can``: If ``True``, the reduction will also save the can workspace.
 - ``output_diagnostic_names``: If ``True``, this command will make the reduction output a second parameter containing a list of non-reduced workspace names in the ADS. Mainly to be used as part of :ref:`BatchReduce <SANSScriptingBatchReduce>` to delete
   unneeded or unwanted workspaces at the end of a batch reduction.
 

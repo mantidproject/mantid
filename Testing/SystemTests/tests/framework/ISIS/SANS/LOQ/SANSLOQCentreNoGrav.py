@@ -45,7 +45,7 @@ class SANSLOQCentreNoGrav(systemtesting.MantidSystemTest):
 
         FindBeamCentre(60, 200, 9)
 
-        WavRangeReduction(3, 9, DefaultTrans)
+        WavRangeReduction(wav_start=3, wav_end=9, full_trans_wav=DefaultTrans)
 
     def validate(self):
         self.disableChecking.append("Instrument")
@@ -68,7 +68,7 @@ class SANSLOQCentreNoGravDefineCentre(systemtesting.MantidSystemTest):
         AssignCan("54432.raw")
         TransmissionCan("54434.raw", "54433.raw")
 
-        WavRangeReduction(3, 9, DefaultTrans)
+        WavRangeReduction(wav_start=3, wav_end=9, full_trans_wav=DefaultTrans)
 
     def validate(self):
         # Need to disable checking of the Spectra-Detector map becauseit isn't
