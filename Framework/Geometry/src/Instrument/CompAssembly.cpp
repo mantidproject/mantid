@@ -7,6 +7,7 @@
 #include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/IObjComponent.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
@@ -17,6 +18,15 @@
 #include <stdexcept>
 
 namespace Mantid::Geometry {
+
+namespace {
+/// Makes the assembly the parent of a child it holds. A view's parent is fixed by its beamline, so it keeps it.
+void adopt(IComponent &child, IComponent *assembly) {
+  if (!dynamic_cast<ComponentView const *>(&child)) {
+    child.setParent(assembly);
+  }
+}
+} // namespace
 
 using Kernel::Quat;
 using Kernel::V3D;
@@ -75,7 +85,7 @@ CompAssembly &CompAssembly::operator=(const CompAssembly &assem) {
   for (it = m_children.begin(); it != m_children.end(); ++it) {
     *it = (*it)->clone();
     // Move copied component object's parent from old to new CompAssembly
-    (*it)->setParent(this);
+    adopt(**it, this);
   }
 
   return *this;
@@ -110,7 +120,7 @@ int CompAssembly::add(IComponent *comp) {
     throw std::runtime_error("CompAssembly::add() called for a parametrized CompAssembly.");
 
   if (comp) {
-    comp->setParent(this);
+    adopt(*comp, this);
     m_children.emplace_back(std::move(comp));
   }
   return static_cast<int>(m_children.size());
@@ -130,7 +140,7 @@ int CompAssembly::addCopy(IComponent *comp) {
 
   if (comp) {
     IComponent *newcomp = comp->clone();
-    newcomp->setParent(this);
+    adopt(*newcomp, this);
     m_children.emplace_back(newcomp);
   }
   return static_cast<int>(m_children.size());
@@ -151,7 +161,7 @@ int CompAssembly::addCopy(IComponent *comp, const std::string &n) {
 
   if (comp) {
     IComponent *newcomp = comp->clone();
-    newcomp->setParent(this);
+    adopt(*newcomp, this);
     newcomp->setName(n);
     m_children.emplace_back(newcomp);
   }

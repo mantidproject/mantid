@@ -1,5 +1,4 @@
 set(SRC_FILES
-    src/ComponentParser.cpp
     src/Crystal/BasicHKLFilters.cpp
     src/Crystal/BraggScatterer.cpp
     src/Crystal/BraggScattererFactory.cpp
@@ -47,6 +46,7 @@ set(SRC_FILES
     src/Instrument/BeamlineBuilder.cpp
     src/Instrument/CompAssembly.cpp
     src/Instrument/Component.cpp
+    src/Instrument/ComponentView.cpp
     src/Instrument/ComponentHelper.cpp
     src/Instrument/ComponentInfo.cpp
     src/Instrument/ComponentInfoBankHelpers.cpp
@@ -136,7 +136,6 @@ set(SRC_FILES
 )
 
 set(INC_FILES
-    inc/MantidGeometry/ComponentParser.h
     inc/MantidGeometry/Crystal/BasicHKLFilters.h
     inc/MantidGeometry/Crystal/BraggScatterer.h
     inc/MantidGeometry/Crystal/BraggScattererFactory.h
@@ -195,6 +194,7 @@ set(INC_FILES
     inc/MantidGeometry/Instrument/BeamlineRef.h
     inc/MantidGeometry/Instrument/CompAssembly.h
     inc/MantidGeometry/Instrument/Component.h
+    inc/MantidGeometry/Instrument/ComponentView.h
     inc/MantidGeometry/Instrument/ComponentHelper.h
     inc/MantidGeometry/Instrument/ComponentInfo.h
     inc/MantidGeometry/Instrument/ComponentInfoBankHelpers.h
@@ -315,7 +315,6 @@ set(TEST_FILES
     ComponentInfoBankHelpersTest.h
     ComponentInfoIteratorTest.h
     ComponentInfoTest.h
-    ComponentParserTest.h
     ComponentTest.h
     CompositeBraggScattererTest.h
     CompositeImplicitFunctionTest.h

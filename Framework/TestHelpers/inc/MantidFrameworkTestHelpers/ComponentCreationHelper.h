@@ -17,9 +17,11 @@
 
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
+#include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Objects/CSGObject.h"
+#include "MantidKernel/Quat.h"
 #include "MantidKernel/V3D.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include <memory>
@@ -31,6 +33,7 @@ class Quat;
 }
 namespace Geometry {
 class CompAssembly;
+class ComponentVisitor;
 class ObjComponent;
 class DetectorGroup;
 class DetectorsRing;
@@ -48,12 +51,19 @@ tests.
 
 //----------------------------------------------------------------------------------------------
 
-/// Add a sample at samplePos to given instrument.
-void addSampleToInstrument(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &samplePos);
+/// The smallest legacy component that can be made: Component is abstract, and this child adds nothing to it.
+class MinimalComponent final : public Mantid::Geometry::Component {
+public:
+  using Component::Component;
+  Mantid::Geometry::IComponent *clone() const override;
+  size_t registerContents(Mantid::Geometry::ComponentVisitor &componentVisitor) const override;
+};
 
-/// Add a source with given name and sourcePos to given instrument
-void addSourceToInstrument(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &sourcePos,
-                           const std::string &name = "moderator");
+/// Make a minimal legacy component, owned by the caller
+std::unique_ptr<Mantid::Geometry::Component>
+createMinimalComponent(std::string const &name, Mantid::Kernel::V3D const &position = Mantid::Kernel::V3D(),
+                       Mantid::Kernel::Quat const &rotation = Mantid::Kernel::Quat(),
+                       Mantid::Geometry::IComponent *parent = nullptr);
 
 /// Add a sample to an instrument being built, moving the instrument's root to samplePos.
 void addSampleToInstrument(Mantid::Geometry::BeamlineBuilder &builder, Mantid::Geometry::BeamlineBuilder::Node root,
@@ -204,13 +214,21 @@ Mantid::Geometry::Instrument_sptr createTestInstrumentCylindrical(
     const Mantid::Kernel::V3D &samplePos = Mantid::Kernel::V3D(), const double cylRadius = 0.004,
     const double cylHeight = 0.0002, const std::string &instrumentName = "basic");
 
-void addRectangularBank(Mantid::Geometry::Instrument &testInstrument, int idStart, int pixels, double pixelSpacing,
-                        const std::string &bankName, const Mantid::Kernel::V3D &bankPos,
-                        const Mantid::Kernel::Quat &bankRot);
 /// Adds a rectangular bank of capped-cylinder pixels under `parent` of an instrument being built.
 void addRectangularBank(Mantid::Geometry::BeamlineBuilder &builder, Mantid::Geometry::BeamlineBuilder::Node parent,
                         int idStart, int pixels, double pixelSpacing, const std::string &bankName,
                         const Mantid::Kernel::V3D &bankPos, const Mantid::Kernel::Quat &bankRot);
+
+/// The instrument a builder describes, made as a legacy tree over the built arrays. The tree must not be edited
+/// afterwards: its arrays are already cached.
+Mantid::Geometry::Instrument_sptr instrumentFrom(Mantid::Geometry::BeamlineBuilder const &builder);
+
+/// The instrument createTestInstrumentRectangular makes, still to be built, so that more can be added to it. Its
+/// root is node 0.
+Mantid::Geometry::BeamlineBuilder rectangularInstrumentBuilder(int num_banks, int pixels, double pixelSpacing = 0.008,
+                                                               double bankDistanceFromSample = 5.0,
+                                                               bool addMonitor = false,
+                                                               const std::string &instrumentName = "basic_rect");
 
 /// Create a test instrument with n panels of rectangular detectors,
 /// pixels*pixels in size, a source and spherical sample shape.

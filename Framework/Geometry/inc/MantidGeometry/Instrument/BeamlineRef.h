@@ -15,6 +15,7 @@ namespace Geometry {
 class ComponentInfo;
 class DetectorInfo;
 class InstrumentMetadata;
+class Instrument;
 
 /** BeamlineRef : an instrument as Instrument 2.0 holds it.
 
@@ -33,6 +34,9 @@ struct MANTID_GEOMETRY_DLL BeamlineRef {
   bool writable{false};
   /// The base beamline this one was cloned from, such as a workspace's from its instrument's; null for a base
   std::shared_ptr<const BeamlineRef> base{};
+  /// Transitional, until every component class is a view: the base instrument whose legacy tree holds the components
+  /// of classes not yet converted. Null for a beamline with no legacy tree.
+  std::shared_ptr<const Instrument> legacyInstrument{};
 
   /// The ComponentInfo, for writing. Throws std::logic_error if the beamline is not writable.
   ComponentInfo &mutableComponentInfo() const;

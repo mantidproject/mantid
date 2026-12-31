@@ -10,7 +10,6 @@
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
-#include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
 #include "MantidGeometry/Instrument/ReferenceFrame.h"
 
@@ -112,81 +111,6 @@ void addInstrumentWithGeographicalDetectorsToWorkspace(Mantid::API::MatrixWorksp
     }
   }
   workspace.setInstrument(Instrument::fromBeamline(builder.build()));
-}
-
-/** Adds a component to an instrument
- *
- * @param instrument :: instrument to which the component will be added
- * @param position :: position of the component
- * @param name :: name of the component
- * @return a component pointer
- */
-Component *addComponent(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &position,
-                        const std::string &name) {
-  auto *component = new Component(name);
-  component->setPos(position);
-  instrument->add(component);
-  return component;
-}
-
-/** Adds a sample to an instrument
- *
- * @param instrument :: instrument to which the sample will be added
- * @param position :: position of the sample
- * @param name :: name of the sample
- */
-void addSample(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &position,
-               const std::string &name) {
-  auto sample = addComponent(instrument, position, name);
-  instrument->markAsSamplePos(sample);
-}
-
-/** Adds a source to an instrument
- *
- * @param instrument :: instrument to which the source will be added
- * @param position :: position of the source
- * @param name :: name of the source
- */
-void addSource(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &position,
-               const std::string &name) {
-  auto source = addComponent(instrument, position, name);
-  instrument->markAsSource(source);
-}
-
-/** Adds a monitor to an instrument
- *
- * @param instrument :: instrument to which the monitor will be added
- * @param position :: position of the monitor
- * @param ID :: identification number of the monitor
- * @param name :: name of the monitor
- */
-void addMonitor(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &position, const int ID,
-                const std::string &name) {
-  auto *monitor = new Detector(name, ID, nullptr);
-  monitor->setPos(position);
-  instrument->add(monitor);
-  instrument->markAsMonitor(monitor);
-}
-
-/** Adds a detector to an instrument
- *
- * @param instrument :: instrument to which the detector will be added
- * @param position :: position of the detector
- * @param ID :: identification number of the detector
- * @param name :: name of the detector
- * @param compAss :: optional component assembly (to help with saving geometry with SaveNexusESS)
- */
-void addDetector(Mantid::Geometry::Instrument_sptr &instrument, const Mantid::Kernel::V3D &position, const int ID,
-                 const std::string &name, Mantid::Geometry::ObjCompAssembly *compAss) {
-  // Where 0.01 is half detector width etc.
-  Detector *detector = new Detector(name, ID, ComponentCreationHelper::createCuboid(0.01, 0.02, 0.03), nullptr);
-  detector->setPos(position);
-  instrument->markAsDetector(detector);
-  if (compAss) {
-    compAss->add(detector);
-  } else {
-    instrument->add(detector);
-  }
 }
 
 Node addComponent(BeamlineBuilder &builder, Node const parent, const V3D &position, const std::string &name) {
