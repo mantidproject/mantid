@@ -113,6 +113,8 @@ set(TEST_FILES
     workbench/widgets/update_notification/test/test_mantid_update_notification.py
 )
 
-set(PYUNITTEST_RUN_SERIAL ON)
+# Workbench tests share state (e.g. the project recovery directory), so run them one at a time. The resource lock means
+# they can't run together, but can with unrelated tests.
+set(PYUNITTEST_RESOURCE_LOCK workbench)
 set(PYUNITTEST_QT_API pyqt${MANTID_QT_VERSION})
 pyunittest_add_test(${CMAKE_CURRENT_SOURCE_DIR} workbench ${TEST_FILES})

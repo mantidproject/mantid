@@ -141,6 +141,10 @@ function(PY_ADD_TEST _test_type _test_runner_module _additional_flags _test_src_
     if(PYUNITTEST_RUN_SERIAL)
       set_tests_properties(${_pyunit_separate_name} PROPERTIES RUN_SERIAL 1)
     endif()
+    # Tests sharing a lock run one at a time among themselves but alongside every other test
+    if(PYUNITTEST_RESOURCE_LOCK)
+      set_tests_properties(${_pyunit_separate_name} PROPERTIES RESOURCE_LOCK ${PYUNITTEST_RESOURCE_LOCK})
+    endif()
   endforeach(part ${ARGN})
 endfunction()
 
