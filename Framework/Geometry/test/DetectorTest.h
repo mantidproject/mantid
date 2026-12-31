@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/IDetector.h"
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/Detector.h"
@@ -13,6 +14,7 @@
 #include <cxxtest/TestSuite.h>
 
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalComponent;
 using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
@@ -32,8 +34,8 @@ public:
   }
 
   void testNameParentConstructor() {
-    Component parent("Parent");
-    Detector det("det1", 0, &parent);
+    auto const parent = createMinimalComponent("Parent");
+    Detector det("det1", 0, parent.get());
     TS_ASSERT_EQUALS(det.getName(), "det1");
     TS_ASSERT(det.getParent());
     TS_ASSERT_EQUALS(det.getID(), 0);

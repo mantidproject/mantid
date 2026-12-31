@@ -19,6 +19,7 @@
 #include <string>
 
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalComponent;
 using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
@@ -70,9 +71,9 @@ public:
 
   void testAdd() {
     CompAssembly bank("BankName");
-    Component *det1 = new Component("Det1Name");
-    Component *det2 = new Component("Det2Name");
-    Component *det3 = new Component("Det3Name");
+    Component *det1 = createMinimalComponent("Det1Name").release();
+    Component *det2 = createMinimalComponent("Det2Name").release();
+    Component *det3 = createMinimalComponent("Det3Name").release();
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
     bank.add(det1);
@@ -89,11 +90,11 @@ public:
 
   void testRemove() {
     CompAssembly bank("BankName");
-    Component *det1 = new Component("Det1Name");
+    Component *det1 = createMinimalComponent("Det1Name").release();
     bank.add(det1);
     TS_ASSERT_EQUALS(bank.nelements(), 1);
     // Throws if you try to remove a component that's not in there
-    Component *det2 = new Component("Det2Name");
+    Component *det2 = createMinimalComponent("Det2Name").release();
     TS_ASSERT_THROWS(bank.remove(det2), const std::runtime_error &);
     delete det2;
     // Works on components that are in the assembly
@@ -105,12 +106,12 @@ public:
   ICompAssembly_sptr setUpGetChildren() {
     ICompAssembly_sptr bank(new CompAssembly("BankName"));
     for (int i = 0; i < 3; i++) {
-      Component *det1 = new Component("Det1Name");
+      Component *det1 = createMinimalComponent("Det1Name").release();
       bank->add(det1);
     }
     CompAssembly *childbank = new CompAssembly("ChildBank");
     for (int i = 0; i < 5; i++) {
-      Component *det1 = new Component("ChildDet1Name");
+      Component *det1 = createMinimalComponent("ChildDet1Name").release();
       childbank->add(det1);
     }
     bank->add(childbank);
@@ -181,39 +182,39 @@ public:
   //-----------------------------------------------------------------------------
   void testAddCopy() {
     CompAssembly bank("BankName");
-    Component det1("Det1Name");
-    Component det2("Det2Name");
-    Component det3("Det3Name");
+    auto const det1 = createMinimalComponent("Det1Name");
+    auto const det2 = createMinimalComponent("Det2Name");
+    auto const det3 = createMinimalComponent("Det3Name");
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
-    bank.addCopy(&det1);
-    bank.addCopy(&det2);
-    bank.addCopy(&det3, "ChangedDet3Name");
+    bank.addCopy(det1.get());
+    bank.addCopy(det2.get());
+    bank.addCopy(det3.get(), "ChangedDet3Name");
     TS_ASSERT_EQUALS(bank.nelements(), 3);
     std::shared_ptr<IComponent> detcopy;
     TS_ASSERT_THROWS_NOTHING(detcopy = bank[0]);
-    TS_ASSERT_EQUALS(det1.getName(), detcopy->getName());
+    TS_ASSERT_EQUALS(det1->getName(), detcopy->getName());
     // show that they are NOT the same object
-    det1.setName("ChangedName");
-    TS_ASSERT_DIFFERS(det1.getName(), detcopy->getName());
+    det1->setName("ChangedName");
+    TS_ASSERT_DIFFERS(det1->getName(), detcopy->getName());
 
     // check out the in process rename made to det3 on input
     TS_ASSERT_THROWS_NOTHING(detcopy = bank[0]);
-    TS_ASSERT_DIFFERS(det1.getName(), detcopy->getName());
+    TS_ASSERT_DIFFERS(det1->getName(), detcopy->getName());
   }
 
   void testCopyConstructor() {
-    auto parent = std::make_unique<Component>("Parent", V3D(1, 1, 1));
+    auto parent = createMinimalComponent("Parent", V3D(1, 1, 1));
     // name and parent
     CompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    Component gc1("Grandchild1");
-    q.addCopy(&gc1);
-    Component *gc2 = new Component("Grandchild2");
+    auto const gc1 = createMinimalComponent("Grandchild1");
+    q.addCopy(gc1.get());
+    Component *gc2 = createMinimalComponent("Grandchild2").release();
     q.add(gc2);
-    Component gc3("Grandchild3");
-    q.addCopy(&gc3);
+    auto const gc3 = createMinimalComponent("Grandchild3");
+    q.addCopy(gc3.get());
     TS_ASSERT_EQUALS(q.nelements(), 3);
     CompAssembly copy(q);
     TS_ASSERT_EQUALS(q.getName(), copy.getName());
@@ -254,7 +255,7 @@ public:
     root.add(bank);
     auto other = new CompAssembly("other");
     auto middle = new CompAssembly("middle");
-    middle->add(new Component("target"));
+    middle->add(createMinimalComponent("target").release());
     other->add(middle);
     root.add(other);
 
@@ -264,17 +265,17 @@ public:
   }
 
   void testCopyAssignmentOperator() {
-    auto parent = std::make_unique<Component>("Parent", V3D(1, 1, 1));
+    auto parent = createMinimalComponent("Parent", V3D(1, 1, 1));
     // name and parent
     CompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    Component gc1("Grandchild1");
-    q.addCopy(&gc1);
-    Component *gc2 = new Component("Grandchild2");
+    auto const gc1 = createMinimalComponent("Grandchild1");
+    q.addCopy(gc1.get());
+    Component *gc2 = createMinimalComponent("Grandchild2").release();
     q.add(gc2);
-    Component gc3("Grandchild3");
-    q.addCopy(&gc3);
+    auto const gc3 = createMinimalComponent("Grandchild3");
+    q.addCopy(gc3.get());
     TS_ASSERT_EQUALS(q.nelements(), 3);
     CompAssembly copy = q;
     TS_ASSERT_EQUALS(q.getName(), copy.getName());
@@ -288,17 +289,17 @@ public:
   }
 
   void testClone() {
-    Component *parent = new Component("Parent", V3D(1, 1, 1));
+    Component *parent = createMinimalComponent("Parent", V3D(1, 1, 1)).release();
     // name and parent
     CompAssembly q("Child", parent);
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    Component gc1("Grandchild1");
-    q.addCopy(&gc1);
-    Component *gc2 = new Component("Grandchild2");
+    auto const gc1 = createMinimalComponent("Grandchild1");
+    q.addCopy(gc1.get());
+    Component *gc2 = createMinimalComponent("Grandchild2").release();
     q.add(gc2);
-    Component gc3("Grandchild3");
-    q.addCopy(&gc3);
+    auto const gc3 = createMinimalComponent("Grandchild3");
+    q.addCopy(gc3.get());
     TS_ASSERT_EQUALS(q.nelements(), 3);
     IComponent *copyAsComponent = q.clone();
     CompAssembly *copy = dynamic_cast<CompAssembly *>(copyAsComponent);
@@ -315,28 +316,28 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    auto const parent = createMinimalComponent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
 
-    CompAssembly q("Child", &parent);
+    CompAssembly q("Child", parent.get());
 
     TS_ASSERT(q.getParent());
-    TS_ASSERT_EQUALS(q.getParent()->getName(), parent.getName());
+    TS_ASSERT_EQUALS(q.getParent()->getName(), parent->getName());
     TS_ASSERT_EQUALS(q.getParent()->getPos(), V3D(1, 1, 1));
     TS_ASSERT_EQUALS(q.getParent()->getRelativeRot(), Quat(1, 1, 1, 1));
   }
 
   void testSetParent() {
-    Component parent("Parent", V3D(1, 1, 1));
-    Component parent2("Parent2", V3D(10, 10, 10));
+    auto const parent = createMinimalComponent("Parent", V3D(1, 1, 1));
+    auto const parent2 = createMinimalComponent("Parent2", V3D(10, 10, 10));
 
-    CompAssembly q("Child", &parent);
+    CompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 0, 0, 0));
-    TS_ASSERT_EQUALS(q.getParent()->getName(), parent.getName());
+    TS_ASSERT_EQUALS(q.getParent()->getName(), parent->getName());
     TS_ASSERT_EQUALS(q.getPos(), V3D(6, 7, 8));
-    q.setParent(&parent2);
-    TS_ASSERT_DIFFERS(q.getParent()->getName(), parent.getName());
-    TS_ASSERT_EQUALS(q.getParent()->getName(), parent2.getName());
+    q.setParent(parent2.get());
+    TS_ASSERT_DIFFERS(q.getParent()->getName(), parent->getName());
+    TS_ASSERT_EQUALS(q.getParent()->getName(), parent2->getName());
     // check that the absolute pos has moved
     TS_ASSERT_EQUALS(q.getPos(), V3D(15, 16, 17));
   }
@@ -461,8 +462,8 @@ public:
     // Get the location of the CompAssembly
     V3D beforeParentPos = comp.getPos();
     // assign a parent
-    Component parent("parent", V3D(0, 0, 0), parentRot);
-    comp.setParent(&parent);
+    auto const parent = createMinimalComponent("parent", V3D(0, 0, 0), parentRot);
+    comp.setParent(parent.get());
     // check relative values have not moved
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1 * rot2);
     TS_ASSERT_EQUALS(comp.getRelativePos(), beforeParentPos);
@@ -483,14 +484,14 @@ public:
     compOrigin.setPos(origin);
     CompAssembly comp1("comp1");
     comp1.setPos(pos1);
-    Component comp2("comp2", pos2);
-    Component comp3("comp3", pos3);
-    Component comp4("comp4", pos4);
+    auto const comp2 = createMinimalComponent("comp2", pos2);
+    auto const comp3 = createMinimalComponent("comp3", pos3);
+    auto const comp4 = createMinimalComponent("comp4", pos4);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp1), 10);
-    TS_ASSERT_EQUALS(compOrigin.getDistance(comp2), 10);
-    TS_ASSERT_EQUALS(compOrigin.getDistance(comp3), 5);
-    TS_ASSERT_DELTA(compOrigin.getDistance(comp4), 17.3205, 0.001);
-    TS_ASSERT_DELTA(comp1.getDistance(comp2), 14.1421, 0.001);
+    TS_ASSERT_EQUALS(compOrigin.getDistance(*comp2), 10);
+    TS_ASSERT_EQUALS(compOrigin.getDistance(*comp3), 5);
+    TS_ASSERT_DELTA(compOrigin.getDistance(*comp4), 17.3205, 0.001);
+    TS_ASSERT_DELTA(comp1.getDistance(*comp2), 14.1421, 0.001);
   }
 
   void testType() {
@@ -529,7 +530,7 @@ public:
     parent->setPos(parentInitialPos);
     CompAssembly *child = new CompAssembly("child", parent);
     child->setPos(pos2);
-    Component *det = new Component("det1");
+    Component *det = createMinimalComponent("det1").release();
     det->setPos(pos3);
     child->add(det);
 
@@ -556,7 +557,7 @@ public:
     for (size_t i = 0; i < 5; i++) {
       std::ostringstream sstr;
       sstr << "monitor " << i;
-      Component *monitor = new Component(sstr.str());
+      Component *monitor = createMinimalComponent(sstr.str()).release();
       monitors->add(monitor);
     }
     CompAssembly *detectors = new CompAssembly("detectors", inst);

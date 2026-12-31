@@ -16,6 +16,7 @@
 #include "MantidTypes/Core/DateAndTime.h"
 
 #include <map>
+#include <memory>
 #include <mutex>
 #include <queue>
 #include <stdexcept>
@@ -50,7 +51,7 @@ Base Instrument Class.
 @author Anders Markvardsen, ISIS, RAL
 @date 1/4/2008
 */
-class MANTID_GEOMETRY_DLL Instrument : public CompAssembly {
+class MANTID_GEOMETRY_DLL Instrument : public CompAssembly, public std::enable_shared_from_this<Instrument> {
 public:
   /// String description of the type of component
   std::string type() const override { return "Instrument"; }
@@ -223,6 +224,9 @@ public:
   std::shared_ptr<BeamlineRef> cloneBeamline(BeamlineRef const &source) const;
   std::pair<std::unique_ptr<ComponentInfo>, std::unique_ptr<DetectorInfo>> makeBaseBeamline() const;
   static std::unique_ptr<Instrument> fromBeamline(BeamlineRef const &beamline);
+  /// Transitional, until every component class is a view: the component of this base instrument's tree at an index
+  /// of its beamline
+  IComponent const *legacyComponent(size_t index) const;
 
   /// Get the footprint in memory in bytes.
   size_t getMemorySize() const;
@@ -277,8 +281,7 @@ private:
   std::shared_ptr<const InstrumentMetadata> makeMetadata() const;
   std::pair<std::shared_ptr<const ComponentInfo>, std::shared_ptr<const DetectorInfo>> cachedBeamline() const;
   void resetBeamlineCache();
-  static std::unique_ptr<Instrument> treeFromBeamline(ComponentInfo const &componentInfo,
-                                                      DetectorInfo const &detectorInfo);
+  static std::unique_ptr<Instrument> treeFromBeamline(std::shared_ptr<BeamlineRef const> const &beamline);
 
   /// @brief Tuple which holds detector-IDs and pointers to detector components, and monitor flags.
   /// This is the type of the elements in the detector cache vector.
@@ -390,6 +393,8 @@ private:
   mutable std::shared_ptr<const DetectorInfo> m_detectorInfo{nullptr};
   mutable std::shared_ptr<const ComponentInfo> m_componentInfo{nullptr};
   mutable std::mutex m_beamlineMutex;
+  /// The components of the tree by their index in the cached base beamline, for legacyComponent(). Built on first use.
+  mutable std::vector<IComponent const *> m_legacyComponents;
 
   /// Flag - is this the physical rather than neutronic instrument
   bool m_isPhysicalInstrument{false};

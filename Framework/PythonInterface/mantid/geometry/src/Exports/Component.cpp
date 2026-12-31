@@ -5,11 +5,13 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/Component.h"
+#include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidKernel/WarningSuppressions.h"
 #include <boost/python/class.hpp>
 #include <boost/python/overloads.hpp>
 
 using Mantid::Geometry::Component;
+using Mantid::Geometry::ComponentView;
 using Mantid::Geometry::IComponent;
 using namespace boost::python;
 
@@ -25,7 +27,7 @@ namespace {
 // SpectrumInfo, DetectorInfo, ComponentInfo' concept page. (The parameter and
 // description accessors are not deprecated yet, although ComponentInfo now has
 // an equivalent of each, taking a component index.)
-Mantid::Kernel::Quat getRotationDeprecated(const Component &self) {
+template <typename T> Mantid::Kernel::Quat getRotationDeprecated(const T &self) {
   if (PyErr_Warn(PyExc_DeprecationWarning,
                  "'Component.getRotation()' is deprecated in Mantid 7.0, "
                  "use 'ComponentInfo.rotation' instead. "
@@ -35,7 +37,7 @@ Mantid::Kernel::Quat getRotationDeprecated(const Component &self) {
   return self.getRotation();
 }
 
-Mantid::Kernel::V3D getRelativePosDeprecated(const Component &self) {
+template <typename T> Mantid::Kernel::V3D getRelativePosDeprecated(const T &self) {
   if (PyErr_Warn(PyExc_DeprecationWarning,
                  "'Component.getRelativePos' is deprecated in Mantid 7.0, "
                  "use 'ComponentInfo.relativePosition' instead. "
@@ -52,75 +54,86 @@ GNU_DIAG_OFF("conversion")
 
 // Default parameter function overloads
 // cppcheck-suppress unknownMacro
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getParameterNames, Component::getParameterNames, 0, 1)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_hasParameter, Component::hasParameter, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getNumberParameter, Component::getNumberParameter, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getBoolParameter, Component::getBoolParameter, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getPositionParameter, Component::getPositionParameter, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getRotationParameter, Component::getRotationParameter, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getStringParameter, Component::getStringParameter, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getIntParameter, Component::getIntParameter, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getParameterType, Component::getParameterType, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getParamShortDescription, Component::getParamShortDescription, 1, 2)
-BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getParamDescription, Component::getParamDescription, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getParameterNames, getParameterNames, 0, 1)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_hasParameter, hasParameter, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getNumberParameter, getNumberParameter, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getBoolParameter, getBoolParameter, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getPositionParameter, getPositionParameter, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getRotationParameter, getRotationParameter, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getStringParameter, getStringParameter, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getIntParameter, getIntParameter, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getParameterType, getParameterType, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getParamShortDescription, getParamShortDescription, 1, 2)
+BOOST_PYTHON_MEMBER_FUNCTION_OVERLOADS(Component_getParamDescription, getParamDescription, 1, 2)
 
 GNU_DIAG_ON("conversion")
 GNU_DIAG_ON("unused-local-typedef")
 } // namespace
-void export_Component() {
-  class_<Component, bases<IComponent>, boost::noncopyable>("Component", no_init)
-      .def("getParameterNames", &Component::getParameterNames,
+/// The methods of a component of either kind, a view or a legacy component. Not named export..., which would make it
+/// a function of the generated module.
+template <typename T> void addComponentMethods(class_<T, bases<IComponent>, boost::noncopyable> &component) {
+  component
+      .def("getParameterNames", &T::getParameterNames,
            Component_getParameterNames((arg("self"), arg("recursive") = true)))
-      .def("hasParameter", &Component::hasParameter,
+      .def("hasParameter", &T::hasParameter,
            Component_hasParameter((arg("self"), arg("name"), arg("recursive") = true)))
-      .def("getNumberParameter", &Component::getNumberParameter,
+      .def("getNumberParameter", &T::getNumberParameter,
            Component_getNumberParameter((arg("self"), arg("pname"), arg("recursive") = true)))
-      .def("getBoolParameter", &Component::getBoolParameter,
+      .def("getBoolParameter", &T::getBoolParameter,
            Component_getBoolParameter((arg("self"), arg("pname"), arg("recursive") = true)))
-      .def("getPositionParameter", &Component::getPositionParameter,
+      .def("getPositionParameter", &T::getPositionParameter,
            Component_getPositionParameter((arg("self"), arg("pname"), arg("recursive") = true)))
-      .def("getRotationParameter", &Component::getRotationParameter,
+      .def("getRotationParameter", &T::getRotationParameter,
            Component_getRotationParameter((arg("self"), arg("pname"), arg("recursive") = true)))
-      .def("getStringParameter", &Component::getStringParameter,
+      .def("getStringParameter", &T::getStringParameter,
            Component_getStringParameter((arg("self"), arg("pname"), arg("recursive") = true)))
-      .def("getIntParameter", &Component::getIntParameter,
+      .def("getIntParameter", &T::getIntParameter,
            Component_getIntParameter((arg("self"), arg("pname"), arg("recursive") = true)))
       //
-      .def("getRotation", &getRotationDeprecated, arg("self"),
+      .def("getRotation", &getRotationDeprecated<T>, arg("self"),
            "Returns the absolute rotation as a Quat (deprecated, use ComponentInfo.rotation)")
-      .def("getRelativePos", &getRelativePosDeprecated, arg("self"),
+      .def("getRelativePos", &getRelativePosDeprecated<T>, arg("self"),
            "Returns the relative position as a V3D (deprecated, use ComponentInfo.relativePosition)")
       //
-      .def("getParamShortDescription", &Component::getParamShortDescription,
+      .def("getParamShortDescription", &T::getParamShortDescription,
            Component_getParamShortDescription((arg("self"), arg("pname"), arg("recursive") = true)))
-      .def("getParamDescription", &Component::getParamDescription,
+      .def("getParamDescription", &T::getParamDescription,
            Component_getParamDescription((arg("self"), arg("pname"), arg("recursive") = true)))
 
-      .def("getShortDescription", &Component::getShortDescription, arg("self"),
+      .def("getShortDescription", &T::getShortDescription, arg("self"),
            "Return the short description of current parameterized component")
-      .def("getDescription", &Component::getDescription, arg("self"),
+      .def("getDescription", &T::getDescription, arg("self"),
            "Return the description of current parameterized component")
-      .def("setDescription", &Component::setDescription, (arg("self"), arg("descr")),
+      .def("setDescription", &T::setDescription, (arg("self"), arg("descr")),
            "Set component's description, works only if the component is "
            "parameterized component")
 
       // HACK -- python should return parameters regardless of type. this is
       // untill rows below do not work
-      .def("getParameterType", &Component::getParameterType,
+      .def("getParameterType", &T::getParameterType,
            Component_getParameterType((arg("self"), arg("pname"), arg("recursive") = true)))
-      .def("getFittingParameter", &Component::getFittingParameter, (arg("self"), arg("pname"), arg("xvalue")),
+      .def("getFittingParameter", &T::getFittingParameter, (arg("self"), arg("pname"), arg("xvalue")),
            "Get fit parameter from the parameter map."
            " The value of the parameter is determined from a look up table or a formula")
       //// this does not work for some obvious or not obvious reasons
-      //.def("getParameter", &Component::getNumberParameter,
+      //.def("getParameter", &T::getNumberParameter,
       // Component_getNumberParameter())
-      //.def("getParameter", &Component::getBoolParameter,
+      //.def("getParameter", &T::getBoolParameter,
       // Component_getBoolParameter())
-      //.def("getParameter", &Component::getStringParameter,
+      //.def("getParameter", &T::getStringParameter,
       // Component_getStringParameter())
-      //.def("getParameter", &Component::getPositionParameter,
+      //.def("getParameter", &T::getPositionParameter,
       // Component_getPositionParameter())
-      //.def("getParameter", &Component::getRotationParameter,
+      //.def("getParameter", &T::getRotationParameter,
       // Component_getRotationParameter())
       ;
+}
+
+void export_Component() {
+  // While component classes are converted to views one at a time, a generic component may be either kind.
+  // mantid.geometry.Component accepts both (see mantid/geometry/__init__.py).
+  class_<Component, bases<IComponent>, boost::noncopyable> legacy("Component", no_init);
+  addComponentMethods(legacy);
+  class_<ComponentView, bases<IComponent>, boost::noncopyable> view("ComponentView", no_init);
+  addComponentMethods(view);
 }

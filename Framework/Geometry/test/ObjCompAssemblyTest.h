@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
@@ -18,6 +19,7 @@
 #include <string>
 
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalComponent;
 using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
@@ -56,8 +58,8 @@ public:
 
   void testAddBad() {
     ObjCompAssembly bank("BankName");
-    Component det1("Det1Name");
-    TS_ASSERT_THROWS(bank.add(&det1), const Mantid::Kernel::Exception::InstrumentDefinitionError &);
+    auto const det1 = createMinimalComponent("Det1Name");
+    TS_ASSERT_THROWS(bank.add(det1.get()), const Mantid::Kernel::Exception::InstrumentDefinitionError &);
   }
 
   void testAdd() {
@@ -103,7 +105,7 @@ public:
   }
 
   void testCopyConstructor() {
-    auto parent = std::make_unique<Component>("Parent", V3D(1, 1, 1));
+    auto parent = createMinimalComponent("Parent", V3D(1, 1, 1));
     // name and parent
     ObjCompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
@@ -127,7 +129,7 @@ public:
   }
 
   void testCopyAssignmentOperator() {
-    auto parent = std::make_unique<Component>("Parent", V3D(1, 1, 1));
+    auto parent = createMinimalComponent("Parent", V3D(1, 1, 1));
     // name and parent
     ObjCompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
@@ -151,7 +153,7 @@ public:
   }
 
   void testClone() {
-    Component *parent = new Component("Parent", V3D(1, 1, 1));
+    Component *parent = createMinimalComponent("Parent", V3D(1, 1, 1)).release();
     // name and parent
     ObjCompAssembly q("Child", parent);
     q.setPos(V3D(5, 6, 7));
@@ -178,28 +180,28 @@ public:
   }
 
   void testGetParent() {
-    Component parent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
+    auto const parent = createMinimalComponent("Parent", V3D(1, 1, 1), Quat(1, 1, 1, 1));
 
-    ObjCompAssembly q("Child", &parent);
+    ObjCompAssembly q("Child", parent.get());
 
     TS_ASSERT(q.getParent());
-    TS_ASSERT_EQUALS(q.getParent()->getName(), parent.getName());
+    TS_ASSERT_EQUALS(q.getParent()->getName(), parent->getName());
     TS_ASSERT_EQUALS(q.getParent()->getPos(), V3D(1, 1, 1));
     TS_ASSERT_EQUALS(q.getParent()->getRelativeRot(), Quat(1, 1, 1, 1));
   }
 
   void testSetParent() {
-    Component parent("Parent", V3D(1, 1, 1));
-    Component parent2("Parent2", V3D(10, 10, 10));
+    auto const parent = createMinimalComponent("Parent", V3D(1, 1, 1));
+    auto const parent2 = createMinimalComponent("Parent2", V3D(10, 10, 10));
 
-    ObjCompAssembly q("Child", &parent);
+    ObjCompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 0, 0, 0));
-    TS_ASSERT_EQUALS(q.getParent()->getName(), parent.getName());
+    TS_ASSERT_EQUALS(q.getParent()->getName(), parent->getName());
     TS_ASSERT_EQUALS(q.getPos(), V3D(6, 7, 8));
-    q.setParent(&parent2);
-    TS_ASSERT_DIFFERS(q.getParent()->getName(), parent.getName());
-    TS_ASSERT_EQUALS(q.getParent()->getName(), parent2.getName());
+    q.setParent(parent2.get());
+    TS_ASSERT_DIFFERS(q.getParent()->getName(), parent->getName());
+    TS_ASSERT_EQUALS(q.getParent()->getName(), parent2->getName());
     // check that the absolute pos has moved
     TS_ASSERT_EQUALS(q.getPos(), V3D(15, 16, 17));
   }
@@ -324,8 +326,8 @@ public:
     // Get the location of the ObjCompAssembly
     V3D beforeParentPos = comp.getPos();
     // assign a parent
-    Component parent("parent", V3D(0, 0, 0), parentRot);
-    comp.setParent(&parent);
+    auto const parent = createMinimalComponent("parent", V3D(0, 0, 0), parentRot);
+    comp.setParent(parent.get());
     // check relative values have not moved
     TS_ASSERT_EQUALS(comp.getRelativeRot(), rot1 * rot2);
     TS_ASSERT_EQUALS(comp.getRelativePos(), beforeParentPos);
@@ -346,14 +348,14 @@ public:
     compOrigin.setPos(origin);
     ObjCompAssembly comp1("comp1");
     comp1.setPos(pos1);
-    Component comp2("comp2", pos2);
-    Component comp3("comp3", pos3);
-    Component comp4("comp4", pos4);
+    auto const comp2 = createMinimalComponent("comp2", pos2);
+    auto const comp3 = createMinimalComponent("comp3", pos3);
+    auto const comp4 = createMinimalComponent("comp4", pos4);
     TS_ASSERT_EQUALS(compOrigin.getDistance(comp1), 10);
-    TS_ASSERT_EQUALS(compOrigin.getDistance(comp2), 10);
-    TS_ASSERT_EQUALS(compOrigin.getDistance(comp3), 5);
-    TS_ASSERT_DELTA(compOrigin.getDistance(comp4), 17.3205, 0.001);
-    TS_ASSERT_DELTA(comp1.getDistance(comp2), 14.1421, 0.001);
+    TS_ASSERT_EQUALS(compOrigin.getDistance(*comp2), 10);
+    TS_ASSERT_EQUALS(compOrigin.getDistance(*comp3), 5);
+    TS_ASSERT_DELTA(compOrigin.getDistance(*comp4), 17.3205, 0.001);
+    TS_ASSERT_DELTA(comp1.getDistance(*comp2), 14.1421, 0.001);
   }
 
   void testType() {

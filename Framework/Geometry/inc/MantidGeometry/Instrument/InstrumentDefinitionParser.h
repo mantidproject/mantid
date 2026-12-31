@@ -32,7 +32,6 @@ class ProgressBase;
 }
 
 namespace Geometry {
-class ICompAssembly;
 class IComponent;
 class Instrument;
 class InstrumentMetadata;
@@ -103,8 +102,6 @@ private:
   /// Set location (position) of a node as specified in XML location element
   void setLocation(BuilderNode const node, const Poco::XML::Element *pElem, const double angleConvertConst,
                    const bool deltaOffsets = false);
-  /// Set location (position) of comp, which is not part of the instrument, as specified in XML location element
-  void setLocation(Geometry::IComponent *comp, const Poco::XML::Element *pElem, const double angleConvertConst);
   /// Apply an XML location element to a relative position and rotation, whose parent has the given absolute rotation
   void applyLocation(Kernel::V3D &position, Kernel::Quat &rotation, Kernel::Quat const &parentRotation,
                      BuilderNode const node, const Poco::XML::Element *pElem, const double angleConvertConst,
@@ -272,9 +269,16 @@ private:
                               ShapeFactory &shapeCreator);
 
 public: // for testing
+  /// The coordinate system of a shape in a \<combine-components-into-one-shape\>: its origin and rotation, in the
+  /// coordinate system of the combined shape
+  struct ShapeCoordinateSystem {
+    Kernel::V3D position;
+    Kernel::Quat rotation;
+  };
+
   /// return absolute position of point which is set relative to the
-  /// coordinate system of the input component
-  Kernel::V3D getAbsolutPositionInCompCoorSys(Geometry::ICompAssembly *comp, Kernel::V3D);
+  /// input coordinate system
+  static Kernel::V3D getAbsolutPositionInCompCoorSys(ShapeCoordinateSystem const &coordinateSystem, Kernel::V3D pos);
 
 private:
   /// Reads from a cache file. Returns false, and deletes the cache file, if it
@@ -284,17 +288,20 @@ private:
   /// Write out a cache file.
   CachingOption writeAndApplyCache(IDFObject_const_sptr firstChoiceCache, IDFObject_const_sptr fallBackCache);
 
-  /// This method returns the parent appended which its child components and
-  /// also name of type of the last child component
-  std::string getShapeCoorSysComp(Geometry::ICompAssembly *parent, const Poco::XML::Element *pLocElem,
+  /// The coordinate system an XML location element places in a parent coordinate system
+  ShapeCoordinateSystem placeCoordinateSystem(ShapeCoordinateSystem const &parent, const Poco::XML::Element *pLocElem);
+
+  /// This method returns the coordinate system of the last of a location and its nested locations, and also the
+  /// name of the type of that last component
+  std::string getShapeCoorSysComp(ShapeCoordinateSystem const &parent, const Poco::XML::Element *pLocElem,
                                   std::map<std::string, Poco::XML::Element *> &getTypeElement,
-                                  Geometry::ICompAssembly *&endAssembly);
+                                  ShapeCoordinateSystem &endCoordinateSystem);
 
   /// Returns a translated and rotated \<cuboid\> element
-  std::string translateRotateXMLcuboid(Geometry::ICompAssembly *comp, const Poco::XML::Element *cuboidEle,
-                                       const std::string &cuboidName);
+  std::string translateRotateXMLcuboid(ShapeCoordinateSystem const &coordinateSystem,
+                                       const Poco::XML::Element *cuboidEle, const std::string &cuboidName);
   /// Returns a translated and rotated \<cuboid\> element
-  std::string translateRotateXMLcuboid(Geometry::ICompAssembly *comp, const std::string &cuboidXML,
+  std::string translateRotateXMLcuboid(ShapeCoordinateSystem const &coordinateSystem, const std::string &cuboidXML,
                                        const std::string &cuboidName);
 
   /// Return a subelement of an XML element

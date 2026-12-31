@@ -10,6 +10,7 @@
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ComponentInfoBankHelpers.h"
+#include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/GridDetectorPixel.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
@@ -163,9 +164,11 @@ bool samePlacement(IComponent const &component, ComponentInfo const &componentIn
 }
 
 /// Adds the legacy components for the children of the component at `index` to `parent`, and so on down the tree.
-/// Banks make their own pixels.
-void addTreeChildren(ICompAssembly &parent, ComponentInfo const &componentInfo, DetectorInfo const &detectorInfo,
-                     Shapes const &shapes, size_t const index) {
+/// Banks make their own pixels. A generic component without a shape is a view of the beamline.
+void addTreeChildren(ICompAssembly &parent, std::shared_ptr<BeamlineRef const> const &beamline, Shapes const &shapes,
+                     size_t const index) {
+  auto const &componentInfo = *beamline->componentInfo;
+  auto const &detectorInfo = *beamline->detectorInfo;
   for (auto const child : componentInfo.children(index)) {
     auto const &name = componentInfo.name(child);
     IComponent *component = nullptr;
@@ -201,7 +204,9 @@ void addTreeChildren(ICompAssembly &parent, ComponentInfo const &componentInfo, 
       case Beamline::ComponentType::Generic:
         // Only a component made without a shape holds noShape()
         if (shapes[child] == ComponentInfo::noShape()) {
-          component = new Component(name);
+          // Already placed by the beamline it is a view of
+          parent.add(new ComponentView(beamline, child));
+          continue;
         } else {
           component = new ObjComponent(name, shapes[child]);
         }
@@ -218,7 +223,7 @@ void addTreeChildren(ICompAssembly &parent, ComponentInfo const &componentInfo, 
     setSideBySideViewPosition(*component, componentInfo, child);
     parent.add(component);
     if (assembly) {
-      addTreeChildren(*assembly, componentInfo, detectorInfo, shapes, child);
+      addTreeChildren(*assembly, beamline, shapes, child);
     } else if (gridBank) {
       initializeGridBank(*gridBank, componentInfo, shapes, child);
       setBankSideBySideViewPositions(*gridBank, componentInfo, child);
@@ -259,7 +264,8 @@ Instrument::Instrument(std::shared_ptr<Instrument const> const &instr,
  *  NOTE the copied instrument MUST be finalized first
  */
 Instrument::Instrument(const Instrument &instr)
-    : CompAssembly(instr), m_sourceCache(nullptr), m_sampleCache(nullptr), /* Should only be temporarily null */
+    : CompAssembly(instr), std::enable_shared_from_this<Instrument>(), m_sourceCache(nullptr),
+      m_sampleCache(nullptr), /* Should only be temporarily null */
       m_logfileCache(instr.m_logfileCache), m_logfileUnit(instr.m_logfileUnit), m_defaultView(instr.m_defaultView),
       m_defaultViewAxis(instr.m_defaultViewAxis), m_instr(), /* Should not be parameterized */
       m_ValidFrom(instr.m_ValidFrom), m_ValidTo(instr.m_ValidTo), m_referenceFrame(instr.m_referenceFrame) {
@@ -545,18 +551,7 @@ IComponent_const_sptr Instrument::getSource() const {
     return IComponent_const_sptr(m_sourceCache, NoDeleting());
   } else if (m_beamline) {
     auto sourceCache = static_cast<const Instrument *>(m_base)->m_sourceCache;
-    if (dynamic_cast<const ObjComponent *>(sourceCache))
-      return IComponent_const_sptr(new ObjComponent(sourceCache, m_beamline));
-    else if (dynamic_cast<const CompAssembly *>(sourceCache))
-      return IComponent_const_sptr(new CompAssembly(sourceCache, m_beamline));
-    else if (dynamic_cast<const Component *>(sourceCache))
-      return IComponent_const_sptr(new Component(sourceCache, m_beamline));
-    else {
-      g_log.error("In Instrument::getSource(). Source is not a recognised "
-                  "component type.");
-      g_log.error("Try to assume it is a Component.");
-      return IComponent_const_sptr(new ObjComponent(sourceCache, m_beamline));
-    }
+    return ParComponentFactory::create(IComponent_const_sptr(sourceCache, NoDeleting()), m_beamline);
   } else {
     return IComponent_const_sptr(m_sourceCache, NoDeleting());
   }
@@ -571,18 +566,7 @@ IComponent_const_sptr Instrument::getSample() const {
     return IComponent_const_sptr(m_sampleCache, NoDeleting());
   } else if (m_beamline) {
     auto sampleCache = static_cast<const Instrument *>(m_base)->m_sampleCache;
-    if (dynamic_cast<const ObjComponent *>(sampleCache))
-      return IComponent_const_sptr(new ObjComponent(sampleCache, m_beamline));
-    else if (dynamic_cast<const CompAssembly *>(sampleCache))
-      return IComponent_const_sptr(new CompAssembly(sampleCache, m_beamline));
-    else if (dynamic_cast<const Component *>(sampleCache))
-      return IComponent_const_sptr(new Component(sampleCache, m_beamline));
-    else {
-      g_log.error("In Instrument::getSamplePos(). SamplePos is not a "
-                  "recognised component type.");
-      g_log.error("Try to assume it is a Component.");
-      return IComponent_const_sptr(new ObjComponent(sampleCache, m_beamline));
-    }
+    return ParComponentFactory::create(IComponent_const_sptr(sampleCache, NoDeleting()), m_beamline);
   } else {
     return IComponent_const_sptr(m_sampleCache, NoDeleting());
   }
@@ -1576,6 +1560,7 @@ void Instrument::resetBeamlineCache() {
   std::lock_guard<std::mutex> const lock{m_beamlineMutex};
   m_componentInfo = nullptr;
   m_detectorInfo = nullptr;
+  m_legacyComponents.clear();
 }
 
 /// Returns the cached base beamline, building it if parseTreeAndCacheBeamline() has not, i.e. treats the tree as
@@ -1589,6 +1574,32 @@ Instrument::cachedBeamline() const {
   if (!m_componentInfo)
     std::tie(m_componentInfo, m_detectorInfo) = InstrumentVisitor::makeWrappers(*this);
   return {m_componentInfo, m_detectorInfo};
+}
+
+/** The component of this base instrument's tree at an index of its cached base beamline.
+ * @param index :: A component index of the beamline
+ * @throws std::out_of_range if no component of the tree has that index
+ */
+IComponent const *Instrument::legacyComponent(size_t const index) const {
+  // Caching the beamline gives every component of the tree its index
+  auto const componentInfo = cachedBeamline().first;
+  std::lock_guard<std::mutex> const lock{m_beamlineMutex};
+  if (m_legacyComponents.empty()) {
+    m_legacyComponents.assign(componentInfo->size(), nullptr);
+    m_legacyComponents[componentInfo->root()] = this;
+    std::vector<IComponent_const_sptr> components;
+    getChildren(components, true);
+    for (auto const &component : components) {
+      if (auto const componentIndex = component->index(); componentIndex < m_legacyComponents.size()) {
+        m_legacyComponents[componentIndex] = component.get();
+      }
+    }
+  }
+  if (index >= m_legacyComponents.size() || !m_legacyComponents[index]) {
+    throw std::out_of_range("Instrument::legacyComponent: no component of " + getName() + " has index " +
+                            std::to_string(index));
+  }
+  return m_legacyComponents[index];
 }
 
 namespace {
@@ -1612,9 +1623,20 @@ std::shared_ptr<BeamlineRef> Instrument::makeOwnedBeamline() const {
     throw std::logic_error("Instrument::makeOwnedBeamline must be called with the base instrument");
   auto const [componentInfo, detectorInfo] = cachedBeamline();
   auto const parameterInfo = std::make_shared<ParameterInfo>();
+  // Only components of this instrument have an index in its beamline. A legacy component leads up to this
+  // instrument; a view of the beamline has no parent of its own, but is the component this tree holds at its index.
+  auto const isInThisTree = [this](IComponent const &component) {
+    if (rootOf(component) == this) {
+      return true;
+    }
+    try {
+      return legacyComponent(component.index()) == &component;
+    } catch (std::out_of_range const &) {
+      return false;
+    }
+  };
   for (auto const &[key, parameter] : m_logfileCache) {
-    // Only components of this instrument have an index in its beamline
-    if (key.second && rootOf(*key.second) == this) {
+    if (key.second && isInThisTree(*key.second)) {
       parameterInfo->addLogfileParameter(key.second->index(), key.first, parameter);
     }
   }
@@ -1647,6 +1669,8 @@ std::shared_ptr<BeamlineRef> Instrument::ownedBeamline(std::unique_ptr<Component
       std::make_shared<BeamlineRef>(makeBeamlineRef(std::move(componentInfo), std::move(detectorInfo), metadata));
   beamline->writable = true;
   beamline->base = std::make_shared<BeamlineRef const>(BeamlineRef{baseComponentInfo, baseDetectorInfo, metadata});
+  // Null if this instrument is not owned by a shared_ptr
+  beamline->legacyInstrument = weak_from_this().lock();
   return beamline;
 }
 
@@ -1703,7 +1727,10 @@ Instrument::makeWrappers(std::shared_ptr<ParameterInfo> parameterInfo, const Com
  * tree has no place for
  */
 std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline) {
-  auto instrument = treeFromBeamline(*beamline.componentInfo, *beamline.detectorInfo);
+  // What the views in the tree look into: the beamline, which is not writable, as a base beamline is not
+  auto const base = std::make_shared<BeamlineRef const>(
+      BeamlineRef{beamline.componentInfo, beamline.detectorInfo, beamline.metadata});
+  auto instrument = treeFromBeamline(base);
   if (auto const &metadata = beamline.metadata) {
     instrument->setValidFromDate(metadata->validFromDate());
     instrument->setValidToDate(metadata->validToDate());
@@ -1714,11 +1741,20 @@ std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline
     instrument->getLogfileUnit() = metadata->logfileUnits();
     if (metadata->hasPhysicalInstrument()) {
       // As the legacy parser's copy of the instrument had them
-      auto physical = treeFromBeamline(metadata->physicalComponentInfo(), metadata->physicalDetectorInfo());
+      auto const physicalBeamline = std::make_shared<BeamlineRef const>(
+          BeamlineRef{std::shared_ptr<const ComponentInfo>(metadata, &metadata->physicalComponentInfo()),
+                      std::shared_ptr<const DetectorInfo>(metadata, &metadata->physicalDetectorInfo()), nullptr});
+      auto physical = treeFromBeamline(physicalBeamline);
       physical->setValidFromDate(metadata->validFromDate());
       physical->setValidToDate(metadata->validToDate());
       physical->setDefaultView(metadata->defaultView());
       physical->setDefaultViewAxis(metadata->defaultAxis());
+      {
+        // The cached beamline is the one the views in the tree look into
+        std::lock_guard<std::mutex> const physicalLock{physical->m_beamlineMutex};
+        physical->m_componentInfo = physicalBeamline->componentInfo;
+        physical->m_detectorInfo = physicalBeamline->detectorInfo;
+      }
       instrument->setPhysicalInstrument(std::move(physical));
     }
   }
@@ -1730,8 +1766,9 @@ std::unique_ptr<Instrument> Instrument::fromBeamline(BeamlineRef const &beamline
 }
 
 /// The legacy tree for a ComponentInfo and DetectorInfo, with each component holding its index.
-std::unique_ptr<Instrument> Instrument::treeFromBeamline(ComponentInfo const &componentInfo,
-                                                         DetectorInfo const &detectorInfo) {
+std::unique_ptr<Instrument> Instrument::treeFromBeamline(std::shared_ptr<BeamlineRef const> const &beamline) {
+  auto const &componentInfo = *beamline->componentInfo;
+  auto const &detectorInfo = *beamline->detectorInfo;
   if (componentInfo.sharedParameterInfo() && !componentInfo.sharedParameterInfo()->empty()) {
     throw std::invalid_argument("Instrument::fromBeamline: a legacy instrument holds only logfile parameters");
   }
@@ -1750,7 +1787,7 @@ std::unique_ptr<Instrument> Instrument::treeFromBeamline(ComponentInfo const &co
   instrument->setRot(componentInfo.rotation(root));
   setSideBySideViewPosition(*instrument, componentInfo, root);
   instrument->setReferenceFrame(std::make_shared<ReferenceFrame>(*componentInfo.referenceFrame()));
-  addTreeChildren(*instrument, componentInfo, detectorInfo, *componentInfo.m_shapes, root);
+  addTreeChildren(*instrument, beamline, *componentInfo.m_shapes, root);
 
   // Pair the tree with the beamline: record each component's index and mark the detectors. The banks made their own
   // pixels, so this also checks that those match the beamline.
