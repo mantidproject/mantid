@@ -108,6 +108,7 @@ public:
 class MockALCDataLoadingPresenterSubscriber : public IALCDataLoadingPresenterSubscriber {
 public:
   MOCK_METHOD(void, loadedDataChanged, (), (override));
+  MOCK_METHOD(void, loadingStopped, (), (override));
 };
 
 MATCHER_P4(WorkspaceX, i, j, value, delta, "") {
@@ -225,6 +226,32 @@ public:
     EXPECT_CALL(*m_subscriber, loadedDataChanged()).Times(1);
 
     m_presenter->setData(workspace);
+  }
+
+  void test_cancelLoading_does_not_throw_when_nothing_has_been_loaded() {
+    TS_ASSERT(!m_presenter->isLoading());
+    TS_ASSERT_THROWS_NOTHING(m_presenter->cancelLoading());
+  }
+
+  void test_subscriber_is_notified_when_loading_stops() {
+    EXPECT_CALL(*m_subscriber, loadingStopped()).Times(1);
+    m_presenter->handleLoadRequested();
+  }
+
+  void test_subscriber_is_notified_when_loading_fails() {
+    ON_CALL(*m_view, detectorGroupingType()).WillByDefault(Return("Custom"));
+    ON_CALL(*m_view, getForwardGrouping()).WillByDefault(Return("1,2"));
+    ON_CALL(*m_view, getBackwardGrouping()).WillByDefault(Return("3,a"));
+
+    EXPECT_CALL(*m_view, displayError(StrNe(""))).Times(1);
+    EXPECT_CALL(*m_subscriber, loadingStopped()).Times(1);
+    m_presenter->handleLoadRequested();
+  }
+
+  void test_cancelLoading_does_not_throw_after_a_load_has_finished() {
+    m_presenter->handleLoadRequested();
+    TS_ASSERT(!m_presenter->isLoading());
+    TS_ASSERT_THROWS_NOTHING(m_presenter->cancelLoading());
   }
 
   void test_defaultLoad() {

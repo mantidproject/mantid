@@ -76,6 +76,7 @@ public:
 private:
   /// Load new data and update the view accordingly
   void loadFilesCurrentlyInModel();
+  void notifyLoadingStopped();
 
   /// Update info on MuonPeriodInfo widget using sample logs from ws
   void updateAvailablePeriodInfo(const Mantid::API::MatrixWorkspace_sptr &ws);

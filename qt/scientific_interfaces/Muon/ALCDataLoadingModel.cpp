@@ -47,8 +47,8 @@ constexpr double FIRST_GOOD_DATA_TOLERANCE = 1e-5;
 } // namespace
 
 ALCDataLoadingModel::ALCDataLoadingModel()
-    : m_numDetectors(0), m_loadingData(false), m_directoryChanged(false), m_lastRunLoadedAuto(-2),
-      m_wasLastAutoRange(false), m_minTime(0) {}
+    : m_numDetectors(0), m_loadingData(false), m_loadingCancelled(false), m_directoryChanged(false),
+      m_lastRunLoadedAuto(-2), m_wasLastAutoRange(false), m_minTime(0) {}
 
 // Getters
 bool ALCDataLoadingModel::getLoadingData() const { return m_loadingData; }
@@ -65,7 +65,13 @@ std::string &ALCDataLoadingModel::getRunsText() { return m_runsText; }
 
 std::vector<std::string> &ALCDataLoadingModel::getPeriods() { return m_periods; }
 
-void ALCDataLoadingModel::cancelLoading() const { this->m_LoadingAlg->cancel(); }
+void ALCDataLoadingModel::cancelLoading() const {
+  // m_LoadingAlg is only set while the loading algorithm is running
+  if (m_LoadingAlg) {
+    m_loadingCancelled = true;
+    m_LoadingAlg->cancel();
+  }
+}
 
 // Setters
 void ALCDataLoadingModel::setLoadingData(bool isLoading) { m_loadingData = isLoading; }
@@ -197,17 +203,24 @@ void ALCDataLoadingModel::load(const std::string &log, const std::string &functi
 
   alg->setPropertyValue("OutputWorkspace", "__NotUsed");
 
+  // Store the algorithm before it starts, so it can be cancelled while it runs
+  // (e.g. when the interface is closed during loading)
+  m_loadingCancelled = false;
+  m_LoadingAlg = alg;
+
   // Execute async so we can show progress bar
   Poco::ActiveResult<bool> result(alg->executeAsync());
   while (!result.available()) {
     QCoreApplication::processEvents();
   }
+  m_LoadingAlg.reset();
+
   if (!result.error().empty()) {
+    if (m_loadingCancelled) {
+      throw ALCLoadingCancelledError();
+    }
     throw std::runtime_error(result.error());
   }
-
-  // Set loading alg equal to alg
-  this->m_LoadingAlg = alg;
 
   MatrixWorkspace_sptr tmp = alg->getProperty("OutputWorkspace");
   IAlgorithm_sptr sortAlg = AlgorithmManager::Instance().create("SortXAxis");

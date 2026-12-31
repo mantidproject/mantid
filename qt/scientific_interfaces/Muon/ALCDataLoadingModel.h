@@ -66,8 +66,11 @@ private:
   // bool to state whether loading data
   std::atomic_bool m_loadingData;
 
-  // Loading algorithm
+  // Loading algorithm, only set while it is running
   Mantid::API::IAlgorithm_sptr m_LoadingAlg;
+
+  // Set when the user cancels the running load
+  mutable std::atomic_bool m_loadingCancelled;
 
   /// Flag for changes in watched directory
   std::atomic_bool m_directoryChanged;
