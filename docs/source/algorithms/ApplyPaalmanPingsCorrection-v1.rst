@@ -19,17 +19,27 @@ absorption factors, and what their names must contain in the
 of the partial absorption factors are not supplied, they are assumed
 to be one.
 
-================ ============ ==================== ==============
-    Symbol       Scatter From Absorbed By          Workspace Name
-================ ============ ==================== ==============
-:math:`A_{s,s}`  sample       sample               ``ass``
----------------- ------------ -------------------- --------------
-:math:`A_{s,sc}` sample       sample and container ``assc``
----------------- ------------ -------------------- --------------
-:math:`A_{c,c}`  container    container            ``acc``
----------------- ------------ -------------------- --------------
-:math:`A_{c,sc}` container    sample and container ``acsc``
-================ ============ ==================== ==============
+================== ========================= ================================== ==============
+    Symbol         Scatter From              Absorbed By                        Workspace Name
+================== ========================= ================================== ==============
+:math:`A_{s,s}`    sample                    sample                             ``ass``
+------------------ ------------------------- ---------------------------------- --------------
+:math:`A_{s,sce}`  sample                    sample, container, and environment ``assc``
+------------------ ------------------------- ---------------------------------- --------------
+:math:`A_{ce,ce}`  container and environment container and environment          ``acc``
+------------------ ------------------------- ---------------------------------- --------------
+:math:`A_{ce,sce}` container and environment sample, container, and environment ``acsc``
+------------------ ------------------------- ---------------------------------- --------------
+:math:`A_{c,sce}`  container                 sample, container, and environment ``acsce``
+------------------ ------------------------- ---------------------------------- --------------
+:math:`A_{e,sce}`  environment               sample, container, and environment ``aesce``
+------------------ ------------------------- ---------------------------------- --------------
+:math:`A_{c,ce}`   container                 container and environment          ``acce``
+------------------ ------------------------- ---------------------------------- --------------
+:math:`A_{e,ce}`   environment               container and environment          ``aece``
+------------------ ------------------------- ---------------------------------- --------------
+:math:`A_{e,e}`    environment               environment.                       ``aee``
+================== ========================= ================================== ==============
 
 This algorithm can be used to apply absorption corrections calculated with :ref:`PaalmanPingsMonteCarloAbsorption <algm-PaalmanPingsMonteCarloAbsorption>`.
 It can also be used to apply absorption corrections calculated
@@ -102,13 +112,28 @@ and :math:`A_{c, c}` factors are provided.
 
 .. diagram:: ApplyPaalmanPingsCorrection-v1_twofactorcorrection_wkflw.dot
 
-Full Corrections
-================
+Full Container Corrections
+==========================
 
 In the case where a container workspace, along with the :math:`A_{s,sc}`,
 :math:`A_{c,c}` and :math:`A_{c,sc}` factors are provided.
 
 .. diagram:: ApplyPaalmanPingsCorrection-v1_fullcorrection_wkflw.dot
+
+Full Sample Environment Corrections
+===================================
+
+In the case where a sample workspace (:math:`I_{SCE}`), a container workspace (:math:`I_{CE}`), a sample environment
+workspace (:math:`I_{E}`), and an attenuation factor workspace containing at least :math:`A_{e,e}`, :math:`A_{e,ce}`,
+:math:`A_{c,ce}`, :math:`A_{c,sce}`, :math:`A_{e,sce}`, and :math:`A_{s,sce}` are provided, the following equation is used:
+
+.. math::
+
+   I_e &= \frac{I_E}{A_{e,e}}
+
+   I_c &= \frac{I_{CE}K_c - I_e A_{e,ce}}{A_{c,ce}}
+
+   I_s &= \frac{I_{SCE} - I_c A_{c,sce} - I_e A_{e,sce}}{A_{s,sce}}
 
 Usage
 -----
