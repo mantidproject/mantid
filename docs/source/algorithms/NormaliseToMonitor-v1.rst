@@ -45,7 +45,9 @@ Normalisation by integrated count mode
 This mode is used if one or both of the relevant 'IntegrationRange'
 optional parameters are set. If either is set to a value outside the
 workspace range, then it will be reset to the frame minimum or maximum,
-as appropriate.
+as appropriate. The algorithm reports an error if the integration range
+lies entirely outside the X range of the monitor, as the monitor would
+have no counts to normalise by.
 
 The error on the integrated monitor spectrum is taken into account in
 the normalisation. No adjustment of the overall normalisation takes

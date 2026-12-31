@@ -1,0 +1,1 @@
+- :ref:`Integration <algm-Integration>` now reports an error when ``RangeLower`` is greater than ``RangeUpper``, instead of producing a workspace of zeros.
