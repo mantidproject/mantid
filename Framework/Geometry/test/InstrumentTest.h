@@ -31,6 +31,7 @@ using namespace Mantid;
 using namespace Mantid::Kernel;
 using namespace Mantid::Geometry;
 using ComponentCreationHelper::createMinimalComponent;
+using ComponentCreationHelper::createMinimalObjComponent;
 
 class InstrumentTest : public CxxTest::TestSuite {
 public:
@@ -41,7 +42,7 @@ public:
 
   InstrumentTest() {
     instrument.setName("TestInst");
-    ObjComponent *source = new ObjComponent("source");
+    ObjComponent *source = createMinimalObjComponent("source").release();
     source->setPos(0.0, 0.0, -10.0);
     instrument.add(source);
     instrument.markAsSource(source);
@@ -138,13 +139,13 @@ public:
   void testSource() {
     Instrument i;
     TS_ASSERT(!i.getSource());
-    ObjComponent *s = new ObjComponent("");
+    ObjComponent *s = createMinimalObjComponent("").release();
     // Cannot have an unnamed source
     TS_ASSERT_THROWS(i.markAsSource(s), const Exception::InstrumentDefinitionError &);
     s->setName("source");
     TS_ASSERT_THROWS_NOTHING(i.markAsSource(s));
     TS_ASSERT_EQUALS(i.getSource().get(), s);
-    ObjComponent *ss = new ObjComponent("source2");
+    ObjComponent *ss = createMinimalObjComponent("source2").release();
     // Trying to add source a second time does nothing
     TS_ASSERT_THROWS_NOTHING(i.markAsSource(ss));
     TS_ASSERT_EQUALS(i.getSource().get(), s);
@@ -166,7 +167,7 @@ public:
     TS_ASSERT_THROWS_NOTHING(i.markAsSamplePos(ss));
     TS_ASSERT_EQUALS(i.getSample().get(), s);
     // Try adding a component that supports a shape
-    ObjComponent *sss = new ObjComponent("");
+    ObjComponent *sss = createMinimalObjComponent("").release();
     TS_ASSERT_THROWS(i.markAsSamplePos(sss), const std::runtime_error &);
     delete s;
     delete ss;
@@ -425,29 +426,29 @@ public:
 
   void testContainsRectDetectorsIgnoresSlits() {
     Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
-    instr->add(new ObjComponent("slit1"));
-    instr->add(new ObjComponent("slitA"));
+    instr->add(createMinimalObjComponent("slit1").release());
+    instr->add(createMinimalObjComponent("slitA").release());
     TS_ASSERT_EQUALS(instr->containsRectDetectors(), Instrument::ContainsState::Full);
   }
 
   void testContainsRectDetectorsWithMisnamedSlit() {
     Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
     // Slits are identified by the first 4 letters being "slit"; check it works ok with fewer letters than this.
-    instr->add(new ObjComponent("sli"));
+    instr->add(createMinimalObjComponent("sli").release());
     // If it's not identified as a slit, it will count as a non-rectangular
     TS_ASSERT_EQUALS(instr->containsRectDetectors(), Instrument::ContainsState::Partial);
   }
 
   void testContainsRectDetectorsIgnoresSupermirrors() {
     Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
-    instr->add(new ObjComponent("supermirror"));
+    instr->add(createMinimalObjComponent("supermirror").release());
     TS_ASSERT_EQUALS(instr->containsRectDetectors(), Instrument::ContainsState::Full);
   }
 
   void testContainsRectDetectorsWithMisnamedSupermirror() {
     Instrument_sptr instr = ComponentCreationHelper::createTestInstrumentRectangular(5, 3);
     // We currently look for an exact match on the text "supermirror"
-    instr->add(new ObjComponent("supermirror1"));
+    instr->add(createMinimalObjComponent("supermirror1").release());
     // If it's not identified as a supermirror it will count as non-rectangular
     TS_ASSERT_EQUALS(instr->containsRectDetectors(), Instrument::ContainsState::Partial);
   }
@@ -890,7 +891,7 @@ private:
   Instrument_sptr createInstrumentWithSource() {
     using Mantid::Kernel::V3D;
     Instrument_sptr instr(new Instrument);
-    ObjComponent *source = new ObjComponent("source");
+    ObjComponent *source = createMinimalObjComponent("source").release();
     source->setPos(V3D(0., 0., -10.));
     instr->add(source);
     instr->markAsSource(source);
@@ -907,7 +908,7 @@ private:
         std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(3)),
         std::dynamic_pointer_cast<const RectangularDetector>(instr->getChild(4))};
     for (auto const &componentName : componentNames) {
-      instr->add(new ObjComponent(componentName));
+      instr->add(createMinimalObjComponent(componentName).release());
     }
     // If it's not identified as a supermirror it will count as non-rectangular
     TS_ASSERT_EQUALS(instr->findRectDetectors(), expectedDetectors);

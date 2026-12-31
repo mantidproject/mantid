@@ -65,6 +65,7 @@ set(SRC_FILES
     src/Instrument/InstrumentVisitor.cpp
     src/Instrument/ObjCompAssembly.cpp
     src/Instrument/ObjComponent.cpp
+    src/Instrument/ObjComponentView.cpp
     src/Instrument/ParComponentFactory.cpp
     src/Instrument/Parameter.cpp
     src/Instrument/ParameterInfo.cpp
@@ -218,6 +219,7 @@ set(INC_FILES
     inc/MantidGeometry/Instrument/InstrumentVisitor.h
     inc/MantidGeometry/Instrument/ObjCompAssembly.h
     inc/MantidGeometry/Instrument/ObjComponent.h
+    inc/MantidGeometry/Instrument/ObjComponentView.h
     inc/MantidGeometry/Instrument/ParComponentFactory.h
     inc/MantidGeometry/Instrument/Parameter.h
     inc/MantidGeometry/Instrument/ParameterFactory.h

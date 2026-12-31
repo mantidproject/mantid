@@ -43,6 +43,12 @@ Component = _either_kind(
     globals()["Component"],
     globals()["ComponentView"],
 )
+ObjComponent = _either_kind(
+    "ObjComponent",
+    "A component of an instrument with a shape: a legacy component such as a Detector, or a view of a beamline.",
+    globals()["ObjComponent"],
+    globals()["ObjComponentView"],
+)
 
 ###############################################################################
 # Make aliases accessible in this namespace

@@ -19,6 +19,7 @@
 using namespace Mantid::Kernel;
 using namespace Mantid::Geometry;
 using ComponentCreationHelper::createMinimalComponent;
+using ComponentCreationHelper::createMinimalObjComponent;
 
 class ParInstrumentTest : public CxxTest::TestSuite {
 public:
@@ -29,7 +30,7 @@ public:
 
   ParInstrumentTest() {
     instrument.reset(new Instrument);
-    ObjComponent *source = new ObjComponent("source");
+    ObjComponent *source = createMinimalObjComponent("source").release();
     source->setPos(0.0, 0.0, -10.0);
     instrument->add(source);
     instrument->markAsSource(source);

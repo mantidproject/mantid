@@ -28,8 +28,8 @@ namespace Geometry {
     ObjCompAssembly inherits from component.
 */
 class MANTID_GEOMETRY_DLL ObjCompAssembly : public virtual ICompAssembly, public virtual ObjComponent {
-  using comp_it = std::vector<ObjComponent *>::iterator;             ///< Iterator type
-  using const_comp_it = std::vector<ObjComponent *>::const_iterator; ///< Const iterator type
+  using comp_it = std::vector<IObjComponent *>::iterator;             ///< Iterator type
+  using const_comp_it = std::vector<IObjComponent *>::const_iterator; ///< Const iterator type
 public:
   /// String description of the type of component
   std::string type() const override { return "ObjCompAssembly"; }
@@ -88,8 +88,8 @@ private:
   /// Private copy assignment operator
   ObjCompAssembly &operator=(const ICompAssembly &);
 
-  /// the group of child components
-  std::vector<ObjComponent *> m_group;
+  /// the group of child components: legacy ObjComponents, such as detectors, or views of components with a shape
+  std::vector<IObjComponent *> m_group;
 };
 
 /// Shared pointer to ObjCompAssembly

@@ -61,6 +61,20 @@ std::unique_ptr<Component> createMinimalComponent(std::string const &name, V3D c
                                                   IComponent *parent) {
   return std::make_unique<MinimalComponent>(name, position, rotation, parent);
 }
+
+IComponent *MinimalObjComponent::clone() const { return new MinimalObjComponent(*this); }
+
+size_t MinimalObjComponent::registerContents(ComponentVisitor &componentVisitor) const {
+  auto const objectShape = shape();
+  if (objectShape && objectShape->isFiniteGeometry())
+    return componentVisitor.registerGenericObjComponent(*this);
+  return componentVisitor.registerInfiniteObjComponent(*this);
+}
+
+std::unique_ptr<ObjComponent> createMinimalObjComponent(std::string const &name, std::shared_ptr<const IObject> shape,
+                                                        IComponent *parent) {
+  return std::make_unique<MinimalObjComponent>(name, std::move(shape), parent);
+}
 //----------------------------------------------------------------------------------------------
 
 /**
@@ -239,7 +253,7 @@ std::shared_ptr<CompAssembly> createTestAssemblyOfFourCylinders() {
       ComponentCreationHelper::createCappedCylinder(0.5, 1.5, V3D(0.0, 0.0, 0.0), V3D(0., 1.0, 0.), "tube");
   // Four object components
   for (size_t i = 1; i < 5; ++i) {
-    ObjComponent *physicalPixel = new ObjComponent("pixel", pixelShape);
+    ObjComponent *physicalPixel = createMinimalObjComponent("pixel", pixelShape).release();
     physicalPixel->setPos(static_cast<double>(i), 0.0, 0.0);
     bank->add(physicalPixel);
   }

@@ -164,6 +164,8 @@ public:
   static std::shared_ptr<const Geometry::IObject> const &noShape();
 
   const Geometry::IObject &shape(const size_t componentIndex) const;
+  /// The shape as it is held, shared: null for an ObjComponent made without one, noShape() for a Component
+  std::shared_ptr<const Geometry::IObject> const &sharedShape(const size_t componentIndex) const;
   std::unordered_map<std::shared_ptr<const Geometry::IObject>, std::vector<size_t>> shapeToComponentIndices() const;
 
   double solidAngle(const size_t componentIndex, const Geometry::SolidAngleParams &params) const;

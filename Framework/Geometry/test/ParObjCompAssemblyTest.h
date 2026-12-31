@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
+#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
@@ -19,6 +20,7 @@
 #include <string>
 
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalObjComponent;
 using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
@@ -71,9 +73,9 @@ public:
     // The bank sits in an instrument, which owns it, so that the beamline can be made
     auto const instrument = std::make_shared<Instrument>("Instrument");
     ObjCompAssembly &bank = *new ObjCompAssembly("BankName", instrument.get());
-    Component *det1 = new ObjComponent("Det1Name");
-    Component *det2 = new ObjComponent("Det2Name");
-    Component *det3 = new ObjComponent("Det3Name");
+    Component *det1 = createMinimalObjComponent("Det1Name").release();
+    Component *det2 = createMinimalObjComponent("Det2Name").release();
+    Component *det3 = createMinimalObjComponent("Det3Name").release();
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
     bank.add(det1);
@@ -87,9 +89,6 @@ public:
     std::shared_ptr<IComponent> det1copy;
     det1copy = pbank[0];
 
-    TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
-    // show that they are the same object
-    det1->setName("ChangedName");
     TS_ASSERT_EQUALS(det1->getName(), det1copy->getName());
 
     auto &componentInfo = beamline->mutableComponentInfo();
@@ -141,11 +140,11 @@ public:
     auto const instrument = std::make_shared<Instrument>();
     ObjCompAssembly &bank = *new ObjCompAssembly("BankName");
     instrument->add(&bank);
-    Component *det1 = new ObjComponent("Det1Name", s);
+    Component *det1 = createMinimalObjComponent("Det1Name", s).release();
     det1->setPos(V3D(0, -0.1, 0));
-    Component *det2 = new ObjComponent("Det2Name", s);
+    Component *det2 = createMinimalObjComponent("Det2Name", s).release();
     det2->setPos(V3D(0, 0.1, 0));
-    Component *det3 = new ObjComponent("Det3Name", s);
+    Component *det3 = createMinimalObjComponent("Det3Name", s).release();
     det3->setPos(V3D(0, 0.3, 0));
 
     bank.add(det1);

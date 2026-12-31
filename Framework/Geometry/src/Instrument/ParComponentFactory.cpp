@@ -8,11 +8,12 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/CompAssembly.h"
+#include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/GridDetectorPixel.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
-#include "MantidGeometry/Instrument/ObjComponent.h"
+#include "MantidGeometry/Instrument/ObjComponentView.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
 #include "MantidGeometry/Instrument/StructuredDetector.h"
 #include <memory>
@@ -93,9 +94,9 @@ IComponent_sptr ParComponentFactory::create(const std::shared_ptr<const ICompone
   if (oac)
     return std::make_shared<ObjCompAssembly>(oac, beamline);
 
-  const auto *oc = dynamic_cast<const ObjComponent *>(base.get());
-  if (oc)
-    return std::make_shared<ObjComponent>(oc, beamline);
+  // A component with a shape, which is a view
+  if (dynamic_cast<const IObjComponent *>(base.get()))
+    return std::make_shared<ObjComponentView>(beamline, base->index());
   // Must be a generic component, which is a view
   if (base)
     return std::make_shared<ComponentView>(beamline, base->index());
@@ -105,6 +106,16 @@ IComponent_sptr ParComponentFactory::create(const std::shared_ptr<const ICompone
 
 std::shared_ptr<IComponent> makeComponentView(std::shared_ptr<const BeamlineRef> const &beamline, size_t const index) {
   if (!beamline->legacyInstrument) {
+    // A component with a shape of its own, rather than the one every shapeless component holds, is an ObjComponent
+    auto const &componentInfo = *beamline->componentInfo;
+    auto const type = componentInfo.componentType(index);
+    bool const hasShape =
+        !componentInfo.isDetector(index) &&
+        (type == Beamline::ComponentType::Infinite ||
+         (type == Beamline::ComponentType::Generic && componentInfo.sharedShape(index) != ComponentInfo::noShape()));
+    if (hasShape) {
+      return std::make_shared<ObjComponentView>(beamline, index);
+    }
     return std::make_shared<ComponentView>(beamline, index);
   }
   auto const *const base = beamline->legacyInstrument->legacyComponent(index);

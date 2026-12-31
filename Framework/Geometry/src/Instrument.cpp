@@ -17,6 +17,7 @@
 #include "MantidGeometry/Instrument/InstrumentVisitor.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
+#include "MantidGeometry/Instrument/ObjComponentView.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterInfo.h"
@@ -71,6 +72,10 @@ size_t componentObjectSize(const IComponent *comp) {
     result = sizeof(ObjCompAssembly);
   else if (dynamic_cast<const ObjComponent *>(comp))
     result = sizeof(ObjComponent);
+  else if (dynamic_cast<const ObjComponentView *>(comp))
+    result = sizeof(ObjComponentView);
+  else if (dynamic_cast<const ComponentView *>(comp))
+    result = sizeof(ComponentView);
   else if (dynamic_cast<const CompAssembly *>(comp))
     result = sizeof(CompAssembly);
   else
@@ -164,7 +169,7 @@ bool samePlacement(IComponent const &component, ComponentInfo const &componentIn
 }
 
 /// Adds the legacy components for the children of the component at `index` to `parent`, and so on down the tree.
-/// Banks make their own pixels. A generic component without a shape is a view of the beamline.
+/// Banks make their own pixels. A generic or infinite component, with a shape or without, is a view of the beamline.
 void addTreeChildren(ICompAssembly &parent, std::shared_ptr<BeamlineRef const> const &beamline, Shapes const &shapes,
                      size_t const index) {
   auto const &componentInfo = *beamline->componentInfo;
@@ -202,18 +207,14 @@ void addTreeChildren(ICompAssembly &parent, std::shared_ptr<BeamlineRef const> c
         component = structuredBank = new StructuredDetector(name);
         break;
       case Beamline::ComponentType::Generic:
-        // Only a component made without a shape holds noShape()
-        if (shapes[child] == ComponentInfo::noShape()) {
-          // Already placed by the beamline it is a view of
-          parent.add(new ComponentView(beamline, child));
-          continue;
-        } else {
-          component = new ObjComponent(name, shapes[child]);
-        }
-        break;
       case Beamline::ComponentType::Infinite:
-        component = new ObjComponent(name, shapes[child]);
-        break;
+        // Already placed by the beamline it is a view of. Only a component made without a shape holds noShape().
+        if (shapes[child] == ComponentInfo::noShape()) {
+          parent.add(new ComponentView(beamline, child));
+        } else {
+          parent.add(new ObjComponentView(beamline, child));
+        }
+        continue;
       default:
         throw std::invalid_argument("Instrument::fromBeamline: component " + name + " has an unexpected type");
       }
@@ -1097,11 +1098,9 @@ void Instrument::appendPlottable(const CompAssembly &ca, std::vector<IObjCompone
     if (a)
       appendPlottable(*a, lst);
     else {
-      auto *d = dynamic_cast<Detector *>(c);
-      auto *o = dynamic_cast<ObjComponent *>(c);
-      if (d)
-        lst.emplace_back(IObjComponent_const_sptr(d, NoDeleting()));
-      else if (o)
+      // A detector, a legacy ObjComponent or a view of one
+      auto *o = dynamic_cast<IObjComponent *>(c);
+      if (o)
         lst.emplace_back(IObjComponent_const_sptr(o, NoDeleting()));
       else
         g_log.error() << "Unknown comp type\n";

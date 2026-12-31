@@ -5,6 +5,7 @@
 //   Institut Laue - Langevin & CSNS, Institute of High Energy Physics, CAS
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
+#include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
@@ -28,6 +29,15 @@ namespace Mantid::Geometry {
 using Kernel::DblMatrix;
 using Kernel::Quat;
 using Kernel::V3D;
+
+namespace {
+/// Makes the assembly the parent of a child it holds. A view's parent is fixed by its beamline, so it keeps it.
+void adopt(IComponent &child, IComponent *assembly) {
+  if (!dynamic_cast<ComponentView const *>(&child)) {
+    child.setParent(assembly);
+  }
+}
+} // namespace
 
 /** Constructor for a parametrized ObjComponent
  * @param base: the base (un-parametrized) IComponent
@@ -67,14 +77,14 @@ ObjCompAssembly &ObjCompAssembly::operator=(const ObjCompAssembly &assem) {
   // Need to do a deep copy
   comp_it it;
   for (it = m_group.begin(); it != m_group.end(); ++it) {
-    auto *c = dynamic_cast<ObjComponent *>((*it)->clone());
+    auto *c = dynamic_cast<IObjComponent *>((*it)->clone());
     if (!c) {
       throw Kernel::Exception::InstrumentDefinitionError(
           "ObjCompAssembly cannot contain components of non-ObjComponent type");
     }
     *it = c;
     // Move copied component object's parent from old to new ObjCompAssembly
-    (*it)->setParent(this);
+    adopt(**it, this);
   }
 
   return *this;
@@ -108,12 +118,12 @@ int ObjCompAssembly::add(IComponent *comp) {
     throw std::runtime_error("ObjCompAssembly::add() called on a Parametrized object.");
 
   if (comp) {
-    auto *c = dynamic_cast<ObjComponent *>(comp);
+    auto *c = dynamic_cast<IObjComponent *>(comp);
     if (!c) {
       throw Kernel::Exception::InstrumentDefinitionError(
           "ObjCompAssembly cannot contain components of non-ObjComponent type");
     }
-    comp->setParent(this);
+    adopt(*comp, this);
     m_group.emplace_back(c);
   }
   return static_cast<int>(m_group.size());
@@ -133,12 +143,12 @@ int ObjCompAssembly::addCopy(IComponent *comp) {
 
   if (comp) {
     IComponent *newcomp = comp->clone();
-    auto *c = dynamic_cast<ObjComponent *>(newcomp);
+    auto *c = dynamic_cast<IObjComponent *>(newcomp);
     if (!c) {
       throw Kernel::Exception::InstrumentDefinitionError(
           "ObjCompAssembly cannot contain components of non-ObjComponent type");
     }
-    newcomp->setParent(this);
+    adopt(*newcomp, this);
     m_group.emplace_back(c);
   }
   return static_cast<int>(m_group.size());
@@ -159,12 +169,12 @@ int ObjCompAssembly::addCopy(IComponent *comp, const std::string &n) {
 
   if (comp) {
     IComponent *newcomp = comp->clone();
-    auto *c = dynamic_cast<ObjComponent *>(newcomp);
+    auto *c = dynamic_cast<IObjComponent *>(newcomp);
     if (!c) {
       throw Kernel::Exception::InstrumentDefinitionError(
           "ObjCompAssembly cannot contain components of non-ObjComponent type");
     }
-    newcomp->setParent(this);
+    adopt(*newcomp, this);
     newcomp->setName(n);
     m_group.emplace_back(c);
   }
@@ -331,7 +341,7 @@ std::shared_ptr<IObject> ObjCompAssembly::createOutline() {
   std::vector<V3D> relativePositions;
   relativePositions.reserve(m_group.size());
   std::ranges::transform(m_group, std::back_inserter(relativePositions),
-                         [](ObjComponent const *const child) { return child->getRelativePos(); });
+                         [](IObjComponent const *const child) { return child->getRelativePos(); });
   auto outline = createOutline(relativePositions, m_group.front()->shape());
   if (outline) {
     setOutline(outline);

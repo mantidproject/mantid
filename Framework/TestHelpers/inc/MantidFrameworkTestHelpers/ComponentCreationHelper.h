@@ -20,6 +20,7 @@
 #include "MantidGeometry/Instrument/Component.h"
 #include "MantidGeometry/Instrument/Detector.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
+#include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidKernel/Quat.h"
 #include "MantidKernel/V3D.h"
@@ -64,6 +65,19 @@ std::unique_ptr<Mantid::Geometry::Component>
 createMinimalComponent(std::string const &name, Mantid::Kernel::V3D const &position = Mantid::Kernel::V3D(),
                        Mantid::Kernel::Quat const &rotation = Mantid::Kernel::Quat(),
                        Mantid::Geometry::IComponent *parent = nullptr);
+
+/// The smallest legacy ObjComponent that can be made: ObjComponent is abstract, and this child adds nothing to it.
+class MinimalObjComponent final : public Mantid::Geometry::ObjComponent {
+public:
+  using ObjComponent::ObjComponent;
+  Mantid::Geometry::IComponent *clone() const override;
+  size_t registerContents(Mantid::Geometry::ComponentVisitor &componentVisitor) const override;
+};
+
+/// Make a minimal legacy ObjComponent, owned by the caller
+std::unique_ptr<Mantid::Geometry::ObjComponent>
+createMinimalObjComponent(std::string const &name, std::shared_ptr<const Mantid::Geometry::IObject> shape = nullptr,
+                          Mantid::Geometry::IComponent *parent = nullptr);
 
 /// Add a sample to an instrument being built, moving the instrument's root to samplePos.
 void addSampleToInstrument(Mantid::Geometry::BeamlineBuilder &builder, Mantid::Geometry::BeamlineBuilder::Node root,
