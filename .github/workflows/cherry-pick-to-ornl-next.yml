@@ -1,0 +1,104 @@
+name: Cherry-pick ORNL Team PRs to ornl-next
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] never runs PR code, only cherry-picks the commit already merged into main
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cherry-pick:
+    # Do not run in forks. Only run for merged (not just closed) PRs carrying the ORNL Team label.
+    if: >-
+      github.repository_owner == 'mantidproject' &&
+      github.event.pull_request.merged == true &&
+      contains(github.event.pull_request.labels.*.name, 'ORNL Team')
+    runs-on: ubuntu-latest
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      TARGET_BRANCH: ornl-next
+      GIT_AUTHOR_NAME: mantid-builder
+      GIT_AUTHOR_EMAIL: mantid-builder@users.noreply.github.com
+      GIT_COMMITTER_NAME: mantid-builder
+      GIT_COMMITTER_EMAIL: mantid-builder@users.noreply.github.com
+      # A PAT rather than GITHUB_TOKEN, so that the new PR triggers the usual PR workflows
+      GH_TOKEN: ${{ secrets.MANTID_BUILDER_TOKEN }}
+
+    steps:
+      - name: Check out ornl-next
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ornl-next
+          fetch-depth: 0
+          filter: blob:none
+          token: ${{ secrets.MANTID_BUILDER_TOKEN }}
+
+      - name: Cherry-pick the merge commit onto a new branch
+        id: cherry_pick
+        shell: bash
+        run: |
+          branch="${PR_NUMBER}-ornl-next"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+          git checkout -b "$branch"
+
+          git fetch --no-tags origin "$MERGE_SHA"
+          # The commit author is kept from the original; only the committer is mantid-builder.
+          # Squash merges have one parent; a true merge commit needs the mainline parent given.
+          mainline=()
+          if [[ "$(git rev-list --parents -n 1 "$MERGE_SHA" | wc -w)" -gt 2 ]]; then
+            mainline=(-m 1)
+          fi
+
+          set +e
+          git cherry-pick "${mainline[@]}" "$MERGE_SHA" > cherry-pick-output.txt 2>&1
+          result=$?
+          set -e
+          cat cherry-pick-output.txt
+
+          if [[ "$result" -ne 0 ]]; then
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            {
+              echo "## Cherry-pick of #${PR_NUMBER} onto \`${TARGET_BRANCH}\` failed"
+              echo
+              if [[ -n "$conflicts" ]]; then
+                echo "Conflicting files:"
+                echo
+                echo '```text'
+                printf '%s\n' "$conflicts"
+                echo '```'
+                echo
+              fi
+              echo '```text'
+              cat cherry-pick-output.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$result"
+          fi
+
+          git push origin "$branch"
+
+      - name: Open the ornl-next PR
+        shell: bash
+        env:
+          BRANCH: ${{ steps.cherry_pick.outputs.branch }}
+        run: |
+          url="$(gh pr create \
+            --base "$TARGET_BRANCH" \
+            --head "$BRANCH" \
+            --title "${PR_TITLE} -- \`ornl-next\`" \
+            --body "Sister to PR #${PR_NUMBER}" \
+            --label ornl-next)"
+          echo "Opened ${url}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tell the original PR the cherry-pick failed
+        if: failure()
+        shell: bash
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body \
+            "Automatic cherry-pick onto \`${TARGET_BRANCH}\` failed, so the sister PR must be opened by hand. See ${RUN_URL}"
