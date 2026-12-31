@@ -986,6 +986,8 @@ class HFIRPowderReduction(DataProcessorAlgorithm):
                 XCenter=wavelength,
                 XWidth=0.01,
                 Units="Wavelength",
+                # Keep the paused intervals: "duration" and "gd_prtn_chrg" are overwritten from the raw file below.
+                IncludeRunPauses=True,
                 # LoadNexusInstrumentXML defaults to True, so the geometry (and hence the
                 # spectrum count and event->pixel binning) comes from the file's embedded
                 # IDF. A user-supplied IDF is overlaid afterwards via LoadInstrument.

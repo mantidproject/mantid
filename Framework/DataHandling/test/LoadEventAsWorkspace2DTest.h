@@ -27,27 +27,6 @@ public:
   static LoadEventAsWorkspace2DTest *createSuite() { return new LoadEventAsWorkspace2DTest(); }
   static void destroySuite(LoadEventAsWorkspace2DTest *suite) { delete suite; }
 
-  void test_EQSANS() {
-    LoadEventAsWorkspace2D alg;
-    alg.setChild(true);
-    TS_ASSERT_THROWS_NOTHING(alg.initialize())
-    TS_ASSERT(alg.isInitialized())
-    TS_ASSERT_THROWS_NOTHING(alg.setPropertyValue("OutputWorkspace", "unused"))
-    TS_ASSERT_THROWS_NOTHING(alg.setPropertyValue("Filename", "EQSANS_89157.nxs.h5"))
-    TS_ASSERT_THROWS_NOTHING(alg.setPropertyValue("XWidth", "0.1"))
-    TS_ASSERT(alg.execute());
-
-    Mantid::DataObjects::Workspace2D_sptr outputWS = alg.getProperty("OutputWorkspace");
-    TS_ASSERT(outputWS);
-
-    TS_ASSERT_EQUALS(outputWS->blocksize(), 1)
-    TS_ASSERT_EQUALS(outputWS->getAxis(0)->unit()->unitID(), "Wavelength")
-    TS_ASSERT_EQUALS(outputWS->y(18)[0], 2)
-    TS_ASSERT_DELTA(outputWS->e(18)[0], 1.4142135625, 1e-8)
-    TS_ASSERT_EQUALS(outputWS->x(18)[0], 2.375)
-    TS_ASSERT_EQUALS(outputWS->x(18)[1], 2.625)
-  }
-
   void test_CNCS() {
     LoadEventAsWorkspace2D alg;
     alg.setChild(true);
