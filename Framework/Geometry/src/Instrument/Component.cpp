@@ -83,8 +83,6 @@ bool Component::isParametrized() const { return m_beamline != nullptr; }
  *  Make a copy of the Component
  *  @return new(*this)
  */
-IComponent *Component::clone() const { return new Component(*this); }
-
 /**  Get the component's ID (pointer address)
  *   @return ID
  */
@@ -531,10 +529,6 @@ void Component::setDescription(const std::string &descr) {
     throw Kernel::Exception::NotImplementedError("Component::setDescription "
                                                  "not implemented for "
                                                  "non-Parametrized Component)");
-}
-
-size_t Component::registerContents(class ComponentVisitor &componentVisitor) const {
-  return componentVisitor.registerGenericComponent(*this);
 }
 
 /**

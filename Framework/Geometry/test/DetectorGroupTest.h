@@ -30,7 +30,7 @@ public:
   static DetectorGroupTest *createSuite() { return new DetectorGroupTest(); }
   static void destroySuite(DetectorGroupTest *suite) { delete suite; }
 
-  DetectorGroupTest() : m_origin() {
+  DetectorGroupTest() : m_origin(ComponentCreationHelper::createMinimalComponent("origin")) {
     m_detGroup = ComponentCreationHelper::createDetectorGroupWith5CylindricalDetectors();
   }
 
@@ -80,7 +80,7 @@ public:
   }
   void testGetID() { TS_ASSERT_EQUALS(m_detGroup->getID(), 1); }
 
-  void testGetDistance() { TS_ASSERT_DELTA(m_detGroup->getDistance(m_origin), 4.24614987, 1e-08); }
+  void testGetDistance() { TS_ASSERT_DELTA(m_detGroup->getDistance(*m_origin), 4.24614987, 1e-08); }
 
   void testBoundingBox() {}
 
@@ -129,7 +129,7 @@ public:
 
 private:
   std::shared_ptr<DetectorGroup> m_detGroup;
-  Component m_origin;
+  std::unique_ptr<Component> m_origin;
 };
 
 MSVC_DIAG_ON(4996)

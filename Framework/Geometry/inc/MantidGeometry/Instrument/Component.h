@@ -59,7 +59,8 @@ public:
   // component
   Component(std::string name, const Kernel::V3D &position, const Kernel::Quat &rotation, IComponent *parent = nullptr);
 
-  IComponent *clone() const override;
+  /// Abstract: only the classes derived from it are made
+  IComponent *clone() const override = 0;
 
   //! Returns the ComponentID - a unique identifier of the component.
   ComponentID getComponentID() const override;
@@ -188,7 +189,7 @@ public:
 
   bool isParametrized() const override;
 
-  virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
+  size_t registerContents(class ComponentVisitor &componentVisitor) const override = 0;
   size_t index() const override;
   /// The beamline a parametrized component is a view of. Throws std::logic_error if it is not parametrized.
   BeamlineRef const &beamline() const;

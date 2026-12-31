@@ -8,6 +8,7 @@
 
 #include <cxxtest/TestSuite.h>
 
+#include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/Detector.h"
@@ -17,6 +18,7 @@
 
 using namespace Mantid::Kernel;
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalComponent;
 
 class ParInstrumentTest : public CxxTest::TestSuite {
 public:
@@ -31,7 +33,7 @@ public:
     source->setPos(0.0, 0.0, -10.0);
     instrument->add(source);
     instrument->markAsSource(source);
-    Component *sample = new Component("sample");
+    Component *sample = createMinimalComponent("sample").release();
     instrument->add(sample);
     instrument->markAsSamplePos(sample);
     det = new Detector("det1", 1, nullptr);

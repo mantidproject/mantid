@@ -12,6 +12,7 @@
 #ifndef Q_MOC_RUN
 #include <memory>
 #endif
+#include <cstddef>
 #include <stdexcept>
 #include <vector>
 
@@ -42,6 +43,12 @@ public:
   static std::shared_ptr<IComponent> create(const std::shared_ptr<const IComponent> &base,
                                             std::shared_ptr<const BeamlineRef> const &beamline);
 };
+
+/** The component at an index of a beamline, of whichever kind ParComponentFactory makes for it: a view, or a legacy
+ * component made from the beamline's legacy tree. A beamline with no legacy tree gives a Component view.
+ */
+MANTID_GEOMETRY_DLL std::shared_ptr<IComponent> makeComponentView(std::shared_ptr<const BeamlineRef> const &beamline,
+                                                                  size_t index);
 
 } // Namespace Geometry
 } // Namespace Mantid
