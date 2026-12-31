@@ -1623,9 +1623,20 @@ std::shared_ptr<BeamlineRef> Instrument::makeOwnedBeamline() const {
     throw std::logic_error("Instrument::makeOwnedBeamline must be called with the base instrument");
   auto const [componentInfo, detectorInfo] = cachedBeamline();
   auto const parameterInfo = std::make_shared<ParameterInfo>();
+  // Only components of this instrument have an index in its beamline. A legacy component leads up to this
+  // instrument; a view of the beamline has no parent of its own, but is the component this tree holds at its index.
+  auto const isInThisTree = [this](IComponent const &component) {
+    if (rootOf(component) == this) {
+      return true;
+    }
+    try {
+      return legacyComponent(component.index()) == &component;
+    } catch (std::out_of_range const &) {
+      return false;
+    }
+  };
   for (auto const &[key, parameter] : m_logfileCache) {
-    // Only components of this instrument have an index in its beamline
-    if (key.second && rootOf(*key.second) == this) {
+    if (key.second && isInThisTree(*key.second)) {
       parameterInfo->addLogfileParameter(key.second->index(), key.first, parameter);
     }
   }

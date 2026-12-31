@@ -11,10 +11,12 @@
 #include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/InstrumentMetadata.h"
 #include "MantidGeometry/Instrument/ParameterInfo.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
+#include "MantidGeometry/Instrument/XMLInstrumentParameter.h"
 #include "MantidKernel/DateAndTime.h"
 #include "MantidKernel/EigenConversionHelpers.h"
 #include "MantidKernel/Exception.h"
@@ -552,6 +554,28 @@ public:
     auto const &logfileParameters = beamline->componentInfo->sharedParameterInfo()->logfileParameters();
     TS_ASSERT_EQUALS(logfileParameters.size(), 1);
     TS_ASSERT_EQUALS(logfileParameters.count({bank->index(), "own"}), 1);
+  }
+
+  void test_owned_beamline_keeps_a_logfile_parameter_of_a_component_without_a_shape() {
+    // A component without a shape is held in a tree made from a beamline as a view of that beamline
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    auto const sample = builder.addComponent(root, "sample", V3D(0, 0, 0));
+    builder.setSample(sample);
+    std::string penaltyFactor;
+    auto const parameter = std::make_shared<XMLInstrumentParameter>(
+        /*logfileID*/ "log", /*value*/ "", std::make_shared<Mantid::Kernel::Interpolation>(), /*formula*/ "",
+        /*formulaUnit*/ "", /*resultUnit*/ "", /*paramName*/ "height", /*type*/ "double", /*tie*/ "",
+        std::vector<std::string>(2, ""), penaltyFactor, /*fitFunc*/ "", /*extractSingleValueAs*/ "", /*eq*/ "",
+        /*comp*/ nullptr, /*angleConvertConst*/ 1.0, /*description*/ "", /*visible*/ "true");
+    builder.addLogfileParameter(sample, "height", parameter);
+    auto const instrument = ComponentCreationHelper::instrumentFrom(builder);
+    TS_ASSERT(std::dynamic_pointer_cast<ComponentView const>(instrument->getSample()));
+
+    auto const beamline = instrument->makeOwnedBeamline();
+    auto const &logfileParameters = beamline->componentInfo->sharedParameterInfo()->logfileParameters();
+    TS_ASSERT_EQUALS(logfileParameters.size(), 1);
+    TS_ASSERT_EQUALS(logfileParameters.count({beamline->componentInfo->sample(), "height"}), 1);
   }
 
   void test_owned_beamlines_do_not_share_parameters() {

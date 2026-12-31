@@ -2967,7 +2967,7 @@ std::string InstrumentDefinitionParser::translateRotateXMLcuboid(ShapeCoordinate
     throw Exception::InstrumentDefinitionError(std::string("Unable to parse XML string ") + cuboidXML);
   }
 
-  Element *pCuboid = pDoc->documentElement();
+  Element const *pCuboid = pDoc->documentElement();
 
   std::string retVal = translateRotateXMLcuboid(coordinateSystem, pCuboid, cuboidName);
 
