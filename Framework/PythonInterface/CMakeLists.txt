@@ -94,11 +94,7 @@ add_subdirectory(mantid)
 
 include(PythonPackageTargetFunctions)
 
-add_python_package(
-  PythonInterface
-  EGGLINKNAME mantid
-  GENERATE_SITECUSTOMIZE
-)
+add_python_package(PythonInterface GENERATE_SITECUSTOMIZE)
 
 set_property(TARGET PythonInterface PROPERTY FOLDER "MantidFramework/Python")
 add_dependencies(

@@ -1,12 +1,10 @@
-# First generate rules for the workbench application itself egg link name has to match that in setup.py name or Visual
-# Studio generates a warning that the output filename of the target does not match the output that is produced by
-# setuptools.
+# First generate rules for the workbench application itself
 if(APPLE OR WIN32)
   if(WIN32)
     # handled separately below
     set(_exclude_on_install "resources\.pyc?")
   endif()
-  add_python_package(workbench EXECUTABLE EGGLINKNAME MantidWorkbench EXCLUDE_FROM_INSTALL ${_exclude_on_install})
+  add_python_package(workbench EXCLUDE_FROM_INSTALL ${_exclude_on_install})
   # Allow VS to start workbench for debugging
   set(_vs_debugger_args "-m workbench --single-process")
   # cmake-format: off
@@ -20,8 +18,7 @@ if(APPLE OR WIN32)
   # cmake-format: on
 else()
   add_python_package(
-    workbench EXECUTABLE
-    EGGLINKNAME MantidWorkbench
+    workbench
     INSTALL_LIB_DIRS "${WORKBENCH_SITE_PACKAGES}"
     INSTALL_BIN_DIR "${WORKBENCH_BIN_DIR}"
   )
