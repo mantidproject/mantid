@@ -442,6 +442,8 @@ Render mode
     - ``Points (Fastest)``: each detector is a single point.
     - ``Approximated Shapes (Fast)``: detector shapes are drawn, approximated by simple quads. A box-shaped detector
       is drawn as its face most visible from the sample, or in the side-by-side view as the face that view looks at.
+      Outside the side-by-side view, a rectangular bank of pixels is drawn as a single surface with one cell per pixel,
+      each the full spacing between pixels across, so any small gaps between its pixels are not shown.
     - ``Raw Shapes (Slowest)``: the full detector geometry is drawn. This can take noticeably longer for larger instruments.
 
 Count scale

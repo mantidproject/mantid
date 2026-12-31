@@ -36,6 +36,9 @@ class SideBySideShapeRenderer(ShapeRenderer):
     no shape extends past half the inter-detector spacing.
     """
 
+    # Detectors are placed at their laid-out positions and shrunk per bank, which a surface on the bank's grid would not follow.
+    _USE_GRID_SURFACES = False
+
     def __init__(self, workspace: Workspace2D, use_optimised_shapes: bool = True) -> None:
         super().__init__(workspace, use_optimised_shapes=use_optimised_shapes)
 
