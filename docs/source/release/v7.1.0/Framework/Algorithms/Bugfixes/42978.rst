@@ -1,0 +1,1 @@
+- The documentation for :ref:`algm-DetectorEfficiencyCor` no longer says that the data are multiplied by :math:`k_i/k_f`. The algorithm only divides the data by the detector efficiency and does not apply a :math:`k_i/k_f` factor. If you followed the old advice to divide the output by :math:`k_i/k_f` to get the efficiency correction alone, rerun those reductions without that step.
