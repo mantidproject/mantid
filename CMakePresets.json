@@ -12,12 +12,63 @@
     {
       "name": "conda",
       "description": "Inherited by all conda-based, non-hidden presets",
+      "vendor": {
+        "mantidproject.org/notes": "Precompiled headers are off everywhere: they hide missing includes, so developer and CI builds must agree, and they stop ccache from caching compiles. Opt in for a local build with -DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF."
+      },
       "hidden": true,
       "binaryDir": "${sourceDir}/build",
       "generator": "Ninja",
       "cacheVariables": {
         "CMAKE_PREFIX_PATH": "$env{CONDA_PREFIX}",
-        "CMAKE_CXX_SCAN_FOR_MODULES": "OFF"
+        "CMAKE_CXX_SCAN_FOR_MODULES": "OFF",
+        "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON"
+      }
+    },
+    {
+      "name": "linux-default",
+      "description": "Inherited by all Linux configurations",
+      "hidden": true,
+      "inherits": "conda",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "MPI_BUILD": "ON"
+      }
+    },
+    {
+      "name": "osx-default",
+      "description": "Inherited by all macOS configurations",
+      "hidden": true,
+      "inherits": "conda",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_FIND_FRAMEWORK": "LAST",
+        "USE_PYTHON_DYNAMIC_LIB": "OFF"
+      }
+    },
+    {
+      "name": "windows-default",
+      "description": "Inherited by all Windows configurations",
+      "vendor": {
+        "mantidproject.org/notes": "The MSVC version comes from the Visual Studio installation that provides cl (vcvarsall in the CI build script), not from these presets."
+      },
+      "hidden": true,
+      "inherits": "conda",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
       }
     },
     {
@@ -47,64 +98,39 @@
       "cacheVariables": {
         "CMAKE_C_FLAGS_DEBUG": "-g -Og",
         "CMAKE_CXX_FLAGS_DEBUG": "-g -Og",
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON"
-      }
-    },
-    {
-      "name": "osx-default",
-      "description": "Inherited by all macOS configurations",
-      "hidden": true,
-      "cacheVariables": {
-        "CMAKE_FIND_FRAMEWORK": "LAST",
-        "USE_PYTHON_DYNAMIC_LIB": "OFF"
+        "CMAKE_BUILD_TYPE": "Debug"
       }
     },
     {
       "name": "osx-arm64-ci",
       "description": "Build options for a CI build on an Arm macOS machine",
       "inherits": [
-        "osx-default",
         "ci-default",
-        "conda"
+        "osx-default"
       ]
     },
     {
       "name": "linux-64-ci",
       "description": "Build options for a CI build on Linux",
-      "vendor": {
-        "mantidproject.org/notes": "Precompiled headers are off so that ccache can cache compiles."
-      },
       "inherits": [
         "ci-default",
-        "conda"
-      ],
-      "cacheVariables": {
-        "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON"
-      }
+        "linux-default"
+      ]
     },
     {
       "name": "win-64-ci",
       "description": "Build options for a CI build on windows with Ninja",
-      "vendor": {
-        "mantidproject.org/notes": "Precompiled headers are off so that ccache can cache compiles. The MSVC version comes from vcvarsall in the build script, not from this preset."
-      },
       "inherits": [
         "ci-default",
-        "conda"
-      ],
-      "cacheVariables": {
-        "CMAKE_C_COMPILER": "cl",
-        "CMAKE_CXX_COMPILER": "cl",
-        "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON"
-      }
+        "windows-default"
+      ]
     },
     {
       "name": "cppcheck-ci",
       "description": "Build options for CppCheck CI build",
       "inherits": [
         "ci-default",
-        "conda"
+        "linux-default"
       ],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
@@ -115,7 +141,7 @@
       "description": "Build options for Doxygen CI build",
       "inherits": [
         "ci-default",
-        "conda"
+        "linux-default"
       ],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -127,22 +153,19 @@
       "description": "Default build options for a developer macOS build",
       "inherits": [
         "unix-debug",
-        "osx-default",
-        "conda"
+        "osx-default"
       ]
     },
     {
       "name": "osx-debug-max",
       "description": "Build options for a developer macOS build, with maximum debugging information",
       "inherits": [
-        "osx-default",
-        "conda"
+        "unix-debug",
+        "osx-default"
       ],
       "cacheVariables": {
         "CMAKE_C_FLAGS_DEBUG": "-O0 -g3 -fno-omit-frame-pointer -fno-optimize-sibling-calls -fstandalone-debug -fno-limit-debug-info",
-        "CMAKE_CXX_FLAGS_DEBUG": "-O0 -g3 -fno-omit-frame-pointer -fno-optimize-sibling-calls -fstandalone-debug -fno-limit-debug-info",
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON"
+        "CMAKE_CXX_FLAGS_DEBUG": "-O0 -g3 -fno-omit-frame-pointer -fno-optimize-sibling-calls -fstandalone-debug -fno-limit-debug-info"
       }
     },
     {
@@ -150,25 +173,24 @@
       "description": "Default build options for a developer Linux build",
       "inherits": [
         "unix-debug",
-        "conda"
+        "linux-default"
       ]
-    },
-    {
-      "name": "win-vs-2019",
-      "description": "Default build options for a developer Windows build using Visual Studio 2019",
-      "inherits": [
-        "conda"
-      ],
-      "generator": "Visual Studio 16 2019"
     },
     {
       "name": "win-vs",
       "description": "Default build options for a developer Windows build using Visual Studio 2022",
+      "vendor": {
+        "mantidproject.org/notes": "Builds with MSBuild, not Ninja as CI does; use win-ninja to build the way CI does. The Visual Studio generator chooses the compiler, so cl is not set."
+      },
       "inherits": [
-        "conda"
+        "windows-default"
       ],
       "generator": "Visual Studio 17 2022",
-      "toolset": "v143"
+      "toolset": "v143",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": null,
+        "CMAKE_CXX_COMPILER": null
+      }
     },
     {
       "name": "win-ninja",
@@ -179,7 +201,7 @@
       },
       "description": "Default build options for a developer Windows build using Visual Studio",
       "inherits": [
-        "conda"
+        "windows-default"
       ],
       "cmakeExecutable": "cmake.exe",
       "cacheVariables": {
@@ -201,7 +223,7 @@
       "inherits": [
         "sanitiser-default",
         "ci-default",
-        "conda"
+        "linux-default"
       ],
       "cacheVariables": {
         "USE_SANITIZER": "Address",
@@ -214,7 +236,7 @@
       "inherits": [
         "sanitiser-default",
         "ci-default",
-        "conda"
+        "linux-default"
       ],
       "cacheVariables": {
         "USE_SANITIZER": "Undefined",
@@ -227,7 +249,7 @@
       "inherits": [
         "sanitiser-default",
         "ci-default",
-        "conda"
+        "linux-default"
       ],
       "cacheVariables": {
         "USE_SANITIZER": "Thread",
@@ -237,13 +259,16 @@
     {
       "name": "linux-64-ci-coverage",
       "description": "Build options for generating C++ coverage information",
+      "vendor": {
+        "mantidproject.org/notes": "Debug (-g -Og) from unix-debug rather than Release from ci-default, so coverage maps onto the source lines."
+      },
       "inherits": [
         "unix-debug",
         "ci-default",
-        "conda"
+        "linux-default"
       ],
       "cacheVariables": {
-        "COVERAGE": "OFF",
+        "COVERAGE": "ON",
         "TESTING_TIMEOUT": "1200"
       }
     }

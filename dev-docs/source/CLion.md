@@ -29,7 +29,7 @@ the relevant tools.
   1. Activate your development environment
   1. Then launch CLion from this terminal with `<CLION_INSTALL>/bin/clion.sh`
 - On Windows,
-  1. Using your search bar, open the `x64 Native Tools Command Prompt for VS 2019` command prompt
+  1. Using your search bar, open the `x64 Native Tools Command Prompt for VS 2022` command prompt
   1. Activate your development environment
   1. Then launch CLion with `<CLION_INSTALL>/bin/clion.bat`
 
@@ -66,7 +66,7 @@ To set up your toolchain:
    ::: {.hlist columns="1"}
 
    - On Linux: choose `Let CMake detect`
-   - On Windows: direct them both at the same `cl.exe` in your Visual Studio installation, e.g. `C:/Program Files (x86)/Microsoft Visual Studio/2019/Community/VC/Tools/MSVC/14.29.30133/bin/Hostx64/x64/cl.exe`
+   - On Windows: direct them both at the same `cl.exe` in your Visual Studio installation, e.g. `C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/<version>/bin/Hostx64/x64/cl.exe`
      :::
 
 To set up CMake:

@@ -207,7 +207,6 @@ jobs:
 
     env:
       CMAKE_PRESET: ${{ matrix.cmake_preset }}
-      EXTRA_CMAKE_FLAGS: "-DENABLE_PRECOMMIT=OFF"
       ENABLE_BUILD_CODE: true
       ENABLE_UNIT_TESTS: true
       ENABLE_SYSTEM_TESTS: ${{ matrix.os == 'Linux' }}
@@ -300,7 +299,7 @@ jobs:
           # .ninja_log persists between runs; the copy lets "Summarise build steps" keep only this run's steps
           cp ${GITHUB_WORKSPACE}/build/.ninja_log ${GITHUB_WORKSPACE}/build/test_logs/ninja_log.before 2>/dev/null \
               || : > ${GITHUB_WORKSPACE}/build/test_logs/ninja_log.before
-          pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET $ENABLE_DOCS $ENABLE_DEV_DOCS $ENABLE_BUILD_CODE $ENABLE_UNIT_TESTS $ENABLE_SYSTEM_TESTS $ENABLE_DOC_TESTS $EXTRA_CMAKE_FLAGS 2>&1 \
+          pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET $ENABLE_DOCS $ENABLE_DEV_DOCS $ENABLE_BUILD_CODE $ENABLE_UNIT_TESTS $ENABLE_SYSTEM_TESTS $ENABLE_DOC_TESTS 2>&1 \
               | tee ${GITHUB_WORKSPACE}/build/test_logs/build_${{ matrix.os }}.log
 
       # ninja_steps.log holds the .ninja_log lines added by this run (columns: start ms, end ms, mtime, output, hash)
@@ -469,7 +468,6 @@ jobs:
 
     env:
       CMAKE_PRESET: linux-64-ci
-      EXTRA_CMAKE_FLAGS: "-DENABLE_PRECOMMIT=OFF"
       ENABLE_BUILD_CODE: true
       ENABLE_UNIT_TESTS: false
       ENABLE_SYSTEM_TESTS: false
@@ -514,7 +512,7 @@ jobs:
         run: |
           cd ${GITHUB_WORKSPACE}
           echo "::add-matcher::.github/matchers/gcc.json"
-          pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET $ENABLE_DOCS $ENABLE_DEV_DOCS $ENABLE_BUILD_CODE $ENABLE_UNIT_TESTS $ENABLE_SYSTEM_TESTS $ENABLE_DOC_TESTS $EXTRA_CMAKE_FLAGS
+          pixi run --frozen bash -ex ${GITHUB_WORKSPACE}/buildconfig/Jenkins/Conda/build ${GITHUB_WORKSPACE} $CMAKE_PRESET $ENABLE_DOCS $ENABLE_DEV_DOCS $ENABLE_BUILD_CODE $ENABLE_UNIT_TESTS $ENABLE_SYSTEM_TESTS $ENABLE_DOC_TESTS
           echo "::remove-matcher owner=gcc-problem-matcher::"
 
       - name: Run doctests

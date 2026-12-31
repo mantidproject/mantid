@@ -57,7 +57,7 @@ ENABLE_DOCS=false
 ENABLE_DOC_TESTS=false
 ENABLE_DEV_DOCS=false
 CLEAN_BUILD=false
-EXTRA_CMAKE_FLAGS="-DENABLE_PRECOMMIT=OFF"
+EXTRA_CMAKE_FLAGS=""
 
 # This removes '-ci' from the end of the cmake preset to get the target platform
 PLATFORM="${CMAKE_PRESET%-ci}"

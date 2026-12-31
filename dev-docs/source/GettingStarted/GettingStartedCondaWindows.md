@@ -39,7 +39,7 @@ heading-offset: 1
 - You can configure CMake using an MS Visual Studio or Ninja generator. Choose one of the following:
 
   - For MS Visual Studio, use the terminal or powershell prompt from the last step.
-  - For Ninja, open the `x64 Native Tools Command Prompt for VS 2019` or `x64 Native Tools Command Prompt for VS 2022` from your search bar.
+  - For Ninja, open the `x64 Native Tools Command Prompt for VS 2022` from your search bar.
 
 - Navigate to your mantid source directory.
 
@@ -50,13 +50,11 @@ heading-offset: 1
 - If you want your build directory inside your source directory, run either:
 
   - `cmake --preset=win-vs` for configuring with Visual Studio 2022, or
-  - `cmake --preset=win-vs-2019` for configuring with Visual Studio 2019, or
   - `cmake --preset=win-ninja` for configuring with Ninja.
 
 - Alternatively, if you want to specify a different build directory, run either:
 
   - `cmake --preset=win-vs -B {BUILD_DIR}`, or
-  - `cmake --preset=win-vs-2019  -B {BUILD_DIR}`, or
   - `cmake --preset=win-ninja -B {BUILD_DIR}`
 
 ## Compile and Build using MS Visual Studio
@@ -71,7 +69,7 @@ heading-offset: 1
 
 - From the command line:
 
-  - Navigate to the build directory using the `x64 Native Tools Command Prompt for VS 2019` or `x64 Native Tools Command Prompt for VS 2022` from the previous step.
+  - Navigate to the build directory using the `x64 Native Tools Command Prompt for VS 2022` from the previous step.
   - To build Mantid Workbench use: `ninja`
   - To build the unit tests use: `ninja AllTests`
 

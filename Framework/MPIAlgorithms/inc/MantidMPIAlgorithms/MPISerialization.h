@@ -12,6 +12,7 @@
 #include <boost/serialization/split_free.hpp>
 #include <boost/serialization/vector.hpp>
 
+// cppcheck-suppress unknownMacro ; boost.serialization macro that cppcheck does not know
 BOOST_SERIALIZATION_SPLIT_FREE(Mantid::DataObjects::EventList)
 
 namespace boost {

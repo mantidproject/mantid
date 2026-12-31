@@ -129,9 +129,9 @@ void BroadcastWorkspace::exec() {
 
   // Handle X data - broadcast once if shared across all spectra
   const std::size_t xSize = numBins + hist;
-  std::vector<double> xData(xSize);
 
   if (sharedX) {
+    std::vector<double> xData(xSize);
     if (world.rank() == root) {
       const auto &x = inputWorkspace->x(0);
       std::copy(x.cbegin(), x.cend(), xData.begin());
