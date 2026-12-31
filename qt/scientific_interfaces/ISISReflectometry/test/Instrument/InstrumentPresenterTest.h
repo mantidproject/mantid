@@ -43,6 +43,18 @@ public:
     verifyAndClear();
   }
 
+  void testBaseSpectrumMaskValidation() {
+    auto presenter = makePresenter();
+    EXPECT_CALL(m_view, getBaseSpectrumMask()).WillOnce(Return("1,2,5-10"));
+    EXPECT_CALL(m_view, showBaseSpectrumMaskValid()).Times(1);
+    presenter.notifySettingsChanged();
+    TS_ASSERT_EQUALS(presenter.instrument().baseSpectrumMask(), "1,2,5-10");
+    EXPECT_CALL(m_view, getBaseSpectrumMask()).WillOnce(Return("1+2"));
+    EXPECT_CALL(m_view, showBaseSpectrumMaskInvalid()).Times(1);
+    presenter.notifySettingsChanged();
+    TS_ASSERT_EQUALS(presenter.instrument().baseSpectrumMask(), "1+2");
+  }
+
   void testPresenterSubscribesToView() {
     EXPECT_CALL(m_view, subscribe(_)).Times(1);
     auto presenter = makePresenter();

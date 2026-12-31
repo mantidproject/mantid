@@ -146,6 +146,9 @@ void QtInstrumentView::registerInstrumentSettingsWidgets(const Mantid::API::IAlg
   registerSettingWidget(*m_ui.I0MonitorIndex, "I0MonitorIndex", alg);
   registerSettingWidget(*m_ui.detectorCorrectionTypeComboBox, "DetectorCorrectionType", alg);
   registerSettingWidget(*m_ui.correctDetectorsCheckBox, "CorrectDetectors", alg);
+  registerSettingWidget(*m_ui.baseSpectrumMaskEdit, "SpectrumMask", alg);
+  m_ui.baseSpectrumMaskEdit->setToolTip("Spectra specified are always masked for relevant workspaces. Specify "
+                                        "spectrum numbers as individual values or ranges, e.g. 1,2,5-10.");
   registerSettingWidget(*m_ui.calibrationPathEdit, "CalibrationFile", alg);
   registerSettingWidget(*m_ui.specularPixelEdit, "NominalSpecularPixelSpectrumNo", alg);
 }
@@ -161,6 +164,7 @@ void QtInstrumentView::connectInstrumentSettingsWidgets() {
   connectSettingsChange(*m_ui.I0MonitorIndex);
   connectSettingsChange(*m_ui.detectorCorrectionTypeComboBox);
   connectSettingsChange(*m_ui.correctDetectorsCheckBox);
+  connectSettingsChange(*m_ui.baseSpectrumMaskEdit);
   connectSettingsChange(*m_ui.calibrationPathEdit);
   connectSettingsChange(*m_ui.specularPixelEdit);
 }
@@ -176,6 +180,7 @@ void QtInstrumentView::disconnectInstrumentSettingsWidgets() {
   disconnectSettingsChange(*m_ui.I0MonitorIndex);
   disconnectSettingsChange(*m_ui.detectorCorrectionTypeComboBox);
   disconnectSettingsChange(*m_ui.correctDetectorsCheckBox);
+  disconnectSettingsChange(*m_ui.baseSpectrumMaskEdit);
   disconnectSettingsChange(*m_ui.calibrationPathEdit);
   disconnectSettingsChange(*m_ui.specularPixelEdit);
 }
@@ -310,6 +315,16 @@ std::string QtInstrumentView::getDetectorCorrectionType() const {
 void QtInstrumentView::setDetectorCorrectionType(std::string const &value) {
   setSelected(*m_ui.detectorCorrectionTypeComboBox, value);
 }
+
+std::string QtInstrumentView::getBaseSpectrumMask() const { return m_ui.baseSpectrumMaskEdit->text().toStdString(); }
+
+void QtInstrumentView::setBaseSpectrumMask(std::string const &value) {
+  m_ui.baseSpectrumMaskEdit->setText(QString::fromStdString(value));
+}
+
+void QtInstrumentView::showBaseSpectrumMaskValid() { showAsValid(*m_ui.baseSpectrumMaskEdit); }
+
+void QtInstrumentView::showBaseSpectrumMaskInvalid() { showAsInvalid(*m_ui.baseSpectrumMaskEdit); }
 
 std::string QtInstrumentView::getCalibrationFilePath() const { return m_ui.calibrationPathEdit->text().toStdString(); }
 

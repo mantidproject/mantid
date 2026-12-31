@@ -71,6 +71,10 @@ public:
   virtual void setDetectorCorrectionType(std::string const &value) = 0;
 
   virtual std::string getCalibrationFilePath() const = 0;
+  virtual std::string getBaseSpectrumMask() const = 0;
+  virtual void setBaseSpectrumMask(std::string const &value) = 0;
+  virtual void showBaseSpectrumMaskValid() = 0;
+  virtual void showBaseSpectrumMaskInvalid() = 0;
   virtual void setCalibrationFilePath(std::string const &value) = 0;
   virtual std::string getSpecularPixel() const = 0;
   virtual void setSpecularPixel(std::optional<double> value) = 0;

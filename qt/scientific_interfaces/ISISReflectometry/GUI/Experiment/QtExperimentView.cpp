@@ -23,6 +23,9 @@ QColor invalidColour() { return MantidQt::MantidWidgets::isDarkMode() ? QColor("
 
 // Map of column number to hard-coded tooltips (used for lookup criteria columns)
 std::unordered_map<int, std::string> ColumnTooltips{
+    {LookupRow::ADDITIONAL_SPECTRUM_MASK,
+     "Spectra specified are masked in addition to those specified in the base "
+     "mask. Specify spectrum numbers as individual values or ranges, e.g. 1,2,5-10."},
     {LookupRow::THETA,
      "Theta lookup: runs with theta within 0.01 of this value will use the settings specified in this row"},
     {LookupRow::TITLE,
