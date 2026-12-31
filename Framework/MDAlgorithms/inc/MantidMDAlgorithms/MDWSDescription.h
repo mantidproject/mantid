@@ -25,6 +25,8 @@
 
 namespace Mantid {
 namespace MDAlgorithms {
+class MDTransfInterface;
+
 /***  Class wrapping together all parameters, related to conversion from a
    workspace to MDEventoWorkspace
    *
@@ -75,6 +77,8 @@ public: // for the time being
 
   /**check if one needs to perform Lorentz corrections */
   bool isLorentsCorrections() const { return m_LorentzCorr; }
+  /// check if the elastic Q3D conversion is corrected for gravity
+  bool isGravityCorrection() const { return m_GravityCorr; }
   double absMin() const { return m_AbsMin; }
   void getMinMax(std::vector<double> &min, std::vector<double> &max) const;
   std::vector<double> getTransfMatrix() const { return m_RotMatrix; }
@@ -116,6 +120,12 @@ public: // for the time being
   void setDimUnit(unsigned int nDim, const std::string &Unit);
   /** do we need to perform Lorentz corrections */
   void setLorentsCorr(bool On = false) { m_LorentzCorr = On; }
+  /** correct the elastic Q3D conversion for gravity */
+  void setGravityCorr(bool On = false) { m_GravityCorr = On; }
+  /// the Q transformation this description asks for
+  std::shared_ptr<MDTransfInterface> createQTransformation() const;
+  /// the Q transformation for a Q mode, corrected for gravity if requested
+  static std::shared_ptr<MDTransfInterface> createQTransformation(const std::string &qMode, bool gravityCorrection);
   void setAbsMin(double absMin) { m_AbsMin = absMin; }
   // static helper functions:
   /// helper function checks if min values are less them max values and are
@@ -153,6 +163,8 @@ protected: // until MDWSDesctiptionDepricatedExist
   Kernel::DeltaEMode::Type m_Emode;
   /// if one needs to calculate Lorentz corrections
   bool m_LorentzCorr;
+  /// if the elastic Q3D conversion is corrected for gravity
+  bool m_GravityCorr;
   /// hole near origin of Q
   double m_AbsMin;
   /// the vector of MD coordinates, which are obtained from workspace

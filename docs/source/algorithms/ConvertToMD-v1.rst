@@ -96,6 +96,75 @@ Use of this method comes with the following restrictions:
 #. `FileBackEnd` and `TopLevelSplitting` are not applicable and should be disabled
 #. Indexing adds a small numerical error to the event coordinates, the magnitude of this error is listed in the log (`Error with using Morton indexes is`)
 
+Gravity correction
+------------------
+
+``GravityCorrection=True`` with ``QDimensions=Q3D`` gives the same three
+momentum-transfer dimensions as without it, with the incoming and outgoing neutron directions corrected for gravity
+event by event, as a function of wavelength. It works for any elastic
+measurement: reflectometry, with a reflecting surface, and small-angle or other
+scattering from a bulk sample, where with no logs at all it agrees to first
+order in the drop with :ref:`algm-Q1D` and :ref:`algm-Qxy` with
+``AccountForGravity`` and ``ExtraLength=0``. With a horizontal sample gravity acts in
+the scattering plane and changes specular :math:`Q`; with a vertical sample it
+moves :math:`Q` out of the scattering plane.
+
+Both legs are taken at the point where the incoming path meets the sample
+surface, which passes through the sample position; events whose path never
+meets the surface, or meets it only upstream of the near slit, are dropped. The
+equations for horizontal, tilted, vertical and bulk samples, the approximations
+and the sign convention are described in :ref:`GravityCorrectionQ3D`.
+
+``GravityCorrection`` needs ``QDimensions=Q3D`` and ``dEAnalysisMode=Elastic``,
+and cannot be combined with ``LorentzCorrection``, nor, when the input has a
+``gravity_surface_normal`` log, with ``UseLogTimes``. ``Q3DFrames`` and
+``QConversionScales`` work as without it. :ref:`algm-ConvertToMDMinMaxLocal`
+accepts the same property, to find the limits of the corrected data. The
+correction takes the geometry from these sample logs of the input workspace.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 8 62
+
+   * - Log
+     - Units
+     - Meaning
+   * - ``gravity_slit_near_distance`` (optional)
+     - m
+     - :math:`X_1`, horizontal distance from the near slit to the sample
+   * - ``gravity_slit_far_distance`` (optional)
+     - m
+     - :math:`X_2 > X_1`, horizontal distance from the far slit to the sample. Give both slit
+       distances or neither: without them the incoming beam is taken as straight along lab
+       :math:`+z` and only the outgoing leg is corrected, as in :ref:`algm-Q1D` and
+       :ref:`algm-Qxy` with ``AccountForGravity`` and ``ExtraLength=0``
+   * - ``gravity_beam_elevation`` (optional)
+     - rad
+     - :math:`\epsilon`, default 0: tilt of the nominal incident beam (lab :math:`+z`) from true horizontal;
+       negative when the beam comes down onto the sample. Lab :math:`x` is taken as truly horizontal,
+       so true vertical is :math:`(0, \cos\epsilon, \sin\epsilon)` and the lab :math:`y`-:math:`z`
+       plane is the vertical plane through the beam
+   * - ``gravity_surface_normal`` (optional)
+     -
+     - ``x,y,z``: normal of the sample surface in the sample frame, which the goniometer rotates
+       into the lab frame. Its length does not matter. Without it the sample is treated as bulk.
+       With no goniometer, a horizontal surface is :math:`0,\cos\epsilon,\sin\epsilon` and a
+       vertical surface facing lab :math:`x` is ``1,0,0``
+
+.. code-block:: python
+
+   # the detector must already be at its true angle for the run
+   ws = LoadEventNexus("REF_L_<run number>.nxs.h5")
+   AddSampleLog(ws, LogName="gravity_slit_near_distance", LogText="0.135", LogType="Number", LogUnit="m")
+   AddSampleLog(ws, LogName="gravity_slit_far_distance", LogText="1.485", LogType="Number", LogUnit="m")
+   AddSampleLog(ws, LogName="gravity_beam_elevation", LogText="-0.0112", LogType="Number", LogUnit="rad")
+   # horizontal sample: its normal is true vertical, (0, cos e, sin e) in the lab frame.
+   # The log is in the sample frame, so this lab-frame value holds only while the
+   # run's goniometer is the identity; otherwise rotate it by the goniometer's inverse.
+   AddSampleLog(ws, LogName="gravity_surface_normal", LogText="0,0.99993728,-0.01119977", LogType="String")
+   md = ConvertToMD(InputWorkspace=ws, QDimensions="Q3D", GravityCorrection=True,
+                    dEAnalysisMode="Elastic", Q3DFrames="Q_lab", MinValues="-0.1,-0.1,-0.1", MaxValues="0.1,0.1,0.1")
+
 How to write custom ConvertToMD plugin
 --------------------------------------
 

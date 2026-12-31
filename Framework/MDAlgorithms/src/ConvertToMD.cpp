@@ -33,6 +33,7 @@
 #include "MantidMDAlgorithms/ConvToMDEventsWSIndexing.h"
 #include "MantidMDAlgorithms/ConvToMDSelector.h"
 #include "MantidMDAlgorithms/MDTransfQ3D.h"
+#include "MantidMDAlgorithms/MDTransfQ3DGravity.h"
 #include "MantidMDAlgorithms/MDWSTransform.h"
 
 using namespace Mantid::API;
@@ -123,7 +124,7 @@ const std::string ConvertToMD::name() const { return "ConvertToMD"; }
 int ConvertToMD::version() const { return 1; }
 
 std::map<std::string, std::string> ConvertToMD::validateInputs() {
-  std::map<std::string, std::string> result;
+  std::map<std::string, std::string> result = ConvertToMDParent::validateInputs();
 
   const std::string treeBuilderType = this->getProperty("ConverterType");
   const bool topLevelSplittingChecked = this->getProperty("TopLevelSplitting");
@@ -197,6 +198,11 @@ std::map<std::string, std::string> ConvertToMD::validateInputs() {
         }
       }
     }
+    // the gravity correction meets the surface as oriented by the goniometer at the start of the run
+    const bool gravityCorrection = getProperty("GravityCorrection");
+    if (gravityCorrection && inWS && inWS->run().hasProperty("gravity_surface_normal"))
+      result["UseLogTimes"] = "UseLogTimes cannot be combined with GravityCorrection for a sample with a "
+                              "gravity_surface_normal log.";
   }
 
   return result;
@@ -261,15 +267,18 @@ void ConvertToMD::exec() {
   bool createNewTargetWs =
       buildTargetWSDescription(spws, QModReq, dEModReq, otherDimNames, dimMin, dimMax, QFrame, convertTo_, targWSDescr);
 
+  // pre-process detectors;
+  targWSDescr.m_PreprDetTable = this->preprocessDetectorsPositions(m_InWS2D, dEModReq, getProperty("UpdateMasks"),
+                                                                   std::string(getProperty("PreprocDetectorsWS")));
+  // refuse unusable gravity logs before the output workspace, its file or its experiment infos change
+  if (targWSDescr.isGravityCorrection())
+    MDTransfQ3DGravity::checkInputs(m_InWS2D->run(), *targWSDescr.m_PreprDetTable);
+
   // create and initiate new workspace or set up existing workspace as a target.
   if (createNewTargetWs) // create new
     spws = this->createNewMDWorkspace(targWSDescr, fileBackEnd, out_filename);
   else // setup existing MD workspace as workspace target.
     m_OutWSWrapper->setMDWS(spws);
-
-  // pre-process detectors;
-  targWSDescr.m_PreprDetTable = this->preprocessDetectorsPositions(m_InWS2D, dEModReq, getProperty("UpdateMasks"),
-                                                                   std::string(getProperty("PreprocDetectorsWS")));
 
   /// copy & retrieve metadata, necessary to initialize convertToMD Plugin,
   /// including getting the unique number, that identifies the run, the source
@@ -477,6 +486,8 @@ bool ConvertToMD::buildTargetWSDescription(const API::IMDEventWorkspace_sptr &sp
 
   bool LorentzCorrections = getProperty("LorentzCorrection");
   targWSDescr.setLorentsCorr(LorentzCorrections);
+  const bool gravityCorrection = getProperty("GravityCorrection");
+  targWSDescr.setGravityCorr(gravityCorrection);
 
   double m_AbsMin = getProperty("AbsMinQ");
   targWSDescr.setAbsMin(m_AbsMin);
@@ -681,6 +692,8 @@ void ConvertToMD::findMinMax(const Mantid::API::MatrixWorkspace_sptr &inWS, cons
   childAlg->setProperty("Q3DFrames", QFrame);
   childAlg->setProperty("OtherDimensions", otherDim);
   childAlg->setProperty("QConversionScales", ConvertTo);
+  const bool gravityCorrection = getProperty("GravityCorrection");
+  childAlg->setProperty("GravityCorrection", gravityCorrection);
   childAlg->setProperty("PreprocDetectorsWS", std::string(getProperty("PreprocDetectorsWS")));
   childAlg->execute();
   if (!childAlg->isExecuted())

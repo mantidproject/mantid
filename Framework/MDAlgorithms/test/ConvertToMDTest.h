@@ -11,13 +11,17 @@
 #include "MantidFrameworkTestHelpers/MDEventsTestHelper.h"
 #include "MantidFrameworkTestHelpers/WorkspaceCreationHelper.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
+#include "MantidKernel/IPropertySettings.h"
 #include "MantidMDAlgorithms/ConvToMDSelector.h"
 #include "MantidMDAlgorithms/ConvertToMD.h"
 #include "MantidMDAlgorithms/PreprocessDetectorsToMD.h"
 
 #include "MantidAPI/AlgorithmManager.h"
+#include <cmath>
 #include <cxxtest/TestSuite.h>
 #include <filesystem>
+#include <iomanip>
+#include <sstream>
 
 #include <utility>
 
@@ -53,6 +57,49 @@ Mantid::API::MatrixWorkspace_sptr createTestWorkspaces() {
 }
 } // namespace
 
+namespace {
+Mantid::API::MatrixWorkspace_sptr createGravityTestWorkspace() {
+  auto create = Mantid::API::AlgorithmManager::Instance().createUnmanaged("CreateSampleWorkspace");
+  create->initialize();
+  create->setChild(true);
+  create->setPropertyValue("WorkspaceType", "Event");
+  create->setPropertyValue("NumBanks", "1");
+  create->setPropertyValue("BankPixelWidth", "4");
+  create->setPropertyValue("NumEvents", "200");
+  create->setPropertyValue("XMax", "20000");
+  create->setPropertyValue("BinWidth", "200");
+  create->setPropertyValue("OutputWorkspace", "gravity_test");
+  create->execute();
+  Mantid::API::MatrixWorkspace_sptr ws = create->getProperty("OutputWorkspace");
+  auto &run = ws->mutableRun();
+  run.addProperty("gravity_slit_near_distance", 0.135, "m", true);
+  run.addProperty("gravity_slit_far_distance", 1.485, "m", true);
+  run.addProperty("gravity_beam_elevation", -0.01, "rad", true);
+  return ws;
+}
+
+Mantid::API::IMDEventWorkspace_sptr runElasticConversion(const Mantid::API::MatrixWorkspace_sptr &ws,
+                                                         const bool gravity) {
+  auto convert = Mantid::API::AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
+  convert->initialize();
+  convert->setChild(true);
+  convert->setRethrows(false);
+  convert->setProperty("InputWorkspace", ws);
+  convert->setProperty("QDimensions", "Q3D");
+  convert->setProperty("dEAnalysisMode", "Elastic");
+  convert->setProperty("Q3DFrames", "Q_lab");
+  convert->setProperty("GravityCorrection", gravity);
+  convert->setPropertyValue("MinValues", "-50,-50,-50");
+  convert->setPropertyValue("MaxValues", "50,50,50");
+  convert->setPropertyValue("PreprocDetectorsWS", "-");
+  convert->setPropertyValue("OutputWorkspace", "gravity_test_md");
+  convert->execute();
+  if (!convert->isExecuted())
+    return nullptr;
+  return convert->getProperty("OutputWorkspace");
+}
+} // namespace
+
 class Convert2AnyTestHelper : public ConvertToMD {
 public:
   Convert2AnyTestHelper() {};
@@ -81,7 +128,7 @@ public:
     TS_ASSERT_THROWS_NOTHING(pAlg->initialize())
     TS_ASSERT(pAlg->isInitialized())
 
-    TSM_ASSERT_EQUALS("algorithm should have 27 properties", 27, (size_t)(pAlg->getProperties().size()));
+    TSM_ASSERT_EQUALS("algorithm should have 28 properties", 28, (size_t)(pAlg->getProperties().size()));
   }
 
   void testSetUpThrow() {
@@ -323,6 +370,198 @@ public:
   }
 
   // DO NOT DISABLE THIS TEST
+  void test_execGravityCorrection() {
+    auto inputWS = createGravityTestWorkspace();
+    const auto plain = runElasticConversion(inputWS, false);
+    const auto gravity = runElasticConversion(inputWS, true);
+    TS_ASSERT(plain && gravity);
+    if (!plain || !gravity)
+      return;
+    TS_ASSERT_EQUALS(3, gravity->getNumDims());
+    for (size_t d = 0; d < 3; ++d) {
+      TS_ASSERT_EQUALS(plain->getDimension(d)->getName(), gravity->getDimension(d)->getName());
+      TS_ASSERT_EQUALS("QLab", gravity->getDimension(d)->getMDFrame().name());
+      TS_ASSERT(gravity->getDimension(d)->getMDUnits().isQUnit());
+    }
+    TS_ASSERT_EQUALS(Mantid::Kernel::QLab, gravity->getSpecialCoordinateSystem());
+    // every event lands inside the wide limits with or without the correction
+    TS_ASSERT_EQUALS(plain->getNEvents(), gravity->getNEvents());
+    TS_ASSERT_LESS_THAN(0, gravity->getNEvents());
+
+    // gravity tilts ki down and kf up, so both legs lower Q_y = ki_y - kf_y. At about 5 A the slopes
+    // change by a few 1e-5, so Q_y moves by a few 1e-5 1/A, far above float rounding of the centroid
+    const auto centroidY = [](const IMDEventWorkspace_sptr &ws) {
+      double sum{0.};
+      size_t n{0};
+      auto iterators = ws->createIterators();
+      for (auto &it : iterators) {
+        do {
+          for (size_t i = 0; i < it->getNumEvents(); ++i, ++n)
+            sum += it->getInnerPosition(i, 1);
+        } while (it->next());
+      }
+      return sum / static_cast<double>(n);
+    };
+    const double shift = centroidY(gravity) - centroidY(plain);
+    TS_ASSERT_LESS_THAN(shift, -1e-5);
+    TS_ASSERT_LESS_THAN(-1e-4, shift);
+
+    // the min/max helper applies the correction too
+    const auto minMaxQ = [&inputWS](const bool gravityCorrection) {
+      auto minMax = AlgorithmManager::Instance().createUnmanaged("ConvertToMDMinMaxLocal");
+      minMax->initialize();
+      minMax->setChild(true);
+      minMax->setProperty("InputWorkspace", inputWS);
+      minMax->setProperty("QDimensions", "Q3D");
+      minMax->setProperty("dEAnalysisMode", "Elastic");
+      minMax->setProperty("Q3DFrames", "Q_lab");
+      minMax->setProperty("GravityCorrection", gravityCorrection);
+      minMax->setPropertyValue("PreprocDetectorsWS", "-");
+      minMax->execute();
+      TS_ASSERT(minMax->isExecuted());
+      std::vector<double> minValues = minMax->getProperty("MinValues");
+      return minValues;
+    };
+    const auto plainMin = minMaxQ(false);
+    const auto gravityMin = minMaxQ(true);
+    TS_ASSERT_EQUALS(3, gravityMin.size());
+    if (plainMin.size() == 3 && gravityMin.size() == 3)
+      TS_ASSERT_DIFFERS(plainMin[1], gravityMin[1]);
+  }
+
+  void test_gravityCorrectionNeedsElasticQ3D() {
+    const auto problem = [](const std::string &qMode, const std::string &dEMode, const bool lorentz) {
+      auto alg = AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
+      alg->initialize();
+      alg->setPropertyValue("QDimensions", qMode);
+      alg->setPropertyValue("dEAnalysisMode", dEMode);
+      alg->setProperty("LorentzCorrection", lorentz);
+      alg->setProperty("GravityCorrection", true);
+      const auto issues = alg->validateInputs();
+      const auto it = issues.find("GravityCorrection");
+      return it == issues.end() ? std::string() : it->second;
+    };
+    TS_ASSERT_EQUALS("", problem("Q3D", "Elastic", false));
+    TS_ASSERT_DIFFERS("", problem("|Q|", "Elastic", false));
+    TS_ASSERT_DIFFERS("", problem("CopyToMD", "Elastic", false));
+    TS_ASSERT_DIFFERS("", problem("Q3D", "Direct", false));
+    TS_ASSERT_DIFFERS("", problem("Q3D", "Elastic", true));
+
+    // the min/max helper refuses the same combinations
+    auto minMax = AlgorithmManager::Instance().createUnmanaged("ConvertToMDMinMaxLocal");
+    minMax->initialize();
+    minMax->setPropertyValue("QDimensions", "|Q|");
+    minMax->setPropertyValue("dEAnalysisMode", "Elastic");
+    minMax->setProperty("GravityCorrection", true);
+    TS_ASSERT_EQUALS(1, minMax->validateInputs().count("GravityCorrection"));
+  }
+
+  void test_gravityCorrectionWithSurfaceRejectsUseLogTimes() {
+    auto inputWS = createGravityTestWorkspace();
+    const auto problem = [&inputWS]() {
+      auto alg = AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
+      alg->initialize();
+      alg->setProperty("InputWorkspace", inputWS);
+      alg->setPropertyValue("QDimensions", "Q3D");
+      alg->setPropertyValue("dEAnalysisMode", "Elastic");
+      alg->setProperty("GravityCorrection", true);
+      alg->setProperty("UseLogTimes", true);
+      return alg->validateInputs().count("UseLogTimes");
+    };
+    // a bulk sample has no surface for the goniometer to turn
+    TS_ASSERT_EQUALS(0, problem());
+    inputWS->mutableRun().addProperty("gravity_surface_normal", std::string("0,1,0"), true);
+    TS_ASSERT_EQUALS(1, problem());
+  }
+
+  void test_gravityMinMaxIgnoresPathsThatMissTheSurface() {
+    // a beam rising at 1.5e-4 rad onto a horizontal surface: gravity bends every path between 17.4 and
+    // 17.6 A back down before it reaches the surface, since the rise is between 0.72 kg and 2.5 kg
+    auto create = AlgorithmManager::Instance().createUnmanaged("CreateSampleWorkspace");
+    create->initialize();
+    create->setChild(true);
+    create->setPropertyValue("NumBanks", "1");
+    create->setPropertyValue("BankPixelWidth", "2");
+    create->setPropertyValue("XUnit", "Wavelength");
+    create->setPropertyValue("XMin", "17.4");
+    create->setPropertyValue("XMax", "17.6");
+    create->setPropertyValue("BinWidth", "0.1");
+    create->setPropertyValue("OutputWorkspace", "gravity_miss");
+    create->execute();
+    Mantid::API::MatrixWorkspace_sptr ws = create->getProperty("OutputWorkspace");
+    const double elevation = 1.5e-4;
+    auto &run = ws->mutableRun();
+    run.addProperty("gravity_slit_near_distance", 0.135, "m", true);
+    run.addProperty("gravity_slit_far_distance", 1.485, "m", true);
+    run.addProperty("gravity_beam_elevation", elevation, "rad", true);
+    std::ostringstream normal;
+    normal << std::setprecision(17) << "0," << std::cos(elevation) << "," << std::sin(elevation);
+    run.addProperty("gravity_surface_normal", normal.str(), true);
+
+    const auto findLimits = [&ws]() {
+      auto minMax = AlgorithmManager::Instance().createUnmanaged("ConvertToMDMinMaxLocal");
+      minMax->initialize();
+      minMax->setChild(true);
+      minMax->setRethrows(true);
+      minMax->setProperty("InputWorkspace", ws);
+      minMax->setProperty("QDimensions", "Q3D");
+      minMax->setProperty("dEAnalysisMode", "Elastic");
+      minMax->setProperty("Q3DFrames", "Q_lab");
+      minMax->setProperty("GravityCorrection", true);
+      minMax->setPropertyValue("PreprocDetectorsWS", "-");
+      minMax->execute();
+    };
+    // no point transforms, so there are no limits to report, rather than limits from unset coordinates
+    TS_ASSERT_THROWS(findLimits(), const std::runtime_error &);
+    // the same band, aimed level, transforms
+    run.addProperty("gravity_beam_elevation", 0., "rad", true);
+    run.addProperty("gravity_surface_normal", std::string("0,1,0"), true);
+    TS_ASSERT_THROWS_NOTHING(findLimits());
+  }
+
+  void test_rejectedGravityAppendLeavesOutputUnchanged() {
+    auto ws = createGravityTestWorkspace();
+    const auto convert = [&ws]() {
+      auto alg = AlgorithmManager::Instance().createUnmanaged("ConvertToMD");
+      alg->initialize();
+      alg->setRethrows(true);
+      alg->setProperty("InputWorkspace", ws);
+      alg->setProperty("QDimensions", "Q3D");
+      alg->setProperty("dEAnalysisMode", "Elastic");
+      alg->setProperty("Q3DFrames", "Q_lab");
+      alg->setProperty("GravityCorrection", true);
+      alg->setProperty("OverwriteExisting", false);
+      alg->setPropertyValue("MinValues", "-50,-50,-50");
+      alg->setPropertyValue("MaxValues", "50,50,50");
+      alg->setPropertyValue("PreprocDetectorsWS", "-");
+      alg->setPropertyValue("OutputWorkspace", "gravity_append_md");
+      alg->execute();
+    };
+    TS_ASSERT_THROWS_NOTHING(convert());
+    const auto out = AnalysisDataService::Instance().retrieveWS<IMDEventWorkspace>("gravity_append_md");
+    const auto experiments = out->getNumExperimentInfo();
+    const auto events = out->getNEvents();
+    // one slit alone is refused before anything is added to the existing output
+    ws->mutableRun().removeProperty("gravity_slit_far_distance");
+    TS_ASSERT_THROWS(convert(), const std::invalid_argument &);
+    TS_ASSERT_EQUALS(experiments, out->getNumExperimentInfo());
+    TS_ASSERT_EQUALS(events, out->getNEvents());
+    AnalysisDataService::Instance().remove("gravity_append_md");
+  }
+
+  void test_gravityCorrectionVisibleForElasticQ3DOnly() {
+    ConvertToMD alg;
+    alg.initialize();
+    const auto visible = [&alg](const std::string &qMode, const std::string &dEMode) {
+      alg.setPropertyValue("QDimensions", qMode);
+      alg.setPropertyValue("dEAnalysisMode", dEMode);
+      return alg.getPointerToProperty("GravityCorrection")->getSettings().front()->isVisible(&alg);
+    };
+    TS_ASSERT(visible("Q3D", "Elastic"));
+    TS_ASSERT(!visible("Q3D", "Direct"));
+    TS_ASSERT(!visible("|Q|", "Elastic"));
+  }
+
   void testAlgorithmProperties() {
     /*
     The Create MD Workspace GUI runs this algorithm internally.

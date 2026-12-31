@@ -77,6 +77,8 @@ protected:
   // all other variables are the same as in ModQ
   // hole near origin of Q
   double m_AbsMin;
+  /// apply the rotation matrix to the lab-frame Q and check the limits
+  bool calcMatrixCoord3D(double qx, double qy, double qz, std::vector<coord_t> &Coord) const;
 
 private:
   /// how to transform workspace data in elastic case
@@ -84,7 +86,6 @@ private:
                                        double &errSq) const;
   /// how to transform workspace data in inelastic case
   inline bool calcMatrixCoord3DInelastic(const double deltaE, std::vector<coord_t> &Coord) const;
-  inline bool calcMatrixCoord3D(double qx, double qy, double qz, std::vector<coord_t> &Coord) const;
 };
 
 } // namespace MDAlgorithms
