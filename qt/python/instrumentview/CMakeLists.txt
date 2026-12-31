@@ -17,6 +17,7 @@ set(PYTHON_TEST_FILES
     instrumentview/test/test_notebook_view.py
     instrumentview/test/test_notebook_presenter.py
     instrumentview/test/test_shape_widgets.py
+    instrumentview/test/test_space_nav_controller.py
     instrumentview/Peaks/test/test_peak.py
     instrumentview/Peaks/test/test_detector_peaks.py
     instrumentview/Projections/test/test_projection.py

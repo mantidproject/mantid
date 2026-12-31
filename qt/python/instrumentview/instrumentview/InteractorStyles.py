@@ -315,9 +315,58 @@ class CursorZoomInteractorStyle(vtkInteractorStyleTrackballCamera):
         self._default_focal_point = np.array(self._camera.GetFocalPoint())
         self._default_parallel_scale = self._camera.GetParallelScale()
 
+    # 3D mouse (SpaceMouse) motion. The view moves as if the cap were holding the instrument, so pushing
+    # the cap right moves the instrument right.
+    _SPACEMOUSE_ROTATES = True
+    # Speeds at full deflection: views panned per second (in units of the view's half-height), zoom factor
+    # per second, and degrees rotated per second
+    _SPACEMOUSE_PAN_SPEED = 1.5
+    _SPACEMOUSE_ZOOM_SPEED = 4.0
+    _SPACEMOUSE_ROTATION_SPEED = 120.0
+
+    def apply_spacemouse_motion(self, translation: np.ndarray, rotation: np.ndarray, time_step: float) -> None:
+        """Move the camera for one frame of 3D mouse motion.
+
+        translation and rotation are spacenavd's x (right), y (up), z (into the screen) and rotations about
+        them, each in [-1, 1]. x and y pan, z zooms, and in 3D the rotations turn the view about the focal
+        point. Zooming out stops at the full view, as for the mouse wheel.
+        """
+        if self._camera is None:
+            return
+
+        if self._SPACEMOUSE_ROTATES and rotation.any():
+            degrees = rotation * self._SPACEMOUSE_ROTATION_SPEED * time_step
+            # Turning the instrument one way is turning the camera about it the other way
+            self._camera.Elevation(-degrees[0])
+            self._camera.Azimuth(-degrees[1])
+            self._camera.Roll(degrees[2])
+            self._camera.OrthogonalizeViewUp()
+
+        parallel_scale = self._camera.GetParallelScale()
+        if translation[2]:
+            parallel_scale /= self._SPACEMOUSE_ZOOM_SPEED ** (translation[2] * time_step)
+            if self._default_parallel_scale > 0:
+                parallel_scale = min(parallel_scale, self._default_parallel_scale)
+
+        focal = np.array(self._camera.GetFocalPoint())
+        position = np.array(self._camera.GetPosition())
+        if translation[0] or translation[1]:
+            up = np.array(self._camera.GetViewUp())
+            right = np.cross(np.array(self._camera.GetDirectionOfProjection()), up)
+            # Moving the instrument right is moving the camera left
+            shift = -(right * translation[0] + up * translation[1]) * self._SPACEMOUSE_PAN_SPEED * parallel_scale * time_step
+            focal += shift
+            position += shift
+
+        self._set_camera(focal, position, parallel_scale)
+        self._camera_moved()
+
 
 class FlatProjectionInteractorStyle(CursorZoomInteractorStyle):
     """Interactor style for the flat (2D) projections: left-click picks a detector and right-click resets the view."""
+
+    # A flat projection is never rotated, so a 3D mouse only pans and zooms it
+    _SPACEMOUSE_ROTATES = False
 
     def __init__(self, plotter):
         super().__init__(plotter)
