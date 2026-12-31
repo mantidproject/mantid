@@ -11,6 +11,7 @@
 #include "MantidAPI/AlgorithmManager.h"
 #include "MantidAPI/AnalysisDataService.h"
 #include "MantidAPI/IAlgorithm.h"
+#include "MantidAPI/ISpectrum.h"
 #include "MantidAPI/MatrixWorkspace.h"
 #include "MantidAPI/NumericAxis.h"
 #include "MantidAPI/Run.h"
@@ -152,12 +153,17 @@ double xValueForFractionalWorkspaceIndex(Mantid::API::MatrixWorkspace const &wor
   auto const lowerIndex = static_cast<size_t>(std::floor(workspaceIndex));
   auto const upperIndex = static_cast<size_t>(std::ceil(workspaceIndex));
   auto const fraction = workspaceIndex - static_cast<double>(lowerIndex);
-  auto const lowerTheta = theta(workspace, lowerIndex);
-  return lowerTheta + fraction * (theta(workspace, upperIndex) - lowerTheta);
+  auto const coordinate = [&](size_t index) {
+    return xAxis == AlignmentXAxis::SpectrumNumber ? static_cast<double>(workspace.getSpectrum(index).getSpectrumNo())
+                                                   : theta(workspace, index);
+  };
+  return std::lerp(coordinate(lowerIndex), coordinate(upperIndex), fraction);
 }
 
 double detectorMapYAxisValue(Mantid::API::MatrixWorkspace const &workspace, size_t const workspaceIndex,
                              DetectorMapYAxis const yAxis) {
+  if (yAxis == DetectorMapYAxis::SpectrumNumber)
+    return workspace.getSpectrum(workspaceIndex).getSpectrumNo();
   return yAxis == DetectorMapYAxis::Theta ? theta(workspace, workspaceIndex) : static_cast<double>(workspaceIndex);
 }
 
@@ -321,6 +327,8 @@ createSpinAsymmetryWorkspaces(std::vector<PlottingWorkspace> const &selectedPlot
 }
 
 std::string alignmentXAxisSuffix(AlignmentXAxis const xAxis) {
+  if (xAxis == AlignmentXAxis::SpectrumNumber)
+    return "_spectrum";
   return xAxis == AlignmentXAxis::DetectorId ? "" : "_theta";
 }
 
@@ -331,6 +339,8 @@ std::string detectorMapAxisSuffix(DetectorMapXAxis const xAxis, DetectorMapYAxis
   }
   if (yAxis == DetectorMapYAxis::Theta) {
     suffix += "_theta";
+  } else if (yAxis == DetectorMapYAxis::SpectrumNumber) {
+    suffix += "_spectrum";
   }
   return suffix;
 }

@@ -102,6 +102,49 @@ public:
     TS_ASSERT(workspacesForPlotting.empty());
   }
 
+  void testAlignmentDefaultsToSpectrumNumbersIncludingFractionalPeakCentre() {
+    createConstantWorkspace("IvsQ_12345", -100.0);
+    createAlignmentInputWorkspace("raw_input_name", "12345", alignmentYValues(100.35, 7.0));
+    associateProcessedInput("IvsQ_12345", "raw_input_name");
+    auto raw = Mantid::API::AnalysisDataService::Instance().retrieveWS<Mantid::API::MatrixWorkspace>("raw_input_name");
+    for (size_t i = 0; i < raw->getNumberHistograms(); ++i)
+      raw->getSpectrum(i).setSpectrumNo(static_cast<int>(2 * i + 11));
+    auto selection = PlotOutputSelection{PlotOutputType::Alignment};
+    selection.instrumentName = "POLREF";
+    auto model = PlottingModel{};
+    model.workspacesForPlotting(plottingWorkspaces({"IvsQ_12345"}), selection);
+    assertXValue("__isis_refl_align_IvsQ_12345_spectrum_profile", 211.0, 96);
+    // The fit covers only a window around the peak. Compare every point to the index plot.
+    model.workspacesForPlotting(plottingWorkspaces({"IvsQ_12345"}), alignmentOutputSelection());
+    auto &ads = Mantid::API::AnalysisDataService::Instance();
+    auto fit = ads.retrieveWS<Mantid::API::MatrixWorkspace>("__isis_refl_align_IvsQ_12345_spectrum_fitted_peak");
+    auto indices = ads.retrieveWS<Mantid::API::MatrixWorkspace>("__isis_refl_align_IvsQ_12345_fitted_peak");
+    TS_ASSERT(!indices->x(0).empty());
+    TS_ASSERT_EQUALS(fit->x(0).size(), indices->x(0).size());
+    for (size_t i = 0; i < indices->x(0).size() && i < fit->x(0).size(); ++i)
+      TS_ASSERT_DELTA(fit->x(0)[i], 2 * indices->x(0)[i] + 19, 1e-10);
+    assertXValue("__isis_refl_align_IvsQ_12345_spectrum_peak_centre", 211.7, 0, 1e-4);
+  }
+
+  void testDetectorMapDefaultsToOriginalSpectrumNumbersForTofAndLambda() {
+    createConstantWorkspace("IvsQ_12345", -100.0);
+    createDetectorMapInputWorkspace("raw_input_name", "12345", 10.0);
+    associateProcessedInput("IvsQ_12345", "raw_input_name");
+    auto model = PlottingModel{};
+    auto selection = PlotOutputSelection{PlotOutputType::DetectorMap};
+    selection.instrumentName = "POLREF";
+    for (auto axis : {DetectorMapXAxis::TimeOfFlight, DetectorMapXAxis::Lambda}) {
+      selection.detectorMapXAxis = axis;
+      auto const names = model.workspacesForPlotting(plottingWorkspaces({"IvsQ_12345"}), selection);
+      auto const expected = axis == DetectorMapXAxis::Lambda ? "__isis_refl_det_map_IvsQ_12345_lambda_spectrum"
+                                                             : "__isis_refl_det_map_IvsQ_12345_spectrum";
+      TS_ASSERT_EQUALS(names.at(0), expected);
+      auto map = Mantid::API::AnalysisDataService::Instance().retrieveWS<Mantid::API::MatrixWorkspace>(expected);
+      TS_ASSERT_EQUALS((*(map->getAxis(1)))(0), 5.0);
+      TS_ASSERT_EQUALS((*(map->getAxis(1)))(639), 644.0);
+    }
+  }
+
   void testAlignmentCreatesPlotWorkspaceGroupWithDetectorIndexXAxisForSelectedWorkspace() {
     createConstantWorkspace("IvsQ_12345", -100.0);
     createAlignmentInputWorkspace("raw_input_name", "12345", alignmentYValues(100.35, 7.0));
@@ -277,6 +320,7 @@ public:
     associateProcessedInput("IvsQ_12345", "raw_input_name");
     auto model = PlottingModel{};
     auto outputSelection = PlotOutputSelection{PlotOutputType::Alignment};
+    outputSelection.alignmentXAxis = AlignmentXAxis::DetectorId;
     outputSelection.instrumentName = "UNKNOWN";
 
     TS_ASSERT_THROWS(model.workspacesForPlotting(plottingWorkspaces({"IvsQ_12345"}), outputSelection),
@@ -399,6 +443,7 @@ public:
 private:
   PlotOutputSelection alignmentOutputSelection() {
     auto outputSelection = PlotOutputSelection{PlotOutputType::Alignment};
+    outputSelection.alignmentXAxis = AlignmentXAxis::DetectorId;
     outputSelection.instrumentName = "POLREF";
     return outputSelection;
   }
