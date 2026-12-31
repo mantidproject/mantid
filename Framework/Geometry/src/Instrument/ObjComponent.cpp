@@ -6,7 +6,6 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidGeometry/Instrument/ObjComponent.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/IObject.h"
@@ -332,16 +331,6 @@ void ObjComponent::initDraw() const {
   if (shape() != nullptr)
     shape()->initDraw();
   Handle()->initialize();
-}
-
-/**
- * Register the contents of this ObjComponent
- */
-size_t ObjComponent::registerContents(class ComponentVisitor &componentVisitor) const {
-  if (this->shape() != nullptr && this->shape()->isFiniteGeometry())
-    return componentVisitor.registerGenericObjComponent(*this);
-  else
-    return componentVisitor.registerInfiniteObjComponent(*this);
 }
 
 } // namespace Mantid::Geometry

@@ -7,7 +7,10 @@
 #pragma once
 
 #include "MantidFrameworkTestHelpers/ComponentCreationHelper.h"
+#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/ObjCompAssembly.h"
+#include "MantidGeometry/Instrument/ObjComponentView.h"
 #include "MantidGeometry/Objects/BoundingBox.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/ShapeFactory.h"
@@ -20,6 +23,7 @@
 
 using namespace Mantid::Geometry;
 using ComponentCreationHelper::createMinimalComponent;
+using ComponentCreationHelper::createMinimalObjComponent;
 using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
@@ -62,11 +66,28 @@ public:
     TS_ASSERT_THROWS(bank.add(det1.get()), const Mantid::Kernel::Exception::InstrumentDefinitionError &);
   }
 
+  void test_a_tree_made_from_a_beamline_holds_views_of_the_components_with_a_shape() {
+    BeamlineBuilder builder;
+    auto const root = builder.addAssembly(BeamlineBuilder::noParent, "instrument");
+    auto const tube = builder.addOutlineAssembly(root, "tube", V3D(), Quat(), nullptr);
+    builder.addObjComponent(tube, "piece", V3D(0, 1, 0), Quat(), ComponentCreationHelper::createCuboid(0.5));
+    auto const instrument = ComponentCreationHelper::instrumentFrom(builder);
+
+    auto const assembly = std::dynamic_pointer_cast<ObjCompAssembly const>(instrument->getComponentByName("tube"));
+    TS_ASSERT(assembly);
+    TS_ASSERT_EQUALS(assembly->nelements(), 1);
+    auto const piece = std::dynamic_pointer_cast<ObjComponentView const>((*assembly)[0]);
+    TS_ASSERT(piece);
+    TS_ASSERT_EQUALS(piece->getName(), "piece");
+    TS_ASSERT_EQUALS(piece->getPos(), V3D(0, 1, 0));
+    TS_ASSERT_EQUALS(piece->getParent()->getName(), "tube");
+  }
+
   void testAdd() {
     ObjCompAssembly bank("BankName");
-    Component *det1 = new ObjComponent("Det1Name");
-    Component *det2 = new ObjComponent("Det2Name");
-    Component *det3 = new ObjComponent("Det3Name");
+    Component *det1 = createMinimalObjComponent("Det1Name").release();
+    Component *det2 = createMinimalObjComponent("Det2Name").release();
+    Component *det3 = createMinimalObjComponent("Det3Name").release();
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
     bank.add(det1);
@@ -83,25 +104,25 @@ public:
 
   void testAddCopy() {
     ObjCompAssembly bank("BankName");
-    ObjComponent det1("Det1Name");
-    ObjComponent det2("Det2Name");
-    ObjComponent det3("Det3Name");
+    auto const det1 = createMinimalObjComponent("Det1Name");
+    auto const det2 = createMinimalObjComponent("Det2Name");
+    auto const det3 = createMinimalObjComponent("Det3Name");
     TS_ASSERT_EQUALS(bank.nelements(), 0);
     TS_ASSERT_THROWS(bank[0], const std::runtime_error &);
-    bank.addCopy(&det1);
-    bank.addCopy(&det2);
-    bank.addCopy(&det3, "ChangedDet3Name");
+    bank.addCopy(det1.get());
+    bank.addCopy(det2.get());
+    bank.addCopy(det3.get(), "ChangedDet3Name");
     TS_ASSERT_EQUALS(bank.nelements(), 3);
     std::shared_ptr<IComponent> detcopy;
     TS_ASSERT_THROWS_NOTHING(detcopy = bank[0]);
-    TS_ASSERT_EQUALS(det1.getName(), detcopy->getName());
+    TS_ASSERT_EQUALS(det1->getName(), detcopy->getName());
     // show that they are NOT the same object
-    det1.setName("ChangedName");
-    TS_ASSERT_DIFFERS(det1.getName(), detcopy->getName());
+    det1->setName("ChangedName");
+    TS_ASSERT_DIFFERS(det1->getName(), detcopy->getName());
 
     // check out the in process rename made to det3 on input
     TS_ASSERT_THROWS_NOTHING(detcopy = bank[0]);
-    TS_ASSERT_DIFFERS(det1.getName(), detcopy->getName());
+    TS_ASSERT_DIFFERS(det1->getName(), detcopy->getName());
   }
 
   void testCopyConstructor() {
@@ -110,12 +131,12 @@ public:
     ObjCompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    ObjComponent gc1("Grandchild1");
-    q.addCopy(&gc1);
-    ObjComponent *gc2 = new ObjComponent("Grandchild2");
+    auto const gc1 = createMinimalObjComponent("Grandchild1");
+    q.addCopy(gc1.get());
+    ObjComponent *gc2 = createMinimalObjComponent("Grandchild2").release();
     q.add(gc2);
-    ObjComponent gc3("Grandchild3");
-    q.addCopy(&gc3);
+    auto const gc3 = createMinimalObjComponent("Grandchild3");
+    q.addCopy(gc3.get());
     TS_ASSERT_EQUALS(q.nelements(), 3);
     ObjCompAssembly copy(q);
     TS_ASSERT_EQUALS(q.getName(), copy.getName());
@@ -134,12 +155,12 @@ public:
     ObjCompAssembly q("Child", parent.get());
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    ObjComponent gc1("Grandchild1");
-    q.addCopy(&gc1);
-    ObjComponent *gc2 = new ObjComponent("Grandchild2");
+    auto const gc1 = createMinimalObjComponent("Grandchild1");
+    q.addCopy(gc1.get());
+    ObjComponent *gc2 = createMinimalObjComponent("Grandchild2").release();
     q.add(gc2);
-    ObjComponent gc3("Grandchild3");
-    q.addCopy(&gc3);
+    auto const gc3 = createMinimalObjComponent("Grandchild3");
+    q.addCopy(gc3.get());
     TS_ASSERT_EQUALS(q.nelements(), 3);
     ObjCompAssembly copy = q;
     TS_ASSERT_EQUALS(q.getName(), copy.getName());
@@ -158,12 +179,12 @@ public:
     ObjCompAssembly q("Child", parent);
     q.setPos(V3D(5, 6, 7));
     q.setRot(Quat(1, 1, 1, 1));
-    ObjComponent gc1("Grandchild1");
-    q.addCopy(&gc1);
-    ObjComponent *gc2 = new ObjComponent("Grandchild2");
+    auto const gc1 = createMinimalObjComponent("Grandchild1");
+    q.addCopy(gc1.get());
+    ObjComponent *gc2 = createMinimalObjComponent("Grandchild2").release();
     q.add(gc2);
-    ObjComponent gc3("Grandchild3");
-    q.addCopy(&gc3);
+    auto const gc3 = createMinimalObjComponent("Grandchild3");
+    q.addCopy(gc3.get());
     TS_ASSERT_EQUALS(q.nelements(), 3);
     IComponent *copyAsComponent = q.clone();
     ObjCompAssembly *copy = dynamic_cast<ObjCompAssembly *>(copyAsComponent);
@@ -375,11 +396,11 @@ public:
     auto s = Mantid::Geometry::ShapeFactory().createShape(obj_str.str());
 
     ObjCompAssembly bank("BankName");
-    Component *det1 = new ObjComponent("Det1Name", s);
+    Component *det1 = createMinimalObjComponent("Det1Name", s).release();
     det1->setPos(V3D(0, -0.1, 0));
-    Component *det2 = new ObjComponent("Det2Name", s);
+    Component *det2 = createMinimalObjComponent("Det2Name", s).release();
     det2->setPos(V3D(0, 0.1, 0));
-    Component *det3 = new ObjComponent("Det3Name", s);
+    Component *det3 = createMinimalObjComponent("Det3Name", s).release();
     det3->setPos(V3D(0, 0.3, 0));
 
     bank.add(det1);
@@ -413,7 +434,7 @@ public:
 
     ObjCompAssembly bank("BankName");
     for (auto const &position : positions) {
-      Component *det = new ObjComponent("DetName", s);
+      Component *det = createMinimalObjComponent("DetName", s).release();
       det->setPos(position);
       bank.add(det);
     }
@@ -440,11 +461,11 @@ public:
     auto s = Mantid::Geometry::ShapeFactory().createShape(obj_str.str());
 
     ObjCompAssembly bank("BankName");
-    Component *det1 = new ObjComponent("Det1Name", s);
+    Component *det1 = createMinimalObjComponent("Det1Name", s).release();
     det1->setPos(V3D(0, -0.1, 0));
-    Component *det2 = new ObjComponent("Det2Name", s);
+    Component *det2 = createMinimalObjComponent("Det2Name", s).release();
     det2->setPos(V3D(0, 0.1, 0));
-    Component *det3 = new ObjComponent("Det3Name", s);
+    Component *det3 = createMinimalObjComponent("Det3Name", s).release();
     det3->setPos(V3D(0, 0.3, 0));
 
     bank.add(det1);

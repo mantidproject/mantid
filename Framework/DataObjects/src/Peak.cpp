@@ -6,6 +6,7 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #include "MantidDataObjects/Peak.h"
 #include "MantidDataObjects/NoShape.h"
+#include "MantidGeometry/IObjComponent.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
@@ -621,7 +622,7 @@ V3D Peak::getVirtualDetectorPosition(const V3D &detectorDir) const {
   if (!component) {
     return detectorDir; // the best idea we have is just the direction
   }
-  const auto object = std::dynamic_pointer_cast<const ObjComponent>(component);
+  const auto object = std::dynamic_pointer_cast<const IObjComponent>(component);
   const auto distance = object->shape()->distance(Geometry::Track(m_samplePos, detectorDir));
   return detectorDir * distance;
 }

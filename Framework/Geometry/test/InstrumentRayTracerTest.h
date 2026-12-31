@@ -17,6 +17,7 @@
 #include <memory>
 
 using namespace Mantid::Geometry;
+using ComponentCreationHelper::createMinimalObjComponent;
 using Mantid::Kernel::V3D;
 
 //-------------------------------------------------------------
@@ -36,7 +37,7 @@ public:
 
   void test_That_Constructor_Does_Not_Throw_On_Giving_A_Valid_Instrument() {
     std::shared_ptr<Instrument> testInst = std::make_shared<Instrument>("empty");
-    ObjComponent *source = new ObjComponent("moderator", nullptr);
+    ObjComponent *source = createMinimalObjComponent("moderator", nullptr).release();
     testInst->add(source);
     testInst->markAsSource(source);
     auto const [compInfo, detInfo] = InstrumentVisitor::makeWrappers(*testInst);

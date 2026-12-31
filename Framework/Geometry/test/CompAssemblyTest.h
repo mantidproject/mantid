@@ -20,6 +20,7 @@
 
 using namespace Mantid::Geometry;
 using ComponentCreationHelper::createMinimalComponent;
+using ComponentCreationHelper::createMinimalObjComponent;
 using Mantid::Kernel::Quat;
 using Mantid::Kernel::V3D;
 
@@ -229,7 +230,7 @@ public:
 
   void test_copy_has_its_own_cached_bounding_box() {
     auto original = std::make_unique<CompAssembly>("assembly");
-    original->add(new ObjComponent("child", ComponentCreationHelper::createCuboid(0.5)));
+    original->add(createMinimalObjComponent("child", ComponentCreationHelper::createCuboid(0.5)).release());
     BoundingBox originalBox;
     // Fills the original's bounding-box cache before it is copied.
     original->getBoundingBox(originalBox);

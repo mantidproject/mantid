@@ -6,11 +6,10 @@
 // SPDX - License - Identifier: GPL - 3.0 +
 #pragma once
 
-#include "MantidGeometry/Instrument.h"
+#include "MantidGeometry/Instrument/BeamlineBuilder.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
-#include "MantidGeometry/Instrument/CompAssembly.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
-#include "MantidGeometry/Instrument/ObjComponent.h"
+#include "MantidGeometry/Instrument/ObjComponentView.h"
 #include "MantidGeometry/Objects/CSGObject.h"
 #include "MantidGeometry/Objects/Track.h"
 #include "MantidGeometry/Surfaces/Cylinder.h"
@@ -30,7 +29,7 @@ public:
   void testNameConstructor() {
     // A parametrized component is a view of a beamline, so the component sits in an instrument, which is its parent
     auto const placed = placedUnder(nullptr, V3D(), Quat(), V3D(), Quat(), "objComp1");
-    ObjComponent pobjComp(placed.component, placed.beamline);
+    ObjComponentView const pobjComp(placed.beamline, placed.index);
 
     TS_ASSERT_EQUALS(pobjComp.getName(), "objComp1");
     TS_ASSERT(pobjComp.getParent());
@@ -38,13 +37,11 @@ public:
   }
 
   void testNameParentConstructor() {
-    auto const instrument = std::make_shared<Instrument>("Instrument");
-    auto *const parent = new CompAssembly("Parent");
-    instrument->add(parent);
-    auto *const objComp = new ObjComponent("objComp1", parent);
-    parent->add(objComp);
-    auto const beamline = instrument->makeOwnedBeamline();
-    ObjComponent pobjComp(objComp, beamline);
+    BeamlineBuilder builder;
+    auto const parent = builder.addAssembly(builder.addAssembly(BeamlineBuilder::noParent, "Instrument"), "Parent");
+    builder.addObjComponent(parent, "objComp1", V3D(), Quat(), nullptr);
+    auto const beamline = writable(builder);
+    ObjComponentView const pobjComp(beamline, beamline->componentInfo->indexOfAny("objComp1"));
 
     TS_ASSERT_EQUALS(pobjComp.getName(), "objComp1");
     TS_ASSERT(pobjComp.getParent());
@@ -52,23 +49,22 @@ public:
   }
 
   void testThrowsWithoutBeamline() {
-    ObjComponent objComp("objComp");
-    TS_ASSERT_THROWS(ObjComponent(&objComp, std::shared_ptr<BeamlineRef const>()), const std::invalid_argument &);
-    TS_ASSERT_THROWS(ObjComponent(&objComp, std::make_shared<BeamlineRef>()), const std::invalid_argument &);
+    TS_ASSERT_THROWS(ObjComponentView(std::shared_ptr<BeamlineRef const>(), 0), const std::invalid_argument &);
+    TS_ASSERT_THROWS(ObjComponentView(std::make_shared<BeamlineRef>(), 0), const std::invalid_argument &);
   }
 
   void testType() {
     auto const placed = placedUnder(nullptr, V3D(), Quat(), V3D(), Quat(), "objComp");
-    ObjComponent pobjComp(placed.component, placed.beamline);
+    ObjComponentView const pobjComp(placed.beamline, placed.index);
 
     TS_ASSERT_EQUALS(pobjComp.type(), "PhysicalComponent");
   }
 
-  // The geometry of a parametrized component is read from its beamline, so each placement is a new instrument rather
+  // The geometry of a parametrized component is read from its beamline, so each placement is a new beamline rather
   // than a change to the base component.
   void testIsValid() {
     auto const placed = cylinderUnder(V3D(), Quat());
-    ObjComponent pocyl(placed.component, placed.beamline);
+    ObjComponentView const pocyl(placed.beamline, placed.index);
     // Check centre point
     TS_ASSERT(pocyl.isValid(V3D(10, 0, 0)));
     // Check a point that wouldn't be inside if the cylinder isn't rotated
@@ -78,7 +74,7 @@ public:
     TS_ASSERT(!pocyl.isValid(V3D(11, 0, 0)));
     // Now add a parent with a rotation of its own;
     auto const placedWithParent = cylinderUnder(V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ObjComponent pocylWithParent(placedWithParent.component, placedWithParent.beamline);
+    ObjComponentView const pocylWithParent(placedWithParent.beamline, placedWithParent.index);
     // Check centre point
     TS_ASSERT(pocylWithParent.isValid(V3D(0, 10, -10)));
     // Check a point that wouldn't be inside if the cylinder isn't rotated
@@ -91,7 +87,7 @@ public:
     // Take out component's rotation - it should make no difference because it's
     // about the cylinder axis
     auto const placedUnrotated = cylinderUnder(V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)), Quat(1, 0, 0, 0));
-    ObjComponent pocylUnrotated(placedUnrotated.component, placedUnrotated.beamline);
+    ObjComponentView const pocylUnrotated(placedUnrotated.beamline, placedUnrotated.index);
     // and repeat tests above
     TS_ASSERT(pocylUnrotated.isValid(V3D(0, 10, -10)));
     TS_ASSERT(pocylUnrotated.isValid(V3D(0, 10.5, -11.1)));
@@ -102,7 +98,7 @@ public:
     // An ObjComponent without an associated geometric object is regarded as a
     // point
     auto const placedPoint = placedUnder(nullptr, V3D(1, 2, 3), Quat(), V3D(), Quat(), "noShape");
-    ObjComponent pcomp(placedPoint.component, placedPoint.beamline);
+    ObjComponentView const pcomp(placedPoint.beamline, placedPoint.index);
 
     // Check the exact point passes
     TS_ASSERT(pcomp.isValid(V3D(1, 2, 3)));
@@ -112,7 +108,7 @@ public:
 
   void testIsOnSide() {
     auto const placed = cylinderUnder(V3D(), Quat());
-    ObjComponent pocyl(placed.component, placed.beamline);
+    ObjComponentView const pocyl(placed.beamline, placed.index);
 
     TS_ASSERT(pocyl.isOnSide(V3D(10.5, 0, 0)));
     TS_ASSERT(pocyl.isOnSide(V3D(9.5, 0, 0)));
@@ -123,7 +119,7 @@ public:
     TS_ASSERT(!pocyl.isOnSide(V3D(0, 0, 0)));
     // Now add a parent with a rotation of its own;
     auto const placedWithParent = cylinderUnder(V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ObjComponent pocylWithParent(placedWithParent.component, placedWithParent.beamline);
+    ObjComponentView const pocylWithParent(placedWithParent.beamline, placedWithParent.index);
     TS_ASSERT(pocylWithParent.isOnSide(V3D(0.5, 10, -10)));
     TS_ASSERT(pocylWithParent.isOnSide(V3D(0, 9, -10.5)));
     TS_ASSERT(pocylWithParent.isOnSide(V3D(0, 11.2, -10)));
@@ -134,7 +130,7 @@ public:
     // Take out component's rotation - it should make no difference because it's
     // about the cylinder axis
     auto const placedUnrotated = cylinderUnder(V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)), Quat(1, 0, 0, 0));
-    ObjComponent pocylUnrotated(placedUnrotated.component, placedUnrotated.beamline);
+    ObjComponentView const pocylUnrotated(placedUnrotated.beamline, placedUnrotated.index);
     // and repeat tests above
     TS_ASSERT(pocylUnrotated.isOnSide(V3D(0.5, 10, -10)));
     TS_ASSERT(pocylUnrotated.isOnSide(V3D(0, 10.5, -9)));
@@ -147,7 +143,7 @@ public:
     // An ObjComponent without an associated geometric object is regarded as a
     // point
     auto const placedPoint = placedUnder(nullptr, V3D(1, 2, 3), Quat(), V3D(), Quat(), "noShape");
-    ObjComponent pcomp(placedPoint.component, placedPoint.beamline);
+    ObjComponentView const pcomp(placedPoint.beamline, placedPoint.index);
 
     // Check the exact point passes
     TS_ASSERT(pcomp.isOnSide(V3D(1, 2, 3)));
@@ -157,7 +153,7 @@ public:
 
   void testInterceptSurface() {
     auto const placed = cylinderUnder(V3D(), Quat());
-    ObjComponent pocyl(placed.component, placed.beamline);
+    ObjComponentView const pocyl(placed.beamline, placed.index);
     Track track(V3D(0, 0, 0), V3D(1, 0, 0));
 
     TS_ASSERT_EQUALS(pocyl.interceptSurface(track), 1);
@@ -170,7 +166,7 @@ public:
     TS_ASSERT_EQUALS(it->exitPoint, V3D(10.5, 0, 0));
     // Now add a parent with a rotation of its own;
     auto const placedWithParent = cylinderUnder(V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ObjComponent pocylWithParent(placedWithParent.component, placedWithParent.beamline);
+    ObjComponentView const pocylWithParent(placedWithParent.beamline, placedWithParent.index);
     // Check original track misses
     TS_ASSERT_EQUALS(pocylWithParent.interceptSurface(track), 0);
     // Create a new test track going from the origin down the line z = -y
@@ -189,7 +185,7 @@ public:
     // Calling on an ObjComponent without an associated geometric object will
     // throw
     auto const placedNoShape = placedUnder(nullptr, V3D(), Quat(), V3D(), Quat(), "noShape");
-    ObjComponent pcomp(placedNoShape.component, placedNoShape.beamline);
+    ObjComponentView const pcomp(placedNoShape.beamline, placedNoShape.index);
 
     TS_ASSERT_THROWS(pcomp.interceptSurface(track), const Exception::NullPointerException &);
   }
@@ -198,7 +194,7 @@ public:
     double satol = 2e-2; // tolerance for solid angle
 
     auto const placed = cylinderUnder(V3D(), Quat());
-    ObjComponent pA(placed.component, placed.beamline);
+    ObjComponentView const pA(placed.beamline, placed.index);
 
     TS_ASSERT_DELTA(pA.solidAngle(V3D(10, 1.7, 0)), 1.840302, satol);
     // Surface point
@@ -206,7 +202,7 @@ public:
 
     // Add a parent with a rotation of its own;
     auto const placedWithParent = cylinderUnder(V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ObjComponent pAWithParent(placedWithParent.component, placedWithParent.beamline);
+    ObjComponentView const pAWithParent(placedWithParent.beamline, placedWithParent.index);
 
     // See testSolidAngleCappedCylinder in ObjectTest - these tests are a subset
     // of them
@@ -220,7 +216,7 @@ public:
     // Calling on an ObjComponent without an associated geometric object will
     // throw
     auto const placedNoShape = placedUnder(nullptr, V3D(), Quat(), V3D(), Quat(), "noShape");
-    ObjComponent pB(placedNoShape.component, placedNoShape.beamline);
+    ObjComponentView const pB(placedNoShape.beamline, placedNoShape.index);
 
     TS_ASSERT_THROWS(pB.solidAngle(V3D(1, 2, 3)), const Exception::NullPointerException &);
   }
@@ -232,8 +228,8 @@ public:
     // The cylinder sits at (10, 0, 0), rotated, and is then moved to (11, 0, 0) through ComponentInfo
     auto const placed = cylinderUnder(V3D(), Quat());
     auto &componentInfo = placed.beamline->mutableComponentInfo();
-    componentInfo.setPosition(placed.component->index(), V3D(11, 0, 0));
-    ObjComponent pA(placed.component, placed.beamline);
+    componentInfo.setPosition(placed.index, V3D(11, 0, 0));
+    ObjComponentView const pA(placed.beamline, placed.index);
 
     BoundingBox absoluteBox;
     pA.getBoundingBox(absoluteBox);
@@ -243,8 +239,8 @@ public:
     // cylinder at (0, 10, -11).
     auto const placedWithParent = cylinderUnder(V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
     auto &componentInfoWithParent = placedWithParent.beamline->mutableComponentInfo();
-    componentInfoWithParent.setPosition(placedWithParent.component->index(), V3D(0, 10, -11));
-    ObjComponent pAWithParent(placedWithParent.component, placedWithParent.beamline);
+    componentInfoWithParent.setPosition(placedWithParent.index, V3D(0, 10, -11));
+    ObjComponentView const pAWithParent(placedWithParent.beamline, placedWithParent.index);
     pAWithParent.getBoundingBox(absoluteBox);
     TS_ASSERT_DELTA(absoluteBox.zMax(), -10.5, 1e-08);
     TS_ASSERT_DELTA(absoluteBox.zMin(), -11.5, 1e-08);
@@ -253,7 +249,7 @@ public:
   void testgetPointInObject() {
     // Check that getPointInObject transforms result back to ObjComponent
     auto const placed = cylinderUnder(V3D(), Quat());
-    ObjComponent pA(placed.component, placed.beamline);
+    ObjComponentView const pA(placed.beamline, placed.index);
 
     V3D point;
     TS_ASSERT_EQUALS(pA.getPointInObject(point), 1);
@@ -262,7 +258,7 @@ public:
     TS_ASSERT_DELTA(point.Z(), 0.0, 1e-6);
     // Add a parent with a rotation/translation of its own;
     auto const placedWithParent = cylinderUnder(V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)));
-    ObjComponent pAWithParent(placedWithParent.component, placedWithParent.beamline);
+    ObjComponentView const pAWithParent(placedWithParent.beamline, placedWithParent.index);
     TS_ASSERT_EQUALS(pAWithParent.getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 0.0, 1e-6);
     TS_ASSERT_DELTA(point.Y(), 10.0, 1e-6);
@@ -271,7 +267,7 @@ public:
     std::vector<std::string> planes{"px 0.5", "px 1.5", "py -22", "py -21", "pz -0.5", "pz 0.5"};
     auto const placedCube =
         placedUnder(createCuboid(planes), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)), V3D(), Quat(), "ocube");
-    ObjComponent pD(placedCube.component, placedCube.beamline);
+    ObjComponentView const pD(placedCube.beamline, placedCube.index);
 
     TS_ASSERT_EQUALS(pD.getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 31.5, 1e-6);
@@ -280,7 +276,7 @@ public:
     // Add a parent with a rotation/translation of its own;
     auto const placedCubeWithParent = placedUnder(createCuboid(planes), V3D(10, 0, 0), Quat(90.0, V3D(0, 0, 1)),
                                                   V3D(0, 10, 0), Quat(90.0, V3D(0, 1, 0)), "ocube");
-    ObjComponent pDWithParent(placedCubeWithParent.component, placedCubeWithParent.beamline);
+    ObjComponentView const pDWithParent(placedCubeWithParent.beamline, placedCubeWithParent.index);
     TS_ASSERT_EQUALS(pDWithParent.getPointInObject(point), 1);
     TS_ASSERT_DELTA(point.X(), 0, 1e-6);
     TS_ASSERT_DELTA(point.Y(), 11, 1e-6);
@@ -289,24 +285,27 @@ public:
 
 private:
   struct PlacedComponent {
-    std::shared_ptr<Instrument> instrument;
     std::shared_ptr<BeamlineRef> beamline;
-    ObjComponent *component;
+    size_t index;
   };
-  /// An instrument holding an ObjComponent with the given shape (none if null) at pos with rotation rot, under a
-  /// parent at parentPos with rotation parentRot. The instrument owns the components and a beamline is made for it.
+
+  /// A writable beamline of what the builder describes, as a workspace has
+  static std::shared_ptr<BeamlineRef> writable(BeamlineBuilder const &builder) {
+    auto beamline = std::make_shared<BeamlineRef>(builder.build());
+    beamline->writable = true;
+    return beamline;
+  }
+
+  /// A writable beamline holding a component with the given shape (none if null) at pos with rotation rot, under a
+  /// parent at parentPos with rotation parentRot, and the component's index in it.
   PlacedComponent placedUnder(std::shared_ptr<const IObject> const &shape, V3D const &pos, Quat const &rot,
                               V3D const &parentPos, Quat const &parentRot, std::string const &name) {
-    auto const instrument = std::make_shared<Instrument>("Instrument");
-    auto *const parent = new CompAssembly("parent", instrument.get());
-    parent->setPos(parentPos);
-    parent->setRot(parentRot);
-    auto *const component = new ObjComponent(name, shape, parent);
-    parent->add(component);
-    component->setPos(pos);
-    component->setRot(rot);
-    auto const beamline = instrument->makeOwnedBeamline();
-    return {instrument, beamline, component};
+    BeamlineBuilder builder;
+    auto const parent = builder.addAssembly(builder.addAssembly(BeamlineBuilder::noParent, "Instrument"), "parent",
+                                            parentPos, parentRot);
+    builder.addObjComponent(parent, name, pos, rot, shape);
+    auto const beamline = writable(builder);
+    return {beamline, beamline->componentInfo->indexOfAny(name)};
   }
 
   /// A capped cylinder at (10, 0, 0) with rotation rot (by default 90 degrees about z), under a parent at parentPos

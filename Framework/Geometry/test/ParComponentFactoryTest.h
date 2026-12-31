@@ -14,7 +14,7 @@
 #include "MantidGeometry/Instrument/ComponentInfo.h"
 #include "MantidGeometry/Instrument/ComponentView.h"
 #include "MantidGeometry/Instrument/Detector.h"
-#include "MantidGeometry/Instrument/ObjComponent.h"
+#include "MantidGeometry/Instrument/ObjComponentView.h"
 #include "MantidGeometry/Instrument/ParComponentFactory.h"
 #include "MantidKernel/Timer.h"
 #include <cxxtest/TestSuite.h>
@@ -125,8 +125,8 @@ public:
     TS_ASSERT(std::dynamic_pointer_cast<Instrument const>(makeComponentView(beamline, componentInfo.root())));
     TS_ASSERT(std::dynamic_pointer_cast<ComponentView const>(
         makeComponentView(beamline, componentInfo.indexOfAny("generic"))));
-    TS_ASSERT(
-        std::dynamic_pointer_cast<ObjComponent const>(makeComponentView(beamline, componentInfo.indexOfAny("source"))));
+    TS_ASSERT(std::dynamic_pointer_cast<ObjComponentView const>(
+        makeComponentView(beamline, componentInfo.indexOfAny("source"))));
   }
 
   void test_makeComponentView_of_a_beamline_without_a_legacy_tree_gives_a_view() {
@@ -153,7 +153,7 @@ public:
 
     TS_ASSERT(std::dynamic_pointer_cast<ComponentView const>(sample));
     TS_ASSERT_EQUALS(sample->getComponentID(), instrument->getSample()->getComponentID());
-    TS_ASSERT(std::dynamic_pointer_cast<ObjComponent const>(parametrized->getSource()));
+    TS_ASSERT(std::dynamic_pointer_cast<ObjComponentView const>(parametrized->getSource()));
   }
 
 private:

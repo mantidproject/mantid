@@ -42,10 +42,8 @@ public:
   explicit ObjComponent(const std::string &name, IComponent *parent = nullptr);
   explicit ObjComponent(const std::string &name, std::shared_ptr<const IObject> shape, IComponent *parent = nullptr);
 
-  /** Virtual Copy Constructor
-   *  @returns A pointer to a copy of the input ObjComponent
-   */
-  IComponent *clone() const override { return new ObjComponent(*this); }
+  /// Abstract: only the classes derived from it, such as Detector, are made
+  IComponent *clone() const override = 0;
 
   bool isValid(const Kernel::V3D &point) const override;
   bool isOnSide(const Kernel::V3D &point) const override;
@@ -76,7 +74,7 @@ public:
   /// Return the material this component is made from
   const Kernel::Material material() const override;
 
-  virtual size_t registerContents(class ComponentVisitor &componentVisitor) const override;
+  size_t registerContents(class ComponentVisitor &componentVisitor) const override = 0;
 
 protected:
   /// The physical geometry representation

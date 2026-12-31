@@ -39,6 +39,7 @@ using Mantid::Kernel::V2D;
 using Mantid::Kernel::V3D;
 using Node = BeamlineBuilder::Node;
 using ComponentCreationHelper::createMinimalComponent;
+using ComponentCreationHelper::createMinimalObjComponent;
 
 namespace {
 /// Positions, rotations and side-by-side view positions that make the composition non-trivial.
@@ -60,7 +61,7 @@ Instrument_sptr makeLegacyInstrument(Placement const &placement) {
   auto const instrument = std::make_shared<Instrument>("inst");
   instrument->setPos(placement.instrumentPos);
   instrument->setRot(placement.instrumentRot);
-  auto *const source = new ObjComponent("source", ComponentCreationHelper::createSphere(0.01));
+  auto *const source = createMinimalObjComponent("source", ComponentCreationHelper::createSphere(0.01)).release();
   source->setPos(placement.sourcePos);
   instrument->add(source);
   instrument->markAsSource(source);
@@ -71,7 +72,7 @@ Instrument_sptr makeLegacyInstrument(Placement const &placement) {
   monitor->setPos(placement.monitorPos);
   instrument->add(monitor);
   instrument->markAsMonitor(monitor);
-  instrument->add(new ObjComponent("slit"));
+  instrument->add(createMinimalObjComponent("slit").release());
   auto *const bank = new CompAssembly("bank");
   bank->setPos(placement.bankPos);
   bank->setRot(placement.bankRot);

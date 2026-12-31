@@ -17,6 +17,7 @@
 #include "MantidGeometry/Crystal/HKLFilterWavelength.h"
 #include "MantidGeometry/Crystal/HKLGenerator.h"
 #include "MantidGeometry/Crystal/StructureFactorCalculatorSummation.h"
+#include "MantidGeometry/IObjComponent.h"
 #include "MantidGeometry/Instrument/DetectorInfo.h"
 #include "MantidGeometry/Instrument/Goniometer.h"
 #include "MantidGeometry/Instrument/RectangularDetector.h"
@@ -596,7 +597,7 @@ void PredictPeaks::calculateQAndAddToOutput(const V3D &hkl, const DblMatrix &ori
     // use extended detector space to try and guess peak position
     const auto returnedComponent = m_inst->getComponentByName("extended-detector-space");
     // Check that the component is valid
-    const auto component = std::dynamic_pointer_cast<const ObjComponent>(returnedComponent);
+    const auto component = std::dynamic_pointer_cast<const IObjComponent>(returnedComponent);
     if (!component)
       throw std::runtime_error("PredictPeaks: user requested use of a extended "
                                "detector space to predict peaks but there is no"

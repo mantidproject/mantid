@@ -18,6 +18,7 @@
 #include "MantidGeometry/Instrument.h"
 #include "MantidGeometry/Instrument/BeamlineRef.h"
 #include "MantidGeometry/Instrument/ComponentInfo.h"
+#include "MantidGeometry/Instrument/ComponentVisitor.h"
 #include "MantidGeometry/Instrument/FitParameter.h"
 #include "MantidGeometry/Instrument/ParameterFactory.h"
 #include "MantidGeometry/Instrument/ParameterInfo.h"
@@ -113,6 +114,10 @@ public:
 class PoldiFakeSourceComponent : public ObjComponent {
 public:
   PoldiFakeSourceComponent() : ObjComponent("FakePoldiSource", nullptr) {}
+  IComponent *clone() const override { return new PoldiFakeSourceComponent(*this); }
+  size_t registerContents(ComponentVisitor &componentVisitor) const override {
+    return componentVisitor.registerInfiniteObjComponent(*this);
+  }
 };
 
 class PoldiAbstractFakeInstrument : public Instrument {
